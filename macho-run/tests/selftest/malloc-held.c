@@ -303,8 +303,8 @@ static size_t cached_blocks(void) {
   return in_cache;
 }
 
-/* A cache that has no block of a class takes a batch of up to 64 blocks and 16 KB from the heap, with their headers. A
-   block of up to 128 KB goes into the cache when it is freed, a larger one does not. */
+/* A cache that has no block of a class takes a batch of up to 64 new blocks and 16 KB from the heap, with their headers.
+   A block of up to 128 KB goes into the cache when it is freed, a larger one does not. */
 static void batches(void) {
   static const struct {
     size_t size, batch;
@@ -319,6 +319,66 @@ static void batches(void) {
     release(p);
     CHECK(cached_blocks() == before + c[i].batch);
   }
+}
+
+/* A program that uses more than 16 MB gets batches of up to 256 blocks and 64 KB. */
+static void larger_batches(void) {
+  void* much = alloc(20 << 20);
+
+  for (int i = 0; i < 2; i++) {
+    size_t before = cached_blocks();
+    void* p = alloc(i ? 752 : 224);
+
+    CHECK(cached_blocks() == before + (i ? 84 : 255)); /* 65536 / 768 */
+    release(p);
+  }
+  release(much);
+}
+
+static void* p_of_lists[4000];
+static void* take_a_list(void* arg) {
+  void* q[2];
+
+  release(alloc(100)); /* the blocks of this class are in the cache then */
+  for (int i = 0; i < 2; i++) {
+    size_t before = cached_blocks();
+
+    CHECK((q[i] = alloc(1008)));
+    CHECK(cached_blocks() == before + 63); /* 65536 / 1024, less the one for the caller */
+    for (int k = 0; k < 63; k++) { /* these are the other blocks of the list */
+      void* p = alloc(1008);
+
+      CHECK(p);
+      *(void**)p = q[i];
+      q[i] = p;
+    }
+    CHECK(cached_blocks() == before);
+  }
+  for (int i = 0; i < 2; i++)
+    for (void *p = q[i], *next; p; p = next) {
+      next = *(void**)p;
+      release(p);
+    }
+  return arg;
+}
+
+/* A cache that is full gives lists of blocks to the heap, and another cache takes one as a whole, also while the program
+   uses little memory. Freed blocks stay clear in all places, as a program that reads one expects. */
+static void whole_lists(void) {
+  enum { N = 4000 }; /* 4 MB: twice what a cache keeps */
+  pthread_t t;
+
+  for (int i = 0; i < N; i++)
+    CHECK((p_of_lists[i] = fill(alloc(1008), 1008, 1)));
+  for (int i = 0; i < N; i++)
+    release(p_of_lists[i]);
+  for (int i = 0; i < N; i++)
+    for (int k = 0; k < 1008; k++)
+      CHECK(!((char*)p_of_lists[i])[k]);
+  heap_statistics();
+  CHECK(pthread_create(&t, NULL, take_a_list, NULL) == 0 && pthread_join(t, NULL) == 0);
+  heap_statistics();
+  CHECK(heap_test_lost == 0);
 }
 
 static sigjmp_buf back;
@@ -528,6 +588,8 @@ int main(void) {
   mapped_limit();
   large_threads();
   batches();
+  larger_batches();
+  whole_lists();
   damaged_headers();
   no_memory();
   held_cache(0);

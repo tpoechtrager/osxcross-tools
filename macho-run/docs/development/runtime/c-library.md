@@ -86,6 +86,10 @@ The heap is in [malloc.c](../../../src/macho-runtime/libc/malloc/malloc.c).
   64 caches in front of the heap keep threads from waiting for each other. They hold blocks of up to 128 KB.  
   A thread selects its cache by its number and uses the heap directly if the cache is busy.  
   A cache keeps at most 2 MB (`HEAP_KEEP`). If a block does not fit, half of the blocks go back to the heap first.
+- **Between the heap and the caches**, the blocks move in lists of up to 256 blocks and 64 KB (`HEAP_BATCH`).  
+  A cache gives back and takes a whole list, so the lock of the heap is held for only a few instructions.  
+  While a program uses at most 16 MB, a cache takes at most 64 new blocks and 16 KB at a time.  
+  With `--native`, a thread on x86_64 spins for some microseconds before it sleeps on the lock.
 - **Blocks above 32 KB and up to 1 GB** on 64-bit targets have a power of two as their capacity, while  
   `malloc_size` reports whole pages as on macOS. `realloc` leaves a block where it is until the capacity is used up.  
   It moves a block of `posix_memalign` that has a header of its own for the alignment and outgrows its `malloc_size`.

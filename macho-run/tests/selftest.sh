@@ -755,13 +755,14 @@ iconv-cases iconv-cases 0
 iconv-utf8mac iconv-utf8mac 0
 iconv-map iconv-map 0 -- --timeout 900"
 # malloc: the limits of the size classes, threads that share a cache, blocks that another thread frees, fork and signals.
+# malloc-stress has more threads than there are caches.
 # With +heapcheck, the objects of $RT/heapcheck replace the heap: malloc_zone_statistics checks all its lists there, and
 # malloc-held stops a thread while it holds a cache.
 TABLE="$TABLE
 malloc-blocks malloc-blocks 0
 malloc-blocks+heapcheck malloc-blocks 0
 malloc-held+heapcheck malloc-held 0 -- --timeout 120"
-for i in malloc-handoff malloc-collision malloc-fork malloc-signal; do TABLE="$TABLE
+for i in malloc-handoff malloc-collision malloc-fork malloc-signal malloc-stress; do TABLE="$TABLE
 $i $i 0 -- --timeout 120
 $i+heapcheck $i 0 -- --timeout 120"; done
 # The malloc zones and the other libSystem calls that the sanitizer runtimes import (libc/malloc/malloc-zone.c and the files
@@ -837,7 +838,7 @@ if [ $REAL = 0 ]; then
 fi
 # With real threads: more than 2 GB of blocks that one thread allocates and another one frees, and longer runs.
 if [ $REAL = 1 ]; then
-  TABLE=$(echo "$TABLE" | sed -E 's/^malloc-handoff malloc-handoff 0 .*/& --env BLOCKS=2500000/; s/^malloc-collision.*/& --env ROUNDS=200000/; s/^malloc-fork.*/& --env ROUNDS=100/')
+  TABLE=$(echo "$TABLE" | sed -E 's/^malloc-handoff malloc-handoff 0 .*/& --env BLOCKS=2500000/; s/^malloc-collision.*/& --env ROUNDS=200000/; s/^malloc-fork.*/& --env ROUNDS=100/; s/^malloc-stress.*/& --env ROUNDS=10 --env STEPS=2000/')
 fi
 # The threads of Unicorn take turns on one CPU.
 if [ $REAL = 0 ]; then

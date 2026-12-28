@@ -6,7 +6,7 @@ volatile int heap_lock, atexit_lock, env_lock;
 MRUN_FORK_LOCK(heap_lock, MRUN_RANK_HEAP);
 MRUN_FORK_LOCK(atexit_lock, MRUN_RANK_LIST);
 MRUN_FORK_LOCK(env_lock, MRUN_RANK_ENV);
-struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS];
+struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS], *heap_lists[HEAP_CACHE_BINS];
 char *heap_cur, *heap_end;
 struct heap_cache heap_caches[HEAP_CACHES];
 size_t heap_blocks, heap_in_use, heap_in_use_max, heap_in_caches, heap_cached, heap_dirty, heap_large, heap_peak[2];

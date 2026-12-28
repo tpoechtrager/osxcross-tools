@@ -2,6 +2,8 @@
    tools/split-libc.py cuts one unit per global function out of this file. */
 #include "../libc-shared.h"
 
+#include <mrun-direct.h>
+
 /* Size classes with one free list each, no coalescing.  Small blocks are
    cut from 1 MiB chunks.  Blocks above HEAP_CARVE get their own mmap and stay
    mapped on their free list for reuse: a fresh mapping costs a call of the
@@ -16,6 +18,11 @@
    exchange several blocks at once with the heap.  Any free block may lie in
    any cache or in the heap.  A cache keeps at most HEAP_KEEP bytes in all
    classes together.
+
+   The heap has the free blocks of a small class one by one (heap_bins) and in
+   lists that a cache takes as a whole (heap_lists).  heap_lock is held for a
+   few instructions then, however long the list is: following its links would
+   take a cache miss per block, as another thread has used them.
 
    The operations are separate: heap_get gives a free block, the caches
    move free blocks (BLK_FREE set, the plain capacity in size, next links the
@@ -37,6 +44,21 @@ static struct heap_cache* cache_try(void) {
 
 static void cache_release(struct heap_cache* h) {
   __atomic_store_n(&h->lock, 0, __ATOMIC_RELEASE);
+}
+
+/* Takes heap_lock.  It is held for less time than it takes to put a thread to sleep and to wake it.  Green threads do not
+   run at the same time, so they do not spin; only the real threads with mrun_direct are known here.  */
+static void heap_enter(void) {
+#ifdef __x86_64__
+  for (int i = 0; mrun_direct_yield && i < 200; i++) {
+    int c = 0;
+
+    if (!heap_lock && __atomic_compare_exchange_n(&heap_lock, &c, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+      return;
+    __builtin_ia32_pause();
+  }
+#endif
+  mrun_lock(&heap_lock);
 }
 
 /* The counters wrap around: a cache whose blocks are freed into another one counts up without end, and the sum of all
@@ -124,7 +146,7 @@ static void heap_account(struct heap_cache* h, size_t blocks, size_t bytes) {
   if (h) {
     size_t now = count_get(&h->bytes);
 
-    heap_in_caches += now - h->counted;
+    count_add(&heap_in_caches, now - h->counted);
     h->counted = now;
   }
   heap_note_max(heap_in_use + heap_in_caches);
@@ -249,6 +271,40 @@ static struct blk* heap_get(int i, size_t sz) {
   return heap_cut(sz);
 }
 
+/* The list after the one that starts with block B in heap_lists.  The link is in the header of B: the block itself stays
+   clear, and a program that writes to freed memory does not damage it.  LP64: in size, whose value is below 1 << 20 for
+   these blocks.  Otherwise in the last word of the header.  */
+static struct blk* list_next(const struct blk* b) {
+#ifdef __LP64__
+  return (struct blk*)(b->size >> 20 << 4);
+#else
+  return ((struct blk* const*)b)[3];
+#endif
+}
+
+static void list_link(struct blk* b, struct blk* next) {
+#ifdef __LP64__
+  b->size = (b->size & 0xfffff) | (uintptr_t)next >> 4 << 20;
+#else
+  ((struct blk**)b)[3] = next;
+#endif
+}
+
+/* Takes a list of bin I, or only its first block without WHOLE.  blk_use removes the link from the header.  */
+static struct blk* list_pop(int i, int whole) {
+  struct blk *b = heap_lists[i], *next;
+
+  if (!b)
+    return 0;
+  next = list_next(b);
+  if (!whole && b->next) {
+    list_link(b->next, next);
+    next = b->next;
+  }
+  heap_lists[i] = next;
+  return b;
+}
+
 /* Puts the N blocks from FIRST to LAST, BYTES with their headers, into bin I of the locked cache H. */
 static void cache_put(struct heap_cache* h, int i, struct blk* first, struct blk* last, size_t n, size_t bytes) {
   last->next = h->bins[i].first;
@@ -257,11 +313,18 @@ static void cache_put(struct heap_cache* h, int i, struct blk* first, struct blk
   h->held += bytes;
 }
 
+/* The number of blocks of capacity sz, a class up to HEAP_CARVE, in a list for a cache. */
+static size_t cache_batch(size_t sz) {
+  size_t n = HEAP_BATCH_BYTES / (sz + sizeof(struct blk));
+
+  return n > HEAP_BATCH ? HEAP_BATCH : n ? n : 1;
+}
+
 /* cache_put with BYTES that would exceed HEAP_KEEP.  Before, the older half of each class leaves the cache: the blocks
    freed last are still in the cache of the CPU.  At most half of the bytes stay.  Releases the cache.  */
 static __attribute__((noinline)) void cache_put_full(struct heap_cache* h, int i, struct blk* first, struct blk* last,
                                                      size_t n, size_t bytes) {
-  struct blk *rest[HEAP_CACHE_BINS], *end[HEAP_CACHE_BINS];
+  struct blk *rest[HEAP_CACHE_BINS], *end[HEAP_CACHE_BINS]; /* the first and the last list */
 
   for (int k = 0; k < HEAP_CACHE_BINS; k++) {
     struct blk** b = &h->bins[k].first;
@@ -278,24 +341,28 @@ static __attribute__((noinline)) void cache_put_full(struct heap_cache* h, int i
   cache_put(h, i, first, last, n, bytes);
   cache_release(h);
 
-  for (int k = 0; k < HEAP_CACHE_BINS; k++)
-    for (struct blk* b = rest[k]; b; b = b->next)
-      end[k] = b;
-  mrun_lock(&heap_lock);
+  for (int k = 0; k < HEAP_CACHE_BINS; k++) {
+    const size_t most = rest[k] ? cache_batch(blk_cap(rest[k])) : 0;
+
+    for (struct blk *b = end[k] = rest[k], *next; b; b = next) {
+      for (size_t m = 1; m < most && b->next; m++)
+        b = b->next;
+      next = b->next;
+      b->next = 0;
+      list_link(end[k], next);
+      if (next)
+        end[k] = next;
+    }
+  }
+
+  heap_enter();
   for (int k = 0; k < HEAP_CACHE_BINS; k++)
     if (rest[k]) {
-      end[k]->next = heap_bins[k];
-      heap_bins[k] = rest[k];
+      list_link(end[k], heap_lists[k]);
+      heap_lists[k] = rest[k];
     }
   heap_account(h, 0, 0);
   mrun_unlock(&heap_lock);
-}
-
-/* The number of blocks of capacity sz that a cache takes from the heap at once, with the one for the caller. */
-static size_t cache_batch(size_t sz) {
-  size_t n = HEAP_BATCH_BYTES / (sz + sizeof(struct blk));
-
-  return n > HEAP_BATCH ? HEAP_BATCH : n;
 }
 
 /* Gives the N blocks that heap_alloc took from the heap for the cache to it, or back if it is locked or has blocks of
@@ -315,14 +382,16 @@ static void cache_refill(int i, struct blk* first, struct blk* last, size_t n, s
   if (h)
     cache_release(h);
 
-  mrun_lock(&heap_lock);
-  last->next = heap_bins[i];
-  heap_bins[i] = first;
+  last->next = 0;
+  heap_enter();
+  list_link(first, heap_lists[i]);
+  heap_lists[i] = first;
   mrun_unlock(&heap_lock);
 }
 
-/* A block of the heap for a request of n bytes.  With a cache H, which had no block of the class, some more go there,
-   but no chunk is mapped for them.  The cache is not locked meanwhile, so another thread may have filled it.  */
+/* A block of the heap for a request of n bytes.  With a cache H, which had no block of the class, some more go there: a
+   list, or else single blocks and new ones, but no chunk is mapped for them.  The cache is not locked meanwhile, so
+   another thread may have filled it.  */
 static void* heap_alloc(size_t n, struct heap_cache* h) {
   struct blk *b, *next, *more = 0, *last = 0;
   size_t sz, count = 0, cut = 0;
@@ -338,9 +407,24 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
 
   /* Before the lock: armv6 and armv7 divide with a function outside __mrunlibc, where a signal handler that allocates
      may run. */
-  size_t most = h ? cache_batch(sz) : 0;
+  size_t most = h ? cache_batch(sz) : 0, few = most / HEAP_LESS;
 
-  mrun_lock(&heap_lock);
+  if (count_get(&heap_in_use) + count_get(&heap_in_caches) <= HEAP_FEW)
+    most = few;
+
+  heap_enter();
+  if (sz <= HEAP_CARVE && (b = list_pop(i, !!h))) {
+    heap_account(h, 1, sz);
+    mrun_unlock(&heap_lock);
+    if (h)
+      for (next = more = b->next; next; next = next->next, count++)
+        last = next;
+    blk_use(b, sz, n);
+    if (more)
+      cache_refill(i, more, last, count, count * (sz + sizeof *b));
+    return b + 1;
+  }
+
   b = n > HEAP_BIG ? heap_map(sz + sizeof *b) : heap_get(i, sz);
   if (b) {
     HEAP_TEST(if (sz > HEAP_CARVE && !(b->size & BLK_FREE)) heap_test_blocks++;)
@@ -349,7 +433,7 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
       heap_peak[0] = heap_large;
   }
   if (b && h) {
-    for (count = 1; count < most && (next = heap_pop(i, sz)); count++)
+    for (count = 1; count < few && (next = heap_pop(i, sz)); count++)
       last = more ? (last->next = next) : (more = next);
     for (c = heap_cur; count + cut < most && heap_cut(sz);)
       cut++;
@@ -528,7 +612,7 @@ static void heap_trim(size_t sz, size_t limit) {
 
       mrun_discard((void*)lo, hi - lo);
     }
-    mrun_lock(&heap_lock);
+    heap_enter();
     if (!unmap) {
       b->h.size |= BLK_PURGED;
       big_link(b, cap);
@@ -566,7 +650,7 @@ void free(void* p) {
   if (trim)
     mrun_clock_ns(6, &now);
 
-  mrun_lock(&heap_lock);
+  heap_enter();
   b->size = sz | BLK_FREE;
   heap_account(0, (size_t)-1, -sz);
 
@@ -678,6 +762,16 @@ static void heap_check(size_t in_use) {
       int i = heap_bin(want, &sz);
 
       n += check_list(heap_bins[i], sz, mark);
+      for (struct blk *l = sz <= HEAP_CARVE ? heap_lists[i] : 0, *next; l; l = next) {
+        next = list_next(l);
+        list_link(l, 0);
+        size_t k = check_list(l, sz, mark);
+
+        list_link(l, next);
+        if (k > cache_batch(sz))
+          abort();
+        n += k;
+      }
       for (int c = 0; sz <= HEAP_CARVE && c < HEAP_CACHES; c++) {
         if (heap_caches[c].lock) {
           locked += mark ? heap_caches[c].bins[i].n : 0;

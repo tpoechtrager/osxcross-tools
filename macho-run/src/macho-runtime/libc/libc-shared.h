@@ -97,8 +97,13 @@ struct big_list {
 
 /* A cache of free blocks of the classes up to HEAP_CARVE in front of the heap (see cache_try). */
 #define HEAP_CACHES 64
-#define HEAP_BATCH 64 /* blocks that a cache takes from the heap at once, with the one for the caller */
-#define HEAP_BATCH_BYTES 0x4000
+/* The blocks that go between the heap and a cache at once, at most, and their bytes with the headers. While the program
+   uses no more than HEAP_FEW bytes, a cache takes HEAP_LESS times fewer blocks that were never used: writing their
+   headers takes page faults. */
+#define HEAP_BATCH 256
+#define HEAP_BATCH_BYTES 0x10000
+#define HEAP_LESS 4
+#define HEAP_FEW 0x1000000
 #define HEAP_KEEP 0x200000 /* bytes that a cache may keep, with the headers */
 #ifdef __LP64__
 #define HEAP_CACHE_BINS (HEAP_SMALL / 16 + (HEAP_DARWIN_SMALL / 512 - 2) + 2)
@@ -158,6 +163,8 @@ __attribute__((unused)) static inline word word_at(const void* p) {
 
 #define MAXATEXIT 1024
 extern struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS]; /* tails: the last block of a bin above HEAP_CARVE */
+/* Lists of free blocks of a class up to HEAP_CARVE, which the caches take and give back as a whole (see list_next). */
+extern struct blk* heap_lists[HEAP_CACHE_BINS];
 extern struct big_list heap_ages[2]; /* the free blocks above HEAP_CARVE: with pages, and without (BLK_PURGED) */
 extern char *heap_cur, *heap_end;
 extern struct heap_cache heap_caches[HEAP_CACHES];
