@@ -1,12 +1,13 @@
 // Links bitcode with a libLTO: client <libLTO> full|thin|threads <output prefix> <bitcode>...
 // The objects are written to <output prefix>.<number>. "threads" runs one full LTO per file, all at the same time.
-// run.sh compares the objects of the bridge with those of the libLTO.so of the host.
+// run.sh compares the objects of the bridge with those of the libLTO.so of the host, and sets the CLIENT_ variables.
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 typedef struct {
   const char* Buffer;
@@ -57,6 +58,19 @@ static void writeFile(int number, const void* data, size_t size) {
     exit(3);
 }
 
+// With CLIENT_PAUSE, writes the process ID to that file and waits for a line, so that run.sh can kill a process.
+static void pauseHere(void) {
+  const char* path = getenv("CLIENT_PAUSE");
+  if (!path)
+    return;
+  char part[1024];
+  snprintf(part, sizeof part, "%s.part", path);
+  FILE* f = fopen(part, "w");
+  if (!f || fprintf(f, "%d\n", (int)getpid()) < 0 || fclose(f) || rename(part, path))
+    exit(3);
+  getchar();
+}
+
 static void onDiagnostic(int severity, const char* text, void* context) {
   printf("diagnostic %d: %s\n", severity, text);
   ++*(int*)context;
@@ -105,6 +119,7 @@ static void full(char** files, int count, int number) {
   if (getenv("CLIENT_MERGED"))
     check(!F(bool, lto_codegen_write_merged_modules, void*, const char*)(cg, getenv("CLIENT_MERGED")),
           "lto_codegen_write_merged_modules");
+  pauseHere();
   check(!F(bool, lto_codegen_optimize, void*)(cg), "lto_codegen_optimize");
   size_t size;
   const void* object = F(const void*, lto_codegen_compile_optimized, void*, size_t*)(cg, &size);
@@ -131,6 +146,11 @@ static void thin(char** files, int count) {
     F(void, thinlto_codegen_add_module, void*, const char*, const char*, int)(cg, files[i], data, (int)size);
   }
   check(!F(bool, thinlto_codegen_set_pic_model, void*, int)(cg, 1), "thinlto_codegen_set_pic_model");
+  if (getenv("CLIENT_OPTION")) {
+    const char* options[] = {getenv("CLIENT_OPTION")};
+    F(void, thinlto_debug_options, const char* const*, int)(options, 1);
+  }
+  pauseHere();
   F(void, thinlto_codegen_process, void*)(cg);
   unsigned n = F(unsigned, thinlto_module_get_num_objects, void*)(cg);
   for (unsigned i = 0; i < n; i++) {
@@ -158,6 +178,12 @@ int main(int argc, char** argv) {
     return 3;
   }
   prefix = argv[3];
+  if (getenv("CLIENT_CHDIR")) {
+    // The helper runs before the directory changes.
+    F(const char*, lto_get_version, void)();
+    if (chdir(getenv("CLIENT_CHDIR")))
+      return 3;
+  }
   if (!strcmp(argv[2], "thin")) {
     thin(argv + 4, argc - 4);
   } else if (!strcmp(argv[2], "threads")) {

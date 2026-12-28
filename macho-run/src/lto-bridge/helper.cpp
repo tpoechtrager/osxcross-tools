@@ -189,7 +189,7 @@ struct List {
 // Runs one request. Returns false with ERROR set if it failed.
 bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string& error) {
   auto fail = [&](const char* text) {
-    error = text && *text ? text : "libLTO gave no error message";
+    error = text ? text : ""; // empty when a diagnostic handler got the message
     return false;
   };
   auto failLto = [&] { return fail(lto_get_error_message()); };

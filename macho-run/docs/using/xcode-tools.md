@@ -3,6 +3,7 @@
 - [Which slice runs where](#which-slice-runs-where)
 - [Setup](#setup)
 - [Compile and link](#compile-and-link)
+- [Link-time optimization with another Clang](#link-time-optimization-with-another-clang)
 - [Other tools](#other-tools)
 - [Speed](#speed)
 - [Tested](#tested)
@@ -79,6 +80,32 @@ For an iOS device, sign the program with `codesign` afterwards.
 For both `arm64` and `x86_64` targets, the object files and programs were byte-for-byte identical to
 those produced by the same tools on a Mac.  
 Native mode and Unicorn also produced identical files.
+
+## Link-time optimization with another Clang
+
+`ld` reads bitcode with the `libLTO.dylib` of Xcode. Its LLVM can be older than the Clang of your system, and then  
+the link of files that this Clang compiled with `-flto` fails, for example with "Broken module found".  
+The bridge lets `ld` use the `libLTO.so` of that Clang instead (Linux only):
+
+```sh
+make lto-bridge
+export MACHO_RUN_LIBLTO=/usr/lib/llvm-23/lib/libLTO.so
+clang -target arm64-apple-macos14 -isysroot "$SDK" -O2 -flto=thin -c hello.c -o hello.o
+DYLD_LIBRARY_PATH=$PWD/build/lto-bridge ./macho-run "$TC/bin/ld" -arch arm64 \
+  -platform_version macos 14.0 27.3 -syslibroot "$SDK" -lSystem hello.o -o hello
+```
+
+- `MACHO_RUN_LIBLTO` names the library. Its LLVM must not be older than the Clang that wrote the bitcode.
+- `build/lto-bridge/` contains `libLTO.dylib` and `lto-helper`, which have to stay in one directory.  
+  Instead of setting `DYLD_LIBRARY_PATH`, you can replace `lib/libLTO.dylib` in a copy of the toolchain by a symlink to  
+  the bridge.
+- `ld -v` prints the version of the LLVM in use.
+- Bitcode of Apple's `clang` for `arm64` needs Apple's libLTO: LLVM 23 does not know its method of stack probing and  
+  ends with "Unsupported stack probing method".
+- The bridge has the functions that `ld` and `libtool` of Xcode 26.6 use. `ld-classic` and the tools of cctools,  
+  such as `nm-classic` and `lipo`, use others as well and do not work with bitcode and the bridge.
+
+[The libLTO bridge](../development/lto-bridge.md) describes how it works.
 
 ## Other tools
 

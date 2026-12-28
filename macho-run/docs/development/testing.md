@@ -144,6 +144,7 @@ MACHO_RUN_ARCH=arm64 MACHO_RUN_NATIVE=1 MACHO_RUN_PREBUILT=1 tests/selftest.sh
 | `command-line.sh` | `--version` and files that are no Mach-O binary |
 | `mode.sh` | selection of native mode or Unicorn |
 | `runtime-choice.sh` | messages about a missing runtime |
+| `lto-bridge/run.sh` | [the bridge to the libLTO of the host](lto-bridge.md), without Apple's tools |
 | `native-emulate/run.sh` | emulated arm64 instructions |
 | `arm64e/run.sh` | pointer authentication |
 | `binfmt-magic.sh`, `binfmt-run.sh` | [binfmt_misc](loader/binfmt-misc.md#tests) entries |
@@ -151,5 +152,5 @@ MACHO_RUN_ARCH=arm64 MACHO_RUN_NATIVE=1 MACHO_RUN_PREBUILT=1 tests/selftest.sh
 | `dylib-tests.sh` | programs with the dylibs of GCC, compared with static links |
 | `asan/`, `asan-gcc/`, `tsan/`, `ubsan/` | [sanitizers](sanitizer-tests.md) |
 
-`make check` runs the first four, `binfmt-magic.sh` and the tests of the build tools.  
+`make check` runs the first five, `binfmt-magic.sh` and the tests of the build tools.  
 See [Testing GCC](gcc-tests.md) for the test suites of GCC.
