@@ -197,10 +197,6 @@ static pthread_mutex_t idle_m = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t idle_c = PTHREAD_COND_INITIALIZER;
 static int idle_end;
 static void* idle(void* a) {
-  sigset_t set;
-  sigemptyset(&set);
-  sigaddset(&set, SIGALRM);
-  pthread_sigmask(SIG_BLOCK, &set, NULL);
   pthread_mutex_lock(&idle_m);
   while (!idle_end)
     pthread_cond_wait(&idle_c, &idle_m);
@@ -393,6 +389,7 @@ static void fork_in_wait(void) {
 
 int main(void) {
   const char* expect = getenv("EXPECT");
+  sigset_t set, before;
   pthread_t t;
 
   if (expect && !strcmp(expect, "direct")) {
@@ -403,7 +400,12 @@ int main(void) {
 #endif
   }
   (void)count_wake;
+  // The thread inherits the mask: SIGALRM of fork_in_wait has to reach this one.
+  sigemptyset(&set);
+  sigaddset(&set, SIGALRM);
+  CHECK(pthread_sigmask(SIG_BLOCK, &set, &before) == 0);
   CHECK(pthread_create(&t, NULL, idle, NULL) == 0);
+  CHECK(pthread_sigmask(SIG_SETMASK, &before, NULL) == 0);
   handovers();
   count();
   shared_objects();
