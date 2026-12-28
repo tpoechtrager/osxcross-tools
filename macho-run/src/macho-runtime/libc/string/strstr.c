@@ -11,7 +11,7 @@ char* strstr(const char* haystack, const char* needle) {
   if (!*p)
     return (char*)haystack;
 
-  const byte* h = find_char((const byte*)haystack, *p, 0);
+  const byte* h = find_char((const byte*)haystack, *p);
 
   if (!h || !p[1])
     return (char*)h;

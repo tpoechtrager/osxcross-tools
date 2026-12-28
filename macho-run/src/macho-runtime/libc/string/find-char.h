@@ -1,24 +1,66 @@
-/* Finding a character in a string: strchr, strrchr and strstr. All loads are aligned, so none leaves the page of a byte
-   that is read, whatever it reads before the start or past the NUL. Long strings are tested four blocks at a time. */
+/* Finding a character in a string: strchr, strrchr and strstr. Apart from the first block of find_char, all loads are
+   aligned, so none leaves the page of a byte that is read, whatever it reads before the start or past the NUL. Long
+   strings are tested four blocks at a time. */
 #ifndef MRUN_STRING_FIND_CHAR_H
 #define MRUN_STRING_FIND_CHAR_H
 
 #include "vec.h"
 
+#ifdef SIMD
+/* Zero in a lane with the NUL or the character in WANT. */
+INLINE vec char_or_end(const byte* p, vec want) {
+  vec x = GET(vec, p);
+
+  return min16(x, x ^ want);
+}
+
 #ifdef __x86_64__
-/* P is 32 byte aligned. */
-static __attribute__((unused)) AVX2 const byte* char_avx2(const byte* p, byte c, int reverse, const byte* hit) {
+AVX_INLINE wide char_or_end32(const byte* p, wide want) {
+  wide x = GET(wide, p);
+
+  return min32(x, x ^ want);
+}
+
+/* Like char_base. */
+static __attribute__((unused)) AVX2 const byte* char_avx2(const byte* p, byte c) {
+  wide want = broadcast32(c);
+  unsigned off = (uintptr_t)p & 31u;
+  unsigned m = zero32(char_or_end32(p - off, want)) >> off;
+
+  if (!m) {
+    for (p += 32 - off; (uintptr_t)p & 127u; p += 32) {
+      m = zero32(char_or_end32(p, want));
+      if (m)
+        goto found;
+    }
+    for (;; p += 128) {
+      wide x = char_or_end32(p, want), y = char_or_end32(p + 32, want);
+      wide z = char_or_end32(p + 64, want), w = char_or_end32(p + 96, want);
+
+      if (zero32(min32(min32(x, y), min32(z, w)))) {
+        p += first_zero128(x, y, z, w);
+        goto done;
+      }
+    }
+  }
+found:
+  p += (unsigned)__builtin_ctz(m);
+done:
+  _mm256_zeroupper();
+  return *p == c ? p : NULL;
+}
+
+/* P is 32 byte aligned. HIT: the last C before it. */
+static __attribute__((unused)) AVX2 const byte* last_char_avx2(const byte* p, byte c, const byte* hit) {
   wide want = broadcast32(c);
 
   for (;;) {
     if (!((uintptr_t)p & 127u)) {
       for (;; p += 128) {
-        wide x = GET(wide, p), y = GET(wide, p + 32), u = GET(wide, p + 64), v = GET(wide, p + 96);
-        /* Zero in a lane with the NUL or C. */
-        wide s = min32(min32(x, x ^ want), min32(y, y ^ want));
-        wide t = min32(min32(u, u ^ want), min32(v, v ^ want));
+        wide x = char_or_end32(p, want), y = char_or_end32(p + 32, want);
+        wide z = char_or_end32(p + 64, want), w = char_or_end32(p + 96, want);
 
-        if (zero32(min32(s, t)))
+        if (zero32(min32(min32(x, y), min32(z, w))))
           break;
       }
     }
@@ -30,13 +72,8 @@ static __attribute__((unused)) AVX2 const byte* char_avx2(const byte* p, byte c,
     if (z | m) {
       if (z)
         m &= z ^ (z - 1); /* include the NUL itself when c is zero */
-      if (m) {
-        if (!reverse) {
-          hit = p + (unsigned)__builtin_ctz(m);
-          break;
-        }
+      if (m)
         hit = p + (31u - (unsigned)__builtin_clz(m));
-      }
       if (z)
         break;
     }
@@ -47,14 +84,90 @@ static __attribute__((unused)) AVX2 const byte* char_avx2(const byte* p, byte c,
 }
 #endif
 
-/* The first C in the string at P, the NUL included; with REVERSE the last one. */
-INLINE const byte* find_char(const byte* p, byte c, int reverse) {
+/* The first C in the string at P, the NUL included. */
+INLINE const byte* char_base(const byte* p, byte c) {
+  vec want = splat(c);
+  unsigned off = (uintptr_t)p & 15u;
+  lanes m = matches(char_or_end(p - off, want), 0) & ~before_lane(off);
+
+  if (m) {
+    p = p - off + first_lane(m);
+    return *p == c ? p : NULL;
+  }
+  for (p += 16 - off; (uintptr_t)p & 63u; p += 16) {
+    m = matches(char_or_end(p, want), 0);
+    if (m) {
+      p += first_lane(m);
+      return *p == c ? p : NULL;
+    }
+  }
+  for (;; p += 64) {
+    vec x = char_or_end(p, want), y = char_or_end(p + 16, want);
+    vec z = char_or_end(p + 32, want), w = char_or_end(p + 48, want);
+
+    if (matches(min16(min16(x, y), min16(z, w)), 0)) {
+      p += first_zero64(x, y, z, w);
+      return *p == c ? p : NULL;
+    }
+  }
+}
+
+#ifdef __x86_64__
+static __attribute__((noinline, unused)) const byte* char_rest(const byte* p, byte c) {
+  return mrun_has_avx2() ? char_avx2(p, c) : char_base(p, c);
+}
+#endif
+#endif
+
+/* The first C in the string at P, the NUL included. */
+INLINE const byte* find_char(const byte* p, byte c) {
+#ifdef SIMD
+  if (page_left(p) >= 16) {
+    lanes m = matches(char_or_end(p, splat(c)), 0);
+
+    if (m) {
+      p += first_lane(m);
+      return *p == c ? p : NULL;
+    }
+    p += 16;
+  }
+#ifdef __x86_64__
+  return avx2_ready() ? char_avx2(p, c) : char_rest(p, c);
+#else
+  return char_base(p, c);
+#endif
+#else
+  const word k = WORD_ONES * c;
+
+  for (; !WORD_ALIGNED(p); p++) {
+    if (*p == c)
+      return p;
+    if (!*p)
+      return NULL;
+  }
+  for (;; p += sizeof(word)) {
+    word w = *(const word*)p, x = w ^ k;
+
+    if (WORD_ZERO(w) | WORD_ZERO(x))
+      break;
+  }
+  for (;; ++p) {
+    if (*p == c)
+      return p;
+    if (!*p)
+      return NULL;
+  }
+#endif
+}
+
+/* The last C in the string at P, the NUL included. */
+INLINE const byte* find_last_char(const byte* p, byte c) {
   const byte* hit = NULL;
 
 #ifdef SIMD
   unsigned off = (uintptr_t)p & 15u;
 
-  p = (const byte*)((uintptr_t)p - off);
+  p -= off;
   for (;;) {
     vec x = GET(vec, p);
     lanes z = matches(x, 0) & ~before_lane(off);
@@ -68,11 +181,8 @@ INLINE const byte* find_char(const byte* p, byte c, int reverse) {
           return p + k;
         m &= before_lane(k);
       }
-      if (m) {
-        if (!reverse)
-          return p + first_lane(m);
+      if (m)
         hit = p + last_lane(m);
-      }
       if (z)
         return hit;
     }
@@ -80,45 +190,21 @@ INLINE const byte* find_char(const byte* p, byte c, int reverse) {
     off = 0;
 #ifdef __x86_64__
     if (!((uintptr_t)p & 31u) && mrun_has_avx2())
-      return char_avx2(p, c, reverse, hit);
+      return last_char_avx2(p, c, hit);
 #endif
     if (!((uintptr_t)p & 63u)) {
       vec want = splat(c);
 
-      for (;; p += 64) {
-        vec a = GET(vec, p), b = GET(vec, p + 16), d = GET(vec, p + 32), e = GET(vec, p + 48);
-        /* Zero in a lane with the NUL or C. */
-        vec s = min16(min16(a, a ^ want), min16(b, b ^ want));
-        vec t = min16(min16(d, d ^ want), min16(e, e ^ want));
-
-        if (matches(min16(s, t), 0))
-          break;
-      }
+      while (!matches(min16(min16(char_or_end(p, want), char_or_end(p + 16, want)),
+                            min16(char_or_end(p + 32, want), char_or_end(p + 48, want))),
+                      0))
+        p += 64;
     }
   }
 #else
-  if (!reverse) { /* a word at a time */
-    const word k = WORD_ONES * c;
-
-    for (; !WORD_ALIGNED(p); p++) {
-      if (*p == c)
-        return p;
-      if (!*p)
-        return NULL;
-    }
-    for (;; p += sizeof(word)) {
-      word w = *(const word*)p, x = w ^ k;
-
-      if (WORD_ZERO(w) | WORD_ZERO(x))
-        break;
-    }
-  }
   for (;; ++p) {
-    if (*p == c) {
+    if (*p == c)
       hit = p;
-      if (!reverse)
-        return hit;
-    }
     if (!*p)
       return hit;
   }
