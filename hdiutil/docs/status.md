@@ -27,7 +27,7 @@ Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs
 | Feature | | Notes |
 |---|---|---|
 | `verify` | ✅ | CRC-32 checksums only; all of the contents must have one |
-| `convert` of a UDIF image to `UDRO`, `UDZO`, `ULMO`, `UDBZ`, `UDRW` | ⚠️ | `UDRO` not checked on macOS |
+| `convert` of a UDIF image to `UDRO`, `UDZO`, `ULMO`, `UDBZ`, `UDRW` | ✅ | |
 | `convert` of a raw disk | ✅ | With GPT, MBR or an Apple partition map; a disk without one is not checked on macOS |
 | `convert` to `ULFO` | ✅ | Needs a build with LZFSE (`LZFSE=1`) |
 | `convert` of signed images | ⚠️ | The new image is not signed |

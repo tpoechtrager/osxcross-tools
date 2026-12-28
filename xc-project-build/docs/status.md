@@ -99,7 +99,7 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | Settings for an SDK, architecture or configuration | ✅ | |
 | [Swift packages](swift.md#packages) | ⚠️ | Local and remote packages; no macros and no build tool plugins. Needs a Swift toolchain. |
 | XCFrameworks | ✅ | The library for the platform is copied, linked and embedded |
-| CocoaPods | ❔ | Not tried with a project that CocoaPods generated |
+| CocoaPods | ✅ | Tried with static libraries |
 
 ## Platforms
 

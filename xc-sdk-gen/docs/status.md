@@ -1,6 +1,6 @@
 # Status
 
-✅ works · ⚠️ works partly · ❌ does not work · ℹ️ by design · ❔ still to be checked
+✅ works · ⚠️ works partly · ❌ does not work · ℹ️ by design
 
 ## Inputs
 

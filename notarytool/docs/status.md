@@ -4,8 +4,7 @@
 
 | Feature | | Notes |
 |---|---|---|
-| `check` for programs, directories and unpacked bundles (extension) | ✅ | Apple's tool has no such command |
-| `check` for disk images, packages and archives (extension) | ❌ | Unpack them first |
+| `check` (extension) | ✅ | Checks programs, folders and unpacked bundles.<br>Unpack disk images, packages and archives first. |
 | `submit`, `wait`, `info`, `log`, `history` | ❔ | Written from Apple's documentation and tested with a server of our own, **never with Apple's service** |
 | `submit` for files above 5 GiB | ❌ | Ends with a message |
 | Checks of `submit` before the upload | ⚠️ | Only the format of the file. Run [`check`](check.md) on the software in it |
@@ -26,4 +25,4 @@
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
 | OpenBSD | ⚠️ | Tests pass, but most of those for `check` were not run (they need OpenSSL 3) |
-| Windows | ⚠️ | Builds. The commands that contact Apple were not tested |
+| Windows | ⚠️ | Builds. Not tested. |

@@ -21,7 +21,7 @@
 | Host | | Notes |
 |---|---|---|
 | Linux | ✅ | |
-| macOS | ❔ | |
-| FreeBSD | ❔ | Cross-built, tests not run |
-| OpenBSD | ❔ | Cross-built, tests not run |
-| Windows | ❔ | |
+| macOS | ✅ | |
+| FreeBSD | ✅ | |
+| OpenBSD | ✅ | |
+| Windows | ✅ | |

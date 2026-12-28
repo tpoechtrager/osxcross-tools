@@ -1,6 +1,6 @@
 # Status
 
-✅ works · ⚠️ works partly · ❌ does not work · ℹ️ by design · ❔ still to be checked
+✅ works · ⚠️ works partly · ❌ does not work · ℹ️ by design
 
 Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 
@@ -53,7 +53,7 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | Host | | Notes |
 |---|---|---|
 | Linux | ✅ | |
-| macOS | ❔ | Tests not run |
+| macOS | ✅ | |
 | FreeBSD | ✅ | |
 | OpenBSD | ⚠️ | No extended attributes |
-| Windows | ⚠️ | Only `--nopayload` without `--scripts`, as Windows has no executable bit; run on Windows 11 |
+| Windows | ⚠️ | Only `--nopayload` without `--scripts`, as Windows has no executable bit |

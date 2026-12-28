@@ -1,6 +1,6 @@
 # Status
 
-✅ works · ⚠️ works partly · ❌ does not work · ℹ️ by design · ❔ still to be checked
+✅ works · ⚠️ works partly · ❌ does not work · ℹ️ by design
 
 The Distributions that it writes are compared with those of `productbuild` of macOS 27.
 
@@ -45,7 +45,7 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | Host | | Notes |
 |---|---|---|
 | Linux | ✅ | |
-| macOS | ❔ | Tests not run |
+| macOS | ✅ | |
 | FreeBSD | ✅ | |
 | OpenBSD | ✅ | |
-| Windows | ⚠️ | Finished packages only, no `--component`, `--root` or `--scripts`. Run on Windows 11: `--package`, `--synthesize --product`, `--distribution` with `--resources` and `--sign` |
+| Windows | ⚠️ | Finished packages only, no `--component`, `--root` or `--scripts` |
