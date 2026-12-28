@@ -105,6 +105,9 @@ fi
 if [ "$MACHO_RUN_ARCH" = armv6 ]; then
   CXXF="$CXXF -isysroot $HSYS"
   export DYLIB_LD_EXTRA="-undefined suppress -flat_namespace"
+elif ! grep -rqsw _utimensat "$SDK/usr/lib/"libSystem.B.* "$SDK/usr/lib/system"; then
+  # libc++ calls utimensat where the headers have UTIME_OMIT. An SDK for iOS 10 with newer headers has only the macro.
+  printf '#include <sys/stat.h>\n#undef UTIME_OMIT\n' >>"$CX/config/mrun-compat.h"
 fi
 CXXF="$CXXF -D_LIBCPP_BUILDING_LIBRARY -D_LIBCPP_REMOVE_TRANSITIVE_INCLUDES -D_LIBCPP_HAS_THREAD_API_PTHREAD=1"
 # libc++: every file of libcxx/src that applies to Apple platforms. new.cpp is in libc++abi (stdlib_new_delete.cpp).
