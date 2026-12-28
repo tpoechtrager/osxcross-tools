@@ -64,6 +64,9 @@ bool supportsCatalystByDefault(const std::string &productType);
 // True if xc-project-build can build targets of this product type.
 bool isSupportedProductType(const std::string &productType);
 
+// True for the product types of apps.
+bool isApplication(const std::string &productType);
+
 // The platform that the settings are for: the one of PLATFORM_NAME, or Mac
 // Catalyst.
 const sdk::Platform *getPlatform(const settings::Table &table);

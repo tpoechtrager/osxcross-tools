@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 
+#include "build/defaults.h"
 #include "exec/info-plist.h"
 
 #include <algorithm>
@@ -580,7 +581,7 @@ bool addGeneratedInfoPlistKeys(plist::Value &dict,
   // Measured for an app on iphoneos and iphonesimulator.
   const std::string platform = table.get("PLATFORM_NAME");
 
-  if (productType == "com.apple.product-type.application" &&
+  if (build::isApplication(productType) &&
       (platform == "iphoneos" || platform == "iphonesimulator"))
     return mergeKey(dict, "LSRequiresIPhoneOS", plist::makeBoolean(true),
                     error);

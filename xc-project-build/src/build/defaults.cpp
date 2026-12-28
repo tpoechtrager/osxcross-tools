@@ -234,13 +234,20 @@ const Default DylibDefaults[] = {
     {"STRIP_STYLE", "debugging"},
 };
 
+// What product types have in common.
+enum ProductTrait {
+  WRAPPER = 1,      // a bundle with WRAPPER_EXTENSION
+  FRAMEWORK = 2,    // the layout of a framework
+  DYLIB = 4,        // DylibDefaults
+  APPLICATION = 8,  // an app
+  NO_CATALYST = 16, // no Mac Catalyst unless the project asks for it
+};
+
 // One product type: the settings of its own, after those of the layout
 // that it uses.
 struct ProductType {
   const char *identifier;
-  bool wrapper;   // a bundle with WRAPPER_EXTENSION
-  bool framework; // the layout of a framework
-  bool dylib;     // DylibDefaults
+  unsigned traits; // ProductTrait
   const Default *own;
   size_t ownCount;
 };
@@ -415,29 +422,26 @@ const Default BundleFolderDefaults[] = {
 #define DEFAULTS(array) array, sizeof(array) / sizeof(array[0])
 
 const ProductType ProductTypes[] = {
-    {"com.apple.product-type.tool", false, false, false,
-     DEFAULTS(ToolDefaults)},
-    {"com.apple.product-type.library.static", false, false, false,
+    {"com.apple.product-type.tool", 0, DEFAULTS(ToolDefaults)},
+    {"com.apple.product-type.library.static", 0,
      DEFAULTS(StaticLibraryDefaults)},
-    {"com.apple.product-type.objfile", false, false, false,
-     DEFAULTS(ObjectFileDefaults)},
-    {"com.apple.product-type.library.dynamic", false, false, true,
+    {"com.apple.product-type.objfile", 0, DEFAULTS(ObjectFileDefaults)},
+    {"com.apple.product-type.library.dynamic", DYLIB,
      DEFAULTS(DynamicLibraryDefaults)},
-    {"com.apple.product-type.framework", true, true, true,
+    {"com.apple.product-type.framework", WRAPPER | FRAMEWORK | DYLIB,
      DEFAULTS(FrameworkDefaults)},
-    {"com.apple.product-type.framework.static", true, true, false,
+    {"com.apple.product-type.framework.static", WRAPPER | FRAMEWORK,
      DEFAULTS(StaticFrameworkDefaults)},
-    {"com.apple.product-type.application", true, false, false,
+    {"com.apple.product-type.application", WRAPPER | APPLICATION | NO_CATALYST,
      DEFAULTS(ApplicationDefaults)},
-    {"com.apple.product-type.bundle", true, false, false,
-     DEFAULTS(BundleDefaults)},
-    {"com.apple.product-type.app-extension", true, false, false,
+    {"com.apple.product-type.bundle", WRAPPER, DEFAULTS(BundleDefaults)},
+    {"com.apple.product-type.app-extension", WRAPPER | NO_CATALYST,
      DEFAULTS(AppExtensionDefaults)},
-    {"com.apple.product-type.extensionkit-extension", true, false, false,
+    {"com.apple.product-type.extensionkit-extension", WRAPPER | NO_CATALYST,
      DEFAULTS(ExtensionKitDefaults)},
-    {"com.apple.product-type.xpc-service", true, false, false,
+    {"com.apple.product-type.xpc-service", WRAPPER,
      DEFAULTS(XPCServiceDefaults)},
-    {UnitTestProductType, true, false, false, DEFAULTS(UnitTestDefaults)},
+    {UnitTestProductType, WRAPPER, DEFAULTS(UnitTestDefaults)},
 };
 
 #undef DEFAULTS
@@ -451,6 +455,15 @@ void pushAll(const Default (&defaults)[count], settings::Table &table) {
 void pushAll(const Default *defaults, size_t count, settings::Table &table) {
   for (size_t i = 0; i < count; ++i)
     table.push(defaults[i].name, defaults[i].value);
+}
+
+const ProductType *findProductType(const std::string &identifier) {
+  for (const ProductType &type : ProductTypes) {
+    if (identifier == type.identifier)
+      return &type;
+  }
+
+  return nullptr;
 }
 
 std::string toIdentifierPart(const std::string &name) {
@@ -503,19 +516,17 @@ std::string getSwiftLanguageVersion(const std::string &setting) {
 }
 
 bool isSupportedProductType(const std::string &productType) {
-  for (const ProductType &type : ProductTypes) {
-    if (productType == type.identifier)
-      return true;
-  }
+  return findProductType(productType) != nullptr;
+}
 
-  return false;
+bool isApplication(const std::string &productType) {
+  const ProductType *type = findProductType(productType);
+  return type && (type->traits & APPLICATION);
 }
 
 bool supportsCatalystByDefault(const std::string &productType) {
-  return isSupportedProductType(productType) &&
-         productType != "com.apple.product-type.application" &&
-         productType != "com.apple.product-type.app-extension" &&
-         productType != "com.apple.product-type.extensionkit-extension";
+  const ProductType *type = findProductType(productType);
+  return type && !(type->traits & NO_CATALYST);
 }
 
 void pushProductTypeDefaults(const std::string &productType,
@@ -542,28 +553,24 @@ void pushProductTypeDefaults(const std::string &productType,
                  supportsCatalystByDefault(productType) ? "YES" : "NO");
   }
 
-  for (const ProductType &type : ProductTypes) {
-    if (productType != type.identifier)
-      continue;
-
-    if (type.wrapper) {
+  if (const ProductType *type = findProductType(productType)) {
+    if (type->traits & WRAPPER) {
       if (std::string(platform.name) != "macosx")
         table.push("SHALLOW_BUNDLE", "YES");
 
       pushAll(WrapperDefaults, table);
 
-      if (type.framework)
+      if (type->traits & FRAMEWORK)
         pushAll(FrameworkLayoutDefaults, table);
     }
 
-    if (type.dylib)
+    if (type->traits & DYLIB)
       pushAll(DylibDefaults, table);
 
-    pushAll(type.own, type.ownCount, table);
+    pushAll(type->own, type->ownCount, table);
 
     // A Mac Catalyst app also finds frameworks next to Contents/MacOS.
-    if (*platform.variant &&
-        productType == "com.apple.product-type.application")
+    if (*platform.variant && (type->traits & APPLICATION))
       table.push("LD_RUNPATH_SEARCH_PATHS", "@loader_path/../Frameworks");
 
     if (productType == UnitTestProductType)
@@ -571,8 +578,6 @@ void pushProductTypeDefaults(const std::string &productType,
                  std::string("$(inherited) @loader_path/") +
                      (std::string(platform.name) == "macosx" ? "../" : "") +
                      "Frameworks");
-
-    break;
   }
 
   // Measured: an aggregate target and a bundle without INSTALL_PATH are

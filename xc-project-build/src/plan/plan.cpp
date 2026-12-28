@@ -2175,8 +2175,7 @@ struct Planner {
     // The host app lists the extensions and services that it embeds for
     // the privacy files. A framework with XPC services does not.
     if ((getSuffix(source) == "appex" || getSuffix(source) == "xpc") &&
-        util::startsWith(table.get("PRODUCT_TYPE"),
-                         "com.apple.product-type.application"))
+        build::isApplication(table.get("PRODUCT_TYPE")))
       embeddedFrameworks.push_back(copied);
 
     if (getSuffix(source) != "framework") {
@@ -2352,8 +2351,7 @@ struct Planner {
   // must have a device in common.
   void checkProductDevices(const std::string &path) {
     if (!checksDevices || isSimulator() ||
-        !util::startsWith(table.get("PRODUCT_TYPE"),
-                          "com.apple.product-type.application"))
+        !build::isApplication(table.get("PRODUCT_TYPE")))
       return;
 
     Step &step = addStep("CheckProductDevices", getTitlePath(path));
@@ -2397,9 +2395,11 @@ struct Planner {
   bool takesSanitizerLibraries() const {
     const std::string type = table.get("PRODUCT_TYPE");
 
-    for (const char *name : {"application", "app-extension",
-                             "extensionkit-extension", "xpc-service",
-                             "bundle.unit-test"}) {
+    if (build::isApplication(type))
+      return true;
+
+    for (const char *name : {"app-extension", "extensionkit-extension",
+                             "xpc-service", "bundle.unit-test"}) {
       if (type == std::string("com.apple.product-type.") + name)
         return true;
     }
@@ -2412,7 +2412,7 @@ struct Planner {
   // by default.
   void addSanitizerRunpath(const settings::Table &archTable,
                            settings::Table &linkTable) const {
-    if (table.get("PRODUCT_TYPE") != "com.apple.product-type.application" ||
+    if (!build::isApplication(table.get("PRODUCT_TYPE")) ||
         (getSanitizers(archTable).empty() &&
          !archTable.isYes("ENABLE_ADDRESS_SANITIZER")))
       return;
@@ -2789,8 +2789,7 @@ struct Planner {
   std::string findAppIcon(const std::string &catalog) const {
     const std::string name = table.get("ASSETCATALOG_COMPILER_APPICON_NAME");
 
-    if (name.empty() || !util::startsWith(table.get("PRODUCT_TYPE"),
-                                          "com.apple.product-type.application"))
+    if (name.empty() || !build::isApplication(table.get("PRODUCT_TYPE")))
       return std::string();
 
     return findIconSet(catalog, name);
@@ -2939,8 +2938,7 @@ struct Planner {
 
     std::string appIcon;
 
-    if (util::startsWith(table.get("PRODUCT_TYPE"),
-                         "com.apple.product-type.application"))
+    if (build::isApplication(table.get("PRODUCT_TYPE")))
       appIcon = table.get("ASSETCATALOG_COMPILER_APPICON_NAME");
 
     appIconPlist = util::joinPath(table.get("TARGET_TEMP_DIR"),
