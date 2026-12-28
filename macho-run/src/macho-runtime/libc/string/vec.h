@@ -9,6 +9,9 @@
 
 #define INLINE static inline __attribute__((always_inline, unused))
 typedef unsigned char byte;
+/* A jump to a function with the same parameters, so that the caller needs no stack frame. Without it Clang calls the
+   function when it sees that the result is a parameter of the caller. */
+#define TAIL_CALL __attribute__((musttail)) return
 /* From here on a copy or a fill writes past the caches (x86). */
 #define NT_LIMIT ((size_t)64 * 1024 * 1024)
 
@@ -30,7 +33,9 @@ typedef unsigned char byte;
 #define AVX2 __attribute__((target("avx2"), noinline))
 #define AVX_INLINE static inline __attribute__((target("avx2"), always_inline, unused))
 typedef byte wide __attribute__((vector_size(32), aligned(1), may_alias));
-int mrun_has_avx2(void); /* cpu-x86_64.c */
+/* cpu-x86_64.c */
+int mrun_has_avx2(void);
+extern unsigned mrun_avx2_state __attribute__((visibility("hidden")));
 #endif
 
 #ifdef SIMD
@@ -161,6 +166,12 @@ INLINE size_t page_left(const void* p) {
 }
 
 #ifdef __x86_64__
+/* mrun_has_avx2() without a call, so that the function that asks needs no stack frame. It is also 0 before the first
+   mrun_has_avx2(): then the function for the other case asks that. */
+INLINE int avx2_ready(void) {
+  return __atomic_load_n(&mrun_avx2_state, __ATOMIC_RELAXED) == 2;
+}
+
 AVX_INLINE unsigned mask32(wide flags) {
   return (unsigned)_mm256_movemask_epi8((__m256i)flags);
 }

@@ -63,7 +63,7 @@ INLINE void stream_fill(byte* d, byte c, size_t n) {
 #endif
 
 /* More than 128 bytes. */
-static __attribute__((unused)) void set_base(byte* d, byte c, size_t n) {
+INLINE void set_base(byte* d, byte c, size_t n) {
   vec x = splat(c);
   byte* last = d + n - 64;
 
@@ -83,15 +83,21 @@ static __attribute__((unused)) void set_base(byte* d, byte c, size_t n) {
 }
 
 #ifdef __x86_64__
-/* More than 128 bytes. */
-static __attribute__((unused)) AVX2 void set_avx2(byte* d, byte c, size_t n) {
+AVX_INLINE void fill128(byte* d, wide x) {
+  PUT(wide, d, x);
+  PUT(wide, d + 32, x);
+  PUT(wide, d + 64, x);
+  PUT(wide, d + 96, x);
+}
+
+/* More than 128 bytes. Returns DST. */
+static __attribute__((unused)) AVX2 void* set_avx2(void* dst, int c, size_t n) {
+  byte* d = dst;
   __m256i x = _mm256_set1_epi8((char)c);
 
   if (n <= 256) {
-    for (unsigned j = 0; j < 128; j += 32) {
-      PUT(wide, d + j, (wide)x);
-      PUT(wide, d + n - 128 + j, (wide)x);
-    }
+    fill128(d, (wide)x);
+    fill128(d + n - 128, (wide)x);
   } else if (n >= NT_LIMIT) {
     size_t lead = (-(uintptr_t)d) & 63u;
 
@@ -107,21 +113,26 @@ static __attribute__((unused)) AVX2 void set_avx2(byte* d, byte c, size_t n) {
     _mm_sfence();
     set_small(d, c, n);
   } else {
-    byte* last = d + n - 64;
+    byte* last = d + n - 128;
 
     PUT(wide, d, (wide)x);
-    PUT(wide, d + 32, (wide)x);
-    d += 64 - ((uintptr_t)d & 63u);
-    while (d < last) {
-      PUT(wide, d, (wide)x);
-      PUT(wide, d + 32, (wide)x);
-      d += 64;
-    }
-    PUT(wide, last, (wide)x);
-    PUT(wide, last + 32, (wide)x);
+    for (d += 32 - ((uintptr_t)d & 31u); d < last; d += 128)
+      fill128(d, (wide)x);
+    fill128(last, (wide)x);
   }
   _mm256_zeroupper();
+  return dst;
 }
+
+/* More than 128 bytes. Returns DST. */
+static __attribute__((noinline, unused)) void* set_large(void* dst, int c, size_t n) {
+  if (mrun_has_avx2())
+    return set_avx2(dst, c, n);
+  set_base(dst, (byte)c, n);
+  return dst;
+}
+#else
+#define set_large set_base
 #endif
 #endif /* SIMD */
 
@@ -135,12 +146,7 @@ INLINE void fill_bytes(byte* d, byte c, size_t n) {
     fill64(d, x);
     fill64(d + n - 64, x);
   } else {
-#ifdef __x86_64__
-    if (mrun_has_avx2())
-      set_avx2(d, c, n);
-    else
-#endif
-      set_base(d, c, n);
+    set_large(d, c, n);
   }
 #else
   while (n && !WORD_ALIGNED(d)) {

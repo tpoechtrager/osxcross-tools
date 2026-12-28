@@ -6,19 +6,23 @@
 
 #ifdef SIMD
 #ifdef __x86_64__
-/* S is 32 byte aligned. A group of 128 bytes that is 128 byte aligned does not cross a page: the group is tested as
-   a whole, then the byte is located. */
+/* A group of 128 bytes that is 128 byte aligned does not cross a page: the group is tested as a whole, then the byte is
+   located. */
 static __attribute__((unused)) AVX2 size_t length_avx2(const byte* s) {
   size_t i = 0;
+  unsigned off = (uintptr_t)s & 31u;
+  unsigned m = zero32(GET(wide, s - off)) >> off;
 
-  while ((uintptr_t)(s + i) & 127u) {
-    unsigned m = zero32(GET(wide, s + i));
-
+  if (m) {
+    i = (unsigned)__builtin_ctz(m);
+    goto done;
+  }
+  for (i = 32 - off; (uintptr_t)(s + i) & 127u; i += 32) {
+    m = zero32(GET(wide, s + i));
     if (m) {
       i += (unsigned)__builtin_ctz(m);
       goto done;
     }
-    i += 32;
   }
   for (;; i += 128) {
     const byte* p = s + i;
@@ -28,21 +32,13 @@ static __attribute__((unused)) AVX2 size_t length_avx2(const byte* s) {
     if (!zero32(min32(min32(a, b), min32(c, d))))
       continue;
 
-    unsigned m = zero32(a);
+    uint64_t z = zero32(a) | (uint64_t)zero32(b) << 32;
 
-    if (!m) {
-      m = zero32(b);
-      i += 32;
+    if (!z) {
+      z = zero32(c) | (uint64_t)zero32(d) << 32;
+      i += 64;
     }
-    if (!m) {
-      m = zero32(c);
-      i += 32;
-    }
-    if (!m) {
-      m = zero32(d);
-      i += 32;
-    }
-    i += (unsigned)__builtin_ctz(m);
+    i += (unsigned)__builtin_ctzll(z);
     break;
   }
 done:
@@ -52,7 +48,7 @@ done:
 #endif
 #endif
 
-INLINE size_t string_length(const byte* s) {
+INLINE size_t length_base(const byte* s) {
   size_t i = 0;
 
 #ifdef SIMD
@@ -69,17 +65,6 @@ INLINE size_t string_length(const byte* s) {
       return k;
     i = 16 - ((uintptr_t)s & 15u);
   }
-#ifdef __x86_64__
-  if ((uintptr_t)(s + i) & 31u) {
-    unsigned k = zero_index(GET(vec, s + i));
-
-    if (k < 16)
-      return i + k;
-    i += 16;
-  }
-  if (mrun_has_avx2())
-    return i + length_avx2(s + i);
-#endif
   while ((uintptr_t)(s + i) & 63u) {
     unsigned k = zero_index(GET(vec, s + i));
 
@@ -116,6 +101,26 @@ INLINE size_t string_length(const byte* s) {
   while (!(z = WORD_ZERO(*(const word*)(s + i))))
     i += sizeof(word);
   return i + WORD_FIRST(z);
+#endif
+}
+
+#ifdef __x86_64__
+static __attribute__((noinline)) size_t length_rest(const byte* s) {
+  return mrun_has_avx2() ? length_avx2(s) : length_base(s);
+}
+#endif
+
+INLINE size_t string_length(const byte* s) {
+#ifdef __x86_64__
+  if (page_left(s) >= 16) {
+    unsigned k = zero_index(GET(vec, s));
+
+    if (k < 16)
+      return k;
+  }
+  return avx2_ready() ? length_avx2(s) : length_rest(s);
+#else
+  return length_base(s);
 #endif
 }
 

@@ -78,6 +78,62 @@ static void fills(void) {
     }
 }
 
+/* Every length up to 320 at every offset from a multiple of 64, with the bytes next to the destination: one copy or fill
+   near the start of the pages, one near their end. */
+static void offsets(void) {
+  char *s = guarded(), *d = guarded();
+
+  for (size_t i = 0; i < SIZE; i++)
+    s[i] = (char)(i * 13 + (i >> 8));
+  for (size_t off = 0; off < 64; off++)
+    for (size_t n = 0; n <= 320; n++)
+      for (int end = 0; end < 2; end++) {
+        size_t from = (off * 5 + n) % 64;
+        char* p = end ? s + SIZE - n - from : s + from;
+        char* t = end ? d + SIZE - n - off : d + off;
+        size_t before = end || off > 8 ? 8 : off, after = !end || off > 8 ? 8 : off;
+
+        for (int fill = 0; fill < 2; fill++) {
+          for (size_t i = 0; i < before + n + after; i++)
+            t[i - before] = 0x5a;
+          CHECK((fill ? OPAQUE(memset)(t, (int)n | 0x81, n) : OPAQUE(memcpy)(t, p, n)) == t);
+          if (fill) {
+            size_t bad = 0;
+
+            for (size_t i = 0; i < n; i++)
+              bad += t[i] != (char)(n | 0x81);
+            CHECK(!bad);
+          } else {
+            SAME(t, p, n);
+          }
+          for (size_t i = 0; i < before; i++)
+            CHECK(t[i - before] == 0x5a);
+          for (size_t i = 0; i < after; i++)
+            CHECK(t[n + i] == 0x5a);
+        }
+      }
+
+  /* Longer ones, with overlaps in both directions. */
+  for (size_t n = 700; n < 20000; n += n / 7)
+    for (long by = -200; by <= 200; by += 1 + (by & 7)) {
+      size_t at = 300 + n % 64;
+
+      for (size_t i = 0; i < n + 600; i++)
+        d[i] = s[i];
+      OPAQUE(memmove)(d + at + by, d + at, n);
+      SAME(d, s, at + by);
+      SAME(d + at + by, s + at, n);
+      SAME(d + at + by + n, s + at + by + n, 600 - at - by);
+      OPAQUE(memset)(d + at, 0, n);
+
+      size_t zeros = 0;
+
+      while (!d[at + zeros] && zeros < n)
+        zeros++;
+      CHECK(zeros == n);
+    }
+}
+
 typedef void pattern_fn(void*, const void*, size_t);
 
 static void patterns(void) {
@@ -308,6 +364,7 @@ static void large(void) {}
 static void run_checks(void) {
   moves();
   fills();
+  offsets();
   patterns();
   compares();
   searches();

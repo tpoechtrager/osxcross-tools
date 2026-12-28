@@ -69,9 +69,9 @@ INLINE void stream_move(byte* d, const byte* s, size_t n) {
 }
 #endif
 
-/* More than 128 bytes. Whole blocks are copied in address order; only the last 65 to 128 bytes use overlapping
-   accesses, after the loop has stopped. */
-static __attribute__((unused)) void move_base(byte* d, const byte* s, size_t n) {
+/* More than 128 bytes. The loop writes aligned blocks. The bytes before and after them are in registers before its first
+   store and are written last. */
+INLINE void move_base(byte* d, const byte* s, size_t n) {
 #ifdef X86
   if (n >= NT_LIMIT && disjoint(d, s, n)) {
     stream_move(d, s, n);
@@ -79,33 +79,34 @@ static __attribute__((unused)) void move_base(byte* d, const byte* s, size_t n) 
   }
 #endif
   if (backward(d, s, n)) {
-    if (n > 256) {
-      size_t tail = ((uintptr_t)d + n) & 15u;
+    vec a = GET(vec, s), b = GET(vec, s + 16);
+    vec c = GET(vec, s + 32), e = GET(vec, s + 48);
+    vec last = GET(vec, s + n - 16);
+    size_t i = n - 1 - (((uintptr_t)d + n - 1) & 15u);
 
-      n -= tail;
-      move_small(d + n, s + n, tail);
-    }
-    while (n > 128) {
-      n -= 64;
-      move64(d + n, s + n);
-    }
+    for (; i > 64; i -= 64)
+      move64(d + i - 64, s + i - 64);
+    PUT(vec, d, a);
+    PUT(vec, d + 16, b);
+    PUT(vec, d + 32, c);
+    PUT(vec, d + 48, e);
+    PUT(vec, d + n - 16, last);
   } else {
-    if (n > 256) {
-      size_t head = (-(uintptr_t)d) & 15u;
+    const byte* t = s + n - 64;
+    vec first = GET(vec, s);
+    vec a = GET(vec, t), b = GET(vec, t + 16);
+    vec c = GET(vec, t + 32), e = GET(vec, t + 48);
+    size_t i = 16 - ((uintptr_t)d & 15u);
 
-      move_small(d, s, head);
-      d += head;
-      s += head;
-      n -= head;
-    }
-    while (n > 128) {
-      move64(d, s);
-      d += 64;
-      s += 64;
-      n -= 64;
-    }
+    for (; i < n - 64; i += 64)
+      move64(d + i, s + i);
+    d += n - 64;
+    PUT(vec, d, a);
+    PUT(vec, d + 16, b);
+    PUT(vec, d + 32, c);
+    PUT(vec, d + 48, e);
+    PUT(vec, d + 64 - n, first);
   }
-  move_medium(d, s, n);
 }
 
 #ifdef __x86_64__
@@ -119,51 +120,12 @@ AVX_INLINE void move128_avx(byte* d, const byte* s) {
   PUT(wide, d + 96, e);
 }
 
-/* More than 128 bytes. */
-static __attribute__((unused)) AVX2 void move_avx2(byte* d, const byte* s, size_t n) {
-  if (n >= NT_LIMIT && disjoint(d, s, n)) {
-    size_t lead = (-(uintptr_t)d) & 63u;
+/* More than 128 bytes, like move_base. Returns DST. */
+static AVX2 void* move_avx2(void* dst, const void* src, size_t n) {
+  byte* d = dst;
+  const byte* s = src;
 
-    move_small(d, s, lead);
-    d += lead;
-    s += lead;
-    n -= lead;
-    while (n >= 64) {
-      _mm256_stream_si256((__m256i*)d, (__m256i)GET(wide, s));
-      _mm256_stream_si256((__m256i*)(d + 32), (__m256i)GET(wide, s + 32));
-      d += 64;
-      s += 64;
-      n -= 64;
-    }
-    _mm_sfence();
-    move_small(d, s, n);
-  } else {
-    if (n > 256) {
-      if (backward(d, s, n)) {
-        size_t tail = ((uintptr_t)d + n) & 31u;
-
-        n -= tail;
-        move_small(d + n, s + n, tail);
-        while (n > 256) {
-          n -= 128;
-          move128_avx(d + n, s + n);
-        }
-      } else {
-        size_t head = (-(uintptr_t)d) & 31u;
-
-        move_small(d, s, head);
-        d += head;
-        s += head;
-        n -= head;
-        while (n > 256) {
-          move128_avx(d, s);
-          d += 128;
-          s += 128;
-          n -= 128;
-        }
-      }
-    }
-    /* 129 to 256 bytes remain. Snapshot both ends before storing. */
+  if (n <= 256) {
     const byte* t = s + n - 128;
     byte* u = d + n - 128;
     wide a = GET(wide, s), b = GET(wide, s + 32);
@@ -179,10 +141,59 @@ static __attribute__((unused)) AVX2 void move_avx2(byte* d, const byte* s, size_
     PUT(wide, u + 32, g);
     PUT(wide, u + 64, h);
     PUT(wide, u + 96, k);
+  } else if (backward(d, s, n)) {
+    wide a = GET(wide, s), b = GET(wide, s + 32);
+    wide c = GET(wide, s + 64), e = GET(wide, s + 96);
+    wide last = GET(wide, s + n - 32);
+    size_t i = n - 1 - (((uintptr_t)d + n - 1) & 31u);
+
+    for (; i > 128; i -= 128)
+      move128_avx(d + i - 128, s + i - 128);
+    PUT(wide, d, a);
+    PUT(wide, d + 32, b);
+    PUT(wide, d + 64, c);
+    PUT(wide, d + 96, e);
+    PUT(wide, d + n - 32, last);
+  } else if (n < NT_LIMIT || !disjoint(d, s, n)) {
+    const byte* t = s + n - 128;
+    byte* u = d + n - 128;
+    wide first = GET(wide, s);
+    wide a = GET(wide, t), b = GET(wide, t + 32);
+    wide c = GET(wide, t + 64), e = GET(wide, t + 96);
+    size_t i = 32 - ((uintptr_t)d & 31u);
+
+    for (; i < n - 128; i += 128)
+      move128_avx(d + i, s + i);
+    PUT(wide, u, a);
+    PUT(wide, u + 32, b);
+    PUT(wide, u + 64, c);
+    PUT(wide, u + 96, e);
+    PUT(wide, d, first);
+  } else {
+    size_t lead = (-(uintptr_t)d) & 63u, i = lead;
+
+    move_small(d, s, lead);
+    for (; n - i >= 64; i += 64) {
+      _mm256_stream_si256((__m256i*)(d + i), (__m256i)GET(wide, s + i));
+      _mm256_stream_si256((__m256i*)(d + i + 32), (__m256i)GET(wide, s + i + 32));
+    }
+    _mm_sfence();
+    move_small(d + i, s + i, n - i);
   }
   _mm256_zeroupper();
+  return dst;
 }
 #endif
+
+/* More than 128 bytes. Returns DST. */
+static __attribute__((noinline)) void* move_large(void* dst, const void* src, size_t n) {
+#ifdef __x86_64__
+  if (mrun_has_avx2())
+    return move_avx2(dst, src, n);
+#endif
+  move_base(dst, src, n);
+  return dst;
+}
 #endif /* SIMD */
 
 void* mrun_memmove(void* dst, const void* src, size_t n) {
@@ -196,11 +207,10 @@ void* mrun_memmove(void* dst, const void* src, size_t n) {
     move_medium(d, s, n);
   } else if (d != s) {
 #ifdef __x86_64__
-    if (mrun_has_avx2())
-      move_avx2(d, s, n);
-    else
+    if (avx2_ready())
+      TAIL_CALL move_avx2(dst, src, n);
 #endif
-      move_base(d, s, n);
+    TAIL_CALL move_large(dst, src, n);
   }
 #else
   /* ARMv6: words only when both addresses have the same alignment. */

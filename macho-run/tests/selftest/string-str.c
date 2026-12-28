@@ -124,6 +124,23 @@ static void two_strings(char* a, char* b, size_t len) {
   }
 }
 
+/* Every length up to 320 at every offset from a multiple of 64. The string ends near the end of the pages, or starts near
+   their start with NULs before it and characters after its NUL. */
+static void offsets(char* a) {
+  for (size_t off = 0; off < 64; off++)
+    for (size_t len = 0; len <= 320; len++)
+      for (int end = 0; end < 2; end++) {
+        char* s = end ? a + SIZE - 1 - off - len : a + off;
+
+        for (size_t i = 0; i < off; i++)
+          s[end ? len + 1 + i : i - off] = end ? 'y' : 0;
+        for (size_t i = 0; i < len; i++)
+          s[i] = 'a';
+        s[len] = 0;
+        CHECK(OPAQUE(strlen)(s) == len);
+      }
+}
+
 static void needles(char* a, char* b) {
   for (int round = 0; round < 2500; round++) {
     size_t n = rnd() % (round % 16 ? 100 : 900), m = rnd() % ((round & 1) ? 24 : 300);
@@ -211,6 +228,7 @@ static void run_checks(void) {
       CHECK(!r || r + 1 < s + len);
     }
 
+  offsets(a);
   needles(a, b);
   long_strings(a, d);
 }
