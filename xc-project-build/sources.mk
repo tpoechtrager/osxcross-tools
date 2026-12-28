@@ -37,6 +37,10 @@ LIB_SRCS = \
   plan/resources.cpp \
   xcframework/xcframework.cpp \
   xcframework/create.cpp \
+  package/manifest.cpp \
+  package/swiftpm.cpp \
+  package/translate.cpp \
+  package/packages.cpp \
   exec/info-plist.cpp \
   exec/resources.cpp \
   exec/builtin.cpp \

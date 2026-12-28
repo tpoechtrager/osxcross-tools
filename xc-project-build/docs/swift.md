@@ -2,6 +2,7 @@
 
 - [Requirements](#requirements)
 - [Targets](#targets)
+- [Packages](#packages)
 - [Swift with other languages](#swift-with-other-languages)
 - [Modules](#modules)
 - [Module interfaces](#module-interfaces)
@@ -29,6 +30,36 @@ The programs use the Swift libraries of the system. The deployment target must b
 or later, and macOS 12 or iOS 15 or later for code with `async`.  
 For an older one, the build stops before it compiles anything, unless the compiler has the files  
 that it needs for those systems, as Apple's does.
+
+## Packages
+
+The Swift packages of a project are built with it: local packages, remote packages from a git  
+repository, and the packages that they depend on. Xcode's `Package.resolved` of the project or  
+workspace is used and updated.
+
+`swift package` of the Swift toolchain resolves the packages and reads their manifests. It is the  
+`swift` next to `SWIFT_EXEC`, or the one that `xcrun -f swift` finds. Without one, the packages are  
+left out with a warning. `git` fetches the repositories and never asks for a password.
+
+**`Package.swift` is a program, and resolving runs it.** SwiftPM on Linux runs it without a sandbox,  
+so it can read and write whatever you can. Build only packages that you trust.
+
+Their targets are built as targets of the project, with its configuration, platform and  
+architectures. The package products are in the products directory: libraries as `lib<Target>.a`,  
+dynamic products as frameworks in `PackageFrameworks`, and resources as `<Package>_<Target>.bundle`,  
+which `Bundle.module` finds. A dynamic product is embedded into an app only if the project has an  
+*Embed Frameworks* phase with it, as with Xcode. A binary target is used as an  
+[XCFramework](status.md#projects-and-packages).
+
+Not supported:
+
+- Macros and build tool plugins.
+- C++ interoperability of Swift targets.
+- Packages from a package registry.
+- Versioned Core Data models in the resources of a package.
+- `Bundle.module` for C and Objective-C targets (a warning).
+- Importing a Swift target of a package into Objective-C.
+- `-list` and `-showBuildSettings` do not resolve the packages.
 
 ## Swift with other languages
 

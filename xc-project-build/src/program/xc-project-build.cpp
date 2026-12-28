@@ -33,6 +33,7 @@
 #include "common/base/util/build-info.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "package/packages.h"
 #include "exec/archive.h"
 #include "exec/executor.h"
 #include "exporting/export.h"
@@ -123,6 +124,14 @@ void printHelp(std::ostream &out, const std::string &name) {
          "                             platform=<platform>[,arch=<arch>]\n"
          "                             [,variant=Mac Catalyst]\n"
          "  -xcconfig <file>           more build settings\n"
+         "  -resolvePackageDependencies\n"
+         "                             resolve the Swift packages\n"
+         "  -clonedSourcePackagesDirPath <path>\n"
+         "                             where the Swift packages are checked "
+         "out\n"
+         "  -disableAutomaticPackageResolution\n"
+         "                             use the versions of Package.resolved\n"
+         "  -skipPackageUpdates        do not fetch the repositories again\n"
          "  -archivePath <path>        where archive writes the archive\n"
          "  -exportArchive             sign the app of -archivePath again\n"
          "                             for distribution, with\n"
@@ -932,6 +941,51 @@ void printTargetWarnings(const std::vector<exec::Target> &targets) {
   std::cout << std::flush;
 }
 
+// The packages of the container, before anything that refers to targets.
+bool loadPackages(const Options &options, project::Container &container) {
+  if (!package::hasPackages(container))
+    return true;
+
+  package::LoadOptions load;
+  const char *home = getenv("HOME");
+  std::string derivedData = options.derivedDataPath;
+
+  if (derivedData.empty())
+    derivedData = util::joinPath(
+        home ? home : "", "Library/Developer/Xcode/DerivedData/" +
+                              build::getDerivedDataName(container.path));
+
+  load.sourcePackagesDir = options.clonedSourcePackagesDirPath.empty()
+                               ? derivedData + "/SourcePackages"
+                               : options.clonedSourcePackagesDirPath;
+
+  if (load.sourcePackagesDir[0] != '/')
+    load.sourcePackagesDir =
+        util::getRealPath(".") + "/" + load.sourcePackagesDir;
+
+  for (const auto &setting : options.settings) {
+    if (setting.first == "SWIFT_EXEC")
+      load.swiftExec = setting.second;
+  }
+
+  load.onlyResolvedVersions = options.disableAutomaticPackageResolution;
+  load.skipUpdates = options.skipPackageUpdates;
+  load.resolveOnly =
+      options.resolvePackageDependencies && options.actions.empty();
+  std::vector<std::string> warnings;
+  std::string error;
+  const bool done =
+      package::load(container, load, std::cout, warnings, error);
+
+  for (const std::string &warning : warnings)
+    std::cerr << warning << std::endl;
+
+  if (!done)
+    printError(error);
+
+  return done;
+}
+
 // Apple's xcodebuild refuses to start a build that it cannot sign: ad hoc
 // on a device platform, or with an identity but without a team on any
 // platform, also with CODE_SIGN_STYLE = Manual. It prints the error to
@@ -1504,6 +1558,13 @@ int run(int argc, char **argv) {
 
   if (builds && !checkXCConfig(options.xcconfig, container))
     return FAILED;
+
+  if ((builds || options.resolvePackageDependencies) &&
+      !loadPackages(options, container))
+    return FAILED;
+
+  if (options.resolvePackageDependencies && options.actions.empty())
+    return SUCCEEDED;
 
   Selection selection;
 

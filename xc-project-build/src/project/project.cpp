@@ -163,23 +163,6 @@ bool isFileReferenceType(const std::string &isa) {
          isa == "PBXFileSystemSynchronizedRootGroup";
 }
 
-// Types that the model keeps only as Objects. They are known, so they are
-// not reported.
-bool isOtherKnownType(const std::string &isa) {
-  static const char *const Types[] = {
-      "XCSwiftPackageProductDependency",
-      "XCRemoteSwiftPackageReference",
-      "XCLocalSwiftPackageReference",
-  };
-
-  for (const char *type : Types) {
-    if (isa == type)
-      return true;
-  }
-
-  return false;
-}
-
 void readFileReference(const Object &object, Project &project) {
   const plist::Value &fields = object.fields;
   FileReference &ref = project.fileReferences[object.id];
@@ -322,6 +305,26 @@ void readItemProxy(const Object &object, Project &project) {
   proxy.remoteInfo = getString(fields, "remoteInfo");
 }
 
+void readPackageReference(const Object &object, bool remote,
+                          Project &project) {
+  const plist::Value &fields = object.fields;
+  PackageReference &reference = project.packageReferences[object.id];
+  reference.id = object.id;
+  reference.remote = remote;
+  reference.location =
+      getString(fields, remote ? "repositoryURL" : "relativePath");
+
+  if (remote)
+    reference.requirement = getStringMap(fields, "requirement");
+}
+
+void readPackageProduct(const Object &object, Project &project) {
+  PackageProduct &product = project.packageProducts[object.id];
+  product.id = object.id;
+  product.productName = getString(object.fields, "productName");
+  product.package = getString(object.fields, "package");
+}
+
 void readBuildRule(const Object &object, Project &project) {
   const plist::Value &fields = object.fields;
   BuildRule &rule = project.buildRules[object.id];
@@ -376,6 +379,7 @@ void readRoot(const plist::Value &fields, Project &project) {
   project.projectDirPath = getString(fields, "projectDirPath");
   project.projectRoot = getString(fields, "projectRoot");
   project.targets = getStrings(fields, "targets");
+  project.packageReferenceIDs = getStrings(fields, "packageReferences");
   project.attributes = fields["attributes"];
 
   for (const plist::Value &entry : fields["projectReferences"].values) {
@@ -412,13 +416,19 @@ bool readObject(const Object &object, Project &project) {
     readItemProxy(object, project);
   else if (isa == "PBXBuildRule")
     readBuildRule(object, project);
+  else if (isa == "XCRemoteSwiftPackageReference")
+    readPackageReference(object, /*remote=*/true, project);
+  else if (isa == "XCLocalSwiftPackageReference")
+    readPackageReference(object, /*remote=*/false, project);
+  else if (isa == "XCSwiftPackageProductDependency")
+    readPackageProduct(object, project);
   else if (isa == "PBXNativeTarget")
     readTarget(object, NATIVE, project);
   else if (isa == "PBXAggregateTarget")
     readTarget(object, AGGREGATE, project);
   else if (isa == "PBXLegacyTarget")
     readTarget(object, LEGACY, project);
-  else if (isa != "PBXProject" && !isOtherKnownType(isa))
+  else if (isa != "PBXProject")
     return false;
 
   return true;

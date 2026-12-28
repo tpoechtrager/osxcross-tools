@@ -45,6 +45,10 @@ It [creates an XCFramework](xcframeworks.md#creating-an-xcframework).
 | `-enableThreadSanitizer YES\|NO` | Build with ThreadSanitizer. |
 | `-enableUndefinedBehaviorSanitizer YES\|NO` | Build with UndefinedBehaviorSanitizer. |
 | `-derivedDataPath <path>` | Put the products and intermediate files of a scheme into this directory, unless [the project has its own](#derived-data). |
+| `-resolvePackageDependencies` | Resolve the [Swift packages](swift.md#packages). Without a build action, nothing is built. |
+| `-clonedSourcePackagesDirPath <path>` | Where packages are checked out. The default is `SourcePackages` in the derived data. |
+| `-disableAutomaticPackageResolution` | Use the versions of `Package.resolved` and fail if they do not fit. `-onlyUsePackageVersionsFromResolvedFile` is the same. |
+| `-skipPackageUpdates` | Do not fetch the repositories of the packages again. |
 | `-archivePath <path>` | Write the archive of the `archive` action to this path. It needs `-scheme`. |
 | `-exportArchive` | [Export an archive](exporting.md) instead of building. |
 | `-exportPath <directory>`, `-exportOptionsPlist <file>` | Where the export goes, and its options. |

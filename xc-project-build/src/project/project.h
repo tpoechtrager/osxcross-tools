@@ -189,6 +189,26 @@ struct TargetDependency {
   std::string targetProxy;
   std::string productRef;
   std::vector<std::string> platformFilters;
+  // The path of the project of a Swift package that has the target; empty
+  // for a dependency within the project.
+  std::string packageProject;
+};
+
+// XCRemoteSwiftPackageReference or XCLocalSwiftPackageReference.
+struct PackageReference {
+  std::string id;
+  bool remote;
+  std::string location; // repositoryURL, or relativePath to the project
+  // The requirement of a remote package: kind, minimumVersion,
+  // maximumVersion, version, branch, revision.
+  std::map<std::string, std::string> requirement;
+};
+
+// XCSwiftPackageProductDependency.
+struct PackageProduct {
+  std::string id;
+  std::string productName;
+  std::string package; // the PackageReference, empty for a local folder
 };
 
 // PBXContainerItemProxy: an object in this or another project.
@@ -237,6 +257,10 @@ struct Target {
   std::string buildArgumentsString;
   std::string buildWorkingDirectory;
   bool passBuildSettingsInEnvironment;
+  // List settings that are added at the end of those of the project, as
+  // "NAME" or "NAME[condition=value]" and the items: what a consumer of Swift
+  // packages needs.
+  std::vector<std::pair<std::string, std::vector<std::string>>> addedSettings;
 };
 
 // An entry of projectReferences: another .xcodeproj whose products this
@@ -264,9 +288,12 @@ struct Project {
   std::string projectRoot;
   std::vector<std::string> targets; // in the order of the project
   std::vector<ProjectReference> projectReferences;
+  std::vector<std::string> packageReferenceIDs; // of the PBXProject
   plist::Value attributes;
 
   std::map<std::string, Object> objects;
+  std::map<std::string, PackageReference> packageReferences;
+  std::map<std::string, PackageProduct> packageProducts;
   std::map<std::string, FileReference> fileReferences;
   std::map<std::string, BuildFile> buildFiles;
   std::map<std::string, SyncExceptionSet> syncExceptionSets;

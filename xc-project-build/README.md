@@ -14,7 +14,7 @@ for these platforms:
 - visionOS (device and simulator)
 
 The code can be C, C++, Objective-C, Objective-C++ or assembly, also written by lex and yacc.  
-[Swift](docs/swift.md) can be built too, for macOS and iOS. Metal is **not** supported.
+[Swift](docs/swift.md) can be built too, for macOS and iOS, with [Swift packages](docs/swift.md#packages). Metal is **not** supported.
 
 ## Status
 

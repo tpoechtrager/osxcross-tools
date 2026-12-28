@@ -58,6 +58,11 @@ struct Options {
   std::string threadSanitizer;
   std::string undefinedBehaviorSanitizer;
   std::string derivedDataPath;
+  // Swift packages.
+  std::string clonedSourcePackagesDirPath;
+  bool resolvePackageDependencies = false;
+  bool disableAutomaticPackageResolution = false;
+  bool skipPackageUpdates = false;
   std::string archivePath;
   // -compileCommands (extension): the compilation database to write.
   std::string compileCommands;

@@ -1,0 +1,167 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+// Swift packages, with a fake 'swift package' that copies a workspace state
+// and the manifests of the project packages into place: the local package
+// Pkg (a C target, a Swift target with resources, a dynamic product) and the
+// remote package dep.
+
+#include <string>
+#include <vector>
+
+#include <pwd.h>
+#include <unistd.h>
+
+#include "common/base/util/file.h"
+#include "harness/program.h"
+#include "harness/sdk.h"
+#include "harness/toolchain.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+typedef std::vector<std::string> Args;
+
+const char *const State =
+    "{\"object\":{\"dependencies\":["
+    "{\"packageRef\":{\"identity\":\"pkg\",\"kind\":\"fileSystem\","
+    "\"location\":\"@DIR@/Pkg\"},\"state\":{\"name\":\"fileSystem\"},"
+    "\"subpath\":\"pkg\"},"
+    "{\"packageRef\":{\"identity\":\"dep\",\"kind\":\"remoteSourceControl\","
+    "\"location\":\"https://example.invalid/dep.git\"},\"state\":{\"name\":"
+    "\"sourceControlCheckout\",\"checkoutState\":{\"version\":\"1.0.0\"}},"
+    "\"subpath\":\"dep\"}]},\"version\":7}";
+
+// The fake swift next to the fake xcrun. It writes each call into the tool
+// log.
+void makeFakeSwift(const std::string &bin) {
+  REQUIRE(ut::writeFile(
+      bin + "/swift",
+      "#!/bin/sh\n"
+      "echo \"swift $*\" >> '" + harness::toolLog() + "'\n"
+      "[ \"$2\" = dump-package ] && { cat dump.json; exit 0; }\n"
+      "scratch=$3\n"
+      "if [ -n \"$FAKE_RESOLVE_ERROR\" ]; then\n"
+      "  echo \"error: $FAKE_RESOLVE_ERROR\" >&2; exit 1\n"
+      "fi\n"
+      "mkdir -p \"$scratch/checkouts\"\n"
+      "cp -R \"$FAKE_PROJECT/dep\" \"$scratch/checkouts/dep\"\n"
+      "sed \"s|@DIR@|$FAKE_PROJECT|g\" \"$FAKE_PROJECT/state.json\" "
+      "> \"$scratch/workspace-state.json\"\n"
+      "[ -f Package.resolved ] || cp \"$FAKE_PROJECT/pins.json\" "
+      "Package.resolved\n",
+      0755));
+}
+
+ut::RunResult run(const std::string &dir, const Args &args,
+                  const Args &env = {}) {
+  const std::string bin = ut::tmpDir() + "/bin";
+
+  if (!util::pathExists(bin)) {
+    REQUIRE(harness::makeFakeToolchain() == bin);
+    makeFakeSwift(bin);
+  }
+
+  REQUIRE(ut::writeFile(dir + "/state.json", State));
+  const struct passwd *user = getpwuid(getuid());
+  REQUIRE(user);
+  Args environment = {"PATH=" + bin + ":/usr/bin:/bin",
+                      std::string("USER=") + user->pw_name,
+                      "FAKE_PROJECT=" + dir};
+  environment.insert(environment.end(), env.begin(), env.end());
+  return harness::runProgram(args, dir, environment);
+}
+
+Args scheme(const Args &more) {
+  Args args = {"-project",         "App.xcodeproj", "-scheme", "App",
+               "-derivedDataPath", "DD",            "ARCHS=arm64"};
+  args.insert(args.end(), more.begin(), more.end());
+  return args;
+}
+
+const char *const Resolved =
+    "/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/"
+    "Package.resolved";
+
+} // unnamed namespace
+
+TEST("targets of Swift packages are built and linked") {
+  REQUIRE(util::removeTree(harness::toolLog()));
+  const std::string dir = harness::copyProject("packages");
+  const ut::RunResult result = run(dir, scheme({"build"}));
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  CHECK_CONTAINS(result.out, "Resolve Package Graph");
+  CHECK_CONTAINS(result.out, "  Dep: https://example.invalid/dep.git @ 1.0.0");
+  CHECK(util::isRegularFile(dir + std::string(Resolved)));
+
+  const std::string log = harness::readToolLog("clang");
+  CHECK_CONTAINS(log, "-force_load " + dir + "/DD/Build/Products/Debug/"
+                      "libCLib.a");
+  CHECK_CONTAINS(log, "libLib.a");
+  CHECK_CONTAINS(log, "libDep.a");
+  CHECK_CONTAINS(log, "-framework Dyn");
+  CHECK_CONTAINS(log, "PackageFrameworks");
+  CHECK_CONTAINS(harness::readToolLog("swiftc"), "-package-name pkg");
+  CHECK_CONTAINS(harness::readToolLog("swiftc"), "SWIFT_PACKAGE");
+  CHECK(util::isRegularFile(
+      dir + "/DD/Build/Products/Debug/App.app/Contents/Resources/"
+            "Pkg_Lib.bundle/Contents/Resources/data.txt"));
+}
+
+TEST("-resolvePackageDependencies only resolves") {
+  REQUIRE(util::removeTree(harness::toolLog()));
+  const std::string dir = harness::copyProject("packages");
+  const ut::RunResult result =
+      run(dir, scheme({"-resolvePackageDependencies"}));
+  REQUIRE(result.exitCode == 0);
+  CHECK_CONTAINS(result.out, "Resolved source packages:");
+  CHECK_EQ(harness::readToolLog("clang"), "");
+  CHECK_CONTAINS(result.out, "resolved source packages: Dep, Pkg");
+}
+
+TEST("-disableAutomaticPackageResolution needs a Package.resolved") {
+  const std::string dir = harness::copyProject("packages");
+  const ut::RunResult result = run(
+      dir, scheme({"-disableAutomaticPackageResolution", "build"}));
+  CHECK(result.exitCode != 0);
+  CHECK_CONTAINS(result.err, "a resolved file is required when automatic "
+                             "dependency resolution is disabled");
+}
+
+TEST("a failure of SwiftPM ends the build with its message") {
+  const std::string dir = harness::copyProject("packages");
+  const ut::RunResult result =
+      run(dir, scheme({"build"}), {"FAKE_RESOLVE_ERROR=no such version"});
+  CHECK(result.exitCode != 0);
+  CHECK_CONTAINS(result.err, "Could not resolve package dependencies");
+  CHECK_CONTAINS(result.err, "no such version");
+}
+
+TEST("a target with a build tool plugin stops the build") {
+  const std::string dir = harness::copyProject("packages");
+  util::Bytes data;
+  REQUIRE(util::readRegularFile(dir + "/dep/dump.json", data));
+  std::string dump(data.begin(), data.end());
+  const std::string::size_type at =
+      dump.find("\"name\":\"Dep\",\"packageAccess\"");
+  REQUIRE(at != std::string::npos);
+  dump.insert(at, "\"pluginUsages\":[{\"plugin\":[\"Generate\",null]}],");
+  REQUIRE(ut::writeFile(dir + "/dep/dump.json", dump));
+
+  const ut::RunResult result = run(dir, scheme({"build"}));
+  CHECK(result.exitCode != 0);
+  CHECK_CONTAINS(result.err, "uses a build tool plugin, which is not "
+                             "supported");
+}

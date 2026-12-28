@@ -48,6 +48,21 @@ std::string getSortKey(const settings::Assignment &assignment) {
   return key;
 }
 
+// The settings that the Swift packages of a target need, after those of the
+// project, which keep their values.
+void pushAddedSettings(const project::Target &target, settings::Table &table) {
+  for (const auto &setting : target.addedSettings) {
+    settings::Assignment assignment;
+
+    if (!settings::parseKey(setting.first, /*xcconfig=*/false, assignment))
+      continue;
+
+    assignment.value = "$(inherited) " + settings::joinList(setting.second);
+    assignment.origin = "of a Swift package";
+    table.push(assignment);
+  }
+}
+
 // Pushes the build settings of a configuration in project.pbxproj; arrays
 // become lists.
 void pushBuildSettings(const plist::Value &buildSettings,
@@ -584,6 +599,8 @@ bool makeOwnSettings(const project::Project &project,
   // An aggregate target has no product to search for headers in.
   if (!target.productType.empty())
     pushImplicitSettings(table);
+
+  pushAddedSettings(target, table);
 
   if (result.haveSDK)
     pushSDKSettings(result.sdk, table);

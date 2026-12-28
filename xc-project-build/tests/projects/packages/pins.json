@@ -1,0 +1,1 @@
+{"pins":[{"identity":"dep","kind":"remoteSourceControl","location":"https://example.invalid/dep.git","state":{"revision":"0123456789012345678901234567890123456789","version":"1.0.0"}}],"version":2}

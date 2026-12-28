@@ -134,6 +134,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       value = &options.xcconfig;
     else if (arg == "-derivedDataPath")
       value = &options.derivedDataPath;
+    else if (arg == "-clonedSourcePackagesDirPath")
+      value = &options.clonedSourcePackagesDirPath;
     else if (arg == "-archivePath")
       value = &options.archivePath;
     else if (arg == "-exportPath")
@@ -181,7 +183,19 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     std::string name;
     std::string settingValue;
 
-    if (arg == "-alltargets")
+    // Plugins and macros of packages are not run, so there is nothing to
+    // validate.
+    if (arg == "-skipPackagePluginValidation" || arg == "-skipMacroValidation")
+      continue;
+
+    if (arg == "-resolvePackageDependencies")
+      options.resolvePackageDependencies = true;
+    else if (arg == "-disableAutomaticPackageResolution" ||
+             arg == "-onlyUsePackageVersionsFromResolvedFile")
+      options.disableAutomaticPackageResolution = true;
+    else if (arg == "-skipPackageUpdates")
+      options.skipPackageUpdates = true;
+    else if (arg == "-alltargets")
       options.allTargets = true;
     else if (arg == "-list")
       options.list = true;

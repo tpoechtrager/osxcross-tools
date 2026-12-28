@@ -97,7 +97,7 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | Code coverage of the test action of a scheme | ✅ | also in builds with the scheme, as in Xcode |
 | Configurations, `.xcconfig` files | ✅ | |
 | Settings for an SDK, architecture or configuration | ✅ | |
-| Swift packages | ❌ | left out, with a warning. A build fails only if the code uses them. |
+| [Swift packages](swift.md#packages) | ⚠️ | local and remote packages; no macros and no build tool plugins. Needs a Swift toolchain. |
 | XCFrameworks | ✅ | the library for the platform is copied, linked and embedded |
 | CocoaPods | ❔ | not tried with a project that CocoaPods generated |
 
@@ -189,7 +189,7 @@ The options that work are in [Options](options.md). Any other option ends with `
 | `-exportArchive` | ⚠️ | manual signing, nothing is uploaded, see [Exporting](exporting.md) |
 | `-exportNotarizedApp`, `-exportLocalizations`, `-importLocalizations` | ❌ | |
 | `-create-xcframework` | ✅ | not with `-archive` and `.bcsymbolmap` |
-| `-resolvePackageDependencies` | ❌ | |
+| `-resolvePackageDependencies`, `-clonedSourcePackagesDirPath`, `-disableAutomaticPackageResolution`, `-skipPackageUpdates` | ✅ | see [Packages](swift.md#packages) |
 | `-resultBundlePath`, `-testPlan` and the other test options | ❌ | |
 
 ## Hosts

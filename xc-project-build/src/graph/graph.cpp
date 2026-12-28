@@ -73,6 +73,18 @@ struct Builder {
     return Key(found.project, found.target);
   }
 
+  Key findInProject(const std::string &path,
+                    const std::string &targetID) const {
+    for (const project::Project &project : projects) {
+      auto target = project.targetObjects.find(targetID);
+
+      if (project.path == path && target != project.targetObjects.end())
+        return Key(&project, &target->second);
+    }
+
+    return Key(nullptr, nullptr);
+  }
+
   // The target whose product a file reference is, else the first target of
   // the projects with a product of that file name.
   Key findProductOwner(const project::Project &from,
@@ -113,7 +125,10 @@ struct Builder {
       Key found(nullptr, nullptr);
       auto target = project.targetObjects.find(dependency->second.target);
 
-      if (target != project.targetObjects.end())
+      if (!dependency->second.packageProject.empty())
+        found = findInProject(dependency->second.packageProject,
+                              dependency->second.target);
+      else if (target != project.targetObjects.end())
         found = Key(&project, &target->second);
       else if (!dependency->second.targetProxy.empty())
         found = findByProxy(project, dependency->second.targetProxy);
