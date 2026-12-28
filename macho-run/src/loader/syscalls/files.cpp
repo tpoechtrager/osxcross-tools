@@ -557,6 +557,13 @@ void Syscalls::sysFileops(uint64_t r0) {
       }
 
       ok = ftruncate((int)fd, off) == 0;
+
+      // Darwin ignores a new size of a device that is open for writing, Linux refuses it.
+      if (!ok && errno == EINVAL && off >= 0 && fstat((int)fd, &st) == 0 && S_ISCHR(st.st_mode)) {
+        ok = (fcntl((int)fd, F_GETFL) & O_ACCMODE) != O_RDONLY;
+        errno = EINVAL;
+      }
+
       m.filesCut();
       break;
     }

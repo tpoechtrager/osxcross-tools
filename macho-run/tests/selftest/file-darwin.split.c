@@ -1,6 +1,6 @@
 //--- file-darwin.c
 /* File calls that behave differently on Darwin and Linux: a bad path pointer, lseek with SEEK_HOLE and SEEK_DATA, link
-   and lchmod on a symbolic link, realpath and pathconf. The .expected file is the output on macOS 27. */
+   and lchmod on a symbolic link, realpath, pathconf, ftruncate and fsync. The .expected file is the output on macOS 27. */
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -77,6 +77,19 @@ int main(void) {
   printf("realpath NULL: %d %d\n", realpath(NULL, NULL) != NULL, errno == EINVAL);
   printf("pathconf %ld %ld\n", pathconf(".", _PC_CASE_PRESERVING), pathconf(".", _PC_NAME_CHARS_MAX));
 
+  /* Devices, a pipe and a new size or a flush. */
+  int null = open("/dev/null", O_RDWR), reading = open("/dev/null", O_RDONLY), ends[2];
+
+  pipe(ends);
+  result("ftruncate /dev/null", ftruncate(null, 100));
+  result("ftruncate /dev/null, negative", ftruncate(null, -1));
+  result("ftruncate /dev/null, read-only", ftruncate(reading, 100));
+  result("ftruncate pipe", ftruncate(ends[1], 100));
+  result("fsync /dev/null", fsync(null));
+  result("fsync pipe", fsync(ends[1]));
+  result("F_FULLFSYNC /dev/null", fcntl(null, F_FULLFSYNC));
+  result("F_FULLFSYNC pipe", fcntl(ends[1], F_FULLFSYNC));
+
   unlink("hardlink");
   unlink("symlink");
   unlink("sparse");
@@ -116,3 +129,11 @@ realpath d/: found /d
 realpath sparse/: found /sparse
 realpath NULL: 0 1
 pathconf 1 255
+ftruncate /dev/null: 0 
+ftruncate /dev/null, negative: -1 Invalid argument
+ftruncate /dev/null, read-only: -1 Invalid argument
+ftruncate pipe: -1 Invalid argument
+fsync /dev/null: 0 
+fsync pipe: -1 Invalid argument
+F_FULLFSYNC /dev/null: -1 Operation not supported by device
+F_FULLFSYNC pipe: -1 Bad file descriptor

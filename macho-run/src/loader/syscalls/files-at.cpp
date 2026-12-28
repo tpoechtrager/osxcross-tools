@@ -686,6 +686,14 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
       ok = machine.unlocked([&] { return count == 2 ? fcntl(fd, F_FULLFSYNC) : fsync(fd); }) == 0;
 #else
       ok = machine.unlocked([&] { return count == 1 ? fdatasync(fd) : fsync(fd); }) == 0;
+
+      // Linux refuses devices such as /dev/null, Darwin has nothing to do for them.
+      struct stat st;
+
+      if (!ok && errno == EINVAL && fstat(fd, &st) == 0) {
+        ok = S_ISCHR(st.st_mode);
+        errno = EINVAL;
+      }
 #endif
       break;
     }
@@ -1084,6 +1092,11 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
       if (fcntl(fd, F_FULLFSYNC) < 0) {
 #else
       if (machine.unlocked([&] { return fsync(fd); }) < 0) {
+        struct stat st;
+
+        if (errno == EINVAL && fstat(fd, &st) == 0) {
+          return fail(S_ISCHR(st.st_mode) ? ENODEV : EBADF);
+        }
 #endif
         return fail(errno);
       }
