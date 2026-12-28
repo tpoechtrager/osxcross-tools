@@ -84,7 +84,7 @@ int main(void) {
       CHECK(max >= 1ull << 36 && max <= 0x800000000000ull);
 #endif
     else
-      CHECK(max == 1ull << 32);
+      CHECK(max == (mach_vm_address_t)(1ull << 32)); /* 32 bits below iOS 5.0 */
   }
 #endif
   if (!max)

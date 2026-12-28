@@ -1,3 +1,4 @@
+#include <mach/vm_types.h>
 #include <mrun-ptrauth.h>
 #include <stddef.h>
 #include <string.h>
@@ -91,10 +92,8 @@ int vm_msync(port_t task, u32 addr, u32 size, int flags) {
   return r == 0 ? 0 : r == -12 ? 1 : 4; /* KERN_INVALID_ADDRESS, KERN_INVALID_ARGUMENT */
 }
 
-/* The mach_vm_* variants take 64-bit addresses and sizes, also in 32-bit programs. */
-typedef unsigned long long u64;
-
-int mach_vm_allocate(port_t task, u64* addr, u64 size, int flags) {
+/* The mach_vm_* variants take 64-bit addresses and sizes, also in 32-bit programs, but not below iOS 5.0. */
+int mach_vm_allocate(port_t task, mach_vm_address_t* addr, mach_vm_size_t size, int flags) {
   u32 a = (u32)*addr;
   int r;
 
@@ -106,11 +105,11 @@ int mach_vm_allocate(port_t task, u64* addr, u64 size, int flags) {
   return r;
 }
 
-int mach_vm_deallocate(port_t task, u64 addr, u64 size) {
+int mach_vm_deallocate(port_t task, mach_vm_address_t addr, mach_vm_size_t size) {
   return vm_deallocate(task, (u32)addr, (u32)size);
 }
 
-int mach_vm_protect(port_t task, u64 addr, u64 size, int set_maximum, int prot) {
+int mach_vm_protect(port_t task, mach_vm_address_t addr, mach_vm_size_t size, int set_maximum, int prot) {
   return vm_protect(task, (u32)addr, (u32)size, set_maximum, prot);
 }
 

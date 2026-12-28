@@ -15,7 +15,7 @@
 #include <mach/mach.h>
 
 /* <mach/mach_vm.h> of the iOS SDKs refuses to be included. */
-typedef uint64_t address64;
+typedef mach_vm_address_t address64; /* 32 bits below iOS 5.0 */
 kern_return_t mach_vm_read_overwrite(vm_map_t, address64, address64, address64, address64*);
 kern_return_t mach_vm_write(vm_map_t, address64, vm_offset_t, mach_msg_type_number_t);
 kern_return_t mach_vm_region(vm_map_t, address64*, address64*, vm_region_flavor_t, vm_region_info_t,
@@ -70,7 +70,7 @@ int main(void) {
   mach_port_t t; kern_return_t k=task_for_pid(mach_task_self(), getpid(), &t); printf("task_for_pid self %d %d\n", k, t==mach_task_self());
   k=task_for_pid(mach_task_self(), 1, &t); printf("task_for_pid 1 %d\n", k);
   address64 ad=(address64)a; char out[4]={0}; address64 got=0;
-  k=mach_vm_read_overwrite(mach_task_self(), ad, 3, (address64)out, &got); printf("read %d %llu %d\n", k, got, !memcmp(out,a,3));
+  k=mach_vm_read_overwrite(mach_task_self(), ad, 3, (address64)out, &got); printf("read %d %llu %d\n", k, (unsigned long long)got, !memcmp(out,a,3));
   k=mach_vm_read_overwrite(mach_task_self(), 16, 3, (address64)out, &got); printf("read bad %d\n", k);
   k=mach_vm_write(mach_task_self(), ad, (vm_offset_t)"xy", 2); printf("write %d %c%c\n", k, a[0], a[1]);
   k=mach_vm_write(mach_task_self(), 16, (vm_offset_t)"xy", 2); printf("write bad %d\n", k);
@@ -80,7 +80,7 @@ int main(void) {
   bi.protection &= ~VM_PROT_EXECUTE;
 #endif
   printf("region %d in %d prot %d max %d off %d\n", k, q<=ad && ad<q+sz, bi.protection, bi.max_protection, bi.offset==0);
-  q=~0ull-0x100000; k=mach_vm_region(mach_task_self(), &q, &sz, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&bi, &c, &obj); printf("region end %d\n", k);
+  q=~(address64)0-0x100000; k=mach_vm_region(mach_task_self(), &q, &sz, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&bi, &c, &obj); printf("region end %d\n", k);
   unlink("oc_f"); unlink("oc_l"); unlink("oc_p");
   chdir("/");
   rmdir(dir);

@@ -1,6 +1,7 @@
 /* mach_vm_region_recurse and vm_region_recurse_64: the mappings of the program as the loader sees them (with
    --native the mappings of the helper process that runs it, see src/loader/syscalls/vm-region.cpp). There are no
    submaps and no shared cache: every region has depth 0. The counters of resident, shared and dirty pages are 0. */
+#include <mach/vm_types.h>
 #include <stdint.h>
 #include <string.h>
 #include <unistd.h>
@@ -92,9 +93,18 @@ static int region(port_t task, uint64_t* addr, uint64_t* size, unsigned* depth, 
   return KERN_OK;
 }
 
-int mach_vm_region_recurse(port_t task, uint64_t* addr, uint64_t* size, unsigned* depth, int* info,
+/* mach_vm_address_t and mach_vm_size_t have 32 bits below iOS 5.0, else 64. */
+int mach_vm_region_recurse(port_t task, mach_vm_address_t* addr, mach_vm_size_t* size, unsigned* depth, int* info,
                            unsigned* count) {
-  return region(task, addr, size, depth, info, count);
+  uint64_t a = *addr, s;
+  int r = region(task, &a, &s, depth, info, count);
+
+  if (r == KERN_OK) {
+    *addr = a;
+    *size = s;
+  }
+
+  return r;
 }
 
 /* vm_address_t and vm_size_t: 32 or 64 bit, as the architecture. */
@@ -125,8 +135,8 @@ struct basic_info_64 {
 
 enum { BASIC_INFO_64 = 9, COUNT_BASIC_64 = sizeof(struct basic_info_64) / 4 };
 
-int mach_vm_region(port_t task, uint64_t* addr, uint64_t* size, int flavor, int* info, unsigned* count,
-                   port_t* object) {
+static int basic_region(port_t task, uint64_t* addr, uint64_t* size, int flavor, int* info, unsigned* count,
+                        port_t* object) {
   struct submap_short_info s;
   struct basic_info_64 b;
   unsigned depth = 0, n = COUNT_SHORT;
@@ -150,11 +160,24 @@ int mach_vm_region(port_t task, uint64_t* addr, uint64_t* size, int flavor, int*
   return KERN_OK;
 }
 
+int mach_vm_region(port_t task, mach_vm_address_t* addr, mach_vm_size_t* size, int flavor, int* info, unsigned* count,
+                   port_t* object) {
+  uint64_t a = *addr, s;
+  int r = basic_region(task, &a, &s, flavor, info, count, object);
+
+  if (r == KERN_OK) {
+    *addr = a;
+    *size = s;
+  }
+
+  return r;
+}
+
 /* vm_address_t and vm_size_t, as for vm_region_recurse_64. */
 int vm_region_64(port_t task, unsigned long* addr, unsigned long* size, int flavor, int* info, unsigned* count,
                  port_t* object) {
   uint64_t a = *addr, s;
-  int r = mach_vm_region(task, &a, &s, flavor, info, count, object);
+  int r = basic_region(task, &a, &s, flavor, info, count, object);
 
   if (r == KERN_OK) {
     if (a != (unsigned long)a)
@@ -191,7 +214,8 @@ int mrun_vm_accessible(uint64_t addr, uint64_t size, int prot) {
   return 1;
 }
 
-int mach_vm_read_overwrite(port_t task, uint64_t addr, uint64_t size, uint64_t data, uint64_t* out_size) {
+int mach_vm_read_overwrite(port_t task, mach_vm_address_t addr, mach_vm_size_t size, mach_vm_address_t data,
+                           mach_vm_size_t* out_size) {
   if (task != mach_task_self_)
     return KERN_INVALID_ARGUMENT;
   if (!mrun_vm_accessible(addr, size, 1) || !mrun_vm_accessible(data, size, 2))
@@ -201,7 +225,7 @@ int mach_vm_read_overwrite(port_t task, uint64_t addr, uint64_t size, uint64_t d
   return KERN_OK;
 }
 
-int mach_vm_write(port_t task, uint64_t addr, uintptr_t data, unsigned size) {
+int mach_vm_write(port_t task, mach_vm_address_t addr, uintptr_t data, unsigned size) {
   if (task != mach_task_self_)
     return KERN_INVALID_ARGUMENT;
   if (!mrun_vm_accessible(addr, size, 2) || !mrun_vm_accessible(data, size, 1))
