@@ -129,7 +129,7 @@ public:
                uint64_t filesize, bool guest_writes) override;
 
   bool mapCopy(uint64_t addr, uint64_t size, int prot, const uint8_t* init, size_t n) override {
-    return mapInit(addr, size, prot, init, n);
+    return mapInit(addr, size, prot, init, n, false, false);
   }
 
   bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override;
@@ -147,7 +147,8 @@ public:
   bool writable(uint64_t addr, uint64_t size) const override;
 
   uint8_t* hostPtr(uint64_t addr, size_t n, bool write) override;
-  bool mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen, bool shared = false);
+  bool mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen, bool shared = false,
+               bool populate = true);
   bool discard(uint64_t addr, uint64_t size) override;
 
   uint64_t lowestAddress() const override;

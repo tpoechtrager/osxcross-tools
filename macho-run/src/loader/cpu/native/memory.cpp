@@ -162,9 +162,10 @@ bool NativeCpu::vacant(uint64_t addr, uint64_t size) const {
 }
 
 // map, with INITLEN bytes at INIT as the contents. The kernel copies them into the pages of the memfd (pwrite) and
-// the mmap maps the pages that exist in one call. Writing through the mapping takes a page fault for every page.
+// the mmap maps the pages that exist in one call. Writing through the mapping takes a page fault for every page. Not with
+// POPULATE false, for contents that the loader hardly touches afterwards.
 bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen,
-                        bool shared) {
+                        bool shared, bool populate) {
   uint64_t end = addr + size;
 
   if (!vacant(addr, size)) {
@@ -198,7 +199,8 @@ bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* i
   void* p = MAP_FAILED;
 
   if (ok) {
-    p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED | (initlen ? POPULATE : 0), mem->fd, (off_t)off);
+    const int flags = MAP_SHARED | (initlen && populate ? POPULATE : 0);
+    p = mmap(nullptr, size, PROT_READ | PROT_WRITE, flags, mem->fd, (off_t)off);
   }
 
   if (p == MAP_FAILED) {
