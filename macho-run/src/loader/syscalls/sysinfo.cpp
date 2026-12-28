@@ -408,7 +408,7 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
       return;
     }
 
-    machine.setRet(m.write(buf, &version, sizeof version) ? (int64_t)sizeof version : fail);
+    machine.setRet(m.store(buf, &version, sizeof version) ? (int64_t)sizeof version : fail);
     return;
   }
 
@@ -527,7 +527,7 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
     }
 
     size_t n = std::min<uint64_t>(size, sizeof h);
-    machine.setRet(m.write(buf, &h, n) ? (int64_t)n : fail);
+    machine.setRet(m.store(buf, &h, n) ? (int64_t)n : fail);
     return;
   }
 
@@ -557,7 +557,7 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
     rows.push_back(mrun_cpu_ticks{0, 0, 0, 0});
 #endif
     size_t n = std::min<size_t>(rows.size(), size / sizeof(mrun_cpu_ticks));
-    machine.setRet(m.write(buf, rows.data(), n * sizeof(mrun_cpu_ticks)) ? (int64_t)n : fail);
+    machine.setRet(m.store(buf, rows.data(), n * sizeof(mrun_cpu_ticks)) ? (int64_t)n : fail);
     return;
   }
 
@@ -663,7 +663,7 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
     p.nice = 0x100;
     snprintf(p.comm, sizeof p.comm, "macho-run");
 #endif
-    machine.setRet(m.write(buf, &p, sizeof p) ? (int64_t)sizeof p : fail);
+    machine.setRet(m.store(buf, &p, sizeof p) ? (int64_t)sizeof p : fail);
     return;
   }
 

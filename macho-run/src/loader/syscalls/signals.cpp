@@ -1472,7 +1472,7 @@ void Signals::syscall(uint64_t num) {
         memcpy(b + ws, &act[sig].mask, 4);
         memcpy(b + ws + 4, &fl, 4);
 
-        if (!mem.write(r2, b, ws + 8)) {
+        if (!mem.store(r2, b, ws + 8)) {
           m.setRet(-D_EFAULT);
           return;
         }
@@ -1538,9 +1538,8 @@ void Signals::syscall(uint64_t num) {
         t.mask &= ~UNBLOCKABLE;
       }
 
-      if (r2 && !mem.write(r2, &old, 4)) {
-        m.setRet(-D_EFAULT);
-        return;
+      if (r2) {
+        mem.store(r2, &old, 4); // Darwin ignores a failure
       }
 
       if (t.mask != old) {
@@ -1557,7 +1556,7 @@ void Signals::syscall(uint64_t num) {
 
       collectHost();
       s = procPending | t.pending;
-      m.setRet(mem.write(r0, &s, 4) ? 0 : -D_EFAULT);
+      m.setRet(mem.store(r0, &s, 4) ? 0 : -D_EFAULT);
       return;
     }
 
@@ -1652,7 +1651,7 @@ void Signals::syscall(uint64_t num) {
         memcpy(b + ws, &t.altSize, ws);
         memcpy(b + 2 * ws, &fl, 4);
 
-        if (!mem.write(r1, b, 2 * ws + 4)) {
+        if (!mem.store(r1, b, 2 * ws + 4)) {
           m.setRet(-D_EFAULT);
           return;
         }
@@ -1726,7 +1725,7 @@ void Signals::syscall(uint64_t num) {
         memcpy(b + tv, &lsec, ws);
         memcpy(b + tv + ws, &lu, 4);
 
-        if (!mem.write(outAddr, b, 2 * tv)) {
+        if (!mem.store(outAddr, b, 2 * tv)) {
           m.setRet(-D_EFAULT);
           return;
         }

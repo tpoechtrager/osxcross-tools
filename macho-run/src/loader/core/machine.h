@@ -156,7 +156,7 @@ public:
 
     // The call has written the first K bytes. False: EFAULT.
     bool filled(size_t k) {
-      return p || !k || m.write(addr, copy.data(), k);
+      return p || !k || m.store(addr, copy.data(), k);
     }
 
   private:

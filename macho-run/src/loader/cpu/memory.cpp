@@ -25,6 +25,12 @@ void Memory::mustWrite(uint64_t addr, const void* buf, size_t n) {
   }
 }
 
+void Memory::mustStore(uint64_t addr, const void* buf, size_t n) {
+  if (n && !store(addr, buf, n)) {
+    throw ProgramAddressFault(EXIT_INTERNAL, fmt("a system call cannot write to 0x%llx", (unsigned long long)addr));
+  }
+}
+
 Bytes Memory::readBytes(uint64_t addr, size_t n) {
   Bytes b(n);
   mustRead(addr, b.mutableData(), n);

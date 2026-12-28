@@ -341,7 +341,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
 
         r = doGet(path, fd, attr, buf.empty() ? nullptr : buf.data(), buf.size(), nofollow);
 
-        if (r > 0 && a[2] && !m.write(a[2], buf.data(), (size_t)r)) {
+        if (r > 0 && a[2] && !m.store(a[2], buf.data(), (size_t)r)) {
           r = -EFault;
         }
       } else if (op == EXTRAS_SETXATTR) {
@@ -369,7 +369,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
         } else if (names.size() > a[2]) {
           r = -ERange;
         } else {
-          r = m.write(a[1], names.data(), names.size()) ? (int64_t)names.size() : -EFault;
+          r = m.store(a[1], names.data(), names.size()) ? (int64_t)names.size() : -EFault;
         }
       }
 
@@ -405,7 +405,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
         } else {
           size_t n = strlen(buf) + 1;
 
-          r = n <= a[2] && m.write(a[1], buf, n) ? 0 : -ERange;
+          r = n <= a[2] && m.store(a[1], buf, n) ? 0 : -ERange;
         }
       }
 
@@ -423,7 +423,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
         r = -fileError(errno);
       } else {
         termiosToDarwin(t, d);
-        r = m.write(a[1], &d, sizeof d) ? 0 : -EFault;
+        r = m.store(a[1], &d, sizeof d) ? 0 : -EFault;
       }
 
       break;
@@ -507,7 +507,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
 
       r = (int64_t)data.size();
 
-      if (a[0] && data.size() <= a[1] && !m.write(a[0], data.data(), data.size())) {
+      if (a[0] && data.size() <= a[1] && !m.store(a[0], data.data(), data.size())) {
         r = -EFault;
       }
 
@@ -564,7 +564,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
       } else {
         uint32_t id[2] = {cred.uid, cred.gid};
 
-        r = m.write(a[1], id, sizeof id) ? 0 : -EFault;
+        r = m.store(a[1], id, sizeof id) ? 0 : -EFault;
       }
 
       break;

@@ -181,7 +181,7 @@ int64_t hostInterfaces(Memory& mem, uint64_t buf, uint64_t size) {
 
   size_t need = records.size() * sizeof(Record);
 
-  if (need && need <= size && !mem.write(buf, records.data(), need)) {
+  if (need && need <= size && !mem.store(buf, records.data(), need)) {
     return -socketError(EFAULT);
   }
 

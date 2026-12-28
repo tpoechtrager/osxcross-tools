@@ -580,6 +580,7 @@ mem-guard-none mem-guard 115 -- --env MODE=none
 mem-guard-exec mem-guard 115 -- --env MODE=exec
 fault-again fault-again 0 -- --timeout 120
 fault-border fault-border 0
+protected-buffers protected-buffers 0
 file-ends file-ends 0
 private-file private-file 0
 code-again code-again 0

@@ -644,7 +644,28 @@ bool NativeCpu::read(uint64_t addr, void* buf, size_t n) {
 }
 
 bool NativeCpu::write(uint64_t addr, const void* buf, size_t n) {
-  if (!covered(addr, n) || !commit(addr, n)) {
+  return covered(addr, n) && writeMapped(addr, buf, n);
+}
+
+bool NativeCpu::store(uint64_t addr, const void* buf, size_t n) {
+  if (!covered(addr, n)) {
+    return false;
+  }
+
+  // The child of a vfork does not know that a mapping of its parent is lazy, and takes it for a read-only one.
+  if (!writable(addr, n)) {
+    const uint64_t a = addr & ~(PAGE - 1), e = (addr + n + PAGE - 1) & ~(PAGE - 1);
+
+    if (!isVforkChild() || !promoteInParent(a, e - a) || !writable(addr, n)) {
+      return false;
+    }
+  }
+
+  return writeMapped(addr, buf, n);
+}
+
+bool NativeCpu::writeMapped(uint64_t addr, const void* buf, size_t n) {
+  if (!commit(addr, n)) {
     return false;
   }
 
@@ -801,6 +822,26 @@ bool NativeCpu::covered(uint64_t addr, uint64_t size) const {
     const Region* r = find(addr);
 
     if (!r) {
+      return false;
+    }
+
+    addr = r->end;
+  }
+
+  return true;
+}
+
+bool NativeCpu::writable(uint64_t addr, uint64_t size) const {
+  const uint64_t end = addr + size;
+
+  if (end < addr) {
+    return false;
+  }
+
+  while (addr < end) {
+    const Region* r = find(addr);
+
+    if (!r || !(r->prot & MEM_W)) {
       return false;
     }
 

@@ -177,7 +177,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
         st[IPC_MRUN_COUNT] = ds.sem_nsems;
         st[IPC_MRUN_OTIME] = ds.sem_otime;
         st[IPC_MRUN_CTIME] = ds.sem_ctime;
-        machine.setRet(m.write(a[3], st, sizeof st) ? 0 : -D_EFAULT);
+        machine.setRet(m.store(a[3], st, sizeof st) ? 0 : -D_EFAULT);
         return;
       }
 
@@ -195,7 +195,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       }
 
       int r = semctl(id, 0, GETALL, u);
-      machine.setRet(r < 0 ? result(r) : m.write(a[3], values.data(), values.size() * 2) ? 0 : -D_EFAULT);
+      machine.setRet(r < 0 ? result(r) : m.store(a[3], values.data(), values.size() * 2) ? 0 : -D_EFAULT);
       return;
     }
 
@@ -265,7 +265,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       st[IPC_MRUN_OTIME] = ds.shm_atime;
       st[IPC_MRUN_RTIME] = ds.shm_dtime;
       st[IPC_MRUN_CTIME] = ds.shm_ctime;
-      machine.setRet(m.write(a[2], st, sizeof st) ? 0 : -D_EFAULT);
+      machine.setRet(m.store(a[2], st, sizeof st) ? 0 : -D_EFAULT);
       return;
     }
 
@@ -308,7 +308,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       if (r >= 0) {
         int64_t mtype = msg[0];
 
-        if ((r && !m.write(a[1], msg.data() + 1, (size_t)r)) || !m.write(a[5], &mtype, 8)) {
+        if ((r && !m.store(a[1], msg.data() + 1, (size_t)r)) || !m.store(a[5], &mtype, 8)) {
           r = -D_EFAULT;
         }
       }
@@ -361,7 +361,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       st[IPC_MRUN_OTIME] = ds.msg_stime;
       st[IPC_MRUN_RTIME] = ds.msg_rtime;
       st[IPC_MRUN_CTIME] = ds.msg_ctime;
-      machine.setRet(m.write(a[2], st, sizeof st) ? 0 : -D_EFAULT);
+      machine.setRet(m.store(a[2], st, sizeof st) ? 0 : -D_EFAULT);
       return;
     }
 

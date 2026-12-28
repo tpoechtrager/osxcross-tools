@@ -455,7 +455,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 #endif
       }
 
-      machine.setRet(m.write(r2, vec.data(), vec.size()) ? 0 : -BadAddress);
+      machine.setRet(m.store(r2, vec.data(), vec.size()) ? 0 : -BadAddress);
       return;
     }
 

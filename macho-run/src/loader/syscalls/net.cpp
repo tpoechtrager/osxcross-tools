@@ -798,7 +798,7 @@ private:
   }
 
   bool writeU32(uint64_t addr, uint32_t v) {
-    return mem.write(addr, &v, 4);
+    return mem.store(addr, &v, 4);
   }
 
   // Copies the address ADDR (a socket address of the host) into the guest's buffer at BUF whose size is in the u32
@@ -817,7 +817,7 @@ private:
     std::vector<uint8_t> g = toGuestAddr(sa, hostLen);
     uint32_t n = (uint32_t)(g.size() < room ? g.size() : room);
 
-    if ((n && !mem.write(buf, g.data(), n)) || !writeU32(lenp, (uint32_t)g.size())) {
+    if ((n && !mem.store(buf, g.data(), n)) || !writeU32(lenp, (uint32_t)g.size())) {
       return -EFault;
     }
 
@@ -1066,7 +1066,7 @@ int64_t NetCall::doSocketPair() {
 
   int32_t out[2] = {sv[0], sv[1]};
 
-  if (!mem.write(a[3], out, 8)) {
+  if (!mem.store(a[3], out, 8)) {
     close(sv[0]);
     close(sv[1]);
     return -EFault;
@@ -1559,8 +1559,26 @@ int64_t NetCall::doRecvMsg() {
     return fail(errno);
   }
 
-  if (!data.filled(std::min<size_t>(n, total))) {
+  std::vector<int> received; // the descriptors in the message
+
+  for (cmsghdr* c = hm.msg_controllen ? CMSG_FIRSTHDR(&hm) : nullptr; c; c = CMSG_NXTHDR(&hm, c)) {
+    if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+      const size_t at = received.size(), size = c->cmsg_len - CMSG_LEN(0);
+      received.resize(at + size / sizeof(int));
+      memcpy(received.data() + at, CMSG_DATA(c), size);
+    }
+  }
+
+  auto fault = [&]() -> int64_t {
+    for (int nf : received) {
+      close(nf);
+    }
+
     return -EFault;
+  };
+
+  if (!data.filled(std::min<size_t>(n, total))) {
+    return fault();
   }
 
   uint32_t outNameLen = 0;
@@ -1570,8 +1588,8 @@ int64_t NetCall::doRecvMsg() {
     std::vector<uint8_t> g = toGuestAddr((sockaddr*)&ss, hm.msg_namelen);
     uint32_t k = (uint32_t)(g.size() < namelen ? g.size() : namelen);
 
-    if (k && !mem.write(name, g.data(), k)) {
-      return -EFault;
+    if (k && !mem.store(name, g.data(), k)) {
+      return fault();
     }
 
     outNameLen = (uint32_t)g.size();
@@ -1579,6 +1597,7 @@ int64_t NetCall::doRecvMsg() {
 
   // Convert the control messages. A descriptor that does not fit is closed again and MSG_CTRUNC is set.
   std::vector<uint8_t> gc;
+  std::vector<int> kept, dropped;
 
   for (cmsghdr* c = hm.msg_controllen ? CMSG_FIRSTHDR(&hm) : nullptr; c; c = CMSG_NXTHDR(&hm, c)) {
     const PktInfo* info = nullptr;
@@ -1619,17 +1638,7 @@ int64_t NetCall::doRecvMsg() {
       int nf;
       memcpy(&nf, d + i * sizeof(int), sizeof nf);
 
-      if (i < keep) {
-        files.insert(nf);
-        cloexec.erase(nf);
-        struct stat st;
-
-        if (fstat(nf, &st) == 0 && S_ISSOCK(st.st_mode)) {
-          sockets.insert(nf);
-        }
-      } else {
-        close(nf);
-      }
+      (i < keep ? kept : dropped).push_back(nf);
     }
 
     if (keep < count) {
@@ -1651,8 +1660,8 @@ int64_t NetCall::doRecvMsg() {
     }
   }
 
-  if (!gc.empty() && !mem.write(control, gc.data(), gc.size())) {
-    return -EFault;
+  if (!gc.empty() && !mem.store(control, gc.data(), gc.size())) {
+    return fault();
   }
 
   // Write back msg_namelen, msg_controllen and msg_flags.
@@ -1660,9 +1669,23 @@ int64_t NetCall::doRecvMsg() {
   put32(h + L.controllen, (uint32_t)gc.size());
   put32(h + L.flags, (uint32_t)outFlags);
 
-  if (!mem.write(a[1] + L.namelen, h + L.namelen, 4) || !mem.write(a[1] + L.controllen, h + L.controllen, 4) ||
-      !mem.write(a[1] + L.flags, h + L.flags, 4)) {
-    return -EFault;
+  if (!mem.store(a[1] + L.namelen, h + L.namelen, 4) || !mem.store(a[1] + L.controllen, h + L.controllen, 4) ||
+      !mem.store(a[1] + L.flags, h + L.flags, 4)) {
+    return fault();
+  }
+
+  for (int nf : dropped) {
+    close(nf);
+  }
+
+  for (int nf : kept) {
+    files.insert(nf);
+    cloexec.erase(nf);
+    struct stat st;
+
+    if (fstat(nf, &st) == 0 && S_ISSOCK(st.st_mode)) {
+      sockets.insert(nf);
+    }
   }
 
   return n;
@@ -1958,7 +1981,7 @@ int64_t NetCall::doGetOpt() {
 
   uint32_t n = outLen < room ? outLen : room;
 
-  if ((n && !mem.write(a[3], out, n)) || !writeU32(a[4], n)) {
+  if ((n && !mem.store(a[3], out, n)) || !writeU32(a[4], n)) {
     return -EFault;
   }
 
@@ -2116,7 +2139,7 @@ int64_t NetCall::doPoll() {
     }
   }
 
-  if (nfds && !mem.write(a[0], raw.data(), raw.size())) {
+  if (nfds && !mem.store(a[0], raw.data(), raw.size())) {
     return -EFault;
   }
 
@@ -2149,7 +2172,7 @@ int64_t NetCall::doIoctl() {
     return fail(errno);
   }
 
-  return mem.write(a[2], &v, 4) ? 0 : -EFault;
+  return mem.store(a[2], &v, 4) ? 0 : -EFault;
 }
 
 // Runs a call of the resolver of the host, which opens sockets and files, without the loader lock.
@@ -2295,7 +2318,7 @@ int64_t NetCall::doGetAddrInfo() {
   }
 
   put32(out.data(), count);
-  return mem.write(a[3], out.data(), out.size()) ? 0 : -EFault;
+  return mem.store(a[3], out.data(), out.size()) ? 0 : -EFault;
 }
 
 // getnameinfo(addr, addrlen, host, hostlen, serv, servlen, flags)
@@ -2335,11 +2358,11 @@ int64_t NetCall::doGetNameInfo() {
     return darwinGaiError(rc);
   }
 
-  if (a[2] && !mem.write(a[2], host, strlen(host) + 1)) {
+  if (a[2] && !mem.store(a[2], host, strlen(host) + 1)) {
     return -EFault;
   }
 
-  if (a[4] && !mem.write(a[4], serv, strlen(serv) + 1)) {
+  if (a[4] && !mem.store(a[4], serv, strlen(serv) + 1)) {
     return -EFault;
   }
 

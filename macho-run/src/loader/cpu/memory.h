@@ -37,10 +37,19 @@ public:
   // Every byte of ADDR..ADDR+SIZE is mapped, whatever its protection.
   virtual bool covered(uint64_t addr, uint64_t size) const = 0;
 
+  // The same, and the program may write there.
+  virtual bool writable(uint64_t addr, uint64_t size) const = 0;
+
   virtual bool protect(uint64_t addr, uint64_t size, int prot) = 0;
   virtual bool unmap(uint64_t addr, uint64_t size) = 0;
   virtual bool read(uint64_t addr, void* buf, size_t n) = 0;
   virtual bool write(uint64_t addr, const void* buf, size_t n) = 0;
+
+  // The result of a system call for memory that the program has named: false when it may not write there. read and write
+  // do not look at the protection, because the loader also changes memory that the program cannot write.
+  virtual bool store(uint64_t addr, const void* buf, size_t n) {
+    return writable(addr, n) && write(addr, buf, n);
+  }
 
   // Map ADDR..ADDR+SIZE (read/write bytes of the file D, OFF bytes into D, FILESIZE of them, zeros
   // after them). The contents are a private copy: nothing reaches the file. GUEST_WRITES: the
@@ -154,6 +163,7 @@ public:
   void mmapOrDie(uint64_t addr, uint64_t size, int prot);
   void mustRead(uint64_t addr, void* buf, size_t n);
   void mustWrite(uint64_t addr, const void* buf, size_t n);
+  void mustStore(uint64_t addr, const void* buf, size_t n);
   Bytes readBytes(uint64_t addr, size_t n);
 
   void writeBytes(uint64_t addr, const Bytes& b) {

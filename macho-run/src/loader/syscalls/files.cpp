@@ -238,7 +238,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         return;
       }
 
-      m.mustWrite(r1, v, sizeof v);
+      m.mustStore(r1, v, sizeof v);
       break;
     }
 
@@ -316,7 +316,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         return;
       }
 
-      m.mustWrite(r1, path.c_str(), path.size() + 1);
+      m.mustStore(r1, path.c_str(), path.size() + 1);
       break;
     }
 
@@ -377,7 +377,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
           break;
       }
 
-      m.mustWrite(r1, &res, 8);
+      m.mustStore(r1, &res, 8);
       break;
     }
 
@@ -393,7 +393,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
 
       int32_t v[8] = {tmv.tm_sec, tmv.tm_min,  tmv.tm_hour, tmv.tm_mday,
                       tmv.tm_mon, tmv.tm_year, tmv.tm_wday, tmv.tm_yday};
-      m.mustWrite(r1, v, sizeof v);
+      m.mustStore(r1, v, sizeof v);
       break;
     }
 
@@ -420,7 +420,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
       }
 
       if (n) {
-        m.mustWrite(r1, data.data(), n);
+        m.mustStore(r1, data.data(), n);
       }
 
       break;
@@ -634,7 +634,7 @@ void Syscalls::sysFileops(uint64_t r0) {
       result = (int64_t)packed.size();
 
       if (count >= result && result) {
-        m.mustWrite(buf, packed.data(), (size_t)result);
+        m.mustStore(buf, packed.data(), (size_t)result);
       }
 
       break;
@@ -679,7 +679,7 @@ void Syscalls::sysFileops(uint64_t r0) {
       }
 
       if (end > from) {
-        m.mustWrite(buf, list.data() + from, end - from);
+        m.mustStore(buf, list.data() + from, end - from);
       }
 
       result = (int64_t)(end - from);
@@ -727,7 +727,7 @@ void Syscalls::sysFileops(uint64_t r0) {
       }
 
       if (n) {
-        m.mustWrite(count, out.data(), (size_t)n);
+        m.mustStore(count, out.data(), (size_t)n);
       }
 
       result = n;
@@ -748,6 +748,6 @@ void Syscalls::sysFileops(uint64_t r0) {
     return;
   }
 
-  m.mustWrite(r0 + 40, &result, 8);
+  m.mustStore(r0 + 40, &result, 8);
   machine.setRet(0);
 }

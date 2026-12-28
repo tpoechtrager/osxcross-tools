@@ -516,7 +516,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
       }
 
       if (n) {
-        m.mustWrite(count, out.data(), (size_t)n);
+        m.mustStore(count, out.data(), (size_t)n);
       }
 
       result = n;
@@ -761,7 +761,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
       w[5] = (int64_t)sf.f_files;
       w[6] = (int64_t)sf.f_ffree;
       memcpy(rec, w, sizeof w);
-      m.mustWrite(off, rec, sizeof rec);
+      m.mustStore(off, rec, sizeof rec);
       break;
     }
 
@@ -790,7 +790,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
     return;
   }
 
-  m.mustWrite(r0 + 40, &result, 8);
+  m.mustStore(r0 + 40, &result, 8);
   machine.setRet(0);
 }
 
@@ -852,7 +852,7 @@ void Syscalls::preallocate(int fd, uint64_t store, bool& ok) {
 #endif
   }
 
-  m.mustWrite(store + offsetof(FStore, allocated), &s.allocated, sizeof s.allocated);
+  m.mustStore(store + offsetof(FStore, allocated), &s.allocated, sizeof s.allocated);
 }
 
 void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok, int64_t& interrupted) {
@@ -1043,7 +1043,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
         d.start = fl.l_start;
         d.len = fl.l_len;
         d.pid = fl.l_type == F_UNLCK ? 0 : fl.l_pid;
-        m.mustWrite(arg, &d, sizeof d);
+        m.mustStore(arg, &d, sizeof d);
       }
 
       return;
@@ -1074,7 +1074,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
         return fail(ENAMETOOLONG);
       }
 
-      m.mustWrite(arg, path.c_str(), path.size() + 1);
+      m.mustStore(arg, path.c_str(), path.size() + 1);
       return;
     }
 

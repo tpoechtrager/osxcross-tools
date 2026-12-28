@@ -215,6 +215,20 @@ public:
     return true;
   }
 
+  bool writable(uint64_t a, uint64_t n) const override {
+    if (!covered(a, n)) {
+      return false;
+    }
+
+    for (auto it = rangeAt(a); n && it != ranges.end() && it->first < a + n; ++it) {
+      if (!(it->second.prot & MEM_W)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   // A range that contains X starts at X from now on. A region that contains it goes: the program often uses only a few
   // parts, and Unicorn would make two regions of it, which takes longer the more there are.
   void split(uint64_t x) {

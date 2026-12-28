@@ -137,6 +137,7 @@ public:
   }
 
   bool covered(uint64_t addr, uint64_t size) const override;
+  bool writable(uint64_t addr, uint64_t size) const override;
 
   uint8_t* hostPtr(uint64_t addr, size_t n, bool write) override;
   bool mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen, bool shared = false);
@@ -149,6 +150,8 @@ public:
   bool read(uint64_t addr, void* buf, size_t n) override;
 
   bool write(uint64_t addr, const void* buf, size_t n) override;
+  bool store(uint64_t addr, const void* buf, size_t n) override;
+  bool writeMapped(uint64_t addr, const void* buf, size_t n); // the range is covered
 
   bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) override;
   bool vacate(uint64_t start, uint64_t end) override;

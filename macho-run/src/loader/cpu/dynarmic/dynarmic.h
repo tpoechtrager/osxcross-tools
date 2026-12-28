@@ -59,6 +59,10 @@ public:
   bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override;
   bool isShared(uint64_t addr) const override;
 
+  bool writable(uint64_t addr, uint64_t size) const override {
+    return allowed(addr, size, MEM_W);
+  }
+
   bool covered(uint64_t addr, uint64_t size) const override {
     return allowed(addr, size, 0);
   }

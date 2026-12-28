@@ -76,5 +76,5 @@ void Syscalls::sysMachSession(uint64_t buf, uint64_t size) {
     return;
   }
 
-  machine.setRet(machine.mem().write(buf, dir.data(), dir.size()) ? (int64_t)dir.size() : -EFAULT);
+  machine.setRet(machine.mem().store(buf, dir.data(), dir.size()) ? (int64_t)dir.size() : -EFAULT);
 }

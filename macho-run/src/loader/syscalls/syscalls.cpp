@@ -357,7 +357,7 @@ void Syscalls::serveCall(uint64_t num) {
 #else
       arc4random_buf(b, r1);
 #endif
-      machine.setRet(m.write(r0, b, r1) ? 0 : -EFAULT);
+      machine.setRet(m.store(r0, b, r1) ? 0 : -EFAULT);
       return;
     }
 
@@ -490,7 +490,7 @@ void Syscalls::serveCall(uint64_t num) {
 
       int32_t out[2] = {fds[0], fds[1]};
 
-      if (!m.write(r0, out, 8)) {
+      if (!m.store(r0, out, 8)) {
         close(fds[0]);
         close(fds[1]);
         machine.setRet(-EFAULT);

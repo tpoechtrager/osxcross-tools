@@ -1351,7 +1351,7 @@ int64_t Kqueues::kevent(const uint64_t* a) {
     }
 
     if (!out.empty()) {
-      if (!mem.write(a[3], out.data(), out.size() * sizeof(KEvent))) {
+      if (!mem.store(a[3], out.data(), out.size() * sizeof(KEvent))) {
         return -14;
       }
 
