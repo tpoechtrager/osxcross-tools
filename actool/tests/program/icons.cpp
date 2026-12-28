@@ -381,17 +381,45 @@ TEST("a file that many places of an app icon name is read once") {
   CHECK_CONTAINS(result.out, "but should be 512x512.");
 }
 
-TEST("an icon for CarPlay is not supported") {
+TEST("the icons for CarPlay are in Assets.car only") {
   makeGroup("A.xcassets");
-  iconSet({single("a.png"),
-           "{\"idiom\":\"car\",\"size\":\"60x60\",\"scale\":\"2x\","
-           "\"filename\":\"c.png\"}"});
+  iconSet({single("a.png"), sized("car", "60", "2x", "c.png"),
+           sized("car", "60", "3x", "d.png")});
   file("a.png", png(1024));
   file("c.png", png(120));
-  harness::Result result = build("iphoneos", "15.0");
-  CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.out, "CarPlay");
-  CHECK_EQ(build("iphoneos", "15.0", {"--skip-unsupported"}).status, 0);
+  file("d.png", png(180));
+  harness::Result result = build("iphoneos", "15.0",
+                                 {"--target-device", "iphone"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(describe("AppIcon"), "scale=2 idiom=4 : c.png");
+  CHECK_CONTAINS(describe("AppIcon"), "scale=3 idiom=4 : d.png");
+
+  // Catalyst leaves them out without a word.
+  result = build("macosx", "13.0",
+                 {"--ui-framework-family", "uikit", "--target-device", "ipad"});
+  CHECK_EQ(result.status, 0);
+  CHECK_NOT_CONTAINS(describe("AppIcon"), "idiom=4");
+
+  // Alone they give no files and do not count as any of the required icons.
+  iconSet({sized("car", "60", "2x", "c.png")});
+  result = build("iphoneos", "15.0", {"--target-device", "iphone"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "A 60x60@2x app icon is required");
+  CHECK_CONTAINS(result.out, "A 1024x1024 app store icon is required");
+  CHECK(!exists("out/AppIcon60x60@2x.png"));
+}
+
+TEST("an icon for CarPlay of another size or with a gamut is not assigned") {
+  makeGroup("A.xcassets");
+  iconSet({single("a.png"), sized("car", "40", "2x", "c.png"),
+           sized("car", "60", "2x", "d.png", "sRGB")});
+  file("a.png", png(1024));
+  file("c.png", png(80));
+  file("d.png", png(120));
+  const harness::Result result = build("iphoneos", "15.0");
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "has 2 unassigned children.");
+  CHECK_NOT_CONTAINS(describe("AppIcon"), "idiom=4");
 }
 
 TEST("an alternate app icon is in Assets.car and in the Info.plist keys") {

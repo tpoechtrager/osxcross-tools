@@ -33,6 +33,7 @@ using resources::CatalogSet;
 const uint16_t AnyIdiom = 0;
 const uint16_t PhoneIdiom = 1;
 const uint16_t PadIdiom = 2;
+const uint16_t CarIdiom = 4;
 const uint16_t MarketingIdiom = 6;
 // The subtype under which the 60 point icon of 3x is stored again, as an icon
 // of 90 points and 2x.
@@ -173,6 +174,18 @@ struct Icon {
     addSlot(entry, AnyIdiom, 0, false);
   }
 
+  // CarPlay has one size, at 2x and 3x, without gamut and appearances.
+  void classifyCar(const CatalogEntry &entry) {
+    if (!entry.appearances.empty() || !entry.displayGamut.empty() ||
+        getPoints(entry.size) != 60 || (entry.scale != 2 && entry.scale != 3)) {
+      ++unassigned;
+      return;
+    }
+    if (!entry.subtype.empty() || !entry.role.empty())
+      return unsupported("an icon with a subtype or a role");
+    addSlot(entry, CarIdiom, 0, false);
+  }
+
   void classifyMobile(const CatalogEntry &entry) {
     const bool catalyst = context.profile == image::CAR_CATALYST;
     if (!entry.platform.empty() && entry.platform != "ios")
@@ -183,8 +196,11 @@ struct Icon {
       macIgnored = macIgnored || (catalyst && context.hasDevice("mac"));
       return;
     }
-    if (entry.idiom == "car")
-      return unsupported("an icon for CarPlay");
+    if (entry.idiom == "car") {
+      if (!catalyst)
+        classifyCar(entry);
+      return;
+    }
     if (entry.idiom.empty() || (entry.idiom == "universal" && !single)) {
       ++unassigned;
       return;
