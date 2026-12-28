@@ -770,6 +770,9 @@ malloc-held+heapcheck malloc-held 0 -- --timeout 120"
 for i in malloc-handoff malloc-collision malloc-fork malloc-signal malloc-stress; do TABLE="$TABLE
 $i $i 0 -- --timeout 120
 $i+heapcheck $i 0 -- --timeout 120"; done
+# The end of a thread with thread-local variables, seen through a hook of these objects.
+[ $MACHO_RUN_ARCH = x86_64 ] && TABLE="$TABLE
+tls-end+heapcheck tls-end 0 -- --timeout 60"
 [ $REAL = 1 ] && for i in malloc-held malloc-collision malloc-fork malloc-stress; do TABLE="$TABLE
 $i+shared+heapcheck $i 0 -- --timeout 120 --env SHARED_CACHES=1"; done
 # The malloc zones and the other libSystem calls that the sanitizer runtimes import (libc/malloc/malloc-zone.c and the files

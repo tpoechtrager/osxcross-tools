@@ -211,9 +211,58 @@ static void held_cache(int suspend) {
   CHECK(heap_test_lost == 0 && heap_test_locked == 0 && cached());
 }
 
+/* The holder of the cache releases it after fork has looked at it and before the memory is copied, as a child of vfork
+   can: it uses the same memory and does not stop. The child must not use the cache, although its lock was free in the
+   copy. */
+static int released, copied;
+static void* release_early(void* arg) {
+  release(alloc(100));
+  holder = pthread_self();
+  SET(heap_test_held, hold);
+  void* p = alloc(100);
+  SET(released, 1);
+  while (!GET(copied))
+    sched_yield();
+  release(p);
+  return arg;
+}
+
+static void before_copy(void) {
+  SET(heap_test_held, NULL);
+  SET(go_on, 1);
+  while (!GET(released))
+    sched_yield();
+}
+
+static void released_cache(void) {
+  pthread_t t;
+
+  heap_statistics();
+  held = go_on = 0;
+  t = start_with_same_cache(release_early);
+  while (!GET(held))
+    sched_yield();
+  heap_test_closed = before_copy;
+  pid_t pid = noisy_fork();
+  heap_test_closed = NULL;
+  if (!pid) {
+    CHECK(!cached());
+    use(4);
+    heap_statistics();
+    CHECK(heap_test_lost && heap_test_lost == heap_test_locked);
+    _exit(0);
+  }
+  SET(copied, 1);
+  reap(pid);
+  CHECK(pthread_join(t, NULL) == 0);
+  heap_statistics();
+  CHECK(heap_test_lost == 0 && cached());
+}
+
 static void* held_caches(void* arg) {
   held_cache(0);
   held_cache(1);
+  released_cache();
   return arg;
 }
 
