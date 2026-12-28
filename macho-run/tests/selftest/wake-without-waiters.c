@@ -197,6 +197,10 @@ static pthread_mutex_t idle_m = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t idle_c = PTHREAD_COND_INITIALIZER;
 static int idle_end;
 static void* idle(void* a) {
+  sigset_t set;
+  sigemptyset(&set);
+  sigaddset(&set, SIGALRM);
+  pthread_sigmask(SIG_BLOCK, &set, NULL);
   pthread_mutex_lock(&idle_m);
   while (!idle_end)
     pthread_cond_wait(&idle_c, &idle_m);
