@@ -380,6 +380,27 @@ void filterArchs(settings::Table &table, std::string &warning) {
   }
 }
 
+// Keeps the active architecture of ARCHS, or the first one that an arm64 Mac
+// can also run. If there is none, Xcode builds all of ARCHS.
+void selectActiveArch(const std::string &nativeArch, settings::Table &table) {
+  std::vector<std::string> candidates(1, nativeArch);
+
+  if (nativeArch == "arm64") {
+    candidates.push_back("arm64e");
+    candidates.push_back("x86_64");
+  }
+
+  const std::vector<std::string> archs =
+      settings::splitList(table.get("ARCHS"));
+
+  for (const std::string &arch : candidates) {
+    if (contains(archs, arch)) {
+      table.push("ARCHS", arch);
+      return;
+    }
+  }
+}
+
 // Xcode warns for a bundle whose TARGETED_DEVICE_FAMILY has neither 2
 // (iPad) nor 6 (Mac); the Info.plist then gets 6.
 void checkCatalystFamilies(const project::Project &project,
@@ -622,11 +643,12 @@ bool makeOwnSettings(const project::Project &project,
   if (request.genericDestination)
     table.push("ONLY_ACTIVE_ARCH", "NO");
 
+  filterArchs(table, result.archWarning);
+
   if (request.activeArchOnly && !request.archOption && runsHere &&
       table.isYes("ONLY_ACTIVE_ARCH"))
-    table.push("ARCHS", request.nativeArch);
+    selectActiveArch(request.nativeArch, table);
 
-  filterArchs(table, result.archWarning);
   return true;
 }
 

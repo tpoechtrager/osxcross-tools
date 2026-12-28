@@ -31,7 +31,7 @@ The apps are in `DerivedData/Build/Products/`, in `Debug-iphonesimulator/` and `
 | watchOS | `watchOS` | `watchOS Simulator` |
 | visionOS | `visionOS` | `visionOS Simulator` |
 
-Add `,arch=arm64` to build for only one architecture.  
+Add `,arch=arm64` to build for only one architecture. If `ARCHS` does not contain it, all of `ARCHS` are built.  
 You cannot choose a certain device or simulator: `name=`, `id=` and `OS=` have no effect.
 
 With `-target`, use `-sdk` instead, for example `-sdk iphoneos` or `-sdk iphonesimulator`.  

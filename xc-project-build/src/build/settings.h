@@ -67,8 +67,8 @@ struct Request {
   // With -scheme, its name: an action that installs builds into
   // ArchiveIntermediates/<scheme> of the derived data.
   std::string scheme;
-  // Builds of a scheme build only nativeArch if ONLY_ACTIVE_ARCH is YES,
-  // as Xcode does for the run destination "My Mac".
+  // Builds of a scheme build only nativeArch if ONLY_ACTIVE_ARCH is YES
+  // and ARCHS has it, as Xcode does for the run destination "My Mac".
   bool activeArchOnly;
   // -arch was given, which wins over the active architecture.
   bool archOption = false;

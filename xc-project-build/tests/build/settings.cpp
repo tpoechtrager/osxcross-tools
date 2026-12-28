@@ -262,6 +262,47 @@ TEST("the settings of DerivedData") {
   CHECK_EQ(table.get("ARCHS_BASE"), "x86_64");
 }
 
+TEST("the active architecture is one of ARCHS") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+
+  // Measured with Xcode 27.3 and platform=macOS,arch=<native>.
+  const struct {
+    const char *native;
+    const char *archs;
+    const char *excluded;
+    const char *result;
+  } cases[] = {
+      {"arm64", "x86_64 arm64", "", "arm64"},
+      {"arm64", "x86_64", "", "x86_64"},
+      {"arm64", "arm64 arm64e", "", "arm64"},
+      {"arm64", "x86_64 arm64e", "", "arm64e"},
+      {"arm64", "x86_64h x86_64", "", "x86_64"},
+      {"arm64", "x86_64h i386", "", "x86_64h i386"},
+      {"arm64", "x86_64 arm64", "arm64", "x86_64"},
+      {"x86_64", "arm64 x86_64", "", "x86_64"},
+      {"x86_64", "arm64", "", "arm64"},
+  };
+
+  for (const auto &test : cases) {
+    build::Request request = makeRequest();
+    request.configuration = "Debug";
+    request.activeArchOnly = true;
+    request.nativeArch = test.native;
+    request.overrides.push_back(std::make_pair("ARCHS", test.archs));
+    request.overrides.push_back(
+        std::make_pair("VALID_ARCHS", "arm64 arm64e i386 x86_64 x86_64h"));
+    request.overrides.push_back(
+        std::make_pair("EXCLUDED_ARCHS", test.excluded));
+    build::TargetSettings result;
+    std::string error;
+    REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                                result, error));
+    CHECK_EQ(result.table.get("ARCHS"), test.result);
+  }
+}
+
 TEST("a scheme of a device platform builds all architectures") {
   ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
                                  .c_str());
