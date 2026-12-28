@@ -315,6 +315,13 @@ void pushDerivedSettings(settings::Table &table) {
   if (!swiftVersion.empty())
     table.push("EFFECTIVE_SWIFT_VERSION", swiftVersion);
 
+  // Scripts read this one to skip work in builds for previews (measured with
+  // Xcode 27.3, also over YES on the command line).
+  if (table.isYes("ENABLE_PREVIEWS") &&
+      (table.get("SWIFT_VERSION").empty() ||
+       table.get("SWIFT_OPTIMIZATION_LEVEL") != "-Onone"))
+    table.push("ENABLE_PREVIEWS", "NO");
+
   if (table.isYes("ENABLE_TESTABILITY") || table.isYes("MAKE_MERGEABLE"))
     table.push("STRIP_INSTALLED_PRODUCT", "NO");
 

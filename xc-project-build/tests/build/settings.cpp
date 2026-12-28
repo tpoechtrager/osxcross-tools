@@ -303,6 +303,39 @@ TEST("the active architecture is one of ARCHS") {
   }
 }
 
+TEST("previews need Swift code without optimization") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+
+  // Measured with Xcode 27.3.
+  const struct {
+    const char *swiftVersion;
+    const char *level;
+    const char *result;
+  } cases[] = {
+      {"5.0", "-Onone", "YES"},
+      {"5.0", "-O", "NO"},
+      {"5.0", "", "NO"},
+      {"", "-Onone", "NO"},
+  };
+
+  for (const auto &test : cases) {
+    build::Request request = makeRequest();
+    request.overrides.push_back(
+        std::make_pair("SWIFT_VERSION", test.swiftVersion));
+    request.overrides.push_back(
+        std::make_pair("SWIFT_OPTIMIZATION_LEVEL", test.level));
+    request.overrides.push_back(
+        std::make_pair("ENABLE_PREVIEWS", "YES"));
+    build::TargetSettings result;
+    std::string error;
+    REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                                result, error));
+    CHECK_EQ(result.table.get("ENABLE_PREVIEWS"), test.result);
+  }
+}
+
 TEST("a scheme of a device platform builds all architectures") {
   ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
                                  .c_str());
