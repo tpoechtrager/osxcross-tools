@@ -1,0 +1,460 @@
+// lto-helper: loads the libLTO.so named by MACHO_RUN_LIBLTO and runs the calls that bridge.c sends. The bridge starts it.
+// The main thread only gives out connections and waits for the end of the bridge; each connection has a thread.
+#include "protocol.h"
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <map>
+#include <mutex>
+#include <pthread.h>
+#include <signal.h>
+#include <string>
+#include <sys/mman.h>
+#include <sys/syscall.h>
+#include <vector>
+
+namespace {
+
+typedef void* Handle;
+struct ObjectBuffer {
+  const char* data;
+  size_t size;
+};
+typedef void (*DiagnosticHandler)(int severity, const char* text, void* context);
+
+// The functions of libLTO, declared from the documentation of its C interface.
+#define FUNCTIONS(F)                                                                                    \
+  F(unsigned, lto_api_version, ())                                                                      \
+  F(const char*, lto_get_version, ())                                                                   \
+  F(const char*, lto_get_error_message, ())                                                             \
+  F(const char* const*, lto_runtime_lib_symbols_list, (size_t*))                                        \
+  F(bool, lto_module_has_objc_category, (const void*, size_t))                                          \
+  F(Handle, lto_module_create_in_local_context, (const void*, size_t, const char*))                     \
+  F(Handle, lto_module_create_in_codegen_context, (const void*, size_t, const char*, Handle))           \
+  F(void, lto_module_dispose, (Handle))                                                                 \
+  F(const char*, lto_module_get_target_triple, (Handle))                                                \
+  F(bool, lto_module_is_thinlto, (Handle))                                                              \
+  F(unsigned, lto_module_get_num_symbols, (Handle))                                                     \
+  F(const char*, lto_module_get_symbol_name, (Handle, unsigned))                                        \
+  F(int, lto_module_get_symbol_attribute, (Handle, unsigned))                                           \
+  F(unsigned, lto_module_get_num_asm_undef_symbols, (Handle))                                           \
+  F(const char*, lto_module_get_asm_undef_symbol_name, (Handle, unsigned))                              \
+  F(Handle, lto_codegen_create_in_local_context, ())                                                    \
+  F(void, lto_codegen_set_diagnostic_handler, (Handle, DiagnosticHandler, void*))                       \
+  F(void, lto_codegen_add_must_preserve_symbol, (Handle, const char*))                                  \
+  F(bool, lto_codegen_add_module, (Handle, Handle))                                                     \
+  F(bool, lto_codegen_set_pic_model, (Handle, int))                                                     \
+  F(void, lto_codegen_set_cpu, (Handle, const char*))                                                   \
+  F(void, lto_codegen_debug_options_array, (Handle, const char* const*, int))                           \
+  F(void, lto_codegen_set_should_embed_uselists, (Handle, bool))                                        \
+  F(bool, lto_codegen_write_merged_modules, (Handle, const char*))                                      \
+  F(bool, lto_codegen_optimize, (Handle))                                                               \
+  F(const void*, lto_codegen_compile_optimized, (Handle, size_t*))                                      \
+  F(Handle, thinlto_create_codegen, ())                                                                 \
+  F(void, thinlto_codegen_add_module, (Handle, const char*, const char*, int))                          \
+  F(void, thinlto_codegen_add_must_preserve_symbol, (Handle, const char*, int))                         \
+  F(void, thinlto_codegen_add_cross_referenced_symbol, (Handle, const char*, int))                      \
+  F(bool, thinlto_codegen_set_pic_model, (Handle, int))                                                 \
+  F(void, thinlto_codegen_set_cpu, (Handle, const char*))                                               \
+  F(void, thinlto_codegen_set_savetemps_dir, (Handle, const char*))                                     \
+  F(void, thinlto_set_generated_objects_dir, (Handle, const char*))                                     \
+  F(void, thinlto_codegen_set_cache_dir, (Handle, const char*))                                         \
+  F(void, thinlto_codegen_set_codegen_only, (Handle, bool))                                             \
+  F(void, thinlto_codegen_set_cache_pruning_interval, (Handle, int))                                    \
+  F(void, thinlto_codegen_set_final_cache_size_relative_to_available_space, (Handle, unsigned))         \
+  F(void, thinlto_codegen_set_cache_entry_expiration, (Handle, unsigned))                               \
+  F(void, thinlto_debug_options, (const char* const*, int))                                             \
+  F(void, thinlto_codegen_process, (Handle))                                                            \
+  F(unsigned, thinlto_module_get_num_objects, (Handle))                                                 \
+  F(ObjectBuffer, thinlto_module_get_object, (Handle, unsigned))                                        \
+  F(unsigned, thinlto_module_get_num_object_files, (Handle))                                            \
+  F(const char*, thinlto_module_get_object_file, (Handle, unsigned))
+
+#define DECLARE(result, name, arguments) result(*name) arguments;
+FUNCTIONS(DECLARE)
+#undef DECLARE
+
+// Returns an error message, or an empty string.
+std::string loadLibrary() {
+  const char* path = getenv("MACHO_RUN_LIBLTO");
+  if (!path || !*path)
+    return "MACHO_RUN_LIBLTO is not set. It names the libLTO.so of the Clang that wrote the bitcode, "
+           "such as /usr/lib/llvm-23/lib/libLTO.so";
+  void* lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+  if (!lib)
+    return std::string("MACHO_RUN_LIBLTO: ") + dlerror();
+#define LOAD(result, name, arguments)          \
+  if (!(name = (decltype(name))dlsym(lib, #name))) \
+    return std::string("MACHO_RUN_LIBLTO: ") + path + " has no " #name;
+  FUNCTIONS(LOAD)
+#undef LOAD
+  return "";
+}
+
+// Bitcode from the bridge. libLTO does not copy it.
+struct Memory {
+  void* data = nullptr;
+  size_t size = 0;
+  void unmap() {
+    if (data)
+      munmap(data, size ? size : 1);
+    data = nullptr;
+  }
+};
+
+struct Connection {
+  int fd;
+  Memory buffer; // of the last OpBuffer
+  int bufferFd = -1;
+};
+
+struct Object {
+  uint32_t kind; // the operation that created it
+  Handle handle;
+  Memory memory;
+  // The code generator: the connection of the call that runs, for its diagnostics.
+  std::mutex diagnosticLock;
+  Connection* connection = nullptr;
+};
+
+std::mutex objectsLock;
+std::map<uint64_t, Object*> objects;
+uint64_t lastId;
+
+uint64_t addObject(uint32_t kind, Handle handle, Memory memory = Memory()) {
+  Object* o = new Object;
+  o->kind = kind;
+  o->handle = handle;
+  o->memory = memory;
+  std::lock_guard<std::mutex> guard(objectsLock);
+  objects[++lastId] = o;
+  return lastId;
+}
+
+[[noreturn]] void protocolError(const char* what) {
+  dprintf(2, "lto-helper: %s\n", what);
+  _exit(2);
+}
+
+Object* findObject(uint32_t kind, uint64_t id) {
+  std::lock_guard<std::mutex> guard(objectsLock);
+  auto i = objects.find(id);
+  if (i == objects.end() || i->second->kind != kind)
+    protocolError("unknown handle");
+  return i->second;
+}
+
+void onDiagnostic(int severity, const char* text, void* context) {
+  Object* o = (Object*)context;
+  std::lock_guard<std::mutex> guard(o->diagnosticLock);
+  if (!o->connection)
+    return;
+  LtoOut out = {};
+  LtoHeader h;
+  char* data;
+  int fd;
+  ltoPutNumber(&out, (uint64_t)severity);
+  ltoPutString(&out, text);
+  // The bridge is gone if this fails; the main thread ends the process.
+  if (!ltoSend(o->connection->fd, OpDiagnostic, 0, &out, -1) && !ltoReceive(o->connection->fd, &h, &data, &fd))
+    free(data);
+  free(out.data);
+}
+
+struct DiagnosticScope {
+  Object* o;
+  DiagnosticScope(Object* o, Connection* c) : o(o) { set(c); }
+  ~DiagnosticScope() { set(nullptr); }
+  void set(Connection* c) {
+    if (!o)
+      return;
+    std::lock_guard<std::mutex> guard(o->diagnosticLock);
+    o->connection = c;
+  }
+};
+
+int memoryFile() { return (int)syscall(SYS_memfd_create, "lto", 1u /* MFD_CLOEXEC */); }
+
+struct List {
+  std::vector<const char*> items;
+  std::vector<size_t> sizes;
+  explicit List(LtoIn& in) {
+    for (uint64_t n = ltoGetNumber(&in); n && !in.bad; n--) {
+      size_t size;
+      items.push_back(ltoGetString(&in, &size));
+      sizes.push_back(size);
+    }
+  }
+};
+
+// Runs one request. Returns false with ERROR set if it failed.
+bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string& error) {
+  auto fail = [&](const char* text) {
+    error = text && *text ? text : "libLTO gave no error message";
+    return false;
+  };
+  auto failLto = [&] { return fail(lto_get_error_message()); };
+  auto takeBuffer = [&] {
+    Memory m = c.buffer;
+    if (c.bufferFd == -1)
+      protocolError("no buffer");
+    void* p = mmap(nullptr, m.size ? m.size : 1, PROT_READ, MAP_SHARED, c.bufferFd, 0);
+    close(c.bufferFd);
+    c.bufferFd = -1;
+    if (p == MAP_FAILED)
+      protocolError("cannot map a buffer");
+    m.data = p;
+    return m;
+  };
+  auto sendObject = [&](const void* data, size_t size) {
+    fd = memoryFile();
+    if (fd == -1 || ltoWriteAll(fd, data, size))
+      return fail("lto-helper cannot store an object in memory");
+    ltoPutNumber(&out, size);
+    return true;
+  };
+
+  switch (op) {
+    case OpBuffer:
+      c.buffer.size = ltoGetNumber(&in);
+      if (c.bufferFd != -1)
+        close(c.bufferFd);
+      if ((c.bufferFd = memoryFile()) == -1 || (fd = fcntl(c.bufferFd, F_DUPFD_CLOEXEC, 0)) == -1)
+        return fail("lto-helper cannot create a memory file");
+      return true;
+    case OpApiVersion: ltoPutNumber(&out, lto_api_version()); return true;
+    case OpVersion: ltoPutString(&out, lto_get_version()); return true;
+    case OpRuntimeSymbols: {
+      size_t n = 0;
+      const char* const* list = lto_runtime_lib_symbols_list(&n);
+      ltoPutNumber(&out, n);
+      for (size_t i = 0; i < n; i++)
+        ltoPutString(&out, list[i]);
+      return true;
+    }
+    case OpHasObjcCategory: {
+      Memory m = takeBuffer();
+      ltoPutNumber(&out, lto_module_has_objc_category(m.data, m.size));
+      m.unmap();
+      return true;
+    }
+
+    case OpModuleCreate: {
+      const char* path = ltoGetString(&in, nullptr);
+      uint64_t id = ltoGetNumber(&in);
+      Object* cg = id ? findObject(OpCgCreate, id) : nullptr;
+      DiagnosticScope scope(cg, &c);
+      Memory m = takeBuffer();
+      Handle h = cg ? lto_module_create_in_codegen_context(m.data, m.size, path, cg->handle)
+                    : lto_module_create_in_local_context(m.data, m.size, path);
+      if (!h) {
+        m.unmap();
+        return failLto();
+      }
+      ltoPutNumber(&out, addObject(OpModuleCreate, h, m));
+      ltoPutString(&out, lto_module_get_target_triple(h));
+      ltoPutNumber(&out, lto_module_is_thinlto(h));
+      unsigned n = lto_module_get_num_symbols(h);
+      ltoPutNumber(&out, n);
+      for (unsigned i = 0; i < n; i++) {
+        ltoPutNumber(&out, (uint64_t)lto_module_get_symbol_attribute(h, i));
+        ltoPutString(&out, lto_module_get_symbol_name(h, i));
+      }
+      n = lto_module_get_num_asm_undef_symbols(h);
+      ltoPutNumber(&out, n);
+      for (unsigned i = 0; i < n; i++)
+        ltoPutString(&out, lto_module_get_asm_undef_symbol_name(h, i));
+      return true;
+    }
+    case OpModuleDispose: {
+      uint64_t id = ltoGetNumber(&in);
+      Object* o = findObject(OpModuleCreate, id);
+      lto_module_dispose(o->handle);
+      o->memory.unmap();
+      std::lock_guard<std::mutex> guard(objectsLock);
+      objects.erase(id);
+      delete o;
+      return true;
+    }
+
+    case OpCgCreate: {
+      Handle h = lto_codegen_create_in_local_context();
+      if (!h)
+        return failLto();
+      ltoPutNumber(&out, addObject(OpCgCreate, h));
+      return true;
+    }
+    case OpThinCreate: {
+      Handle h = thinlto_create_codegen();
+      if (!h)
+        return failLto();
+      ltoPutNumber(&out, addObject(OpThinCreate, h));
+      return true;
+    }
+    case OpThinOptions: {
+      List l(in);
+      thinlto_debug_options(l.items.data(), (int)l.items.size());
+      return true;
+    }
+  }
+
+  if (op >= OpCgDiagnostics && op <= OpCgCompile) {
+    Object* o = findObject(OpCgCreate, ltoGetNumber(&in));
+    Handle cg = o->handle;
+    DiagnosticScope scope(o, &c);
+    switch (op) {
+      case OpCgDiagnostics: lto_codegen_set_diagnostic_handler(cg, onDiagnostic, o); return true;
+      case OpCgPreserve:
+        for (const char* s : List(in).items)
+          lto_codegen_add_must_preserve_symbol(cg, s);
+        return true;
+      case OpCgAddModule:
+        return !lto_codegen_add_module(cg, findObject(OpModuleCreate, ltoGetNumber(&in))->handle) || failLto();
+      case OpCgPicModel: return !lto_codegen_set_pic_model(cg, (int)ltoGetNumber(&in)) || failLto();
+      case OpCgCpu: lto_codegen_set_cpu(cg, ltoGetString(&in, nullptr)); return true;
+      case OpCgOptions: {
+        List l(in);
+        lto_codegen_debug_options_array(cg, l.items.data(), (int)l.items.size());
+        return true;
+      }
+      case OpCgUselists: lto_codegen_set_should_embed_uselists(cg, ltoGetNumber(&in)); return true;
+      case OpCgWriteMerged: return !lto_codegen_write_merged_modules(cg, ltoGetString(&in, nullptr)) || failLto();
+      case OpCgOptimize: return !lto_codegen_optimize(cg) || failLto();
+      case OpCgCompile: {
+        size_t size = 0;
+        const void* data = lto_codegen_compile_optimized(cg, &size);
+        return data ? sendObject(data, size) : failLto();
+      }
+    }
+  }
+
+  if (op >= OpThinAddModule && op <= OpThinObject) {
+    Handle cg = findObject(OpThinCreate, ltoGetNumber(&in))->handle;
+    switch (op) {
+      case OpThinAddModule: {
+        const char* id = ltoGetString(&in, nullptr);
+        Memory m = takeBuffer(); // stays mapped: the code generator reads it later
+        if (m.size > INT32_MAX)
+          return fail("a module is too large for ThinLTO");
+        // The code generator keeps the pointer to the identifier.
+        thinlto_codegen_add_module(cg, strdup(id ? id : ""), (const char*)m.data, (int)m.size);
+        return true;
+      }
+      case OpThinPreserve:
+      case OpThinCrossRef: {
+        // The code generator keeps the pointers to the names as well.
+        List l(in);
+        for (size_t i = 0; i < l.items.size(); i++) {
+          const char* s = strdup(l.items[i] ? l.items[i] : "");
+          if (op == OpThinPreserve)
+            thinlto_codegen_add_must_preserve_symbol(cg, s, (int)l.sizes[i]);
+          else
+            thinlto_codegen_add_cross_referenced_symbol(cg, s, (int)l.sizes[i]);
+        }
+        return true;
+      }
+      case OpThinPicModel: return !thinlto_codegen_set_pic_model(cg, (int)ltoGetNumber(&in)) || failLto();
+      case OpThinCpu: thinlto_codegen_set_cpu(cg, ltoGetString(&in, nullptr)); return true;
+      case OpThinSaveTemps: thinlto_codegen_set_savetemps_dir(cg, ltoGetString(&in, nullptr)); return true;
+      case OpThinObjectsDir: thinlto_set_generated_objects_dir(cg, ltoGetString(&in, nullptr)); return true;
+      case OpThinCacheDir: thinlto_codegen_set_cache_dir(cg, ltoGetString(&in, nullptr)); return true;
+      case OpThinCodegenOnly: thinlto_codegen_set_codegen_only(cg, ltoGetNumber(&in)); return true;
+      case OpThinCachePruning: thinlto_codegen_set_cache_pruning_interval(cg, (int)ltoGetNumber(&in)); return true;
+      case OpThinCacheSize:
+        thinlto_codegen_set_final_cache_size_relative_to_available_space(cg, (unsigned)ltoGetNumber(&in));
+        return true;
+      case OpThinCacheExpiry: thinlto_codegen_set_cache_entry_expiration(cg, (unsigned)ltoGetNumber(&in)); return true;
+      case OpThinProcess: {
+        thinlto_codegen_process(cg);
+        ltoPutNumber(&out, thinlto_module_get_num_objects(cg));
+        unsigned n = thinlto_module_get_num_object_files(cg);
+        ltoPutNumber(&out, n);
+        for (unsigned i = 0; i < n; i++)
+          ltoPutString(&out, thinlto_module_get_object_file(cg, i));
+        return true;
+      }
+      case OpThinObject: {
+        ObjectBuffer b = thinlto_module_get_object(cg, (unsigned)ltoGetNumber(&in));
+        return sendObject(b.data, b.size);
+      }
+    }
+  }
+  protocolError("unknown operation");
+}
+
+void* serve(void* arg) {
+  Connection c;
+  c.fd = (int)(intptr_t)arg;
+  LtoHeader h;
+  char* data;
+  int none;
+  while (!ltoReceive(c.fd, &h, &data, &none)) {
+    LtoOut out = {};
+    int fd = -1;
+    std::string error;
+    bool ok = run(c, h.op, LtoIn{data, data + h.size, 0}, out, fd, error);
+    if (!ok) {
+      out.size = 0;
+      ltoPutString(&out, error.c_str());
+    }
+    int gone = ltoSend(c.fd, h.op, ok ? 0 : 1, &out, ok ? fd : -1);
+    free(out.data);
+    free(data);
+    if (fd != -1)
+      close(fd);
+    if (gone)
+      break;
+  }
+  if (c.bufferFd != -1)
+    close(c.bufferFd);
+  close(c.fd);
+  return nullptr;
+}
+
+} // namespace
+
+int main() {
+  // The descriptors of the linker, among them the bridge's end of the socket: with it, the end of the linker would not
+  // be noticed.
+#ifndef SYS_close_range
+#define SYS_close_range 436
+#endif
+  if (syscall(SYS_close_range, LTO_SOCKET_FD + 1, ~0u, 0))
+    for (int fd = LTO_SOCKET_FD + 1, n = (int)sysconf(_SC_OPEN_MAX); fd < n && fd < 65536; fd++)
+      close(fd);
+  if (fcntl(LTO_SOCKET_FD, F_SETFD, FD_CLOEXEC)) {
+    dprintf(2, "lto-helper: the libLTO.dylib next to it starts this program\n");
+    return 2;
+  }
+
+  std::string error = loadLibrary();
+  LtoOut out = {};
+  ltoPutString(&out, error.c_str());
+  if (ltoSend(LTO_SOCKET_FD, OpHello, !error.empty(), &out, -1) || !error.empty())
+    return 1;
+
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+  // Passes of LLVM recurse deeply; Clang uses 8 MB for its threads.
+  pthread_attr_setstacksize(&attr, 64 << 20);
+
+  LtoHeader h;
+  char* data;
+  int none;
+  while (!ltoReceive(LTO_SOCKET_FD, &h, &data, &none)) {
+    int s[2];
+    pthread_t t;
+    free(data);
+    out.size = 0;
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, s) ||
+        pthread_create(&t, &attr, serve, (void*)(intptr_t)s[0])) {
+      ltoPutString(&out, strerror(errno));
+      ltoSend(LTO_SOCKET_FD, OpConnect, 1, &out, -1);
+      continue;
+    }
+    ltoSend(LTO_SOCKET_FD, OpConnect, 0, nullptr, s[1]);
+    close(s[1]);
+  }
+  // The other threads may be in LLVM.
+  _exit(0);
+}
