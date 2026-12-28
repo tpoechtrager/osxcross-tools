@@ -87,10 +87,10 @@ int getAppearance(const Context &context, const CatalogEntry &entry,
     return contrast ? (mac ? 3 : 2) : 0;
   if (luminosity == "dark")
     return contrast ? (mac ? 6 : 3) : 1;
+  if (luminosity == "light")
+    return contrast ? (mac ? 9 : 5) : (mac ? 8 : 4);
   if (contrast)
     return -1;
-  if (luminosity == "light")
-    return mac ? 8 : 4;
   return luminosity == "tinted" ? 10 : -1;
 }
 

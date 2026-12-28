@@ -131,6 +131,9 @@ TEST("components are stored with the values of actool") {
                                    "\"alpha\":\"1.0\"",
                                    "gray-gamma-22"))});
   colors("Default", {entry(components(rgb("\"1.0\""), ""))});
+  // Stored as gamma 2.2 gray, with the numbers as they are.
+  colors("Linear", {entry(components("\"white\":\"1.5\",\"alpha\":\"1.0\"",
+                                     "extended-linear-gray"))});
 
   const harness::Result result = compile();
   CHECK_EQ(result.status, 0);
@@ -141,6 +144,7 @@ TEST("components are stored with the values of actool") {
   CHECK_EQ(describe("Below"), "scale=1 : 1 0 0.5 0.501960784 0\n");
   CHECK_EQ(describe("Gray"), "scale=1 : 2 0.25 1\n");
   CHECK_EQ(describe("Default"), "scale=1 : 3 1 0.5 0.501960784 1\n");
+  CHECK_EQ(describe("Linear"), "scale=1 : 2 1.5 1\n");
   CHECK_CONTAINS(result.out, "\"Default\" has no color space");
   CHECK_CONTAINS(result.out, "has an alpha outside of 0 to 1");
 }
@@ -178,6 +182,26 @@ TEST("a system color has the value of the entry's appearance") {
            "scale=1 : 2 0 1\nscale=1 appearance=1 : 2 1 1\n");
   CHECK_EQ(describe("Tinted"), "scale=1 " + stored(1));
   CHECK_CONTAINS(result.out, "\"Tinted\" has an unassigned child.");
+}
+
+TEST("a system color in high contrast light has its own value") {
+  const std::string lightHigh =
+      "\"appearances\":[{\"appearance\":\"luminosity\",\"value\":\"light\"},"
+      "{\"appearance\":\"contrast\",\"value\":\"high\"}],";
+  makeGroup("A.xcassets");
+  colors("Blue",
+         {entry(lightHigh + reference("ios", "systemBlueColor"))});
+  colors("Label", {entry(lightHigh + reference("ios", "labelColor"))});
+
+  CHECK_EQ(compile().status, 0);
+  CHECK_EQ(describe("Blue"), "scale=1 appearance=9 : 1 0.117647059 "
+                             "0.431372549 0.956862745 1\n");
+
+  // On iOS, most take the value of dark with high contrast.
+  CHECK_EQ(compileFor("iphoneos", "15.0").status, 0);
+  CHECK_EQ(describe("Blue"),
+           "scale=1 appearance=5 : 1 0.361000001 0.722000003 1 1\n");
+  CHECK_EQ(describe("Label"), "scale=1 appearance=5 : 2 1 1\n");
 }
 
 TEST("macOS selects the mac entry and no classes") {
@@ -223,6 +247,10 @@ TEST("appearances have the numbers of the platform") {
          {entry(shade(1, "\"appearances\":[{\"appearance\":\"luminosity\","
                          "\"value\":\"light\"},{\"appearance\":"
                          "\"luminosity\",\"value\":\"dark\"}]"))});
+  const std::string lightHigh =
+      "\"appearances\":[{\"appearance\":\"luminosity\",\"value\":\"light\"},"
+      "{\"appearance\":\"contrast\",\"value\":\"high\"}]";
+  colors("Light", {entry(shade(1)), entry(shade(2, lightHigh))});
 
   const harness::Result result = compile();
   CHECK_EQ(result.status, 0);
@@ -230,10 +258,14 @@ TEST("appearances have the numbers of the platform") {
            "scale=1 " + stored(1) + "scale=1 appearance=6 " + stored(2));
   CHECK_EQ(describe("Weak"), "scale=1 " + stored(2));
   CHECK_CONTAINS(result.out, "has more than one luminosity");
+  CHECK_EQ(describe("Light"),
+           "scale=1 " + stored(1) + "scale=1 appearance=9 " + stored(2));
 
   CHECK_EQ(compileFor("iphoneos", "15.0").status, 0);
   CHECK_EQ(describe("Dark"),
            "scale=1 " + stored(1) + "scale=1 appearance=3 " + stored(2));
+  CHECK_EQ(describe("Light"),
+           "scale=1 " + stored(1) + "scale=1 appearance=5 " + stored(2));
 }
 
 TEST("iOS keeps every memory class") {

@@ -33,7 +33,8 @@ enum SystemColorVariant {
   VARIANT_DARK,
   VARIANT_HIGH_CONTRAST,
   VARIANT_DARK_HIGH_CONTRAST,
-  VARIANT_LIGHT
+  VARIANT_LIGHT,
+  VARIANT_LIGHT_HIGH_CONTRAST
 };
 
 // 'mac': the platform that is built; 'macReference': the reference names

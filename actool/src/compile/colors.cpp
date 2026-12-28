@@ -171,7 +171,9 @@ image::CarColorSpace getColorSpace(const std::string &name) {
                 {"gray-gamma-22", image::CAR_GRAY},
                 {"extended-srgb", image::CAR_EXTENDED_SRGB},
                 {"extended-linear-srgb", image::CAR_EXTENDED_LINEAR_SRGB},
-                {"extended-gray", image::CAR_EXTENDED_GRAY}};
+                {"extended-gray", image::CAR_EXTENDED_GRAY},
+                // actool stores the numbers as they are, as gamma 2.2 gray.
+                {"extended-linear-gray", image::CAR_GRAY}};
 
   for (const auto &space : Spaces)
     if (name == space.name)
@@ -196,6 +198,8 @@ SystemColorVariant getVariant(bool mac, uint16_t appearance) {
     return VARIANT_HIGH_CONTRAST;
   if (appearance == (mac ? 6 : 3))
     return VARIANT_DARK_HIGH_CONTRAST;
+  if (appearance == (mac ? 9 : 5))
+    return VARIANT_LIGHT_HIGH_CONTRAST;
   return VARIANT_ANY;
 }
 
@@ -270,11 +274,6 @@ bool makeColor(Context &context, const resources::CatalogSet &set,
   const std::string &space = source.colorSpace;
   color.space = getColorSpace(space);
 
-  if (space == "extended-linear-gray") {
-    context.unsupported(set, where + " has the color space \"" + space +
-                                 "\", which is not supported.");
-    return false;
-  }
   if (space.empty())
     context.warn(set,
                  where + " has no color space and is stored as Display P3, as "

@@ -4,7 +4,7 @@
 
 | Feature | | Notes |
 |---|---|---|
-| Colors (`.colorset`) | ⚠️ | Dark mode, high contrast and system colors work. Not supported: the color space `extended-linear-gray`, and entries for the light appearance with high contrast. |
+| Colors (`.colorset`) | ✅ | |
 | Images (`.imageset`) | ⚠️ | PNG and JPEG work, with scales, devices, slices and Display P3. Not supported: PDF, SVG and HEIC. |
 | Data files (`.dataset`) | ✅ | Stored unchanged. A data set must not have the same name as a color or image set. |
 | App icons (`--app-icon`) | ⚠️ | PNG files work. Not supported: CarPlay icons, alternate icons, and entries for a language direction or for Display P3. |
