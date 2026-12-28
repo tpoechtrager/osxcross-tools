@@ -390,6 +390,7 @@ thr-cas thr-cas 0 -- --timeout 60
 thr-excl thr-excl 0 -- --timeout 60
 thr-join thr-join 0 -- --timeout 60
 thr-tls thr-tls 0 -- --timeout 60
+tls-table tls-table 0 -- --timeout 60
 thr-key-dtor thr-key-dtor 0 -- --timeout 60
 tlv-dtor-order tlv-dtor-order 0 -- --timeout 60
 thr-fp thr-fp 0 -- --timeout 60
@@ -481,8 +482,8 @@ stdio-exit stdio-exit 0 -- --timeout 60
 stdio-thread stdio-thread 0 -- --timeout 120
 stdio-locks stdio-locks 0 -- --timeout 60
 thr-files thr-files 0 -- --timeout 60"
-# thr-fork-tls has __thread variables, which these targets have from iOS 9 on only (the test tlv).
-case $MACHO_RUN_ARCH in armv6 | armv7 | armv7s | armv7k) TABLE=$(echo "$TABLE" | grep -v '^thr-fork-tls ');; esac
+# thr-fork-tls and tls-table have __thread variables, which these targets have from iOS 9 on only (the test tlv).
+case $MACHO_RUN_ARCH in armv6 | armv7 | armv7s | armv7k) TABLE=$(echo "$TABLE" | grep -vE '^(thr-fork-tls|tls-table) ');; esac
 # The iPhoneOS 4.2 SDK (armv6) lacks most of what dispatch-queues uses (block objects, queue-specific data).
 [ $MACHO_RUN_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -v '^dispatch-queues \|^dispatch-mach \|^dispatch-fds ')
 # Processes without fork (both modes): descriptor inheritance, posix_spawn, wait, ids and limits

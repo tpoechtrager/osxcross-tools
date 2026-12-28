@@ -21,6 +21,10 @@ extern void* mrun_aligned(size_t, size_t); /* macho-runtime/libc/malloc/malloc.c
 extern unsigned long mrun_tself(void); /* macho-runtime/libc/thread/pthread-stubs.c */
 extern int pthread_setspecific(unsigned long, const void*);
 
+#ifdef __x86_64__
+extern int mrun_tlv_table(void* const* blocks); /* macho-runtime/libc/thread/pthread-stubs.c */
+#endif
+
 mrun_word mrun_tls_info[256][6];
 
 /* The blocks of each thread (thread 1 is the main thread), by image; the table of a thread is allocated when it has
@@ -72,6 +76,9 @@ void mrun_tls_free(void) {
     return;
   for (int i = 0; i < 256; i++)
     free(mine[i]);
+#ifdef __x86_64__
+  mrun_tlv_table(0);
+#endif
   free(mine);
   blocks[me] = 0;
 }
@@ -83,7 +90,9 @@ void mrun_tls_forget(int id) {
   dtors[id] = 0;
 }
 
-/* Address of the variable of descriptor DESC (thunk, key, offset); called by __tlv_bootstrap. */
+/* Address of the variable of descriptor DESC (thunk, key, offset); called by __tlv_bootstrap. On x86_64 it does so only
+   if the key of the descriptor is still 0 or the thread has no block for the image yet. The key is the place of the
+   block in the table of each thread. It stays right, as dlclose keeps images with thread-local variables. */
 void* mrun_tls_get(mrun_word* desc) {
   for (int i = 0; i < 256; i++) {
     mrun_word* r = mrun_tls_info[i];
@@ -111,6 +120,10 @@ void* mrun_tls_get(mrun_word* desc) {
           memcpy(*b, (void*)r[2], r[3]);
       }
 
+#ifdef __x86_64__
+      if (mrun_tlv_table(blocks[me]))
+        __atomic_store_n(&desc[1], (mrun_word)(i + 1) * sizeof(void*), __ATOMIC_RELEASE);
+#endif
       return (char*)*b + desc[2];
     }
   }

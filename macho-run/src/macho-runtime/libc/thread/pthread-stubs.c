@@ -249,6 +249,7 @@ struct thr {
   void* stack;
   unsigned long stack_size;
 #ifdef __x86_64__
+  void* const* tlv;         /* %gs:-24: see mrun_tls_get in tls/tlv.c */
   struct heap_cache* cache; /* %gs:-16: see cache_try in libc/malloc/malloc.c */
   /* With mrun_mask_shared, the signal mask of the thread, which the loader keeps up to date. Directly before tsd: setjmp
      and longjmp read it at %gs:-8. */
@@ -672,6 +673,18 @@ int pthread_attr_setscope(void* a, int s) {
 
 #if defined(__i386__) || defined(__x86_64__) || defined(__arm64__)
 #ifdef __x86_64__
+static void* const tlv_none[257];
+
+/* Gives __tlv_bootstrap the blocks with the thread-local variables of this thread, by image. It finds that of image I at
+   (I + 1) * 8, so that a key is never 0. BLOCKS NULL: the thread has none. Returns 0 if %gs does not lead to the
+   thread. */
+int mrun_tlv_table(void* const* blocks) {
+  if (!tp_set)
+    return 0;
+  CUR->tlv = blocks ? blocks - 1 : tlv_none;
+  return 1;
+}
+
 extern int mrun_heap_own(void); /* libc/malloc/malloc.c */
 extern struct heap_cache* mrun_heap_cache(int id);
 #endif
@@ -682,6 +695,7 @@ extern struct heap_cache* mrun_heap_cache(int id);
    thread). AddressSanitizer takes %gs:0 as the start of the thread's TLS and clears the shadow of 4 KB from there. */
 static int tsd_init(struct thr* th) {
 #ifdef __x86_64__
+  th->tlv = tlv_none;
   th->cache = mrun_heap_cache(th->id);
 #endif
   th->tsd[0] = th;
@@ -696,6 +710,7 @@ static int tsd_init(struct thr* th) {
 #ifdef __x86_64__
   _Static_assert(__builtin_offsetof(struct thr, mask) + 8 == __builtin_offsetof(struct thr, tsd), "setjmp needs this");
   _Static_assert(__builtin_offsetof(struct thr, cache) + 16 == __builtin_offsetof(struct thr, tsd), "cache_try needs this");
+  _Static_assert(__builtin_offsetof(struct thr, tlv) + 24 == __builtin_offsetof(struct thr, tsd), "__tlv_bootstrap needs this");
   if (r > 0) {
     th->mask = (const volatile unsigned*)r;
     return 1;

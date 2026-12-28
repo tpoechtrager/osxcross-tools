@@ -139,3 +139,7 @@ and C++ exceptions. The loader writes this information into tables in the C libr
 - `mrun_tls_info`: thread-local variables
 
 Each table has 256 entries, and the loader prints a warning if one is full.  
+
+On x86_64, `%gs:-24` of a thread leads to its own table with the blocks of its thread-local variables, one for each image.  
+The first access through a descriptor writes the place of the image in this table into its `key`.  
+Later accesses in `__tlv_bootstrap` read the block from the table without a call of the C library.
