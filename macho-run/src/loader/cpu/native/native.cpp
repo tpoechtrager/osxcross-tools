@@ -712,11 +712,9 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
       memcpy(CMSG_DATA(c), fds.data(), fds.size() * sizeof(int));
     }
 
-    ssize_t r;
+    ssize_t r = sendmsg(ch.sock, &mh, MSG_NOSIGNAL);
 
-    if (fds.empty()) {
-      r = sendmsg(ch.sock, &mh, MSG_NOSIGNAL);
-    } else {
+    if (r < 0 && errno == ETOOMANYREFS) {
       // The descriptors in flight of all processes of the user count against the descriptor limit of the sender.
       // The program may have lowered its limit, and others receive theirs soon.
       LoaderFdLimit raised;

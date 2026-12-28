@@ -327,15 +327,24 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
     auto openIt = [&] { return openat(dirfd, path, hf | O_CLOEXEC, (mode_t)(mode & 07777)); };
     struct stat st;
 
+    bool fifo = false;
+
+    // Other opens can block too, on a slow file system. One that changes nothing takes the lock only once.
+    const bool changes = (hf & O_ACCMODE) != O_RDONLY || (hf & O_TRUNC);
+    auto look = [&] {
+      fifo = !(hf & O_NONBLOCK) && fstatat(dirfd, path, &st, 0) == 0 && S_ISFIFO(st.st_mode);
+      return fifo || changes ? -1 : openIt();
+    };
+
+    fd = changes ? look() : machine.unlocked(look);
+
     // The open of a FIFO waits for the other end, which may be another thread of the program.
-    if (!(hf & O_NONBLOCK) && fstatat(dirfd, path, &st, 0) == 0 && S_ISFIFO(st.st_mode)) {
+    if (fifo) {
       if (int64_t g = machine.blockingCall(true, fd, openIt)) {
         return (int)g;
       }
-    } else {
-      const bool changes = (hf & O_ACCMODE) != O_RDONLY || (hf & O_TRUNC);
-
-      if (changes && !privateMaps.empty() && fstatat(dirfd, path, &st, 0) == 0) {
+    } else if (changes) {
+      if (!privateMaps.empty() && fstatat(dirfd, path, &st, 0) == 0) {
         beforeWriting(st);
 
         if (hf & O_TRUNC) {
@@ -343,7 +352,6 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
         }
       }
 
-      // Other opens can block too, on a slow file system.
       fd = machine.unlocked(openIt);
 
       if (hf & O_TRUNC) {
@@ -1066,7 +1074,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
     case FGetPath:
     case FGetPathNoFirmlink: {
       std::string path;
-      int e = hostDescriptorPath(fd, path);
+      int e = machine.unlocked([&] { return hostDescriptorPath(fd, path); });
 
       if (e) {
         return fail(e);

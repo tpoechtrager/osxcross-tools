@@ -164,7 +164,9 @@ private:
   void beforeCut(const struct stat& st, uint64_t size);
   void beforeWriting(const struct stat& st);
   bool mayWrite(const struct stat& st) const;
-  bool mapPrivate(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes);
+  ssize_t readForCopy(int fd, uint8_t* buf, size_t n, uint64_t off, bool unlock);
+  bool mapPrivate(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
+                  const struct stat& st, bool reserved);
   // vm-region.cpp: the address space as the Mach VM calls of Darwin see it
   uint64_t darwinMax();
   uint64_t addressLimit();

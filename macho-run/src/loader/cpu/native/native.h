@@ -128,6 +128,10 @@ public:
   bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off,
                uint64_t filesize, bool guest_writes) override;
 
+  bool mapCopy(uint64_t addr, uint64_t size, int prot, const uint8_t* init, size_t n) override {
+    return mapInit(addr, size, prot, init, n);
+  }
+
   bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override;
 
   bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, bool writable) override;
