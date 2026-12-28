@@ -165,3 +165,16 @@ TEST("a target with a build tool plugin stops the build") {
   CHECK_CONTAINS(result.err, "uses a build tool plugin, which is not "
                              "supported");
 }
+
+TEST("without a Swift toolchain packages are left out with a warning") {
+  REQUIRE(harness::makeFakeToolchain() == ut::tmpDir() + "/bin");
+  const std::string dir = harness::copyProject("packages");
+
+  const ut::RunResult resolve =
+      run(dir, scheme({"-resolvePackageDependencies"}));
+  CHECK(resolve.exitCode != 0);
+  CHECK_CONTAINS(resolve.err, "no Swift toolchain was found");
+
+  const ut::RunResult build = run(dir, scheme({"-dry-run", "build"}));
+  CHECK_CONTAINS(build.err, "Swift packages are not resolved");
+}

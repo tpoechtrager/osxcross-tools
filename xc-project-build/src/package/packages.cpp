@@ -313,6 +313,12 @@ bool load(project::Container &container, const LoadOptions &options,
   SwiftPM swiftpm;
 
   if (!swiftpm.find(options.swiftExec)) {
+    if (options.resolveOnly) {
+      error = "Could not resolve package dependencies:\n  no Swift toolchain "
+              "was found";
+      return false;
+    }
+
     warnings.push_back("warning: no Swift toolchain was found, so Swift "
                        "packages are not resolved");
     return true;
