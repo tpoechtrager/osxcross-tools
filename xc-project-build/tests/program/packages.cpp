@@ -178,3 +178,66 @@ TEST("without a Swift toolchain packages are left out with a warning") {
   const ut::RunResult build = run(dir, scheme({"-dry-run", "build"}));
   CHECK_CONTAINS(build.err, "Swift packages are not resolved");
 }
+
+namespace {
+
+// Replaces one part of a file of the project.
+void edit(const std::string &path, const std::string &part,
+          const std::string &text) {
+  util::Bytes data;
+  REQUIRE(util::readRegularFile(path, data));
+  std::string content(data.begin(), data.end());
+  const std::string::size_type at = content.find(part);
+  REQUIRE(at != std::string::npos);
+  content.replace(at, part.size(), text);
+  REQUIRE(ut::writeFile(path, content));
+}
+
+} // unnamed namespace
+
+TEST("an XCFramework of a binary target is linked") {
+  REQUIRE(util::removeTree(harness::toolLog()));
+  const std::string dir = harness::copyProject("packages");
+  const std::string framework = dir + "/dep/Bin.xcframework";
+  REQUIRE(util::makeDirectories(framework + "/macos-arm64"));
+  REQUIRE(ut::writeFile(framework + "/macos-arm64/libBin.a", "!<arch>\n"));
+  REQUIRE(ut::writeFile(
+      framework + "/Info.plist",
+      "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>"
+      "<key>AvailableLibraries</key><array><dict>"
+      "<key>LibraryIdentifier</key><string>macos-arm64</string>"
+      "<key>LibraryPath</key><string>libBin.a</string>"
+      "<key>SupportedArchitectures</key><array><string>arm64</string></array>"
+      "<key>SupportedPlatform</key><string>macos</string>"
+      "</dict></array>"
+      "<key>CFBundlePackageType</key><string>XFWK</string>"
+      "<key>XCFrameworkFormatVersion</key><string>1.0</string>"
+      "</dict></plist>"));
+  edit(dir + "/dep/dump.json", "\"targets\":[{\"dependencies\":[]",
+       "\"targets\":[{\"name\":\"Bin\",\"type\":\"binary\",\"path\":"
+       "\"Bin.xcframework\"},{\"dependencies\":[{\"byName\":[\"Bin\",null]}]");
+
+  const ut::RunResult result = run(dir, scheme({"build"}));
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  CHECK_CONTAINS(harness::readToolLog("clang"), "-lBin");
+}
+
+TEST("a dynamic product in an Embed Frameworks phase is embedded") {
+  const std::string dir = harness::copyProject("packages");
+  const std::string project = dir + "/App.xcodeproj/project.pbxproj";
+  edit(project,
+       "buildPhases = (A00000000000000000000005, A00000000000000000000008",
+       "buildPhases = (A00000000000000000000005, A00000000000000000000008, "
+       "C00000000000000000000001");
+  edit(project, "\t};\n\trootObject",
+       "C00000000000000000000002 = {isa = PBXBuildFile; productRef = "
+       "A0000000000000000000000A;};\n"
+       "C00000000000000000000001 = {isa = PBXCopyFilesBuildPhase; dstPath = "
+       "\"\"; dstSubfolderSpec = 10; files = (C00000000000000000000002);};\n"
+       "\t};\n\trootObject");
+
+  const ut::RunResult result = run(dir, scheme({"-dry-run", "build"}));
+  REQUIRE(result.exitCode == 0);
+  CHECK_CONTAINS(result.out, "App.app/Contents/Frameworks/Dyn.framework");
+}
