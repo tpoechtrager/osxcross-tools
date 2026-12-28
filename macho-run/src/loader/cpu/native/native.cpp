@@ -856,9 +856,10 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& 
       again = (n < 0 && errno == EAGAIN) || n == 0;
     }
 
-    // The program and this thread both clear the word: whoever does it first decides how the call comes.
+    // The program and this thread both clear the word: whoever does it first decides how the call comes. If the program
+    // was first, it waits for an answer to this call, whatever the last recv has said.
     if (listening && !called && !__atomic_exchange_n(listening, 0, __ATOMIC_ACQ_REL)) {
-      called = again;
+      called = n <= 0;
     }
 
     if (called) {
