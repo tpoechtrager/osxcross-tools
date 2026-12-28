@@ -118,16 +118,16 @@ TEST("an action that is not supported is an error") {
   CHECK_EQ(result.exitCode, 64);
   CHECK_EQ(result.err, "xc-project-build: error: the action 'test' is not "
                        "supported; only build, build-for-testing, "
-                       "analyze, clean, install, installhdrs and archive "
-                       "are\n");
+                       "analyze, clean, install, installhdrs, installsrc "
+                       "and archive are\n");
 
   const ut::RunResult linked = harness::runProgram(
       {"-project", "tool.xcodeproj", "test"}, harness::projectDir("tool"),
       {}, harness::linkPath());
   CHECK_EQ(linked.err, "xcodebuild: error: the action 'test' is not "
                        "supported; only build, build-for-testing, "
-                       "analyze, clean, install, installhdrs and archive "
-                       "are\n");
+                       "analyze, clean, install, installhdrs, installsrc "
+                       "and archive are\n");
 }
 
 TEST("an SDK given by its path is used by its path") {

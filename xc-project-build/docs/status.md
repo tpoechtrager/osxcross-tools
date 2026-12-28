@@ -125,7 +125,8 @@ Each platform needs its SDK, which `xcrun` must find.
 | `analyze` | ✅ | Builds, and prints the warnings of the static analyzer |
 | `install`, `installhdrs` | ✅ | [Products in `DSTROOT`](installing.md), with [differences from Xcode](installing.md#differences-from-xcode) |
 | `archive` | ✅ | [Needs `-scheme` and `-archivePath`](installing.md#archive) |
-| `installsrc`, `docbuild` | ❌ | Error |
+| `installsrc` | ✅ | [Copies the project folder](installing.md#installsrc) |
+| `docbuild` | ❌ | Error |
 
 ## Signing
 

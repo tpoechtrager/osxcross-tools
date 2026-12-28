@@ -37,6 +37,7 @@
 #include "package/packages.h"
 #include "exec/archive.h"
 #include "exec/executor.h"
+#include "exec/install-source.h"
 #include "exporting/export.h"
 #include "graph/graph.h"
 #include "graph/header-maps.h"
@@ -116,7 +117,7 @@ void printUsage(std::ostream &out, const std::string &name) {
 void printHelp(std::ostream &out, const std::string &name) {
   printUsage(out, name);
   out << "\nBuild actions: build (default), build-for-testing, analyze,\n"
-         "clean, install, installhdrs, archive\n"
+         "clean, install, installhdrs, installsrc, archive\n"
          "\nOptions:\n"
          "  -configuration <name>      build this configuration\n"
          "  -sdk <sdkname>|<sdkpath>   build with this SDK\n"
@@ -1306,6 +1307,44 @@ void printTimingSummary(const std::map<std::string, exec::Timing> &timings) {
   std::cout << std::flush;
 }
 
+// installsrc: the project folder goes to the SRCROOT of the command line.
+int runInstallSource(const Options &options,
+                     const project::Container &container) {
+  std::string destination;
+
+  for (const auto &setting : options.settings) {
+    if (setting.first == "SRCROOT")
+      destination = setting.second;
+  }
+
+  if (!options.quiet)
+    std::cout << "=== INSTALLING SOURCE ===\n" << std::flush;
+
+  std::string message;
+  int status = SUCCEEDED;
+
+  if (destination.empty()) {
+    message = "No SRCROOT specified -- cannot install sources";
+    status = USAGE_ERROR;
+  } else {
+    if (!options.quiet)
+      std::cout << "Copying sources from '"
+                << platform::getAbsolutePath(container.path) << "' to '"
+                << platform::normalizePath(destination) << "'\n"
+                << std::flush;
+
+    if (!exec::installSource(container.path, destination, std::cerr, message))
+      status = SOFTWARE_ERROR;
+  }
+
+  if (status != SUCCEEDED) {
+    std::cerr << "** INSTALL SOURCE FAILED **\n\n";
+    printError(message);
+  }
+
+  return status;
+}
+
 // Runs the actions in the order of the command line.
 int runActions(const Options &options, const project::Container &container,
                const Selection &selection, CompileCommands &commands) {
@@ -1330,20 +1369,27 @@ int runActions(const Options &options, const project::Container &container,
   if (actions.empty())
     actions.push_back("build");
 
-  // clean alone reads no key.
-  signing::Provider provider = makeProvider(
-      options, std::any_of(actions.begin(), actions.end(),
-                           [](const std::string &action) {
-                             return action != "clean";
-                           }));
-
-  // clean alone looks for no external program, and asks no compiler.
-  const bool builds = std::any_of(
-      actions.begin(), actions.end(),
-      [](const std::string &action) { return action != "clean"; });
+  // clean and installsrc build nothing: they read no key, look for no
+  // external program and ask no compiler.
+  const bool builds =
+      std::any_of(actions.begin(), actions.end(),
+                  [](const std::string &action) {
+                    return action != "clean" && action != "installsrc";
+                  });
+  signing::Provider provider = makeProvider(options, builds);
   plan::ExternalTools external(builds);
 
   for (const std::string &action : actions) {
+    // Without a scheme, which it does not take, and without targets.
+    if (action == "installsrc") {
+      const int status = runInstallSource(options, container);
+
+      if (status != SUCCEEDED)
+        return status;
+
+      continue;
+    }
+
     std::string error;
     SchemeActionOptions actionOptions;
     actionOptions.action = getScriptAction(action);
@@ -1714,10 +1760,12 @@ int run(int argc, char **argv) {
 
   if (!options.dryRun) {
     for (const std::string &action : options.actions) {
-      if (!isBuildAction(action) && action != "clean") {
+      if (!isBuildAction(action) && action != "clean" &&
+          action != "installsrc") {
         std::cerr << getOwnName(argv[0]) << ": error: the action '" << action
                   << "' is not supported; only build, build-for-testing, "
-                     "analyze, clean, install, installhdrs and archive are"
+                     "analyze, clean, install, installhdrs, installsrc and "
+                     "archive are"
                   << std::endl;
         return USAGE_ERROR;
       }

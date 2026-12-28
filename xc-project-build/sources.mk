@@ -48,6 +48,7 @@ LIB_SRCS = \
   exec/external.cpp \
   exec/build-directory.cpp \
   exec/install.cpp \
+  exec/install-source.cpp \
   exec/archive.cpp \
   exec/script-tools.cpp \
   exec/state.cpp \

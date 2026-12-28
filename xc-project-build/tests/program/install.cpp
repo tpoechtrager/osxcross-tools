@@ -12,9 +12,9 @@
  ***********************************************************************/
 
 
-// The actions install, installhdrs and archive. The layout of DSTROOT, of the
-// build directory and of the archive is that of Xcode 27.3 for these
-// projects.
+// The actions install, installhdrs, installsrc and archive. The layout of
+// DSTROOT, of the build directory and of the archive is that of Xcode 27.3 for
+// these projects.
 
 #include <string>
 #include <vector>
@@ -162,4 +162,79 @@ TEST("installhdrs copies the headers of a framework only") {
   CHECK_EQ(getLink(dir + "/sym/Release/MyFW.framework"),
            "../../dst/Library/Frameworks/MyFW.framework");
   CHECK_EQ(harness::readToolLog("clang"), "");
+}
+
+TEST("installsrc copies the project folder without version control") {
+  const std::string dir = harness::copyProject("app");
+  const std::string to = dir + "-src";
+  ut::removeAll(to);
+
+  for (const char *made : {"/.git", "/sub/.svn", "/CVS", "/.hg", "/.bzr"}) {
+    REQUIRE(ut::makeDirs(dir + made));
+    REQUIRE(ut::writeFile(dir + made + "/f", "x"));
+  }
+
+  for (const char *made : {"/.DS_Store", "/sub/._f", "/.hidden"})
+    REQUIRE(ut::writeFile(dir + made, "x"));
+
+  REQUIRE(ut::makeSymlink("data.txt", dir + "/link"));
+  REQUIRE(chmod((dir + "/.hidden").c_str(), 0400) == 0);
+  // A file that is there is replaced, and another one remains.
+  REQUIRE(ut::makeDirs(to));
+  REQUIRE(ut::writeFile(to + "/main.m", "old"));
+  REQUIRE(chmod((to + "/main.m").c_str(), 0400) == 0);
+  REQUIRE(ut::writeFile(to + "/kept", "k"));
+
+  // Only SRCROOT of the command line counts.
+  ut::RunResult result = harness::runProgram({"installsrc"}, dir,
+                                             {"SRCROOT=" + to});
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_CONTAINS(result.err,
+                 "No SRCROOT specified -- cannot install sources");
+
+  result = harness::runProgram({"installsrc", "SRCROOT=" + to}, dir);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "=== INSTALLING SOURCE ===\nCopying sources "
+                             "from '" +
+                                 dir + "/app.xcodeproj' to '" + to + "'\n");
+
+  for (const char *path : {"/app.xcodeproj/project.pbxproj", "/kept",
+                           "/.bzr/f", "/.hidden"})
+    CHECK(ut::pathExists(to + path));
+
+  for (const char *path : {"/.git", "/sub/.svn", "/CVS", "/.hg", "/.DS_Store",
+                           "/sub/._f"})
+    CHECK(!ut::pathExists(to + path));
+
+  CHECK_EQ(getLink(to + "/link"), "data.txt");
+  CHECK_EQ(getMode(to + "/.hidden"), 0400u);
+  std::string content, original;
+  REQUIRE(ut::readFile(to + "/main.m", content));
+  REQUIRE(ut::readFile(dir + "/main.m", original));
+  CHECK_EQ(content, original);
+  int64_t before = 0, after = 0;
+  REQUIRE(util::getModificationTime(dir + "/data.txt", before));
+  REQUIRE(util::getModificationTime(to + "/data.txt", after));
+  CHECK_EQ(before, after);
+}
+
+TEST("installsrc refuses a scheme and a destination it cannot use") {
+  const std::string dir = harness::copyProject("app");
+  ut::RunResult result = harness::runProgram(
+      {"-scheme", "app", "installsrc", "SRCROOT=" + dir + "-src"}, dir);
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_CONTAINS(result.err,
+                 "Cannot use the installsrc action with -scheme.");
+
+  result = harness::runProgram({"installsrc", "SRCROOT=copy"}, dir);
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_CONTAINS(result.err,
+                 "the destination is in the folder of the project");
+  CHECK(!ut::pathExists(dir + "/copy"));
+
+  const std::string file = dir + "-file";
+  REQUIRE(ut::writeFile(file, "x"));
+  result = harness::runProgram({"installsrc", "SRCROOT=" + file}, dir);
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_CONTAINS(result.err, "** INSTALL SOURCE FAILED **");
 }

@@ -326,6 +326,13 @@ bool checkOptions(const Options &options, std::string &error) {
     return false;
   }
 
+  if (!options.scheme.empty() &&
+      std::find(options.actions.begin(), options.actions.end(),
+                "installsrc") != options.actions.end()) {
+    error = "Cannot use the installsrc action with -scheme.";
+    return false;
+  }
+
   if (!options.scheme.empty() && options.allTargets) {
     error = "You cannot specify both a scheme and -alltargets.";
     return false;

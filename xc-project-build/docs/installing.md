@@ -1,9 +1,24 @@
 # Installing and archiving
 
+- [installsrc](#installsrc)
 - [install](#install)
 - [installhdrs](#installhdrs)
 - [archive](#archive)
 - [Differences from Xcode](#differences-from-xcode)
+
+## installsrc
+
+```sh
+./xc-project-build -project MyTool.xcodeproj installsrc SRCROOT=/tmp/source
+```
+
+`installsrc` copies the folder that holds the project to `SRCROOT`, which only the command line  
+can set. It leaves out `.git`, `.hg`, `.svn`, `CVS`, `.DS_Store` and files whose names start with  
+`._`. Links stay links, and files keep their modes and times. Files that are already at the  
+destination are replaced, and other files there remain.
+
+It takes no scheme. Unlike Xcode, it refuses a destination inside the project folder before it  
+copies anything, and it does not copy extended attributes.
 
 ## install
 

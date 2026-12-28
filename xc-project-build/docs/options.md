@@ -10,7 +10,7 @@
 xc-project-build [options] [<setting>=<value>...] [<action>...]
 ```
 
-The actions are `build`, `analyze`, `clean`, `install`, `installhdrs` and `archive`  
+The actions are `build`, `analyze`, `clean`, `install`, `installhdrs`, `installsrc` and `archive`  
 ([Installing and archiving](installing.md)). Without an action, `xc-project-build` builds.  
 Several actions run in the given order.
 
