@@ -53,6 +53,8 @@ Private keys in PEM may have a password (extension), in one of these forms:
 Other algorithms, such as scrypt or Camellia, are an error.
 
 The private key must be an RSA, P-256 or P-384 key.  
+Other keys in a directory are skipped.  
+If the certificate that you ask for has such a key, the error says so.  
 If you create a P-256 key with `openssl`, let it store the name of the curve:
 
 ```sh

@@ -99,7 +99,7 @@ In practice this is hardly a drawback:
 | PKCS#12 (`.p12`, `.pfx`) | ✅ | Password from a prompt, file or variable |
 | PEM and DER | ✅ | Keys with a password: PKCS#8 and the old OpenSSL form, AES or triple DES |
 | RSA, P-256 and P-384 keys | ✅ | |
-| Other keys | ❌ | |
+| Other keys | ❌ | Such a key in a directory does not stop the search |
 | Selecting by name or fingerprint | ✅ | A full name wins over a part; upper and lower case do not matter |
 | Certificates of Apple's issuers | ✅ | Included |
 | Keychains of macOS | ❌ | Export the certificate as a `.p12` file |

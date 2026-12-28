@@ -138,6 +138,9 @@ std::vector<Certificate> readPEMCertificates(const util::Bytes &file);
 struct KeyFile {
   std::vector<PrivateKey> keys;
   std::vector<Certificate> certificates;
+  // The message of parsePrivateKey() about a key of the file that is of a
+  // type without support, such as Ed25519. Such keys are not in 'keys'.
+  std::string unsupportedKey;
 };
 
 // Adds the keys and certificates of a PEM file (private keys and

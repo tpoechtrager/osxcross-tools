@@ -462,6 +462,47 @@ bool completeChain(const keychain::Reader &reader, const LookupPolicy &policy,
   return false;
 }
 
+// Why there is no identity for 'name' if the reason is a key of a type
+// without support: a certificate that 'name' selects has such a key type and
+// there is such a key. The file of the certificate is preferred. Empty if
+// that is not the reason.
+std::string getUnsupportedKeyError(const keychain::Reader &reader,
+                                   const std::string &name) {
+  const std::string lowerName = lowercaseForIdentityMatch(name);
+  const keychain::File *keyFile = nullptr;
+  bool selected = false;
+
+  for (const keychain::File &file : reader.files()) {
+    bool hasCertificate = false;
+
+    for (const auto *list :
+         {&file.contents.certificates, &file.publicCertificates}) {
+      for (const x509::Certificate &certificate : *list) {
+        if (certificate.keyType != x509::UNKNOWN_KEY_TYPE)
+          continue;
+
+        hasCertificate =
+            hasCertificate ||
+            (isSHA1(name)
+                 ? lowercaseForIdentityMatch(
+                       x509::getFingerprint(certificate)) == lowerName
+                 : lowercaseForIdentityMatch(certificate.commonName)
+                           .find(lowerName) != std::string::npos);
+      }
+    }
+
+    selected = selected || hasCertificate;
+
+    if (!file.contents.unsupportedKey.empty() &&
+        (!keyFile || hasCertificate))
+      keyFile = &file;
+  }
+
+  return selected && keyFile
+             ? keyFile->path + ": " + keyFile->contents.unsupportedKey
+             : std::string();
+}
+
 // The certificates of the files of 'reader' with the common name 'name'.
 std::vector<x509::Certificate> selectCertificates(
     const keychain::Reader &reader, const std::string &name) {
@@ -508,6 +549,13 @@ bool findIdentity(const std::string &name,
       return false;
 
     const std::vector<keychain::Entry> all = reader.getIdentities();
+    const std::string &unsupported =
+        reader.files().front().contents.unsupportedKey;
+
+    if (all.empty() && !unsupported.empty()) {
+      error = file + ": " + unsupported;
+      return false;
+    }
 
     if (all.size() != 1) {
       error = file + ": the file has " + std::to_string(all.size()) +
@@ -575,7 +623,11 @@ bool findIdentity(const std::string &name,
   }
 
   if (found.empty()) {
-    error = locked.empty() ? name + ": no identity found" : locked;
+    error = name.empty() ? std::string() : getUnsupportedKeyError(reader, name);
+
+    if (error.empty())
+      error = locked.empty() ? name + ": no identity found" : locked;
+
     return false;
   }
 

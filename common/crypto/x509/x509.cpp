@@ -502,6 +502,56 @@ bool parseSEC1(const der::Element &sequence, const der::Element *outer,
   return true;
 }
 
+// Whether 'data' is a well-formed private key that no identity can use: a
+// PKCS#8 key of another algorithm than RSA and ECDSA, or an EC key of a
+// curve without support. A key that is damaged is not one of these.
+bool isUnsupportedKeyType(const util::Bytes &data) {
+  der::Reader top(data);
+  der::Element sequence, version, second;
+
+  if (!top.read(der::TagSequence, sequence) || !top.atEnd())
+    return false;
+
+  der::Reader fields(sequence);
+
+  if (!fields.read(der::TagInteger, version) || !fields.next(second))
+    return false;
+
+  der::Element parameters;
+  bool hasParameters = false;
+
+  if (second.tag == der::TagSequence) {
+    der::Element privateKey;
+    std::string oid;
+
+    if (!parseAlgorithm(second, oid, &parameters) ||
+        !fields.read(der::TagOctetString, privateKey))
+      return false;
+
+    if (oid != OIDECPublicKey)
+      return oid != OIDRSA;
+
+    hasParameters = true;
+  } else if (second.tag == der::TagOctetString) {
+    der::Element wrapper;
+
+    if (!fields.readOptional(der::contextTag(0, true), wrapper,
+                             hasParameters) ||
+        !hasParameters)
+      return false;
+
+    der::Reader parameterReader(wrapper);
+
+    if (!parameterReader.next(parameters))
+      return false;
+  }
+
+  return hasParameters &&
+         (parameters.tag == der::TagOID ||
+          parameters.tag == der::TagSequence) &&
+         getKeyCurve(parameters) == crypto::UNKNOWN_CURVE;
+}
+
 } // unnamed namespace
 
 namespace {
@@ -913,8 +963,14 @@ PKCS12Status readPEM(const std::string &text, const std::string &password,
 
     PrivateKey key;
 
-    if (status == PKCS12_OK && !parsePrivateKey(der, key, error))
+    if (status == PKCS12_OK && !parsePrivateKey(der, key, error)) {
+      if (isUnsupportedKeyType(der)) {
+        contents.unsupportedKey = error;
+        continue;
+      }
+
       status = PKCS12_INVALID;
+    }
 
     // An encrypted key that cannot be read without a password locks the file,
     // also for an algorithm that is not supported: what is wrong matters only
@@ -990,10 +1046,12 @@ PKCS12Status readKeyFile(const util::Bytes &file, const std::string &password,
     for (const util::Bytes &der : keys) {
       PrivateKey key;
 
-      if (!parsePrivateKey(der, key, error))
+      if (parsePrivateKey(der, key, error))
+        result.keys.push_back(key);
+      else if (isUnsupportedKeyType(der))
+        result.unsupportedKey = error;
+      else
         return PKCS12_INVALID;
-
-      result.keys.push_back(key);
     }
 
     for (const util::Bytes &der : certificates) {
@@ -1009,6 +1067,10 @@ PKCS12Status readKeyFile(const util::Bytes &file, const std::string &password,
   contents.certificates.insert(contents.certificates.end(),
                                result.certificates.begin(),
                                result.certificates.end());
+
+  if (!result.unsupportedKey.empty())
+    contents.unsupportedKey = result.unsupportedKey;
+
   return PKCS12_OK;
 }
 

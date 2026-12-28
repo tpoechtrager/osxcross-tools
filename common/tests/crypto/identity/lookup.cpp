@@ -13,6 +13,7 @@
 
 #include "common/crypto/identity/lookup.h"
 
+#include <cstdio>
 #include <cstdlib>
 
 #include "common/tests/harness/certificates.h"
@@ -278,6 +279,79 @@ TEST("an encrypted key that is not needed does not matter") {
   // An algorithm that is not supported matters only for its own identity.
   CHECK_CONTAINS(find("Test other"), "other.pem: the encryption scheme");
   unsetenv("OSXCROSS_TEST_LOOKUP_PASSWORD");
+}
+
+TEST("a key of a type that cannot sign is skipped") {
+  harness::requireOpenSSL3();
+  const std::string dir = ut::tmpDir() + "/keychain";
+  REQUIRE(ut::makeDirs(dir));
+  harness::makeCertificate("good", "", Leaf);
+  const std::string good =
+      contentOf(join("good-all.pem", {"good.key", "good.pem"}));
+  REQUIRE(ut::writeFile(dir + "/good.pem", good));
+
+  harness::runOpenSSL({"genpkey", "-genparam", "-algorithm", "DSA",
+                       "-pkeyopt", "pbits:2048", "-out", "dsa.param"});
+  const std::vector<std::vector<std::string>> types = {
+      {"ed25519", "-algorithm", "ED25519"},
+      {"ed448", "-algorithm", "ED448"},
+      {"x25519", "-algorithm", "X25519"},
+      {"dsa", "-paramfile", "dsa.param"},
+      {"p521", "-algorithm", "EC", "-pkeyopt",
+       "ec_paramgen_curve:P-521"}};
+
+  for (const std::vector<std::string> &type : types) {
+    std::vector<std::string> args = {"genpkey"};
+    args.insert(args.end(), type.begin() + 1, type.end());
+    args.insert(args.end(), {"-out", type[0] + ".key"});
+    harness::runOpenSSL(args);
+    const std::string content = contentOf(ut::tmpDir() + "/" + type[0] +
+                                          ".key");
+    REQUIRE(ut::writeFile(dir + "/" + type[0] + ".pem", content));
+    CHECK_EQ(findError("Test good", {dir}), "");
+    CHECK_EQ(findError("Test missing", {dir}),
+             "Test missing: no identity found");
+    CHECK_CONTAINS(findError(dir + "/" + type[0] + ".pem"),
+                   type[0] + ".pem: unsupported private key");
+  }
+
+  // SEC 1, without PKCS#8.
+  harness::runOpenSSL({"ecparam", "-name", "secp521r1", "-genkey", "-noout",
+                       "-out", "sec1.key"});
+  REQUIRE(ut::writeFile(dir + "/sec1.pem",
+                        contentOf(ut::tmpDir() + "/sec1.key")));
+  CHECK_EQ(findError("Test good", {dir}), "");
+
+  // The asked for identity is the one of an unsupported key, in one file
+  // or in two, in PEM and in PKCS#12.
+  for (const char *name : {"ed25519", "p521"}) {
+    harness::runOpenSSL({"req", "-x509", "-key", std::string(name) + ".key",
+                         "-subj", std::string("/CN=Test ") + name, "-days",
+                         "30", "-out", std::string(name) + ".crt"});
+    const std::string certificate =
+        contentOf(ut::tmpDir() + "/" + name + ".crt");
+    REQUIRE(ut::writeFile(dir + "/" + name + "-cert.pem", certificate));
+    CHECK_CONTAINS(findError(std::string("Test ") + name, {dir}),
+                   "unsupported private key");
+    REQUIRE(std::remove((dir + "/" + name + "-cert.pem").c_str()) == 0);
+  }
+
+  harness::runOpenSSL({"pkcs12", "-export", "-inkey", "ed25519.key", "-in",
+                       "ed25519.crt", "-out", "ed25519.p12", "-passout",
+                       "pass:"});
+  REQUIRE(ut::writeFile(dir + "/ed25519.p12",
+                        contentOf(ut::tmpDir() + "/ed25519.p12")));
+  CHECK_EQ(findError("Test good", {dir}), "");
+  CHECK_CONTAINS(findError("Test ed25519", {dir}),
+                 "ed25519.p12: unsupported private key");
+  CHECK_CONTAINS(findError(dir + "/ed25519.p12"), "unsupported private key");
+
+  // A damaged key is still an error.
+  harness::makeCertificate("damaged", "", Leaf);
+  std::string key = contentOf(ut::tmpDir() + "/damaged.key");
+  key.replace(key.find('\n') + 1, 8, "AAAAAAAA");
+  REQUIRE(ut::writeFile(dir + "/damaged.pem", key));
+  CHECK_CONTAINS(findError("Test good", {dir}), "damaged.pem: ");
 }
 
 TEST("a chain without one of the issuers is refused") {
