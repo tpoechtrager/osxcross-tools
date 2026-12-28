@@ -26,9 +26,16 @@ The helper ends as soon as the first socket is closed, also in the middle of an 
 the linker ends for any reason, SIGKILL included. For this, the helper closes all other descriptors it inherited:  
 the linker's end of the socket could be among them.
 
+A child of `fork` shares the sockets with its parent, so it does not use them. Its calls fail, and functions that cannot  
+report an error end it. Objects that the bridge has in memory, such as the symbols of a module, stay readable. A child  
+that keeps running without `exec` also keeps the first socket open, and the helper with it.
+
 ## Data
 
 - **Handles** are numbers. The helper ends with an error for a number it does not know.
+- **Ownership:** the helper keeps what libLTO reads from as long as the object lives: bitcode, and the identifiers of  
+  ThinLTO modules. `lto_codegen_set_module` moves the bitcode of the module to the code generator. The other strings  
+  are copied by libLTO.
 - **Bitcode and objects** go through memory files (`memfd_create`) that the helper creates. It passes their descriptors  
   over the socket. The bridge writes bitcode into them and maps objects.
 - **Modules:** the reply to the creation of a module has everything that can be asked about it: the target triple and  
@@ -47,7 +54,11 @@ A function that can report an error does so, and `lto_get_error_message` has the
 process, for example after a fatal error, the text says how the helper ended. LLVM prints its own message to standard  
 error before. The helper is not started again, because all modules are lost.
 
-The functions of ThinLTO and the setters return nothing. If one of them fails, the bridge prints the message and ends  
+libLTO keeps the message in one global string. A module that cannot be created is therefore tried again while no other  
+module is created, so that the message is that of this call. The two first attempts can still write the string at the  
+same time, as they do in a linker that loads libLTO itself.
+
+Most functions of ThinLTO and the setters return nothing. If one of them fails, the bridge prints the message and ends  
 the linker with status 1. With an empty result, `ld` could write a program with parts missing. LLVM does the same when  
 such a call fails in the process of the linker.
 
@@ -55,6 +66,7 @@ such a call fails in the process of the linker.
 
 [tests/lto-bridge/run.sh](../../tests/lto-bridge/run.sh) needs none of Apple's tools. A client links the same bitcode with  
 `libLTO.so` and with the bridge and compares the objects. The bridge also builds as a Linux library, so protocol errors  
-and errors of macho-run can be told apart.
+and errors of macho-run can be told apart. [fake.c](../../tests/lto-bridge/fake.c) is a `libLTO.so` with calls that  
+never return, for the tests that kill a process.
 
 `LTO_TEST_ARCHS=arm64` runs the `arm64` slice on an `x86_64` host, in dynarmic or Unicorn.

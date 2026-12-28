@@ -1,6 +1,7 @@
-// Links bitcode with a libLTO: client <libLTO> full|thin|threads|old <output prefix> <bitcode>...
-// The objects are written to <output prefix>.<number>. "threads" runs one full LTO per file, all at the same time;
-// "old" is full LTO with the functions that ld-classic uses.
+// Links bitcode with a libLTO: client <libLTO> <mode> <output prefix> <bitcode>...
+// The objects are written to <output prefix>.<number>. The modes "full" and "thin" link the files. "threads" runs one
+// full LTO per file, all at the same time; "old" is full LTO with the functions that ld-classic uses. "fork" forks
+// before the optimization of a full LTO. "diagnostics" and "fails" need fake.c as libLTO.
 // run.sh compares the objects of the bridge with those of the libLTO.so of the host, and sets the CLIENT_ variables.
 #include <dlfcn.h>
 #include <pthread.h>
@@ -8,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 typedef struct {
@@ -59,17 +61,17 @@ static void writeFile(int number, const void* data, size_t size) {
     exit(3);
 }
 
-// With CLIENT_PAUSE, writes the process ID to that file and waits for a line, so that run.sh can kill a process.
-static void pauseHere(void) {
-  const char* path = getenv("CLIENT_PAUSE");
+// Writes the process ID to the file named by the variable, if it is set. Returns whether it is.
+static bool notePid(const char* variable) {
+  const char* path = getenv(variable);
   if (!path)
-    return;
+    return false;
   char part[1024];
   snprintf(part, sizeof part, "%s.part", path);
   FILE* f = fopen(part, "w");
   if (!f || fprintf(f, "%d\n", (int)getpid()) < 0 || fclose(f) || rename(part, path))
     exit(3);
-  getchar();
+  return true;
 }
 
 static void onDiagnostic(int severity, const char* text, void* context) {
@@ -94,6 +96,11 @@ static void addFull(void* cg, const char* name, int size) {
   F(void, lto_codegen_add_must_preserve_symbol, void*, const char*)(cg, name);
 }
 
+static int picModel(void) {
+  const char* model = getenv("CLIENT_PIC");
+  return model ? atoi(model) : 1;
+}
+
 static void full(char** files, int count, int number) {
   int diagnostics = 0;
   void* cg = F(void*, lto_codegen_create_in_local_context, void)();
@@ -112,7 +119,7 @@ static void full(char** files, int count, int number) {
     F(void, lto_module_dispose, void*)(m);
     free(data);
   }
-  check(!F(bool, lto_codegen_set_pic_model, void*, int)(cg, 1), "lto_codegen_set_pic_model");
+  check(!F(bool, lto_codegen_set_pic_model, void*, int)(cg, picModel()), "lto_codegen_set_pic_model");
   if (getenv("CLIENT_OPTION")) {
     const char* options[] = {getenv("CLIENT_OPTION")};
     F(void, lto_codegen_debug_options_array, void*, const char* const*, int)(cg, options, 1);
@@ -120,16 +127,17 @@ static void full(char** files, int count, int number) {
   if (getenv("CLIENT_MERGED"))
     check(!F(bool, lto_codegen_write_merged_modules, void*, const char*)(cg, getenv("CLIENT_MERGED")),
           "lto_codegen_write_merged_modules");
-  pauseHere();
   check(!F(bool, lto_codegen_optimize, void*)(cg), "lto_codegen_optimize");
   size_t size;
   const void* object = F(const void*, lto_codegen_compile_optimized, void*, size_t*)(cg, &size);
   check(object, "lto_codegen_compile_optimized");
   writeFile(number, object, size);
+  F(void, lto_codegen_dispose, void*)(cg);
 }
 
 static void thin(char** files, int count) {
   void* cg = F(void*, thinlto_create_codegen, void)();
+  check(cg, "thinlto_create_codegen");
   if (getenv("CLIENT_CACHE")) {
     F(void, thinlto_codegen_set_cache_dir, void*, const char*)(cg, getenv("CLIENT_CACHE"));
     F(void, thinlto_codegen_set_cache_pruning_interval, void*, int)(cg, -1);
@@ -146,12 +154,11 @@ static void thin(char** files, int count) {
     F(void, lto_module_dispose, void*)(m);
     F(void, thinlto_codegen_add_module, void*, const char*, const char*, int)(cg, files[i], data, (int)size);
   }
-  check(!F(bool, thinlto_codegen_set_pic_model, void*, int)(cg, 1), "thinlto_codegen_set_pic_model");
+  check(!F(bool, thinlto_codegen_set_pic_model, void*, int)(cg, picModel()), "thinlto_codegen_set_pic_model");
   if (getenv("CLIENT_OPTION")) {
     const char* options[] = {getenv("CLIENT_OPTION")};
     F(void, thinlto_debug_options, const char* const*, int)(options, 1);
   }
-  pauseHere();
   F(void, thinlto_codegen_process, void*)(cg);
   unsigned n = F(unsigned, thinlto_module_get_num_objects, void*)(cg);
   for (unsigned i = 0; i < n; i++) {
@@ -162,6 +169,7 @@ static void thin(char** files, int count) {
   printf("%u objects, %u object files\n", n, files2);
   for (unsigned i = 0; i < files2; i++)
     printf("%s\n", F(const char*, thinlto_module_get_object_file, void*, unsigned)(cg, i));
+  F(void, thinlto_codegen_dispose, void*)(cg);
 }
 
 static void old(char** files, int count) {
@@ -180,10 +188,12 @@ static void old(char** files, int count) {
     check(!F(bool, lto_module_get_macho_cputype, void*, unsigned*, unsigned*)(m, &cpu, &subtype), "cputype");
     printf("CPU %x %x\n", cpu, subtype);
     preserve(m, addFull, cg);
-    if (i)
+    if (i) {
       check(!F(bool, lto_codegen_add_module, void*, void*)(cg, m), "lto_codegen_add_module");
-    else
-      F(void, lto_codegen_set_module, void*, void*)(cg, m);
+      F(void, lto_module_dispose, void*)(m);
+    } else {
+      F(void, lto_codegen_set_module, void*, void*)(cg, m); // the module belongs to cg now
+    }
   }
   F(void, lto_codegen_set_assembler_path, void*, const char*)(cg, "/usr/bin/as");
   F(void, lto_codegen_set_should_internalize, void*, bool)(cg, true);
@@ -193,6 +203,74 @@ static void old(char** files, int count) {
   check(object, "lto_codegen_compile");
   writeFile(0, object, size);
   F(void, lto_codegen_dispose, void*)(cg);
+}
+
+// The child must get errors and leave the helper and its objects to the parent.
+static void forks(const char* file) {
+  void* cg = F(void*, lto_codegen_create_in_local_context, void)();
+  check(cg, "lto_codegen_create_in_local_context");
+  size_t size;
+  char* data = readFile(file, &size);
+  void* m = F(void*, lto_module_create_in_codegen_context, const void*, size_t, const char*, void*)(data, size, file, cg);
+  check(m, "lto_module_create_in_codegen_context");
+  preserve(m, addFull, cg);
+  check(!F(bool, lto_codegen_add_module, void*, void*)(cg, m), "lto_codegen_add_module");
+  F(void, lto_module_dispose, void*)(m);
+  check(!F(bool, lto_codegen_set_pic_model, void*, int)(cg, 1), "lto_codegen_set_pic_model");
+  fflush(stdout);
+  pid_t pid = fork();
+  if (!pid) {
+    bool failed = F(bool, lto_codegen_optimize, void*)(cg);
+    printf("child: optimize %d: %s\n", failed, F(const char*, lto_get_error_message, void)());
+    m = F(void*, lto_module_create_in_local_context, const void*, size_t, const char*)(data, size, file);
+    printf("child: module %d\n", !!m);
+    F(void, lto_codegen_dispose, void*)(cg);
+    fflush(stdout);
+    _exit(0);
+  }
+  int status = -1;
+  if (pid == -1 || waitpid(pid, &status, 0) != pid || status) {
+    printf("the child ended with status %d\n", status);
+    exit(1);
+  }
+  check(!F(bool, lto_codegen_optimize, void*)(cg), "lto_codegen_optimize");
+  size_t objectSize;
+  const void* object = F(const void*, lto_codegen_compile_optimized, void*, size_t*)(cg, &objectSize);
+  check(object, "lto_codegen_compile_optimized");
+  writeFile(0, object, objectSize);
+  F(void, lto_codegen_dispose, void*)(cg);
+}
+
+// A handler, and none after it was cleared.
+static void diagnosticHandler(void) {
+  int diagnostics = 0;
+  void* cg = F(void*, lto_codegen_create_in_local_context, void)();
+  check(cg, "lto_codegen_create_in_local_context");
+  F(void, lto_codegen_set_diagnostic_handler, void*, void*, void*)(cg, onDiagnostic, &diagnostics);
+  check(!F(bool, lto_codegen_optimize, void*)(cg), "lto_codegen_optimize");
+  F(void, lto_codegen_set_diagnostic_handler, void*, void*, void*)(cg, NULL, NULL);
+  check(!F(bool, lto_codegen_optimize, void*)(cg), "lto_codegen_optimize");
+  printf("diagnostics: %d\n", diagnostics);
+}
+
+// Returns its argument if it gets the message of its own failure.
+static void* failThread(void* text) {
+  void* m = F(void*, lto_module_create_in_local_context, const void*, size_t, const char*)(text, strlen(text) + 1, "x");
+  return !m && !strcmp(F(const char*, lto_get_error_message, void)(), text) ? text : NULL;
+}
+
+static void fails(void) {
+  static char texts[2][8] = {"fail A", "fail B"};
+  pthread_t t[2];
+  int own = 0;
+  for (int i = 0; i < 2; i++)
+    pthread_create(&t[i], NULL, failThread, texts[i]);
+  for (int i = 0; i < 2; i++) {
+    void* result = NULL;
+    pthread_join(t[i], &result);
+    own += !!result;
+  }
+  printf("own messages: %d\n", own);
 }
 
 static char** threadFiles;
@@ -210,6 +288,7 @@ int main(int argc, char** argv) {
     return 3;
   }
   prefix = argv[3];
+  notePid("CLIENT_PIDFILE");
   if (getenv("CLIENT_CHDIR")) {
     // The helper runs before the directory changes.
     F(const char*, lto_get_version, void)();
@@ -220,6 +299,12 @@ int main(int argc, char** argv) {
     thin(argv + 4, argc - 4);
   } else if (!strcmp(argv[2], "old")) {
     old(argv + 4, argc - 4);
+  } else if (!strcmp(argv[2], "fork")) {
+    forks(argv[4]);
+  } else if (!strcmp(argv[2], "diagnostics")) {
+    diagnosticHandler();
+  } else if (!strcmp(argv[2], "fails")) {
+    fails();
   } else if (!strcmp(argv[2], "threads")) {
     pthread_t t[64];
     threadFiles = argv + 4;
@@ -230,5 +315,8 @@ int main(int argc, char** argv) {
   } else {
     full(argv + 4, argc - 4, 0);
   }
+  // With CLIENT_PAUSE, waits for a line here, so that run.sh can look at the helper.
+  if (notePid("CLIENT_PAUSE"))
+    getchar();
   return 0;
 }
