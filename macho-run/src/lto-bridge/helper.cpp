@@ -28,7 +28,6 @@ typedef void (*DiagnosticHandler)(int severity, const char* text, void* context)
   F(unsigned, lto_api_version, ())                                                                      \
   F(const char*, lto_get_version, ())                                                                   \
   F(const char*, lto_get_error_message, ())                                                             \
-  F(const char* const*, lto_runtime_lib_symbols_list, (size_t*))                                        \
   F(bool, lto_module_has_objc_category, (const void*, size_t))                                          \
   F(Handle, lto_module_create_in_local_context, (const void*, size_t, const char*))                     \
   F(Handle, lto_module_create_in_codegen_context, (const void*, size_t, const char*, Handle))           \
@@ -36,7 +35,6 @@ typedef void (*DiagnosticHandler)(int severity, const char* text, void* context)
   F(Handle, lto_module_create_from_memory_with_path, (const void*, size_t, const char*))                \
   F(bool, lto_module_is_object_file_in_memory, (const void*, size_t))                                   \
   F(bool, lto_module_is_object_file_in_memory_for_target, (const void*, size_t, const char*))           \
-  F(bool, lto_module_get_macho_cputype, (Handle, unsigned*, unsigned*))                                 \
   F(void, lto_module_dispose, (Handle))                                                                 \
   F(const char*, lto_module_get_target_triple, (Handle))                                                \
   F(bool, lto_module_is_thinlto, (Handle))                                                              \
@@ -56,7 +54,6 @@ typedef void (*DiagnosticHandler)(int severity, const char* text, void* context)
   F(bool, lto_codegen_add_module, (Handle, Handle))                                                     \
   F(bool, lto_codegen_set_pic_model, (Handle, int))                                                     \
   F(void, lto_codegen_set_cpu, (Handle, const char*))                                                   \
-  F(void, lto_codegen_debug_options_array, (Handle, const char* const*, int))                           \
   F(void, lto_codegen_set_should_embed_uselists, (Handle, bool))                                        \
   F(bool, lto_codegen_write_merged_modules, (Handle, const char*))                                      \
   F(bool, lto_codegen_optimize, (Handle))                                                               \
@@ -83,9 +80,13 @@ typedef void (*DiagnosticHandler)(int severity, const char* text, void* context)
   F(unsigned, thinlto_module_get_num_object_files, (Handle))                                            \
   F(const char*, thinlto_module_get_object_file, (Handle, unsigned))
 
-// LLVM 21 added these. Without them, modules have no symbols that inline assembly refers to.
-#define OPTIONAL_FUNCTIONS(F)                                \
-  F(unsigned, lto_module_get_num_asm_undef_symbols, (Handle)) \
+// Functions that LLVM 5 does not have, with the version that added them. Without the list of runtime symbols and those
+// that inline assembly refers to, the linker gets none; the other two have a replacement below.
+#define OPTIONAL_FUNCTIONS(F)                                                          \
+  F(const char* const*, lto_runtime_lib_symbols_list, (size_t*))                /* 10 */ \
+  F(void, lto_codegen_debug_options_array, (Handle, const char* const*, int))   /* 10 */ \
+  F(bool, lto_module_get_macho_cputype, (Handle, unsigned*, unsigned*))         /* 11 */ \
+  F(unsigned, lto_module_get_num_asm_undef_symbols, (Handle))                   /* 21 */ \
   F(const char*, lto_module_get_asm_undef_symbol_name, (Handle, unsigned))
 
 #define DECLARE(result, name, arguments) result(*name) arguments;
@@ -110,7 +111,45 @@ std::string loadLibrary() {
 #define LOAD(result, name, arguments) name = (decltype(name))dlsym(lib, #name);
   OPTIONAL_FUNCTIONS(LOAD)
 #undef LOAD
+  // The first call that needs the targets of LLVM registers them, without a lock. Two of them at the same time could
+  // make the list of targets a circle, and both would never return.
+  lto_codegen_dispose(lto_codegen_create());
   return "";
+}
+
+// The Mach-O CPU type and subtype of a target triple. Returns false for another object format.
+bool cpuTypeOf(const std::string& triple, unsigned& cpu, unsigned& subtype) {
+  static const struct {
+    const char* arch;
+    unsigned cpu, subtype;
+  } types[] = {
+      {"x86_64", 0x1000007, 3}, {"x86_64h", 0x1000007, 8}, {"i386", 7, 3}, {"i486", 7, 3},
+      {"i586", 7, 3}, {"i686", 7, 3}, {"arm64", 0x100000c, 0}, {"aarch64", 0x100000c, 0},
+      {"arm64e", 0x100000c, 2}, {"arm64_32", 0x200000c, 1}, {"armv6", 12, 6}, {"thumbv6", 12, 6},
+      {"armv6k", 12, 6}, {"thumbv6k", 12, 6}, {"armv7", 12, 9}, {"thumbv7", 12, 9},
+      {"armv7s", 12, 11}, {"thumbv7s", 12, 11}, {"armv7k", 12, 12}, {"thumbv7k", 12, 12},
+  };
+  const size_t dash = triple.find('-');
+  if (triple.compare(dash == std::string::npos ? triple.size() : dash, 7, "-apple-"))
+    return false;
+  for (auto& t : types) {
+    if (!triple.compare(0, dash, t.arch)) {
+      cpu = t.cpu;
+      subtype = t.subtype;
+      return true;
+    }
+  }
+  return false;
+}
+
+// lto_codegen_debug_options_array(), before LLVM 10 with the function that splits a text at the spaces.
+void setOptions(Handle cg, const std::vector<const char*>& options) {
+  if (lto_codegen_debug_options_array)
+    return lto_codegen_debug_options_array(cg, options.data(), (int)options.size());
+  std::string text;
+  for (const char* option : options)
+    text += (text.empty() ? "" : " ") + std::string(option);
+  lto_codegen_debug_options(cg, text.c_str());
 }
 
 // Bitcode from the bridge. libLTO does not copy it.
@@ -139,6 +178,7 @@ struct Object {
   // The code generator: the connection of the call that runs, for its diagnostics.
   std::mutex diagnosticLock;
   Connection* connection = nullptr;
+  bool ownContext = false; // a code generator of lto_codegen_create_in_local_context()
 };
 
 // libLTO keeps its error message in one global string, which failures in parallel calls mix up. So a failed creation of
@@ -149,8 +189,9 @@ std::mutex objectsLock;
 std::map<uint64_t, Object*> objects;
 uint64_t lastId;
 
-uint64_t addObject(uint32_t kind, Handle handle, Memory memory = Memory()) {
+uint64_t addObject(uint32_t kind, Handle handle, Memory memory = Memory(), bool ownContext = false) {
   Object* o = new Object;
+  o->ownContext = ownContext;
   o->kind = kind;
   o->handle = handle;
   o->memory.push_back(memory);
@@ -263,7 +304,7 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
     case OpVersion: ltoPutString(&out, lto_get_version()); return true;
     case OpRuntimeSymbols: {
       size_t n = 0;
-      const char* const* list = lto_runtime_lib_symbols_list(&n);
+      const char* const* list = lto_runtime_lib_symbols_list ? lto_runtime_lib_symbols_list(&n) : nullptr;
       ltoPutNumber(&out, n);
       for (size_t i = 0; i < n; i++)
         ltoPutString(&out, list[i]);
@@ -318,11 +359,16 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
         }
       }
       ltoPutNumber(&out, addObject(OpModuleCreate, h, m));
-      ltoPutString(&out, lto_module_get_target_triple(h));
+      const char* triple = lto_module_get_target_triple(h);
+      ltoPutString(&out, triple);
       ltoPutNumber(&out, lto_module_is_thinlto(h));
       unsigned cpu = 0, subtype = 0;
-      bool noCpu = lto_module_get_macho_cputype(h, &cpu, &subtype);
-      ltoPutString(&out, noCpu ? lto_get_error_message() : nullptr);
+      if (lto_module_get_macho_cputype)
+        ltoPutString(&out, lto_module_get_macho_cputype(h, &cpu, &subtype) ? lto_get_error_message() : nullptr);
+      else if (cpuTypeOf(triple, cpu, subtype))
+        ltoPutString(&out, nullptr);
+      else
+        ltoPutString(&out, (std::string("Unsupported triple for mach-o cpu type: ") + triple).c_str());
       ltoPutNumber(&out, cpu);
       ltoPutNumber(&out, subtype);
       unsigned n = lto_module_get_num_symbols(h);
@@ -346,10 +392,11 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
     }
 
     case OpCgCreate: {
-      Handle h = ltoGetNumber(&in) ? lto_codegen_create_in_local_context() : lto_codegen_create();
+      bool own = ltoGetNumber(&in);
+      Handle h = own ? lto_codegen_create_in_local_context() : lto_codegen_create();
       if (!h)
         return failLto();
-      ltoPutNumber(&out, addObject(OpCgCreate, h));
+      ltoPutNumber(&out, addObject(OpCgCreate, h, Memory(), own));
       return true;
     }
     case OpThinCreate: {
@@ -369,7 +416,10 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
   if (op == OpCgDispose) {
     uint64_t id = ltoGetNumber(&in);
     Object* o = findObject(OpCgCreate, id);
-    lto_codegen_dispose(o->handle);
+    // LLVM destroys the context before the linker that still reads from it. If another thread gets that memory in
+    // between, this may never return. So a code generator with its own context stays until the helper ends.
+    if (!o->ownContext)
+      lto_codegen_dispose(o->handle);
     removeObject(id, o);
     return true;
   }
@@ -401,7 +451,7 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
       case OpCgCpu: lto_codegen_set_cpu(cg, ltoGetString(&in, nullptr)); return true;
       case OpCgOptions: {
         List l(in);
-        lto_codegen_debug_options_array(cg, l.items.data(), (int)l.items.size());
+        setOptions(cg, l.items);
         return true;
       }
       case OpCgOptionText: lto_codegen_debug_options(cg, ltoGetString(&in, nullptr)); return true;

@@ -17,7 +17,11 @@ They are two processes because glibc, which `libLTO.so` needs, and the C library
 ## Processes and connections
 
 The first call that needs libLTO starts the helper. A link without bitcode does not start it. The helper reads  
-`MACHO_RUN_LIBLTO`, loads the library and reports success or an error message.
+`MACHO_RUN_LIBLTO`, loads the library and reports success or an error message. It also makes libLTO register the targets  
+of LLVM before the first call runs, because libLTO does this without a lock.
+
+Older versions of LLVM lack some of the functions. `helper.cpp` lists them and replaces those that it can: before  
+LLVM 11 it derives the Mach-O CPU type from the target triple.
 
 The first socket only gives out connections. Each call uses one, and calls that run at the same time use different  
 ones, so a long optimization does not block another thread. The helper has a thread per connection.
@@ -36,6 +40,8 @@ that keeps running without `exec` also keeps the first socket open, and the help
 - **Ownership:** the helper keeps what libLTO reads from as long as the object lives: bitcode, and the identifiers of  
   ThinLTO modules. `lto_codegen_set_module` moves the bitcode of the module to the code generator. The other strings  
   are copied by libLTO.
+- **Code generators with their own context** are not given to `lto_codegen_dispose`, because LLVM reads freed memory  
+  there. That can hang if another thread uses libLTO at the same time. Their memory is free when the helper ends.
 - **Bitcode and objects** go through memory files (`memfd_create`) that the helper creates. It passes their descriptors  
   over the socket. The bridge writes bitcode into them and maps objects.
 - **Modules:** the reply to the creation of a module has everything that can be asked about it: the target triple and  

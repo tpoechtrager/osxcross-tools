@@ -132,7 +132,9 @@ static void full(char** files, int count, int number) {
   const void* object = F(const void*, lto_codegen_compile_optimized, void*, size_t*)(cg, &size);
   check(object, "lto_codegen_compile_optimized");
   writeFile(number, object, size);
-  F(void, lto_codegen_dispose, void*)(cg);
+  // LLVM reads freed memory in this function, which can hang with several threads. The helper leaves it out itself.
+  if (!getenv("CLIENT_DIRECT"))
+    F(void, lto_codegen_dispose, void*)(cg);
 }
 
 static void thin(char** files, int count) {
@@ -185,7 +187,18 @@ static void old(char** files, int count) {
     void* m = i ? F(void*, lto_module_create_from_memory, const void*, size_t)(data, size)
                 : F(void*, lto_module_create_from_memory_with_path, const void*, size_t, const char*)(data, size, files[i]);
     check(m, "lto_module_create_from_memory");
-    check(!F(bool, lto_module_get_macho_cputype, void*, unsigned*, unsigned*)(m, &cpu, &subtype), "cputype");
+    if (dlsym(lib, "lto_module_get_macho_cputype")) {
+      check(!F(bool, lto_module_get_macho_cputype, void*, unsigned*, unsigned*)(m, &cpu, &subtype), "cputype");
+    } else { // libLTO.so before LLVM 11: what the bridge has to answer for the targets of run.sh
+      const char* triple = F(const char*, lto_module_get_target_triple, void*)(m);
+      bool arm = !strncmp(triple, "arm64-apple", 11);
+      if (!arm && strncmp(triple, "x86_64-apple", 12)) {
+        printf("cputype: Unsupported triple for mach-o cpu type: %s\n", triple);
+        exit(1);
+      }
+      cpu = arm ? 0x100000c : 0x1000007;
+      subtype = arm ? 0 : 3;
+    }
     printf("CPU %x %x\n", cpu, subtype);
     preserve(m, addFull, cg);
     if (i) {
@@ -308,6 +321,9 @@ int main(int argc, char** argv) {
   } else if (!strcmp(argv[2], "threads")) {
     pthread_t t[64];
     threadFiles = argv + 4;
+    // LLVM registers its targets in the first call, without a lock. The helper of the bridge does this itself.
+    if (getenv("CLIENT_DIRECT"))
+      F(void, lto_codegen_dispose, void*)(F(void*, lto_codegen_create, void)());
     for (long i = 0; i < argc - 4 && i < 64; i++)
       pthread_create(&t[i], NULL, fullThread, (void*)i);
     for (int i = 0; i < argc - 4 && i < 64; i++)

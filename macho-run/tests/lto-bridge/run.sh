@@ -5,7 +5,7 @@
 # damaged, the linker forks, or one of the two processes is killed. fake.c stands in for libLTO.so where that of LLVM
 # cannot be made to do something.
 # Run: tests/lto-bridge/run.sh. LTO_CLANG is the Clang that writes the bitcode (default: clang in CLANG_DIR or PATH).
-# MACHO_RUN_LIBLTO is the libLTO.so (default: that of LTO_CLANG), of LLVM 14 or later and not older than LTO_CLANG.
+# MACHO_RUN_LIBLTO is the libLTO.so (default: that of LTO_CLANG), of LLVM 5 or later and not older than LTO_CLANG.
 # LTO_TEST_ARCHS="x86_64 arm64" selects the Mach-O clients (default: that of the host).
 # LTO_BRIDGE_OUT is the output directory.
 export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-$(uname -m | sed 's/aarch64/arm64/')} MACHO_RUN_PLATFORM=macos
@@ -86,17 +86,17 @@ int keep_b(int x) { return seven(x) + twice(x) + data; }
 X
 # The architectures of the bitcode: those for which this LLVM has a target. The other tests use the first one.
 archs="arm64 x86_64"
-case $("$LTO_CLANG" -print-targets) in *aarch64*) ;; *) archs=x86_64 ;; esac
+"$LTO_CLANG" -target arm64-apple-macosx10.15 -c -x c /dev/null -o target.o 2> /dev/null || archs=x86_64
 b=${archs%% *}
 for a in $archs; do for m in full thin; do for s in a b; do
-  "$LTO_CLANG" -target $a-apple-macos14 -O2 -flto=$m -c $s.c -o $s-$a-$m.o || die "cannot compile $s.c for $a"
+  "$LTO_CLANG" -target $a-apple-macosx10.15 -O2 -flto=$m -c $s.c -o $s-$a-$m.o || die "cannot compile $s.c for $a"
 done; done; done
 head -c 1200 a-$b-full.o > damaged.o
 # A target without a Mach-O CPU type.
 "$LTO_CLANG" -target x86_64-linux-gnu -O2 -flto -c a.c -o elf.o || die "cannot compile a.c for Linux"
 
 # direct <mode> <output prefix> <bitcode>...: the client with the libLTO.so itself
-direct() { "$OUT/client-linux" "$MACHO_RUN_LIBLTO" "$@"; }
+direct() { CLIENT_DIRECT=1 "$OUT/client-linux" "$MACHO_RUN_LIBLTO" "$@"; }
 same() { # <direct prefix> <prefix> <count>
   local i
   for ((i = 0; i < $3; i++)); do cmp "$1.$i" "$2.$i" || return 1; done
@@ -132,9 +132,12 @@ compare() {
   # Errors.
   "$@" full bad damaged.o > "$name.txt" 2>&1
   ok "$name: damaged bitcode: exit status" status 1 $?
-  direct full bad damaged.o > direct.txt 2>&1
-  ok "$name: damaged bitcode: a message" test -s direct.txt
-  ok "$name: damaged bitcode: the same message" cmp direct.txt "$name.txt"
+  if (direct full bad damaged.o) > direct.txt 2>&1; [ $? -lt 128 ]; then
+    ok "$name: damaged bitcode: a message" test -s direct.txt
+    ok "$name: damaged bitcode: the same message" cmp direct.txt "$name.txt"
+  else # LLVM 11 to 15 crash. The bridge reports how the helper ended.
+    ok "$name: damaged bitcode: a message" has "lto-helper was ended by signal" "$name.txt"
+  fi
   "$@" old bad elf.o > "$name.txt" 2>&1
   ok "$name: no CPU type: exit status" status 1 $?
   direct old bad elf.o > direct.txt 2>&1
