@@ -3,5 +3,5 @@
 #include "copy.h"
 
 char* stpcpy(char* d, const char* s) {
-  return d + copy_string(d, s, SIZE_MAX);
+  return copy_all(d, s, 1);
 }

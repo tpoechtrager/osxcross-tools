@@ -191,6 +191,26 @@ static void offsets(char* a, char* b, char* d) {
       }
 }
 
+/* Characters without a NUL up to the end of the pages: the limit alone ends the function. */
+static void limits(char* a, char* b, char* d) {
+  for (size_t n = 0; n <= 700; n++) {
+    char *s = a + SIZE - n, *t = b + SIZE - n, *u = d + SIZE - n;
+    size_t bad = 0;
+
+    for (size_t i = 0; i < n; i++) {
+      s[i] = t[i] = b[n % 64 + i] = (char)('a' + i % 23);
+      u[i] = 0;
+    }
+    CHECK(OPAQUE(strnlen)(s, n) == n);
+    CHECK(OPAQUE(strncmp)(s, t, n) == 0);
+    CHECK(OPAQUE(strncmp)(s, b + n % 64, n) == 0);
+    CHECK(OPAQUE(strncpy)(u, s, n) == u);
+    for (size_t i = 0; i < n; i++)
+      bad += u[i] != s[i];
+    CHECK(!bad);
+  }
+}
+
 static void needles(char* a, char* b) {
   for (int round = 0; round < 2500; round++) {
     size_t n = rnd() % (round % 16 ? 100 : 900), m = rnd() % ((round & 1) ? 24 : 300);
@@ -279,6 +299,7 @@ static void run_checks(void) {
     }
 
   offsets(a, b, d);
+  limits(a, b, d);
   needles(a, b);
   long_strings(a, d);
 }

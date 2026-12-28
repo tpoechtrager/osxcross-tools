@@ -146,7 +146,12 @@ INLINE void fill_bytes(byte* d, byte c, size_t n) {
     fill64(d, x);
     fill64(d + n - 64, x);
   } else {
-    set_large(d, c, n);
+#ifdef __x86_64__
+    if (avx2_ready())
+      set_avx2(d, c, n);
+    else
+#endif
+      set_large(d, c, n);
   }
 #else
   while (n && !WORD_ALIGNED(d)) {
