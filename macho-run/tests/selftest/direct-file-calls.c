@@ -82,6 +82,9 @@ static void results(void) {
 
 static volatile sig_atomic_t handled;
 static int other;
+// The thread is in mrun_read, and the value of counter(1) before it. at_end: handlers that ran as the end of that call.
+static volatile sig_atomic_t reading, at_end;
+static volatile unsigned moved_before;
 
 static void calls_too(int s) {
   int e = errno;
@@ -89,6 +92,8 @@ static void calls_too(int s) {
 
   (void)s;
   handled++;
+  if (reading && counter(1) != moved_before)
+    at_end++;
   CHECK(mrun_lseek(other, 400, SEEK_SET) == 400 && mrun_read(other, &w, 4) == 4 && w == 100);
   errno = e;
 }
@@ -102,11 +107,10 @@ static void* sends(void* target) {
   return NULL;
 }
 
-// The words come in order, each once.
+// The words come in order, each once. In some of the calls the handler is the answer, not one that runs between calls.
 static void handlers(void) {
   struct sigaction sa = {.sa_handler = calls_too, .sa_flags = SA_RESTART};
   pthread_t self = pthread_self(), t;
-  unsigned moved = counter(1);
 
   CHECK((other = open(name, O_RDONLY)) > 0);
   sigaction(SIGUSR1, &sa, NULL);
@@ -118,12 +122,16 @@ static void handlers(void) {
     for (uint32_t i = 0; i < 2000; i++) {
       uint32_t w = ~0u;
 
-      CHECK(mrun_read(file, &w, 4) == 4 && w == i);
+      moved_before = counter(1);
+      reading = 1;
+      ssize_t n = mrun_read(file, &w, 4);
+      reading = 0;
+      CHECK(n == 4 && w == i);
     }
   }
   STORE(stop, 1);
   CHECK(pthread_join(t, NULL) == 0);
-  CHECK(handled >= 30 && (!direct || counter(1) - moved >= 10));
+  CHECK(handled >= 30 && (!direct || at_end >= 10));
   close(other);
 }
 
@@ -205,18 +213,24 @@ static void registers(void) {
 // ---- New mappings ----
 
 // A read into a private mapping of a large file (over 1 MB, Syscalls::mapPrivate) that nobody has written yet gives the page
-// another mapping, before the program runs on.
+// another mapping, before the program runs on. Such a call never ends without the socket.
 static void mappings(void) {
+  unsigned moved = 0;
+
   for (int i = 0; i < 50; i++) {
     uint32_t* p = mmap(NULL, WORDS * 4, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
 
     CHECK(p != MAP_FAILED && p[5000] == 5000);
+    unsigned a = counter(0), m = counter(1);
     CHECK(pread(file, p + 5000, 8, 40) == 8);
+    CHECK(counter(0) == a);
+    moved += counter(1) - m;
     CHECK(p[4999] == 4999 && p[5000] == 10 && p[5001] == 11 && p[5002] == 5002);
     p[5000] = 7;
     CHECK(pread(file, p + 5001, 4, 80) == 4 && p[5000] == 7 && p[5001] == 20);
     CHECK(munmap(p, WORDS * 4) == 0);
   }
+  CHECK(!direct || moved >= 10);
 }
 
 // ---- Calls that wait ----
@@ -232,12 +246,15 @@ static void leaves(int s) {
   siglongjmp(out, 1);
 }
 
-static int fds[2];
+static int fds[2], go, handled_first;
 static void* writes_late(void* target) {
+  while (!LOAD(go))
+    usleep(100);
   usleep(3000);
   if (target)
     CHECK(pthread_kill(*(pthread_t*)target, SIGUSR2) == 0);
   usleep(3000);
+  STORE(handled_first, handled);
   CHECK(write(fds[1], "x", 1) == 1);
   return NULL;
 }
@@ -245,47 +262,61 @@ static void* writes_late(void* target) {
 static void waits(void) {
   pthread_t self = pthread_self(), t;
   struct sigaction sa = {.sa_handler = nothing};
-  unsigned moved = counter(1);
+  unsigned moved = 0;
   char c;
 
+  STORE(go, 1);
   CHECK(pipe(fds) == 0);
   for (int i = 0; i < 20; i++) { // longer than the program looks for the answer
     CHECK(pthread_create(&t, NULL, writes_late, NULL) == 0);
     c = 0;
+    unsigned m = counter(1);
     CHECK(read(fds[0], &c, 1) == 1 && c == 'x');
+    moved += counter(1) - m;
     CHECK(pthread_join(t, NULL) == 0);
   }
-  CHECK(!direct || counter(1) - moved >= 1);
+  CHECK(!direct || moved >= 1);
 
+  // The signal ends or restarts at least one read. On a busy computer it can come before the read or be delivered late.
   for (int restart = 0; restart < 2; restart++) {
+    int seen = 0;
+
     sa.sa_flags = restart ? SA_RESTART : 0;
     sigaction(SIGUSR2, &sa, NULL);
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 20 || (!seen && i < 1000); i++) {
       handled = 0;
       CHECK(pthread_create(&t, NULL, writes_late, &self) == 0);
       ssize_t n = read(fds[0], &c, 1);
-      if (restart)
+      if (restart) {
         CHECK(n == 1);
-      else if (n != 1) // unless the signal came late
+      } else if (n != 1) {
         CHECK(n == -1 && errno == EINTR && handled == 1 && read(fds[0], &c, 1) == 1);
+        seen++;
+      }
       CHECK(pthread_join(t, NULL) == 0);
+      if (restart)
+        seen += handled_first; // before there was something to read
       // A signal that finds the thread inside the C library is delivered after it, maybe behind the join.
       for (int k = 0; !handled && k < 10000; k++)
         usleep(1000);
       CHECK(handled == 1);
     }
+    CHECK(seen);
   }
 
   // Out of the call with siglongjmp: the next calls get their own answers.
   sa.sa_handler = leaves;
   sigaction(SIGUSR2, &sa, NULL);
   for (int i = 0; i < 20; i++) {
+    STORE(go, 0);
     CHECK(pthread_create(&t, NULL, writes_late, &self) == 0);
-    if (!sigsetjmp(out, 1))
+    if (!sigsetjmp(out, 1)) {
+      STORE(go, 1);
       for (;;) {
         mrun_read(fds[0], &c, 0);
         mrun_lseek(file, 12, SEEK_SET);
       }
+    }
     for (int k = 1; k < 50; k++)
       CHECK(lseek(file, k * 4, SEEK_SET) == k * 4);
     CHECK(read(fds[0], &c, 1) == 1);

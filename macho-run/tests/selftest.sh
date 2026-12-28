@@ -629,9 +629,10 @@ random-numbers random-numbers 0 -- --timeout 120"
 # No wake calls for nobody, and no lost wakeup.
 TABLE="$TABLE
 wake-without-waiters wake-without-waiters 0 -- --timeout 120$([ $KIND = x86_64 ] && [ $REAL = 1 ] && echo " --env EXPECT=direct")"
-# File calls without SIGSYS and the socket, also with a handler, new registers or a wait in the middle.
+# File calls without SIGSYS and the socket, also with a handler, new registers or a wait in the middle. With one CPU the
+# loader does not poll, and all calls raise SIGSYS.
 TABLE="$TABLE
-direct-file-calls direct-file-calls 0 -- --timeout 120$([ $KIND = x86_64 ] && [ $REAL = 1 ] && echo " --env EXPECT=direct")"
+direct-file-calls direct-file-calls 0 -- --timeout 120$([ $KIND = x86_64 ] && [ $REAL = 1 ] && [ "$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc)" != 1 ] && echo " --env EXPECT=direct")"
 # Threads that ask for a mutex get it, although another one locks and unlocks it without a pause.
 TABLE="$TABLE
 mutex-fairness mutex-fairness 0 -- --timeout 120"
