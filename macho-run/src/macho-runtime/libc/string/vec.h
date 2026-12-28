@@ -194,7 +194,7 @@ INLINE size_t page_left(const void* p) {
 /* mrun_has_avx2() without a call, so that the function that asks needs no stack frame. It is also 0 before the first
    mrun_has_avx2(): then the function for the other case asks that. */
 INLINE int avx2_ready(void) {
-  return __atomic_load_n(&mrun_avx2_state, __ATOMIC_RELAXED) == 2;
+  return __atomic_load_n(&mrun_avx2_state, __ATOMIC_RELAXED) >= 2;
 }
 
 AVX_INLINE unsigned mask32(wide flags) {

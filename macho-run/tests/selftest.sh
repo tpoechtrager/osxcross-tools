@@ -927,6 +927,10 @@ if [ -n "$NATIVE_OPT" ]; then
   case $MACHO_RUN_ARCH in x86_64 | i386)
     CPUFEATURES=" --env NATIVE=1"
     grep -qw avx2 /proc/cpuinfo 2>/dev/null && [ $MACHO_RUN_ARCH = x86_64 ] && CPUFEATURES="$CPUFEATURES --env HOST_AVX2=1"
+    if [ "$MACHO_RUN_ARCH" = x86_64 ] && grep -qw avx512f /proc/cpuinfo &&
+       grep -qw avx512bw /proc/cpuinfo && grep -qw avx512vl /proc/cpuinfo; then
+      CPUFEATURES="$CPUFEATURES --env HOST_AVX512=1"
+    fi
     grep -qw sha_ni /proc/cpuinfo 2>/dev/null && CPUFEATURES="$CPUFEATURES --env HOST_SHA=1" ;;
   esac
 fi

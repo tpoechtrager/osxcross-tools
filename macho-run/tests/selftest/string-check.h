@@ -50,16 +50,21 @@ int main(void) {
   extern unsigned mrun_avx2_state;
   extern int mrun_has_avx2(void);
 
-  /* selftest.sh sets HOST_AVX2 for a native run on a host with AVX2: that code must have run above. */
   if (getenv("HOST_AVX2"))
-    CHECK(mrun_avx2_state == 2);
-  if (mrun_has_avx2()) {
-    printf("with AVX2: %lu checks; again without\n", checks);
-    mrun_avx2_state = 1;
+    CHECK(mrun_avx2_state >= 2);
+  if (getenv("HOST_AVX512"))
+    CHECK(mrun_avx2_state == 3);
+  const unsigned detected = mrun_avx2_state;
+  for (unsigned level = detected; level > 1; --level) {
+    printf("level %u passed, testing %s\n", level, level == 3 ? "AVX2" : "SSSE3");
+    mrun_avx2_state = level - 1;
+    CHECK(mrun_has_avx2() == (level == 3));
     run_checks();
-    mrun_avx2_state = 0;
-    CHECK(mrun_has_avx2());
+    CHECK(mrun_avx2_state == level - 1);
   }
+  mrun_avx2_state = 0;
+  CHECK(mrun_has_avx2() == (detected >= 2));
+  CHECK(mrun_avx2_state == detected);
 #endif
   printf("%lu checks passed\n", checks);
   return 0;
