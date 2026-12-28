@@ -82,6 +82,19 @@ MRUN_FORK_LOCK(my_lock, MRUN_RANK_VALUE);
 The ranks are in [mrun-fork.h](../../../src/macho-runtime/include/mrun-fork.h). `fork` takes the locks from the lowest rank to the highest.  
 Code that holds a lock may therefore only take locks with a higher rank, otherwise it can deadlock with `fork`.
 
+### Caches of the heap
+
+Another thread can also be in the middle of `malloc` with its cache. `fork` does not wait for it.  
+The child loses the free blocks of such a cache, and the threads with this cache use the heap directly there.
+
+A thread that has a cache for itself marks it as busy with a plain store, which other CPUs can see late.  
+`fork` therefore sets `heap_closed` first and then calls `membarrier`, which completes the stores of all threads.  
+After that, `fork` sees each cache that is busy, and every other thread sees `heap_closed` and leaves its cache alone.  
+If `membarrier` fails, the child gives up all these caches.
+
+`membarrier` reaches all running programs of macho-run that have registered for it, not only this process:  
+the child of `vfork` is another process that uses the same memory.
+
 ## vfork
 
 In native mode, the child of `vfork` uses the memory of its parent instead of a copy.  

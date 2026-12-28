@@ -53,6 +53,7 @@ With real threads on x86_64, the C library calls functions in the image of the h
 - the clock
 - the wake of other threads in the process
 - `sched_yield`
+- `membarrier`, for [fork](processes.md#caches-of-the-heap)
 - `read`, `pread`, `lseek`, `fstat`, `open` and `close`, see [File calls](#file-calls)
 
 The system calls in them raise no signal, because the seccomp filter allows system calls from the image.  

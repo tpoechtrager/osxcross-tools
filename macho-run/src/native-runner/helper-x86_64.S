@@ -21,6 +21,7 @@ mrun_restorer:
 # registers that a call may change. Each one ends with the only ret, which leave_direct relies on (mrun_direct_call: with
 # the jump at mrun_direct_call_return).
   .globl    mrun_direct_begin, mrun_direct_end, mrun_direct_clock, mrun_direct_wake, mrun_direct_yield
+  .globl    mrun_direct_barrier
 mrun_direct_begin:
   .p2align  4
 mrun_direct_clock:
@@ -37,6 +38,13 @@ mrun_direct_wake:
   .p2align  4
 mrun_direct_yield:
   movl      $24, %eax
+  syscall
+  ret
+  .p2align  4
+mrun_direct_barrier:
+  xorl      %esi, %esi
+  xorl      %edx, %edx
+  movl      $324, %eax
   syscall
   ret
 

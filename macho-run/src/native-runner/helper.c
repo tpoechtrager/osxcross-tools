@@ -1018,7 +1018,8 @@ static long futex_wait(const reg_t* r, u64 us) {
 
 #if defined(__x86_64__)
 extern char mrun_direct_begin[], mrun_direct_end[];
-extern void mrun_direct_clock(void), mrun_direct_wake(void), mrun_direct_yield(void), mrun_direct_call(void);
+extern void mrun_direct_clock(void), mrun_direct_wake(void), mrun_direct_yield(void), mrun_direct_barrier(void),
+    mrun_direct_call(void);
 extern char mrun_direct_call_return[], mrun_direct_call_moved[];
 _Static_assert(__builtin_offsetof(struct shared, mask) == DIRECT_MASK, "mrun_direct_call");
 _Static_assert(sizeof(struct shared) <= DIRECT_LISTENING, "mrun_direct_call");
@@ -1103,6 +1104,7 @@ static int local_call(struct hthr* t, reg_t* r) {
         [MRUN_DIRECT_YIELD] = mrun_direct_yield,
         [MRUN_DIRECT_PID] = (void*)&PROGRAM_PID,
         [MRUN_DIRECT_CALL] = mrun_direct_call,
+        [MRUN_DIRECT_BARRIER] = mrun_direct_barrier,
     };
 
     r[S_RET] = r[S_A0] < sizeof functions / sizeof *functions ? (reg_t)(uptr)functions[r[S_A0]] : 0;

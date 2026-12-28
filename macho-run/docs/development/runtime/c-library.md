@@ -85,6 +85,9 @@ The heap is in [malloc.c](../../../src/macho-runtime/libc/malloc/malloc.c).
   There is a list of free blocks for each size.  
   64 caches in front of the heap keep threads from waiting for each other. They hold blocks of up to 128 KB.  
   A thread selects its cache by its number and uses the heap directly if the cache is busy.  
+  With real threads on x86_64, there are 64 more caches: the threads with the numbers 1 to 63 have one for themselves.  
+  `malloc` and `free` need no atomic instruction then, and [fork](../loader/processes.md#caches-of-the-heap) closes the  
+  caches. Without `membarrier` on the host, all threads share the first 64.  
   A cache keeps at most 2 MB (`HEAP_KEEP`). If a block does not fit, half of the blocks go back to the heap first.
 - **Between the heap and the caches**, the blocks move in lists of up to 256 blocks and 64 KB (`HEAP_BATCH`).  
   A cache gives back and takes a whole list, so the lock of the heap is held for only a few instructions.  

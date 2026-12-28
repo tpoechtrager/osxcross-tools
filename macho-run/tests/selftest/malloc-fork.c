@@ -39,6 +39,26 @@ static void* a_while(void* arg) {
   return NULL;
 }
 
+/* A child of vfork uses the memory of its parent, also the cache of the thread. */
+static void* vforks(void* arg) {
+  int st;
+
+  while (!GET(stop)) {
+    churn(70, 1);
+
+    pid_t pid = vfork();
+
+    if (!pid) {
+      churn(71, 1);
+      _exit(0);
+    }
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
+      ;
+    CHECK(pid > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+  }
+  return arg;
+}
+
 static void reap(pid_t pid) {
   int st;
   pid_t r;
@@ -101,15 +121,17 @@ static void* forks(void* arg) {
 }
 
 int main(void) {
-  pthread_t t[5];
+  pthread_t t[6];
 
+  own_caches();
   for (uintptr_t i = 0; i < 4; i++)
     CHECK(pthread_create(&t[i], NULL, busy, (void*)(i + 1)) == 0);
   CHECK(pthread_create(&t[4], NULL, forks, NULL) == 0);
+  CHECK(pthread_create(&t[5], NULL, vforks, NULL) == 0);
   CHECK(pthread_join(t[4], NULL) == 0);
   SET(stop, 1);
-  for (int i = 0; i < 4; i++)
-    CHECK(pthread_join(t[i], NULL) == 0);
+  for (int i = 0; i < 6; i++)
+    CHECK(i == 4 || pthread_join(t[i], NULL) == 0);
   heap_statistics();
   puts("malloc-fork: ok");
   return 0;

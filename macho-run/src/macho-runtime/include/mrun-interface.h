@@ -20,6 +20,7 @@
 
 #define MRUN_DIRECT_CALL 4  /* the way of the system call stubs to the loader, with a calling convention of its own:
                                native-runner/helper-x86_64.S. Not for calls that end or start a thread or a process. */
+#define MRUN_DIRECT_BARRIER 5 /* long f(long command): membarrier of Linux */
 
 /* The end of the main thread's stack (Machine::buildStack). */
 #define MRUN_STACK_TOP 0x70000000

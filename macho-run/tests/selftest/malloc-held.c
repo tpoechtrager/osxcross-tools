@@ -15,6 +15,7 @@ kern_return_t suspend_thread(thread_act_t) __asm__("_thread_suspend");
 kern_return_t resume_thread(thread_act_t) __asm__("_thread_resume");
 
 extern void (*heap_test_held)(void); // called by a thread that holds a cache
+extern void (*heap_test_closed)(void); // called by fork while no thread may take a cache
 extern int heap_test_no_memory;      // mmap of the heap fails
 extern size_t heap_test_lost;        // blocks that are neither free nor in use
 extern int heap_test_forked;         // the next count of them may differ
@@ -78,18 +79,28 @@ static void* parked(void* arg) {
   return arg;
 }
 
-/* Starts F in thread 65, which has the cache of the main thread (its number modulo 64). */
-static pthread_t start_with_same_cache(void* (*f)(void*)) {
-  pthread_t t[63], r;
+/* Starts F in the thread with the number ID. The threads before it get all lower numbers that are free. */
+static pthread_t start_as(unsigned id, void* (*f)(void*)) {
+  pthread_t t[130], r;
+  int n = 0;
 
   pthread_mutex_lock(&gate);
-  for (int i = 0; i < 63; i++)
-    CHECK(pthread_create(&t[i], NULL, parked, NULL) == 0);
-  CHECK(pthread_create(&r, NULL, f, NULL) == 0 && pthread_mach_thread_np(r) == 65);
+  do {
+    CHECK(n < 130 && pthread_create(&t[n], NULL, parked, NULL) == 0);
+  } while (pthread_mach_thread_np(t[n++]) != id - 1);
+  CHECK(pthread_create(&r, NULL, f, NULL) == 0 && pthread_mach_thread_np(r) == id);
   pthread_mutex_unlock(&gate);
-  for (int i = 0; i < 63; i++)
+  for (int i = 0; i < n; i++)
     CHECK(pthread_join(t[i], NULL) == 0);
   return r;
+}
+
+static int owned; /* the threads below 64 have a cache for themselves */
+
+/* Threads whose numbers are equal modulo 64 have the same cache: 1 and 65, or 65 and 129 if thread 1 has its own. */
+static pthread_t start_with_same_cache(void* (*f)(void*)) {
+  CHECK(pthread_mach_thread_np(pthread_self()) == (owned ? 65 : 1));
+  return start_as(owned ? 129 : 65, f);
 }
 
 /* Allocates and frees; every block is intact. */
@@ -146,16 +157,17 @@ static pid_t noisy_fork(void) {
 static void without_cache(malloc_statistics_t before, int depth) {
   malloc_statistics_t st = heap_statistics();
   size_t lost = heap_test_lost;
-  pthread_t t[70];
+  pthread_t t[130];
+  const int n = owned ? 130 : 70; /* one of them has a number that selects the cache as well */
 
   /* exactly what was in the cache, 20 blocks of 100 bytes and more */
   CHECK(lost == heap_test_locked && lost >= 20);
   CHECK(st.blocks_in_use == before.blocks_in_use && st.size_in_use == before.size_in_use);
   CHECK(!cached());
   use(2);
-  for (int i = 0; i < 70; i++) /* one of them has a number that selects the cache as well */
+  for (int i = 0; i < n; i++)
     CHECK(pthread_create(&t[i], NULL, use_as_thread, NULL) == 0);
-  for (int i = 0; i < 70; i++)
+  for (int i = 0; i < n; i++)
     CHECK(pthread_join(t[i], NULL) == 0);
   st = heap_statistics();
   CHECK(st.size_in_use == before.size_in_use && heap_test_lost == lost && heap_test_locked == lost);
@@ -169,8 +181,8 @@ static void without_cache(malloc_statistics_t before, int depth) {
   _exit(0);
 }
 
-/* While a thread holds the cache of the main thread, or is suspended there, the main thread allocates and forks without
-   waiting. The parent loses nothing. */
+/* While a thread holds the cache of this thread, or is suspended there, this thread allocates and forks without waiting.
+   The parent loses nothing. */
 static void held_cache(int suspend) {
   pthread_t t;
 
@@ -198,6 +210,137 @@ static void held_cache(int suspend) {
   heap_statistics();
   CHECK(heap_test_lost == 0 && heap_test_locked == 0 && cached());
 }
+
+static void* held_caches(void* arg) {
+  held_cache(0);
+  held_cache(1);
+  return arg;
+}
+
+static void* no_cache(void* arg) {
+  CHECK(!cached());
+  use(30);
+  return arg;
+}
+
+static void* a_cache(void* arg) {
+  CHECK(cached());
+  use(31);
+  return arg;
+}
+
+static void expect_caches(void* (*of_2)(void*), void* (*of_3)(void*)) {
+  pthread_t t[2];
+
+  pthread_mutex_lock(&gate);
+  CHECK(pthread_create(&t[0], NULL, parked, NULL) == 0 && pthread_mach_thread_np(t[0]) == 2);
+  CHECK(pthread_create(&t[1], NULL, of_3, NULL) == 0 && pthread_join(t[1], NULL) == 0);
+  pthread_mutex_unlock(&gate);
+  CHECK(pthread_join(t[0], NULL) == 0);
+  CHECK(pthread_create(&t[0], NULL, of_2, NULL) == 0 && pthread_join(t[0], NULL) == 0);
+}
+
+/* Thread 2 holds its own cache, or is suspended there, during a fork. The child has lost this cache and no other. */
+static void held_own_cache(int suspend) {
+  pthread_t t;
+
+  heap_statistics();
+  held = go_on = 0;
+  CHECK(pthread_create(&t, NULL, hold_a_cache, NULL) == 0 && pthread_mach_thread_np(t) == 2);
+  while (!GET(held))
+    sched_yield();
+  if (suspend)
+    CHECK(suspend_thread(pthread_mach_thread_np(t)) == 0);
+
+  use(1);
+  pid_t pid = noisy_fork();
+  if (!pid) {
+    heap_statistics();
+    CHECK(heap_test_lost == heap_test_locked && heap_test_lost >= 20 && cached());
+    expect_caches(no_cache, a_cache);
+    use(2);
+    heap_statistics();
+    _exit(0);
+  }
+  reap(pid);
+  if (suspend)
+    CHECK(resume_thread(pthread_mach_thread_np(t)) == 0);
+  SET(go_on, 1);
+  CHECK(pthread_join(t, NULL) == 0);
+  heap_test_forked = 1;
+  heap_statistics();
+  CHECK(heap_test_lost == 0 && heap_test_locked == 0 && cached());
+  expect_caches(a_cache, a_cache);
+}
+
+#ifdef __x86_64__
+extern volatile int heap_closed;
+extern long (*mrun_direct_barrier)(long);
+
+/* A thread that calls malloc while fork has the caches uses the heap, where it waits until the fork is over. */
+static int trying, allocated;
+static void* try_to_allocate(void* arg) {
+  release(alloc(100));
+  while (!GET(heap_closed))
+    ;
+  SET(trying, 1);
+  release(alloc(100));
+  SET(allocated, 1);
+  return arg;
+}
+
+static void nobody_has_a_cache(void) {
+  held = go_on = 0;
+  SET(heap_test_held, hold);
+  while (!GET(trying))
+    sched_yield();
+  usleep(20000);
+  CHECK(!GET(held) && !GET(allocated));
+  SET(heap_test_held, NULL);
+}
+
+static void closed_caches(void) {
+  CHECK(pthread_create(&holder, NULL, try_to_allocate, NULL) == 0);
+  usleep(1000);
+  heap_test_closed = nobody_has_a_cache;
+  pid_t pid = noisy_fork();
+  heap_test_closed = NULL;
+  if (!pid) {
+    CHECK(cached());
+    expect_caches(a_cache, a_cache);
+    heap_statistics();
+    _exit(0);
+  }
+  CHECK(pthread_join(holder, NULL) == 0);
+  reap(pid);
+  CHECK(cached());
+  heap_statistics();
+  CHECK(heap_test_lost == 0);
+}
+
+static long no_barrier(long command) {
+  return command ? -38 : 0;
+}
+
+/* Without the barrier, fork does not know what the other threads do: the child gives up all caches with an owner. */
+static void failing_barrier(void) {
+  long (*barrier)(long) = mrun_direct_barrier;
+
+  mrun_direct_barrier = no_barrier;
+  pid_t pid = noisy_fork();
+  if (!pid) {
+    CHECK(!cached());
+    expect_caches(no_cache, no_cache);
+    use(6);
+    _exit(0);
+  }
+  reap(pid);
+  mrun_direct_barrier = barrier;
+  CHECK(cached());
+  heap_statistics();
+  CHECK(heap_test_lost == 0);
+}
+#endif
 
 static pid_t inner;
 static void fork_inside(void) {
@@ -620,6 +763,7 @@ static void large_threads(void) {
 }
 
 int main(void) {
+  owned = own_caches();
   clear_once();
   oldest_first();
   whole_mapping();
@@ -631,8 +775,19 @@ int main(void) {
   whole_lists();
   damaged_headers();
   no_memory();
-  held_cache(0);
-  held_cache(1);
+  if (owned) {
+    pthread_t t = start_as(65, held_caches);
+
+    CHECK(pthread_join(t, NULL) == 0);
+    held_own_cache(0);
+    held_own_cache(1);
+#ifdef __x86_64__
+    closed_caches();
+    failing_barrier();
+#endif
+  } else {
+    held_caches(NULL);
+  }
   fork_by_holder(0);
   fork_by_holder(1);
   no_memory();

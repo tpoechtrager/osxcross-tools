@@ -1,5 +1,6 @@
-// Threads that use the same cache of malloc at the same time: their numbers are equal modulo 64. Two of them run on
-// stacks that are not their own (sigaltstack, makecontext). No block may have two owners. ROUNDS is the number of blocks
+// Threads that use the same cache of malloc at the same time: their numbers are equal modulo 64. The main
+// thread is only one of them if no thread has a cache for itself (SHARED_CACHES=1). Two of them run on stacks that are
+// not their own (sigaltstack, makecontext). No block may have two owners. ROUNDS is the number of blocks
 // that each of them allocates; some more have a mapping of their own.
 #define _XOPEN_SOURCE 600
 #define _DARWIN_C_SOURCE
@@ -158,6 +159,7 @@ int main(void) {
   struct sigaction sa;
   size_t n = 0;
 
+  own_caches();
   rounds = setting("ROUNDS", 20000);
   memset(&sa, 0, sizeof sa);
   sa.sa_handler = on_signal;

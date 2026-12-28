@@ -249,6 +249,7 @@ struct thr {
   void* stack;
   unsigned long stack_size;
 #ifdef __x86_64__
+  struct heap_cache* cache; /* %gs:-16: see cache_try in libc/malloc/malloc.c */
   /* With mrun_mask_shared, the signal mask of the thread, which the loader keeps up to date. Directly before tsd: setjmp
      and longjmp read it at %gs:-8. */
   const volatile unsigned* mask;
@@ -670,11 +671,19 @@ int pthread_attr_setscope(void* a, int s) {
 }
 
 #if defined(__i386__) || defined(__x86_64__) || defined(__arm64__)
+#ifdef __x86_64__
+extern int mrun_heap_own(void); /* libc/malloc/malloc.c */
+extern struct heap_cache* mrun_heap_cache(int id);
+#endif
+
 /* Darwin's code finds the data of the current thread at %gs or TPIDRRO_EL0 (libpthread's tsd_private.h: slot 0
    _PTHREAD_TSD_SLOT_PTHREAD_SELF, slot 1 _PTHREAD_TSD_SLOT_ERRNO). On x86 the loader points the %gs of the calling
    thread at TSD (on i386 natively a descriptor per slot of T, so a thread keeps its own when the threads take turns on one host
    thread). AddressSanitizer takes %gs:0 as the start of the thread's TLS and clears the shadow of 4 KB from there. */
 static int tsd_init(struct thr* th) {
+#ifdef __x86_64__
+  th->cache = mrun_heap_cache(th->id);
+#endif
   th->tsd[0] = th;
   th->tsd[1] = &th->err;
 #ifdef __arm64__
@@ -686,6 +695,7 @@ static int tsd_init(struct thr* th) {
 
 #ifdef __x86_64__
   _Static_assert(__builtin_offsetof(struct thr, mask) + 8 == __builtin_offsetof(struct thr, tsd), "setjmp needs this");
+  _Static_assert(__builtin_offsetof(struct thr, cache) + 16 == __builtin_offsetof(struct thr, tsd), "cache_try needs this");
   if (r > 0) {
     th->mask = (const volatile unsigned*)r;
     return 1;
@@ -697,6 +707,13 @@ static int tsd_init(struct thr* th) {
 
 #ifdef __x86_64__
 int mrun_mask_shared; /* native with real threads: struct thr has the address of the mask in each thread */
+
+/* Startup, after mrun_tsd_main and mrun_direct_init: gives the threads heap caches of their own if fork can take them
+   (mrun_heap_own). */
+void mrun_heap_main(void) {
+  if (tp_set && mrun_heap_own())
+    main_thr.cache = mrun_heap_cache(main_thr.id);
+}
 #endif
 
 void mrun_tsd_main(void) {

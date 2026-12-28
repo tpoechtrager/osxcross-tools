@@ -100,7 +100,9 @@ static void* work(void* arg) {
 }
 
 int main(void) {
-  long rounds = setting("ROUNDS", 3), threads = setting("THREADS", 80);
+  own_caches();
+
+  long rounds = setting("ROUNDS", 3), threads = setting("THREADS", 140);
   static pthread_t t[1000];
 
   CHECK(threads <= 1000);

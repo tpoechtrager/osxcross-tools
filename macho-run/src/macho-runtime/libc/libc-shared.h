@@ -101,7 +101,13 @@ struct big_list {
 #define HEAP_PURGE_ALIGN 0x4000 /* the largest page size of a guest */
 
 /* A cache of free blocks of the classes up to HEAP_CARVE in front of the heap (see cache_try). */
-#define HEAP_CACHES 64
+#define HEAP_SHARED 64 /* the caches that threads share */
+#ifdef __x86_64__
+#define HEAP_OWNED 64 /* more caches: with heap_owned, the threads below this number have one for themselves */
+#else
+#define HEAP_OWNED 0
+#endif
+#define HEAP_CACHES (HEAP_OWNED + HEAP_SHARED)
 /* The blocks that go between the heap and a cache at once, at most, and their bytes with the headers. While the program
    uses no more than HEAP_FEW bytes, a cache takes HEAP_LESS times fewer blocks that were never used: writing their
    headers takes page faults. */
@@ -117,6 +123,7 @@ struct big_list {
 #endif
 struct heap_cache {
   volatile int lock;
+  int free_in_child; /* set by fork */
   size_t blocks, bytes; /* in use: allocated from this cache less freed into it, so only the sum of all is meaningful */
   size_t counted;       /* the part of bytes that heap_in_caches contains; under heap_lock */
   size_t held;             /* bytes of the blocks in bins, with their headers */
@@ -134,6 +141,7 @@ extern int heap_test_no_memory;      /* mappings of the heap fail */
 extern size_t heap_test_blocks;      /* made by the heap and not unmapped */
 extern size_t heap_test_lost;        /* of these, neither free nor in use: malloc_zone_statistics counts them */
 extern size_t heap_test_locked;      /* the free blocks in caches that are locked, counted at the same time */
+extern void (*heap_test_closed)(void); /* called by fork while no thread may take a cache */
 extern int heap_test_forked;         /* a child of fork may have lost blocks, otherwise a change of the number aborts */
 #else
 #define HEAP_TEST(...)
@@ -173,6 +181,11 @@ extern struct blk* heap_lists[HEAP_CACHE_BINS];
 extern struct big_list heap_ages[2]; /* the free blocks above HEAP_CARVE: with pages, and without (BLK_PURGED) */
 extern char *heap_cur, *heap_end;
 extern struct heap_cache heap_caches[HEAP_CACHES];
+#ifdef __x86_64__
+extern int heap_owned; /* 0, or each thread has the address of its own cache at %gs:-16 (0 if it has none), and the
+                          threads with caches had numbers below this one */
+extern volatile int heap_closed; /* fork: no thread may lock its own cache */
+#endif
 /* For malloc_zone_statistics: the blocks in use that did not come from a cache, and the largest sum with the caches. */
 extern size_t heap_blocks, heap_in_use, heap_in_use_max;
 extern size_t heap_in_caches; /* the bytes of the caches when each was at the heap last */
@@ -188,8 +201,8 @@ extern char** env_owned;
 extern size_t env_owned_count, env_owned_room;
 extern char** env_array;
 size_t mrun_heap_size(const void* p);
-uint64_t mrun_heap_fork(void); /* libc/process/fork.c */
-void mrun_heap_after_fork(uint64_t held, int child);
+void mrun_heap_fork(void); /* libc/process/fork.c */
+void mrun_heap_after_fork(int child);
 extern unsigned long mrun_tself(void);
 int isalnum(int), isalpha(int), isblank(int), iscntrl(int), isdigit(int), isgraph(int),
     islower(int);

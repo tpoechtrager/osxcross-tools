@@ -57,6 +57,23 @@ __attribute__((unused)) static unsigned next_random(unsigned* x) {
   return *x;
 }
 
+// x86_64 with real threads: whether the threads below 64 have a heap cache for themselves. With SHARED_CACHES=1 in the
+// environment they do not, as on a host without membarrier. Call it first in main, while there is one thread.
+__attribute__((unused)) static int own_caches(void) {
+#ifdef __x86_64__
+  extern int heap_owned, mrun_heap_own(void);
+  extern long (*mrun_direct_barrier)(long);
+
+  if (getenv("SHARED_CACHES")) {
+    mrun_direct_barrier = NULL;
+    CHECK(!mrun_heap_own());
+  }
+  return heap_owned;
+#else
+  return 0;
+#endif
+}
+
 // ROUNDS or another number from the environment.
 __attribute__((unused)) static long setting(const char* name, long value) {
   const char* s = getenv(name);

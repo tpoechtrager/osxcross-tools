@@ -31,13 +31,37 @@
 /* Locks the cache for this thread; NULL if it is locked already.  Two threads can have the same cache, so each cache has
    a lock.  Nobody waits for it: the caller uses the heap instead.  A thread that is suspended while it holds a cache
    therefore blocks neither the others nor fork.  The holder does not wait either: no heap_lock, no call of the loader
-   and no callback until cache_release.  */
-static struct heap_cache* cache_try(void) {
-  struct heap_cache* h = &heap_caches[mrun_tself() % HEAP_CACHES];
-  int c = 0;
+   and no callback until cache_release.
 
-  if (!__atomic_compare_exchange_n(&h->lock, &c, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
-    return 0;
+   With heap_owned, the threads below HEAP_OWNED have a cache for themselves, the others share the rest.  The lock of
+   an owned cache is still needed for fork and for signal handlers that allocate, but its thread takes it with a plain
+   store: a locked instruction costs about as much as the rest of malloc.  Another thread only looks at the lock in fork,
+   which sets heap_closed first and then makes the CPUs of all threads complete their stores (membarrier).  So fork sees
+   the lock, or this thread sees heap_closed.  */
+static struct heap_cache* cache_try(void) {
+  struct heap_cache* h = 0;
+
+#ifdef __x86_64__
+  if (heap_owned)
+    __asm__ volatile("movq %%gs:-16, %0" : "=r"(h)); /* struct thr */
+  if (h) {
+    if (h->lock)
+      return 0;
+    h->lock = 1;
+    __atomic_signal_fence(__ATOMIC_SEQ_CST);
+    if (heap_closed) {
+      h->lock = 0;
+      return 0;
+    }
+  } else
+#endif
+  {
+    int c = 0;
+
+    h = &heap_caches[HEAP_OWNED + mrun_tself() % HEAP_SHARED];
+    if (!__atomic_compare_exchange_n(&h->lock, &c, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+      return 0;
+  }
   HEAP_TEST(void (*test)(void) = __atomic_load_n(&heap_test_held, __ATOMIC_ACQUIRE); if (test) test();)
   return h;
 }
@@ -683,30 +707,77 @@ void free(void* p) {
   mrun_unlock(&heap_lock);
 }
 
-/* fork: a thread that holds a cache does not exist in the child.  This takes all caches that are free, after the locks
-   of the C library, so that fork waits for nothing while it holds them.  The result has a bit for each cache it got. */
-uint64_t mrun_heap_fork(void) {
-  uint64_t held = 0;
+#ifdef __x86_64__
+/* The commands of membarrier.  Not the private ones: a child of vfork has the memory of this process, but it is another
+   process for the kernel.  */
+#define BARRIER 2
+#define BARRIER_REGISTER 4
 
-  for (int i = 0; i < HEAP_CACHES; i++) {
+/* Startup: turns on heap_owned if fork can close the caches (see cache_try).  Without real threads the caches stay
+   shared.  Returns heap_owned.  */
+int mrun_heap_own(void) {
+  heap_owned = mrun_direct_barrier && !mrun_direct_barrier(BARRIER_REGISTER) && !mrun_direct_barrier(BARRIER);
+  return heap_owned;
+}
+
+/* The cache that belongs to the new thread with the number ID, 0 if it has none.  The threads that had the number before
+   do not run any more.  */
+struct heap_cache* mrun_heap_cache(int id) {
+  int n = __atomic_load_n(&heap_owned, __ATOMIC_RELAXED);
+
+  if (!n || id >= HEAP_OWNED)
+    return 0;
+  while (n <= id && !__atomic_compare_exchange_n(&heap_owned, &n, id + 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED))
+    ;
+  return &heap_caches[id];
+}
+#endif
+
+/* fork: a thread that holds a cache does not exist in the child.  This takes all caches that are free, after the locks
+   of the C library, so that fork waits for nothing while it holds them, and notes them in free_in_child.  An owned cache
+   is not locked: heap_closed keeps its thread out.  */
+void mrun_heap_fork(void) {
+#ifdef __x86_64__
+  if (heap_owned) {
+    heap_closed = 1;
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+
+    int failed = !!mrun_direct_barrier(BARRIER);
+
+    /* A thread that raises heap_owned later finds heap_closed set. */
+    for (int i = 0; i < heap_owned; i++)
+      heap_caches[i].free_in_child = !failed && !heap_caches[i].lock;
+  }
+#endif
+  for (int i = HEAP_OWNED; i < HEAP_CACHES; i++) {
     int c = 0;
 
-    if (__atomic_compare_exchange_n(&heap_caches[i].lock, &c, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
-      held |= (uint64_t)1 << i;
+    heap_caches[i].free_in_child =
+        __atomic_compare_exchange_n(&heap_caches[i].lock, &c, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
   }
-  return held;
+  HEAP_TEST(if (heap_test_closed) heap_test_closed();)
 }
 
 /* In both processes, with the locks of the C library held: no call of a function that the program can replace, such as
    memset.  A cache that fork did not get stays locked in the child, as its lists may be half changed.  If its holder was
    another thread, the child uses the heap instead and the free blocks of the cache are lost there.  If fork was called
-   by a signal handler that interrupted the holder, the holder goes on after the handler and releases the cache.  */
-void mrun_heap_after_fork(uint64_t held, int child) {
-  (void)child;
+   by a signal handler that interrupted the holder, the holder goes on after the handler and releases the cache.
+
+   The child sets every lock.  A thread that found heap_closed set may have had its lock for a moment when the memory was
+   copied.  A child of vfork goes on during the copy, so the lock of its cache can be free in the copy although the lists
+   are not right.  */
+void mrun_heap_after_fork(int child) {
   HEAP_TEST(if (child) heap_test_forked = 1;)
-  for (int i = 0; i < HEAP_CACHES; i++) {
-    if (held >> i & 1)
+#ifdef __x86_64__
+  for (int i = 0; child && i < heap_owned; i++)
+    heap_caches[i].lock = !heap_caches[i].free_in_child;
+  __atomic_store_n(&heap_closed, 0, __ATOMIC_RELEASE);
+#endif
+  for (int i = HEAP_OWNED; i < HEAP_CACHES; i++) {
+    if (heap_caches[i].free_in_child)
       cache_release(&heap_caches[i]);
+    else if (child)
+      heap_caches[i].lock = 1;
   }
 }
 

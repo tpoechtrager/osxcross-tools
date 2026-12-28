@@ -759,6 +759,7 @@ iconv-map iconv-map 0 -- --timeout 900"
 # malloc-stress has more threads than there are caches.
 # With +heapcheck, the objects of $RT/heapcheck replace the heap: malloc_zone_statistics checks all its lists there, and
 # malloc-held stops a thread while it holds a cache.
+# With SHARED_CACHES=1, no thread has a cache for itself, as on a host without membarrier.
 TABLE="$TABLE
 malloc-blocks malloc-blocks 0
 malloc-blocks+heapcheck malloc-blocks 0
@@ -766,6 +767,8 @@ malloc-held+heapcheck malloc-held 0 -- --timeout 120"
 for i in malloc-handoff malloc-collision malloc-fork malloc-signal malloc-stress; do TABLE="$TABLE
 $i $i 0 -- --timeout 120
 $i+heapcheck $i 0 -- --timeout 120"; done
+[ $REAL = 1 ] && for i in malloc-held malloc-collision malloc-fork malloc-stress; do TABLE="$TABLE
+$i+shared+heapcheck $i 0 -- --timeout 120 --env SHARED_CACHES=1"; done
 # The malloc zones and the other libSystem calls that the sanitizer runtimes import (libc/malloc/malloc-zone.c and the files
 # named by content next to it). The .expected files are the output on macOS 26.
 TABLE="$TABLE
@@ -1837,7 +1840,7 @@ fork_symbols_check() {
     if [ "$("$CLANG_DIR/llvm-nm" -A --defined-only "$RT/$lib" 2> /dev/null | grep -cE ' _mrun_heap_(after_)?fork$')" != 2 ]; then
       echo "FAIL fork-symbols: $lib lacks mrun_heap_fork or mrun_heap_after_fork"; fail=$((fail+1)); continue
     fi
-    bad=$("$CLANG_DIR/llvm-nm" -A -u "$RT/$lib" 2> /dev/null | grep -E 'mrun_heap_(after_)?fork\.o:' | awk '$NF != "_heap_caches" {print $NF}')
+    bad=$("$CLANG_DIR/llvm-nm" -A -u "$RT/$lib" 2> /dev/null | grep -E 'mrun_heap_(after_)?fork\.o:' | awk '$NF !~ /^_(heap_caches|heap_owned|heap_closed|mrun_direct_barrier)$/ {print $NF}')
     [ -z "$bad" ] || { echo "FAIL fork-symbols: mrun_heap_fork or mrun_heap_after_fork in $lib calls" $bad; fail=$((fail+1)); }
   done
 }
