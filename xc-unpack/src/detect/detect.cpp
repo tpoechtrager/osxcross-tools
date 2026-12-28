@@ -162,16 +162,20 @@ bool isCpioMagic(const uint8_t *bytes) {
 }
 
 bool isPackage(const std::vector<std::string> &paths) {
-  static const std::string Suffix = ".pkg/Payload";
-
   for (const std::string &path : paths) {
-    if (path == "Distribution" || path == "Payload")
+    if (path == "Distribution")
       return true;
 
-    if (path.size() > Suffix.size() &&
-        path.compare(path.size() - Suffix.size(), Suffix.size(), Suffix) == 0 &&
-        path.find('/') == path.size() - Suffix.size() + 4)
-      return true;
+    for (const std::string name : {"Payload", "LargeSegmentedPayload"}) {
+      const std::string suffix = ".pkg/" + name;
+
+      if (path == name ||
+          (path.size() > suffix.size() &&
+           path.compare(path.size() - suffix.size(), suffix.size(), suffix) ==
+               0 &&
+           path.find('/') == path.size() - suffix.size() + 4))
+        return true;
+    }
   }
 
   return false;

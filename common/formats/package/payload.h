@@ -36,11 +36,16 @@ enum Ownership {
 
 struct PayloadSettings {
   PayloadSettings()
-      : ownership(OWNERSHIP_RECOMMENDED), userId(0), maxTime(INT64_MAX) {}
+      : ownership(OWNERSHIP_RECOMMENDED), userId(0), maxTime(INT64_MAX),
+        largePayload(false), segmentSize(uint64_t(1) << 30) {}
 
   Ownership ownership;
   uint32_t userId; // of who packs, for OWNERSHIP_PRESERVE_OTHER
   int64_t maxTime; // later modification times are cut to this
+  // As --large-payload: a file of 8 * segmentSize bytes or more becomes
+  // several cpio entries of the same name with segmentSize bytes each.
+  bool largePayload;
+  uint64_t segmentSize; // 1 GiB, smaller only in tests
 };
 
 struct PayloadContents {

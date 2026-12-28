@@ -34,8 +34,11 @@ namespace package {
 
 class CpioEntries {
 public:
-  CpioEntries(archive::CpioWriter &cpio, const Tree &tree)
-      : cpio(cpio), tree(tree), nextInode(0) {}
+  // With 'segmentSize', a regular file of 8 * segmentSize bytes or more that
+  // has one name is split (see segments.h).
+  CpioEntries(archive::CpioWriter &cpio, const Tree &tree,
+              uint64_t segmentSize = 0)
+      : cpio(cpio), tree(tree), segmentSize(segmentSize), nextInode(0) {}
 
   // Adds the entry 'index' of the tree. 'header' has the name, mode, owner and
   // time; the inode, size and data are filled in. 'nlink' is the number of
@@ -55,10 +58,14 @@ public:
   uint64_t getNextInode() const { return nextInode; }
 
 private:
-  bool addData(size_t index, compress::Sink *observer, std::string &error);
+  // Writes the header, again with a new inode for each further segment of
+  // 'segment' bytes, and the data of the file.
+  bool addFile(size_t index, archive::CpioEntry header, uint64_t segment,
+               compress::Sink *observer, std::string &error);
 
   archive::CpioWriter &cpio;
   const Tree &tree;
+  const uint64_t segmentSize;
   std::map<std::pair<uint64_t, uint64_t>, uint64_t> inodes;
   uint64_t nextInode;
 };

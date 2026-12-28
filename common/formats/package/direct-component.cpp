@@ -127,6 +127,19 @@ DirectResult readDirectComponent(const std::string &path,
 bool readDirectRoot(const std::string &path, DirectComponent &component,
                     std::string &error, const FileList &secrets) {
   std::vector<Bundle> bundles;
+
+  if (!readDirectContent(path, component, error, secrets) ||
+      !findBundles(component.tree, bundles, error))
+    return false;
+
+  PackageInfo &info = component.settings.info;
+  info.contentType.clear();
+  return applyComponentProperties(defaultComponentProperties(bundles),
+                                  component.tree, bundles, info, error);
+}
+
+bool readDirectContent(const std::string &path, DirectComponent &component,
+                       std::string &error, const FileList &secrets) {
   std::string refusal;
 
   if (!collectTree(path, makeRules(secrets), component.tree, refusal, error)) {
@@ -136,17 +149,13 @@ bool readDirectRoot(const std::string &path, DirectComponent &component,
     return false;
   }
 
-  if (!findBundles(component.tree, bundles, error))
-    return false;
-
   PackageInfo &info = component.settings.info;
   info.identifier = util::getBaseName(
       platform::getAbsolutePath(platform::normalizePath(path)));
   info.version = "0";
+  info.contentType = "in-app";
   component.settings.payload = &component.tree;
-
-  return applyComponentProperties(defaultComponentProperties(bundles),
-                                  component.tree, bundles, info, error);
+  return true;
 }
 
 } // namespace package

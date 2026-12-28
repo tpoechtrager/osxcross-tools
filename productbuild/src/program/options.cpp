@@ -26,6 +26,8 @@ const char *const Usage =
     "                    <product-output-path>\n"
     "       productbuild [options] --root <root-path> [<install-path>] ...\n"
     "                    <product-output-path>\n"
+    "       productbuild [options] --content <content-path> ... "
+    "<product-output-path>\n"
     "       productbuild [options] --distribution <distribution-path> "
     "<product-output-path>\n"
     "       productbuild --synthesize [options] --package <package-path> ...\n"
@@ -37,7 +39,8 @@ const char *const Usage =
     "--cert <name>,\n"
     "         --package-path <path>, --resources <path>, --scripts <path>,\n"
     "         --timestamp[=none|<url>], --component-compression "
-    "default|legacy|auto\n\n";
+    "default|legacy|auto,\n"
+    "         --large-payload\n\n";
 
 namespace {
 
@@ -60,15 +63,16 @@ const util::LongOption Known[] = {
     {"timestamp", util::OPTIONAL_VALUE},
     {"keychain", util::NEEDS_VALUE},
     {"cert", util::NEEDS_VALUE},
-    // Apple's other options. They are known so that the abbreviations are
-    // ambiguous as with Apple's, and refused.
     {"content", util::NEEDS_VALUE},
-    {"plugins", util::NEEDS_VALUE},
     {"large-payload", util::NO_VALUE},
+    // Apple's other option. It is known so that the abbreviations are
+    // ambiguous as with Apple's, and refused.
+    {"plugins", util::NEEDS_VALUE},
 };
 
 bool isInput(const std::string &name) {
-  return name == "package" || name == "component" || name == "root";
+  return name == "package" || name == "component" || name == "content" ||
+         name == "root";
 }
 
 bool apply(const std::string &name, const std::string &value, bool hasValue,
@@ -87,11 +91,15 @@ bool apply(const std::string &name, const std::string &value, bool hasValue,
     options.synthesize = true;
   } else if (isInput(name)) {
     Input input;
-    input.kind = name == "package" ? Input::PACKAGE
-                 : name == "root"  ? Input::ROOT
-                                   : Input::COMPONENT;
+    input.kind = name == "package"   ? Input::PACKAGE
+                 : name == "root"    ? Input::ROOT
+                 : name == "content" ? Input::CONTENT
+                                     : Input::COMPONENT;
     input.path = value;
-    reader.takeOperand(input.location);
+
+    // In-app content has no place to install.
+    if (input.kind != Input::CONTENT)
+      reader.takeOperand(input.location);
     options.inputs.push_back(input);
   } else if (name == "distribution") {
     options.distribution = value;
@@ -111,6 +119,8 @@ bool apply(const std::string &name, const std::string &value, bool hasValue,
     options.productVersion = value;
   } else if (name == "ui") {
     options.ui = value;
+  } else if (name == "large-payload") {
+    options.largePayload = true;
   } else if (name == "quiet") {
     options.quiet = true;
   } else if (name == "sign") {

@@ -97,8 +97,9 @@ bool isCpioMagic(const uint8_t *bytes);
 // True if a XAR table of contents is that of an installer package: it has
 // the file Distribution or Payload at the top level (a product archive or a
 // flat component package), or a file Payload in a top level directory whose
-// name ends with ".pkg" (a component of a product archive). 'paths' are the
-// paths of the files of the table.
+// name ends with ".pkg" (a component of a product archive). A file
+// LargeSegmentedPayload counts like Payload. 'paths' are the paths of the
+// files of the table.
 bool isPackage(const std::vector<std::string> &paths);
 
 // The first bytes of the decoded gzip, xz or bzip2 stream (at most 'size');

@@ -38,7 +38,7 @@ struct Options {
         hasPackageVersion(false), noPayload(false), analyze(false),
         quiet(false),
         ownership(package::OWNERSHIP_RECOMMENDED), hasCompression(false),
-        hasMinimumVersion(false), sign(false) {}
+        hasMinimumVersion(false), largePayload(false), sign(false) {}
 
   bool version; // --version alone: of this program
   bool hasIdentifier;
@@ -61,6 +61,7 @@ struct Options {
   std::string compression;
   bool hasMinimumVersion;
   std::string minimumVersion; // --min-os-version
+  bool largePayload; // --large-payload
   bool sign; // --sign
   // What --sign, --keychain, --cert and --timestamp ask for.
   package::SigningRequest signing;

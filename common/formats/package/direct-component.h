@@ -15,9 +15,9 @@
 #define OSXCROSS_COMMON_FORMATS_PACKAGE_DIRECT_COMPONENT_H
 
 // What productbuild packs itself: the component package of one bundle
-// (--component) or of a folder (--root), and what the Distribution says of
-// a bundle. The bundle rules are not those of pkgbuild: no bundle is
-// relocatable, and nothing is left out by a filter.
+// (--component) or of a folder (--root, --content), and what the
+// Distribution says of a bundle. The bundle rules are not those of pkgbuild:
+// no bundle is relocatable, and nothing is left out by a filter.
 
 #include <string>
 #include <vector>
@@ -64,6 +64,12 @@ DirectResult readDirectComponent(const std::string &path,
 // without an install location.
 bool readDirectRoot(const std::string &path, DirectComponent &component,
                     std::string &error, const FileList &secrets = FileList());
+
+// Reads the folder 'path' as in-app content: its name is the identifier, and
+// it has no bundle records.
+bool readDirectContent(const std::string &path, DirectComponent &component,
+                       std::string &error,
+                       const FileList &secrets = FileList());
 
 } // namespace package
 

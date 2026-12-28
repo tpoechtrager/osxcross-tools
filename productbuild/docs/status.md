@@ -16,7 +16,8 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | `--scripts` | ✅ | |
 | `--component`, `--root` | ✅ | |
 | `--component-compression` | ✅ | |
-| `--content`, `--plugins`, `--large-payload` | ❌ | |
+| `--content`, `--large-payload` | ✅ | |
+| `--plugins` | ❌ | |
 
 ## Differences from Apple's `productbuild`
 

@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include <map>
+#include <set>
 
 #include "common/base/platform/attributes.h"
 #include "common/base/util/cksum.h"
@@ -259,6 +260,62 @@ TEST("a payload refuses what the formats cannot hold") {
   CHECK(!package::writePayload(collect(root), package::PayloadSettings(), sink,
                                contents, error));
   CHECK_CONTAINS(error, "--large-payload");
+}
+
+TEST("--large-payload splits a large file into entries of one segment") {
+  const std::string root = ut::tmpDir() + "/payload-segments";
+  ut::removeAll(root);
+  REQUIRE(ut::makeDirs(root));
+  const std::string large = "0123456789012345678901234567890123456789x";
+  const std::string small(31, 's');
+  REQUIRE(ut::writeFile(root + "/large", large));
+  REQUIRE(ut::writeFile(root + "/small", small));
+  package::PayloadSettings settings;
+  settings.largePayload = true;
+  settings.segmentSize = 4; // files of 32 bytes or more are split
+  compress::MemorySink sink;
+  package::PayloadContents contents;
+  std::string error;
+  REQUIRE(package::writePayload(collect(root), settings, sink, contents,
+                                error));
+  CHECK_EQ(contents.numberOfFiles, 3u);
+  CHECK_EQ(contents.bom[1].size, large.size());
+  CHECK_EQ(contents.bom[1].checksum, checksum(large));
+
+  Collector cpio;
+  archive::CpioReader reader(cpio);
+  REQUIRE(reader.feed(sink.bytes.data(), sink.bytes.size(), error));
+  // ".", 11 segments of "large" and "small".
+  REQUIRE(cpio.entries.size() == 13);
+  std::string joined;
+  std::set<uint64_t> inodes;
+
+  for (size_t i = 1; i < 12; ++i) {
+    CHECK_EQ(cpio.entries[i].name, "./large");
+    CHECK_EQ(cpio.entries[i].size, i < 11 ? 4u : 1u);
+    // What the readers ask of the segments that they join again.
+    CHECK_EQ(cpio.entries[i].mode, cpio.entries[1].mode);
+    CHECK_EQ(cpio.entries[i].mtime, cpio.entries[1].mtime);
+    CHECK_EQ(cpio.entries[i].nlink, 1u);
+    inodes.insert(cpio.entries[i].ino);
+    joined += cpio.contents[i];
+  }
+
+  CHECK_EQ(inodes.size(), 11u);
+  CHECK_EQ(joined, large);
+  CHECK_EQ(cpio.contents[12], small);
+
+  // A large file with several names is not split.
+  ut::removeAll(root);
+  REQUIRE(ut::makeDirs(root));
+  REQUIRE(ut::writeFile(root + "/a", ""));
+  REQUIRE(truncate((root + "/a").c_str(), off_t(8) << 30) == 0);
+  REQUIRE(link((root + "/a").c_str(), (root + "/b").c_str()) == 0);
+  settings = package::PayloadSettings();
+  settings.largePayload = true;
+  CHECK(!package::writePayload(collect(root), settings, sink, contents,
+                               error));
+  CHECK_CONTAINS(error, "with several names");
 }
 
 #ifndef __OpenBSD__

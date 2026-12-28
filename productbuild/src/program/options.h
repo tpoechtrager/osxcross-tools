@@ -19,13 +19,14 @@
 //   productbuild [options] --package <package> [<location>] ... <product>
 //   productbuild [options] --component <bundle> [<location>] ... <product>
 //   productbuild [options] --root <directory> [<location>] ... <product>
+//   productbuild [options] --content <directory> ... <product>
 //   productbuild [options] --distribution <file> <product>
 //   productbuild --synthesize [options] --package <package> ...
 //                <distribution>
 //
 // Options are read as getopt_long() does. Of an option that is given twice,
-// the last one counts, except --package, --component, --root, --package-path,
-// --keychain and --cert.
+// the last one counts, except --package, --component, --content, --root,
+// --package-path, --keychain and --cert.
 
 #include <string>
 #include <vector>
@@ -36,7 +37,7 @@ namespace program {
 
 // What goes into the product: a package, or a bundle or folder that is packed.
 struct Input {
-  enum Kind { PACKAGE, COMPONENT, ROOT };
+  enum Kind { PACKAGE, COMPONENT, CONTENT, ROOT };
 
   Input() : kind(PACKAGE) {}
 
@@ -46,10 +47,13 @@ struct Input {
 };
 
 struct Options {
-  Options() : version(false), synthesize(false), quiet(false), sign(false) {}
+  Options()
+      : version(false), synthesize(false), largePayload(false), quiet(false),
+        sign(false) {}
 
   bool version; // --version alone: of this program
   bool synthesize;
+  bool largePayload; // --large-payload, for what is packed here
   std::vector<Input> inputs;    // in the order of the command line
   std::string componentCompression; // empty without the option
   std::string requirements;   // --product; empty without it

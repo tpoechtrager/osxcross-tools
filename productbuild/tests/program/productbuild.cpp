@@ -48,7 +48,8 @@ harness::Result run(std::vector<std::string> args) {
 // Writes a component package with one file.
 void writeComponent(const std::string &path, const std::string &identifier,
                     const std::string &version,
-                    const std::string &minimum = std::string()) {
+                    const std::string &minimum = std::string(),
+                    bool large = false) {
   const std::string root = path + "-root";
   ut::removeAll(root);
   REQUIRE(ut::makeDirs(root));
@@ -62,6 +63,7 @@ void writeComponent(const std::string &path, const std::string &identifier,
   settings.info.version = version;
   settings.info.minimumSystemVersion = minimum;
   settings.payload = &tree;
+  settings.payloadSettings.largePayload = large;
   platform::SignalBlock block;
   package::ComponentPackage component;
   REQUIRE(component.prepare(settings, ut::tmpDir(), block, error));
@@ -270,8 +272,98 @@ TEST("inputs and outputs that cannot be used are refused") {
                 setup.output});
   CHECK_CONTAINS(result.err, "takes default, legacy, auto or none.");
 
-  result = run({"--content", setup.dir, setup.output});
-  CHECK_CONTAINS(result.err, "--content is not supported yet.");
+  result = run({"--plugins", setup.dir, setup.output});
+  CHECK_CONTAINS(result.err, "--plugins is not supported yet.");
+
+  result = run({"--content", setup.dir + "/no", setup.output});
+  CHECK_CONTAINS(result.err, "Specified root path \"" + setup.dir +
+                                 "/no\" does not exist.");
+  result = run({"--content", setup.a, setup.output});
+  CHECK_CONTAINS(result.err, "\" is not a directory.");
+  result = run({"--content", setup.dir, "/x", setup.output});
+  CHECK_CONTAINS(result.err, "Usage: productbuild");
+
+  result = run({"--distribution", setup.a, "--large-payload", setup.output});
+  CHECK_CONTAINS(result.err,
+                 "--distribution cannot be used with --large-payload.");
+  result = run({"--synthesize", "--large-payload", "--package", setup.a,
+                setup.output});
+  CHECK_CONTAINS(result.err,
+                 "--synthesize cannot be used with --large-payload.");
+}
+
+TEST("--content packs a folder as in-app content, behind packages") {
+  const Setup setup;
+  const std::string content = setup.dir + "/Data.v2";
+  REQUIRE(ut::makeDirs(content));
+  makeApp(content + "/R.app", "org.example.r", "12.0");
+  REQUIRE(ut::writeFile(content + "/.DS_Store", "x"));
+  const std::string root = setup.dir + "/r";
+  REQUIRE(ut::makeDirs(root));
+  REQUIRE(ut::writeFile(root + "/f", "x"));
+  const harness::Result result =
+      run({"--root", root, "/", "--content", content + "/", "--package",
+           setup.a, setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out, "productbuild: Wrote product to " + setup.output +
+                           "\n");
+
+  const harness::CheckedPackage package = check(setup.output, "Data.v2.pkg");
+  CHECK_EQ(package.info.identifier, "Data.v2");
+  CHECK_EQ(package.info.version, "0");
+  CHECK_EQ(package.info.contentType, "in-app");
+  CHECK(!package.info.hasInstallLocation);
+  CHECK(package.info.bundles.empty());
+  CHECK(package.payload.count("./.DS_Store") == 1);
+  CHECK(package.payload.count("./R.app/Contents/MacOS/x") == 1);
+
+  const std::string document = member(setup.output, "Distribution");
+  CHECK(document.find("#a.pkg<") < document.find("#Data.v2.pkg<"));
+  CHECK(document.find("#Data.v2.pkg<") < document.find("#r.pkg<"));
+}
+
+TEST("--large-payload packs with a LargeSegmentedPayload for macOS 12") {
+  const Setup setup;
+  const std::string root = setup.dir + "/r";
+  REQUIRE(ut::makeDirs(root));
+  REQUIRE(ut::writeFile(root + "/f", "x"));
+  harness::Result result =
+      run({"--large-payload", "--root", root, "/", setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out,
+           "productbuild: Enforcing a mandated minimum OS version of (12.0) "
+           "because large payloads is turned on.\n"
+           "productbuild: A minimum system version of macOS 12.0 is being set "
+           "on the package in order to support large payloads.\n"
+           "productbuild: Wrote product to " +
+               setup.output +
+               "\nproductbuild: Supported OS versions: [Min: 12.0.0, Before: "
+               "None]\n");
+  harness::CheckedPackage package = check(setup.output, "r.pkg");
+  CHECK(package.info.largeSegmented);
+  CHECK_EQ(package.info.minimumSystemVersion, "12.0");
+  CHECK_CONTAINS(member(setup.output, "Distribution"),
+                 "<os-version min=\"12.0.0\"/>");
+
+  // A package that is provided keeps its payload and minimum.
+  const std::string large = setup.dir + "/large.pkg";
+  CHECK_EQ(rename(setup.output.c_str(), large.c_str()), 0);
+  result = run({"--large-payload", "--package", setup.a, setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK(!check(setup.output, "a.pkg").info.largeSegmented);
+  CHECK(member(setup.output, "Distribution").find("os-version") ==
+        std::string::npos);
+
+  const std::string part = setup.dir + "/part.pkg";
+  writeComponent(part, "org.example.large", "1", std::string(), true);
+  result = run({"--package", part, setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out,
+                 "productbuild: Large payloads is turned on for a package "
+                 "that was provided. macOS 12.0 will be required as a "
+                 "minimum for installation.\n");
+  CHECK_CONTAINS(member(setup.output, "Distribution"),
+                 "<os-version min=\"12.0.0\"/>");
 }
 
 TEST("--component packs bundles and describes the product by the first") {

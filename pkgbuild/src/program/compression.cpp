@@ -52,6 +52,22 @@ bool parseVersion(const std::string &text, std::vector<unsigned> &numbers) {
 
 } // unnamed namespace
 
+bool checkLargePayload(const Options &options, std::ostream &err) {
+  if (!options.largePayload)
+    return true;
+
+  std::vector<unsigned> version;
+
+  // An invalid version has a message of its own in applyCompression().
+  if (options.hasMinimumVersion &&
+      (!parseVersion(options.minimumVersion, version) || version[0] >= 12))
+    return true;
+
+  err << "pkgbuild: In order to use [--large-payload], you must specify "
+         "[--min-os-version] where the version is 12.0 or later.\n";
+  return false;
+}
+
 bool applyCompression(const Options &options,
                       package::ComponentSettings &settings, std::ostream &err) {
   std::vector<unsigned> version;

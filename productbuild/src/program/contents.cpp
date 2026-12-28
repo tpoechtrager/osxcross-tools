@@ -28,10 +28,25 @@ namespace {
 const char *const Generator = "osxcross-tools productbuild";
 
 // The place of the packages of a kind in the product: Apple's productbuild
-// lists components first and roots last, whatever the command line says.
+// lists components first, then packages, content and roots, whatever the
+// command line says.
 int rankOf(Input::Kind kind) {
-  return kind == Input::COMPONENT ? 0 : kind == Input::PACKAGE ? 1 : 2;
+  switch (kind) {
+  case Input::COMPONENT:
+    return 0;
+  case Input::PACKAGE:
+    return 1;
+  case Input::CONTENT:
+    return 2;
+  case Input::ROOT:
+    break;
+  }
+
+  return 3;
 }
+
+// The oldest system that installs a large payload.
+const char *const LargePayloadMinimum = "12.0";
 
 // The message of a folder that cannot be packed, or empty. 'name' names it
 // and 'missing' and 'notDirectory' are the messages of such a path.
@@ -148,9 +163,12 @@ std::string Contents::readRoot(const Options &options,
 
   part.direct.reset(new package::DirectComponent);
   std::string error;
+  const bool content = part.input.kind == Input::CONTENT;
 
-  if (!package::readDirectRoot(path, *part.direct, error, secrets))
-    return "Cannot add the root at \"" + path + "\". (" + error + ")";
+  if (!(content ? package::readDirectContent
+                : package::readDirectRoot)(path, *part.direct, error, secrets))
+    return std::string("Cannot add the ") + (content ? "content" : "root") +
+           " at \"" + path + "\". (" + error + ")";
 
   if (!options.quiet) {
     for (const package::BundleRecord &bundle :
@@ -165,6 +183,16 @@ std::string Contents::readRoot(const Options &options,
 std::string Contents::read(const Options &options,
                            const package::FileList &secrets,
                            std::ostream &out, std::ostream &err) {
+  largePayload = options.largePayload;
+
+  if (largePayload && !options.quiet &&
+      std::any_of(options.inputs.begin(), options.inputs.end(),
+                  [](const Input &input) {
+                    return input.kind != Input::PACKAGE;
+                  }))
+    out << "productbuild: Enforcing a mandated minimum OS version of ("
+        << LargePayloadMinimum << ") because large payloads is turned on.\n";
+
   for (const Input &input : options.inputs) {
     parts.emplace_back();
     Part &part = parts.back();
@@ -178,6 +206,12 @@ std::string Contents::read(const Options &options,
 
     if (!message.empty())
       return message;
+
+    if (part.imported && part.getInfo().largeSegmented && !options.quiet)
+      out << "productbuild: Large payloads is turned on for a package that "
+             "was provided. macOS "
+          << LargePayloadMinimum
+          << " will be required as a minimum for installation.\n";
 
     if (part.direct) {
       for (const std::string &warning : part.direct->tree.warnings)
@@ -196,6 +230,15 @@ std::string Contents::read(const Options &options,
                    [](const Part &a, const Part &b) {
                      return rankOf(a.input.kind) < rankOf(b.input.kind);
                    });
+
+  if (largePayload && !options.quiet &&
+      std::any_of(parts.begin(), parts.end(),
+                  [](const Part &part) { return part.direct != nullptr; }))
+    out << "productbuild: A minimum system version of macOS "
+        << LargePayloadMinimum
+        << " is being set on the package in order to support large "
+           "payloads.\n";
+
   return std::string();
 }
 
@@ -221,6 +264,14 @@ std::string Contents::pack(const Options &options, int64_t time,
 
       if (!package::isLowerVersion(minimum, "10.10"))
         settings.compression = package::PAYLOAD_PBZX;
+    }
+
+    if (largePayload) {
+      settings.payloadSettings.largePayload = true;
+
+      if (minimum.empty() ||
+          package::isLowerVersion(minimum, LargePayloadMinimum))
+        settings.info.minimumSystemVersion = LargePayloadMinimum;
     }
 
     if (options.componentCompression == "none")
@@ -250,19 +301,37 @@ std::string Contents::getComponentMinimum() const {
   return first ? first->minimumSystemVersion : std::string();
 }
 
-std::string Contents::getPackageMinimum() const {
+std::string Contents::getProvidedMinimum() const {
   std::string minimum;
 
   for (const Part &part : parts) {
     if (!part.imported)
       continue;
 
-    const std::string &version = part.getInfo().minimumSystemVersion;
+    std::string version = part.getInfo().minimumSystemVersion;
+
+    if (part.getInfo().largeSegmented &&
+        (version.empty() ||
+         package::isLowerVersion(version, LargePayloadMinimum)))
+      version = LargePayloadMinimum;
 
     if (!version.empty() &&
         (minimum.empty() || package::isLowerVersion(minimum, version)))
       minimum = version;
   }
+
+  return minimum;
+}
+
+std::string Contents::getPackageMinimum() const {
+  const std::string minimum = getProvidedMinimum();
+
+  if (largePayload &&
+      std::any_of(parts.begin(), parts.end(),
+                  [](const Part &part) { return part.direct != nullptr; }) &&
+      (minimum.empty() ||
+       package::isLowerVersion(minimum, LargePayloadMinimum)))
+    return LargePayloadMinimum;
 
   return minimum;
 }
@@ -299,7 +368,7 @@ void Contents::describe(const Options &options,
 
     if (part.input.kind == Input::COMPONENT)
       entry.title = part.direct->title;
-    else if (part.input.kind == Input::ROOT)
+    else if (part.input.kind != Input::PACKAGE)
       entry.title = settings.title;
 
     // A synthesized Distribution says nothing of the contents.

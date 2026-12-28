@@ -21,7 +21,7 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | Extended attributes | ✅ | |
 | `--prior`, `--min-os-version` | ✅ | |
 | `--compression legacy` or `latest` | ⚠️ | `latest` gives pbzx from 10.10 on, also where Apple uses LZFSE (26.4 on); installed on macOS 27 |
-| `--large-payload` | ❌ | A file of 8 GiB or more is refused |
+| `--large-payload` | ✅ | Without it, a file of 8 GiB or more is refused |
 | `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | Checked on macOS 27 with test certificates; Apple's `pkgbuild` was not run with one |
 | `--timestamp=<url>` | ✅ | Extension, with `http://` or `https://` |
 

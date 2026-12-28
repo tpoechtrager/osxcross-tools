@@ -46,7 +46,7 @@ const char *const Listed[] = {
     "cpio-odc-links",  "cpio-newc-links", "gzip-cpio-links",
     "xz-cpio-links",   "bzip2-cpio-links",
     "pkg-flat",        "pkg-flat-xz-plain", "pkg-flat-pbzx-bzip2",
-    "pkg-product",     "pkg-opaque",    "pkg-empty-payload",
+    "pkg-product",     "pkg-large",     "pkg-opaque",    "pkg-empty-payload",
     "cpio-newc-links3", "aar",          "aea", "aea-zlib",
     "xar",             "xar-signed",    "xar-hardlinks",  "xar-bad-member",
     "xar-compressed",  "xar-encodings", "xar-compressed-nosum",

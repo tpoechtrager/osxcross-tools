@@ -175,9 +175,13 @@ bool checkLimits(const Tree &tree, const PayloadSettings &settings,
       reason = "has a path that is too long";
     else if (time < 0 || time > int64_t(UINT32_MAX))
       reason = "has a modification time before 1970 or after 2106";
-    else if (info.type == platform::FILE_REGULAR &&
+    else if (info.type == platform::FILE_REGULAR && !settings.largePayload &&
              info.size > MaxCpioFileSize)
       reason = "is a file of 8 GiB or more, which needs --large-payload";
+    else if (info.type == platform::FILE_REGULAR && info.linkCount > 1 &&
+             info.size > MaxCpioFileSize)
+      reason = "is a file of 8 GiB or more with several names, which is not "
+               "supported";
     else if (uid > MaxCpioValue || gid > MaxCpioValue)
       reason = "has an owner or group above 262143";
     else if (info.linkCount > MaxCpioValue ||
@@ -190,8 +194,14 @@ bool checkLimits(const Tree &tree, const PayloadSettings &settings,
     }
 
     if (info.type != platform::FILE_REGULAR ||
-        files.insert(FileKey(info.device, info.file)).second)
+        files.insert(FileKey(info.device, info.file)).second) {
       ++inodes;
+
+      // Each further segment of a large file has a number of its own.
+      if (info.type == platform::FILE_REGULAR && settings.largePayload &&
+          info.size / 8 >= settings.segmentSize)
+        inodes += (info.size - 1) / settings.segmentSize;
+    }
   }
 
   // One more number is that of the trailer.
@@ -271,7 +281,9 @@ public:
   Writer(const Tree &tree, const PayloadSettings &settings,
          compress::Sink &output, PayloadContents &contents)
       : tree(tree), settings(settings), contents(contents),
-        cpio(output, archive::PAD_PAST_TRAILER), entries(cpio, tree),
+        cpio(output, archive::PAD_PAST_TRAILER),
+        entries(cpio, tree,
+                settings.largePayload ? settings.segmentSize : 0),
         positions(tree.entries.size()) {}
 
   bool write(std::string &error) {

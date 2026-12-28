@@ -132,6 +132,9 @@ bool writePackageInfo(const PackageInfo &info, std::string &document,
   set(root, "format-version", "2");
   set(root, "generator-version", info.generatorVersion);
 
+  if (!info.contentType.empty())
+    set(root, "content-type", info.contentType);
+
   if (info.hasInstallLocation)
     set(root, "install-location", info.installLocation);
 
@@ -143,14 +146,17 @@ bool writePackageInfo(const PackageInfo &info, std::string &document,
   if (!info.minimumSystemVersion.empty())
     set(root, "minimumSystemVersion", info.minimumSystemVersion);
 
-  if (info.hasPayload) {
+  if (info.hasPayload || info.largeSegmented) {
     xml::Element payload = element("payload");
 
     if (info.largeSegmented)
       set(payload, "large-segmented", "true");
 
-    set(payload, "numberOfFiles", std::to_string(info.numberOfFiles));
-    set(payload, "installKBytes", std::to_string(info.installKBytes));
+    if (info.hasPayload) {
+      set(payload, "numberOfFiles", std::to_string(info.numberOfFiles));
+      set(payload, "installKBytes", std::to_string(info.installKBytes));
+    }
+
     root.children.push_back(std::move(payload));
   }
 
@@ -245,15 +251,21 @@ bool readPackageInfo(const std::vector<uint8_t> &document, PackageInfo &info,
   result.hasInstallLocation =
       root.attribute("install-location", result.installLocation);
   result.generatorVersion = get(root, "generator-version");
+  result.contentType = get(root, "content-type");
   result.auth = get(root, "auth");
   result.minimumSystemVersion = get(root, "minimumSystemVersion");
 
   if (const xml::Element *payload = root.findChild("payload")) {
-    result.hasPayload = true;
+    std::string ignored;
     result.largeSegmented = get(*payload, "large-segmented") == "true";
+    // A large package without payload has the element without sizes.
+    result.hasPayload = !result.largeSegmented ||
+                        payload->attribute("numberOfFiles", ignored) ||
+                        payload->attribute("installKBytes", ignored);
 
-    if (!getNumber(*payload, "numberOfFiles", result.numberOfFiles) ||
-        !getNumber(*payload, "installKBytes", result.installKBytes)) {
+    if (result.hasPayload &&
+        (!getNumber(*payload, "numberOfFiles", result.numberOfFiles) ||
+         !getNumber(*payload, "installKBytes", result.installKBytes))) {
       error = "the PackageInfo has a <payload> without its sizes";
       return false;
     }

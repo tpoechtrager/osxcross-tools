@@ -64,6 +64,7 @@ struct PackageInfo {
   bool hasInstallLocation;
   std::string installLocation;
   std::string generatorVersion;
+  std::string contentType; // "in-app" for productbuild --content
   std::string auth;
   bool preserveXattr; // of a bundle that productbuild packs itself
   std::string minimumSystemVersion; // empty: none

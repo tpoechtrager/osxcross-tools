@@ -41,12 +41,15 @@ enum CpioKind {
 // directory 'prefix' of it: the entries are listed and written below that
 // path, and the entry "." of the archive is the directory itself.
 struct CpioPart {
-  explicit CpioPart(CpioKind kind = PLAIN) : kind(kind), mtime(0) {}
+  explicit CpioPart(CpioKind kind = PLAIN)
+      : kind(kind), mtime(0), segmented(false) {}
 
   CpioKind kind;
   std::string prefix; // empty: the tree is the whole listing
   // The time of the directory if the archive has no entry for it.
   uint64_t mtime;
+  // A LargeSegmentedPayload: the segments of a large file are one entry.
+  bool segmented;
 };
 
 // Whether 'source' is a cpio archive in a form that the cpio commands read

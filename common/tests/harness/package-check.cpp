@@ -259,7 +259,10 @@ std::string checkPackage(const std::vector<uint8_t> &file,
     result.scripts = scripts.order;
   }
 
-  if (members.count("Payload") != result.info.hasPayload ||
+  const std::string payloadName =
+      result.info.largeSegmented ? "LargeSegmentedPayload" : "Payload";
+
+  if (members.count(payloadName) != result.info.hasPayload ||
       members.count("Bom") != result.info.hasPayload)
     return "Bom, Payload and <payload> do not go together";
 
@@ -267,7 +270,7 @@ std::string checkPackage(const std::vector<uint8_t> &file,
     return std::string();
 
   Collector payload;
-  const std::string problem = readCpio(members["Payload"], payload);
+  const std::string problem = readCpio(members[payloadName], payload);
 
   if (!problem.empty())
     return problem;

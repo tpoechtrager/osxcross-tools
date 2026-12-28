@@ -24,6 +24,7 @@
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/cpio-links.h"
 #include "common/formats/archive/stream-cpio.h"
+#include "common/formats/extract/segments.h"
 #include "common/formats/extract/cpio-extraction.h"
 #include "common/formats/extract/names.h"
 #include "handler/cpio.h"
@@ -548,17 +549,35 @@ public:
   uint64_t bytes;
 };
 
+// The entries of the cpio archive of 'part'. A failure is in the context
+// and in 'error'.
+unpack::CpioFeed makeFeed(Context &context, const CpioPart &part) {
+  const CpioKind kind = part.kind;
+  const unpack::CpioFeed feed = [&context, kind](archive::CpioHandler &handler,
+                                                 std::string &error) {
+    if (runCpio(context, kind, handler))
+      return true;
+
+    error = context.error;
+    return false;
+  };
+
+  return part.segmented ? unpack::joinSegments(feed) : feed;
+}
+
 // Feeds the cpio archive of 'part' to the handler.
 bool runPart(Context &context, const CpioPart &part,
              archive::CpioHandler &handler) {
+  std::string fed;
+
   if (part.prefix.empty())
-    return runCpio(context, part.kind, handler);
+    return makeFeed(context, part)(handler, fed);
 
   std::string error;
   unpack::CpioPrefixHandler prefixed(handler, part.prefix, part.mtime,
                                      error);
 
-  if (!runCpio(context, part.kind, prefixed))
+  if (!makeFeed(context, part)(prefixed, fed))
     return false;
 
   if (!error.empty()) {
@@ -862,15 +881,7 @@ struct CpioExtraction::Impl {
     context.progress = parent.progress;
     // The feed reads the archive again for each pass.
     engine.reset(new unpack::CpioExtraction(
-        extractor,
-        [this](archive::CpioHandler &handler, std::string &error) {
-          if (runCpio(context, this->part.kind, handler))
-            return true;
-
-          error = context.error;
-          return false;
-        },
-        part.prefix, part.mtime));
+        extractor, makeFeed(context, this->part), part.prefix, part.mtime));
   }
 
   Context context;

@@ -787,17 +787,18 @@ def scripts_entries():
             E("postinstall", "file", 0o755, b"#!/bin/sh\necho done\n")]
 
 
-def flat_package(payload_kind="gzip", scripts_kind="gzip"):
+def flat_package(payload_kind="gzip", scripts_kind="gzip",
+                 payload_name="Payload"):
     """(archive, view entries) of a flat component package."""
     model = tree()
     scripts = scripts_entries()
     members = [text_member("Bom", common.random_bytes("bom", 300)),
                text_member("PackageInfo", "<pkg-info format-version=\"2\"/>"),
-               E("Payload", "file", 0o644,
+               E(payload_name, "file", 0o644,
                  payload_bytes(model, payload_kind, newc_format=True)),
                E("Scripts", "file", 0o644,
                  payload_bytes(scripts, scripts_kind, root=False))]
-    view = pkg_view(members, {"Payload": (model, True, 1700000300),
+    view = pkg_view(members, {payload_name: (model, True, 1700000300),
                               "Scripts": (scripts, False, 1700000000)})
     return xar_archive(members), view
 
@@ -834,7 +835,9 @@ def pkg_cases(directory):
     cases = [("pkg-flat",) + flat_package(),
              ("pkg-flat-xz-plain",) + flat_package("xz", "plain"),
              ("pkg-flat-pbzx-bzip2",) + flat_package("pbzx", "bzip2"),
-             ("pkg-product",) + product_archive()]
+             ("pkg-product",) + product_archive(),
+             ("pkg-large",) + flat_package(
+                 payload_name="LargeSegmentedPayload")]
     for name, data, view in cases:
         plain, lss = generic_listing(view)
         add(directory, name, data, plain, lss, cat_lines(view),

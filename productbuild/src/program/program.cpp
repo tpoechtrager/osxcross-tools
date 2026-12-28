@@ -90,9 +90,12 @@ std::string makeSettings(const Options &options, const Contents &contents,
 
   const std::string minimum = contents.getPackageMinimum();
 
-  if (!minimum.empty() && !options.quiet)
+  const std::string provided = contents.getProvidedMinimum();
+
+  // The minimum of --large-payload was announced with the contents.
+  if (!provided.empty() && !options.quiet)
     out << "productbuild: Enforcing a mandated minimum OS version of ("
-        << minimum
+        << provided
         << ") because a package provided specifies that it requires it.\n";
 
   settings.os = package::makeOsRanges(
@@ -251,11 +254,17 @@ std::string readScripts(const Options &options,
 
 // The options that do not go together, or empty.
 std::string checkSources(const Options &options) {
-  if (options.distribution.empty())
+  if (options.distribution.empty()) {
+    if (options.synthesize && options.largePayload)
+      return "--synthesize cannot be used with --large-payload.\n"
+             "              The existing payload format used by the provided "
+             "package(s) will be used.";
+
     return options.inputs.empty()
                ? "One of --distribution, --package, --component, --content "
                  "or --root is required to specify the product contents."
                : std::string();
+  }
 
   if (!options.inputs.empty())
     return "--distribution cannot be used with --package, --component, "
@@ -264,6 +273,11 @@ std::string checkSources(const Options &options) {
 
   if (options.synthesize)
     return "--synthesize cannot be used with --distribution.";
+
+  if (options.largePayload)
+    return "--distribution cannot be used with --large-payload.\n"
+           "              The existing payload format used by the packages "
+           "referenced in the distribution will be used.";
 
   return std::string();
 }

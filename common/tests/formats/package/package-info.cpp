@@ -107,6 +107,23 @@ TEST("PackageInfo without payload has no <payload>") {
   CHECK_EQ(error, "a value of the PackageInfo is not UTF-8 text");
 }
 
+TEST("a large package without payload has a <payload> without sizes") {
+  package::PackageInfo info;
+  info.identifier = "a";
+  info.version = "1";
+  info.contentType = "in-app";
+  info.largeSegmented = true;
+  std::string written, error;
+  REQUIRE(package::writePackageInfo(info, written, error));
+  CHECK_CONTAINS(written, "content-type=\"in-app\" auth=\"root\"");
+  CHECK_CONTAINS(written, "<payload large-segmented=\"true\"/>");
+  package::PackageInfo read;
+  REQUIRE(package::readPackageInfo(bytes(written), read, error));
+  CHECK(read.largeSegmented);
+  CHECK(!read.hasPayload);
+  CHECK_EQ(read.contentType, "in-app");
+}
+
 TEST("a document that is no PackageInfo is refused") {
   package::PackageInfo info;
   std::string error;

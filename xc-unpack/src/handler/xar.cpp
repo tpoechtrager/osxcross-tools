@@ -166,6 +166,7 @@ bool isPartName(const archive::XarFile &file) {
   return file.encoding == archive::XarFile::STORED &&
          file.path.find('/') == file.path.rfind('/') &&
          (archive::isComponentMember(file, "Payload") ||
+          archive::isComponentMember(file, "LargeSegmentedPayload") ||
           archive::isComponentMember(file, "Scripts"));
 }
 
@@ -207,6 +208,8 @@ bool findParts(Context &context, const archive::XarReader &reader,
       continue;
 
     part->cpio.prefix = file.path;
+    part->cpio.segmented =
+        archive::isComponentMember(file, "LargeSegmentedPayload");
     part->cpio.mtime = file.hasMtime ? static_cast<uint64_t>(file.mtime) : 0;
     parts.push_back(std::move(part));
   }

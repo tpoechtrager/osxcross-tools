@@ -81,6 +81,14 @@ The payload is compressed with gzip. For macOS 10.10 and later, pbzx is smaller:
 
 `--min-os-version` alone records the oldest system that may install the package.
 
+A file of 8 GiB or more needs `--large-payload`, which in turn needs `--min-os-version 12.0` or  
+later:
+
+```sh
+./pkgbuild --root root --identifier org.example.tool \
+  --large-payload --min-os-version 12.0 Tool.pkg
+```
+
 ## Updates
 
 `--prior <package>` takes identifier and install location from an earlier package and counts its  

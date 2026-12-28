@@ -14,7 +14,7 @@
 #ifndef PKGBUILD_PROGRAM_COMPRESSION_H
 #define PKGBUILD_PROGRAM_COMPRESSION_H
 
-// --compression and --min-os-version.
+// --compression, --min-os-version and --large-payload.
 
 #include <ostream>
 
@@ -23,13 +23,17 @@
 
 namespace program {
 
-// The exit code of Apple's pkgbuild for these two options.
+// The exit code of Apple's pkgbuild for these options.
 const int CompressionExitCode = 64;
 
 // Checks them and sets the compression and the minimum system version of
 // 'settings'. False after the message was printed.
 bool applyCompression(const Options &options,
                       package::ComponentSettings &settings, std::ostream &err);
+
+// --large-payload needs a --min-os-version of 12.0 or later, also with
+// --analyze. False after the message was printed.
+bool checkLargePayload(const Options &options, std::ostream &err);
 
 } // namespace program
 

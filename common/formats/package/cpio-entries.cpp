@@ -71,15 +71,19 @@ bool CpioEntries::add(size_t index, archive::CpioEntry header, uint32_t nlink,
   if (header.ino == nextInode)
     ++nextInode;
 
+  if (info.type == platform::FILE_REGULAR) {
+    const bool split =
+        segmentSize != 0 && nlink <= 1 && info.size / 8 >= segmentSize;
+    return addFile(index, header, split ? segmentSize : info.size, observer,
+                   error);
+  }
+
   if (!cpio.addEntry(header, error))
     return false;
 
-  if (info.type == platform::FILE_SYMLINK)
-    return cpio.writeData(reinterpret_cast<const uint8_t *>(info.link.data()),
-                          info.link.size(), error);
-
-  return info.type != platform::FILE_REGULAR ||
-         addData(index, observer, error);
+  return info.type != platform::FILE_SYMLINK ||
+         cpio.writeData(reinterpret_cast<const uint8_t *>(info.link.data()),
+                        info.link.size(), error);
 }
 
 bool CpioEntries::addCompanion(size_t index, archive::CpioEntry header,
@@ -103,7 +107,8 @@ bool CpioEntries::addCompanion(size_t index, archive::CpioEntry header,
          cpio.writeData(data.data(), data.size(), error);
 }
 
-bool CpioEntries::addData(size_t index, compress::Sink *observer,
+bool CpioEntries::addFile(size_t index, archive::CpioEntry header,
+                          uint64_t segment, compress::Sink *observer,
                           std::string &error) {
   const platform::TreeEntry &entry = tree.entries[index].info;
   const std::string name = "'" + printablePath(entry.path) + "'";
@@ -120,9 +125,22 @@ bool CpioEntries::addData(size_t index, compress::Sink *observer,
       static_cast<size_t>(std::min<uint64_t>(PieceSize, entry.size) + 1));
   bool same = isUnchanged(entry, info);
 
-  for (uint64_t done = 0; same && done < entry.size;) {
+  header.size = std::min<uint64_t>(segment, entry.size);
+
+  if (!cpio.addEntry(header, error))
+    return false;
+
+  for (uint64_t done = 0, left = header.size; same && done < entry.size;) {
+    if (left == 0) {
+      header.ino = nextInode++;
+      header.size = left = std::min<uint64_t>(segment, entry.size - done);
+
+      if (!cpio.addEntry(header, error))
+        return false;
+    }
+
     const size_t want = static_cast<size_t>(
-        std::min<uint64_t>(buffer.size() - 1, entry.size - done));
+        std::min<uint64_t>(buffer.size() - 1, left));
     size_t count = 0;
 
     if (!reader.read(done, buffer.data(), want, count)) {
@@ -144,6 +162,7 @@ bool CpioEntries::addData(size_t index, compress::Sink *observer,
       return false;
 
     done += count;
+    left -= count;
   }
 
   if (!same || !reader.getInfo(info) || !isUnchanged(entry, info) ||

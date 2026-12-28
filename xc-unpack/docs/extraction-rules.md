@@ -114,6 +114,7 @@ For Xcode 27.3, `x` creates the same 6006 groups of links as `xip --expand` on m
 
 - `Payload` and `Scripts` are opened at the top level and in the directories `<name>.pkg` at the top level.  
   They can be cpio archives, also compressed with pbzx, gzip, xz or bzip2.
+- `LargeSegmentedPayload` is opened like `Payload`. A large file that is stored in several segments is one file.
 - Other contents stay a file. A compressed stream that cannot be decoded is an error.
 - If the XAR archive itself compresses the member, it stays a file, because it cannot be read in place.
 - The directory gets its mode, owner and time from the entry `.` of the cpio archive.  

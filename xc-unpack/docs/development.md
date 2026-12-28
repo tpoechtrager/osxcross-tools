@@ -75,7 +75,8 @@ Some formats need a second look:
 
 - **XAR** is an `.xip` if the member `Content` is stored without compression and starts with `pbzx`.  
   It is an installer package if it has a file `Distribution`  
-  or `Payload` at the top level, or a file `<name>.pkg/Payload`.
+  or `Payload` at the top level, or a file `<name>.pkg/Payload`.  
+  `LargeSegmentedPayload` counts like `Payload`.
 - **gzip, xz and bzip2** contain cpio if the decompressed data starts with a cpio magic number.
 
 A file with `NXSB` and a wrong checksum is reported as a damaged APFS container, if nothing else matches.  

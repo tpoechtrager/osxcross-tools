@@ -44,6 +44,15 @@ The product then takes its identifier, version and title from the first such bun
 ./productbuild --root staging / Installer.pkg
 ```
 
+`--content` packs a folder as in-app content, which has no install location:
+
+```sh
+./productbuild --content Level2 Level2.pkg
+```
+
+`--large-payload` allows files of 8 GiB and more in what `productbuild` packs.  
+Such a product needs macOS 12 or later.
+
 `--component-compression auto` packs these with pbzx if that system is macOS 10.10 or newer.  
 Packing a folder does not work on Windows.
 

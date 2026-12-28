@@ -31,6 +31,7 @@ const char *const Usage =
     "         --component-plist <path>, --filter <regex>, --prior <package>,\n"
     "         --compression legacy|latest, --min-os-version <version>, "
     "--quiet,\n"
+    "         --large-payload,\n"
     "         --sign <identity>, --keychain <path>, --cert <name>, "
     "--timestamp[=none|<url>]\n\n";
 
@@ -52,8 +53,6 @@ const util::LongOption Known[] = {
     {"prior", util::NEEDS_VALUE},
     {"compression", util::NEEDS_VALUE},
     {"min-os-version", util::NEEDS_VALUE},
-    // Apple's last option. It is known so that the abbreviations are
-    // ambiguous as with Apple's, and refused.
     {"large-payload", util::NO_VALUE},
     {"sign", util::NEEDS_VALUE},
     {"timestamp", util::OPTIONAL_VALUE},
@@ -97,6 +96,8 @@ bool apply(const std::string &name, const std::string &value, bool hasValue,
   } else if (name == "compression") {
     options.hasCompression = true;
     options.compression = value;
+  } else if (name == "large-payload") {
+    options.largePayload = true;
   } else if (name == "min-os-version") {
     options.hasMinimumVersion = true;
     options.minimumVersion = value;

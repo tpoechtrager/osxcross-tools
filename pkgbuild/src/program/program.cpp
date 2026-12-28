@@ -319,6 +319,9 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   if (!compileFilters(options, rules, error))
     return fail(err, error);
 
+  if (!checkLargePayload(options, err))
+    return CompressionExitCode;
+
   if (options.analyze)
     return analyzeRoot(options, rules, out, err, error) ? 0 : fail(err, error);
 
@@ -327,6 +330,7 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   settings.info.generatorVersion = Generator;
   settings.payloadSettings =
       package::makePayloadSettings(options.ownership, time);
+  settings.payloadSettings.largePayload = options.largePayload;
 
   if (!applyCompression(options, settings, err))
     return CompressionExitCode;

@@ -97,6 +97,9 @@ bool ComponentPackage::prepare(const ComponentSettings &settings,
       !addPayload(settings, stagingDirectory, block, error))
     return false;
 
+  // A package without payload says it too.
+  info.largeSegmented = settings.payloadSettings.largePayload;
+
   if (settings.scripts && !addScripts(settings, error))
     return false;
 
@@ -134,7 +137,8 @@ bool ComponentPackage::addPayload(const ComponentSettings &settings,
     return false;
 
   Member member;
-  member.name = "Payload";
+  member.name = settings.payloadSettings.largePayload ? "LargeSegmentedPayload"
+                                                     : "Payload";
   member.stored = {staged->size(), staged->size(), "application/octet-stream",
                    staged->sha1(), staged->sha1()};
   member.file = staged;

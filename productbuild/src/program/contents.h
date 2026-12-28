@@ -14,8 +14,8 @@
 #ifndef PRODUCTBUILD_PROGRAM_CONTENTS_H
 #define PRODUCTBUILD_PROGRAM_CONTENTS_H
 
-// The packages of a product, from --package, --component and --root, and what
-// the Distribution says of them.
+// The packages of a product, from --package, --component, --content and
+// --root, and what the Distribution says of them.
 
 #include <cstdint>
 #include <memory>
@@ -58,6 +58,10 @@ public:
   std::string getComponentMinimum() const;
 
   // The highest minimumSystemVersion of the packages of --package, or empty.
+  // A large one needs 12.0.
+  std::string getProvidedMinimum() const;
+
+  // The same with 12.0 for what --large-payload packs here.
   std::string getPackageMinimum() const;
 
   // The members of the product archive, after pack().
@@ -88,6 +92,7 @@ private:
   const package::DirectComponent *findFirstComponent() const;
 
   std::vector<Part> parts;
+  bool largePayload = false; // --large-payload
 };
 
 } // namespace program

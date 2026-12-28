@@ -166,6 +166,49 @@ TEST("--nopayload makes a package of scripts, or of nothing") {
   CHECK(package.members == std::vector<std::string>({"PackageInfo"}));
 }
 
+TEST("--large-payload makes a LargeSegmentedPayload") {
+  const Setup setup;
+  const std::string message =
+      "pkgbuild: In order to use [--large-payload], you must specify "
+      "[--min-os-version] where the version is 12.0 or later.\n";
+
+  for (const std::vector<std::string> &old :
+       {std::vector<std::string>(),
+        std::vector<std::string>({"--min-os-version", "11.6"})}) {
+    std::vector<std::string> args = {"--large-payload", "--root", setup.root,
+                                     setup.output};
+    args.insert(args.begin(), old.begin(), old.end());
+    harness::Result result = run(args);
+    CHECK_EQ(result.status, 64);
+    CHECK_EQ(result.err, message);
+    args.insert(args.begin(), "--analyze");
+    result = run(args);
+    CHECK_EQ(result.status, 64);
+    CHECK_EQ(result.err, message);
+  }
+
+  harness::Result result =
+      run({"--large-payload", "--min-os-version", "12.0", "--root", setup.root,
+           "--identifier", "a", setup.output});
+  CHECK_EQ(result.status, 0);
+  harness::CheckedPackage package = setup.check();
+  CHECK(package.members == std::vector<std::string>(
+                               {"Bom", "LargeSegmentedPayload",
+                                "PackageInfo"}));
+  CHECK(package.info.largeSegmented);
+  CHECK(package.info.hasPayload);
+  CHECK_EQ(package.info.minimumSystemVersion, "12.0");
+  CHECK(package.payload.count("./opt/tool/run") == 1);
+
+  result = run({"--large-payload", "--min-os-version", "12.0", "--nopayload",
+                "--identifier", "a", setup.output});
+  CHECK_EQ(result.status, 0);
+  package = setup.check();
+  CHECK(package.members == std::vector<std::string>({"PackageInfo"}));
+  CHECK(package.info.largeSegmented);
+  CHECK(!package.info.hasPayload);
+}
+
 TEST("SOURCE_DATE_EPOCH makes the package reproducible") {
   const Setup setup;
   setenv("SOURCE_DATE_EPOCH", "1000000000", 1);
@@ -212,10 +255,6 @@ TEST("usage errors of pkgbuild") {
   result = run({"--unknown", setup.output});
   CHECK_EQ(result.err.substr(0, 41),
            "pkgbuild: unrecognized option `--unknown'");
-
-  result = run({"--large-payload", "--root", setup.root, setup.output});
-  CHECK_EQ(result.err,
-           "pkgbuild: error: --large-payload is not supported yet.\n");
 
   result = run({"--identifier", "a", setup.output});
   CHECK_EQ(result.err, "pkgbuild: error: One of --root or --component is "
