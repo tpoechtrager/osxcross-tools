@@ -7,7 +7,7 @@
 | Colors (`.colorset`) | ✅ | |
 | Images (`.imageset`) | ⚠️ | PNG and JPEG work, with scales, devices, slices and Display P3. Not supported: PDF, SVG and HEIC. |
 | Data files (`.dataset`) | ✅ | Stored unchanged. A data set must not have the same name as a color or image set. |
-| App icons (`--app-icon`) | ⚠️ | PNG files work. Alternate icons work. Not supported: CarPlay icons and entries for a language direction or for Display P3. |
+| App icons (`--app-icon`) | ⚠️ | PNG files work. Alternate icons and Display P3 work. Not supported: CarPlay icons and entries for a language direction. |
 | Symbol sets, stickers, image stacks, Icon Composer files (`.icon`) | ❌ | |
 | Localized colors, images and data | ❌ | Entries for a language are refused, or left out with `--skip-unsupported`. |
 | Accent color, `Info.plist` keys, dependency file | ✅ | |

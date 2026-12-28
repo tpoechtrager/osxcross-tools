@@ -46,6 +46,23 @@ std::string png(uint32_t size, uint8_t red = 10) {
   return std::string(data.begin(), data.end());
 }
 
+// A PNG of one color, which a cICP chunk says to be Display P3.
+std::string p3png(uint32_t size) {
+  std::string result = png(size, 200);
+  result.insert(33, std::string("\x00\x00\x00\x04"
+                                "cICP\x0c\x0d\x00\x01\x6e\x03\xe3\xef",
+                                16));
+  return result;
+}
+
+std::string sized(const std::string &idiom, const std::string &size,
+                  const std::string &scale, const std::string &name,
+                  const std::string &gamut = "") {
+  return "{\"idiom\":\"" + idiom + "\",\"size\":\"" + size + "x" + size +
+         "\",\"scale\":\"" + scale + "\",\"filename\":\"" + name + "\"" +
+         (gamut.empty() ? "" : ",\"display-gamut\":\"" + gamut + "\"") + "}";
+}
+
 void iconSet(const std::vector<std::string> &entries) {
   harness::makeSet("A.xcassets/AppIcon.appiconset", "images", entries);
 }
@@ -233,7 +250,7 @@ TEST("an icon whose image cannot be decoded counts for nothing") {
   CHECK(!exists("out/AppIcon60x60@2x.png"));
 }
 
-TEST("entries of an app icon with a locale or for Display P3") {
+TEST("entries of an app icon with a locale or a language direction") {
   makeGroup("A.xcassets");
   iconSet({single("z.png"), single("a.png", ",\"locale\":\"fr\"")});
   file("z.png", png(1024));
@@ -250,10 +267,10 @@ TEST("entries of an app icon with a locale or for Display P3") {
   CHECK_NOT_CONTAINS(read("out/partial.plist"), "CFBundle");
 
   iconSet({single("z.png"),
-           single("a.png", ",\"display-gamut\":\"display-P3\"")});
+           single("a.png", ",\"language-direction\":\"right-to-left\"")});
   result = build("iphoneos", "15.0");
   CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.out, "a language direction or for Display P3");
+  CHECK_CONTAINS(result.out, "an icon for a language direction");
   CHECK_EQ(build("iphoneos", "15.0", {"--skip-unsupported"}).status, 0);
   CHECK_NOT_CONTAINS(describe("AppIcon"), "a.png");
 
@@ -262,6 +279,69 @@ TEST("entries of an app icon with a locale or for Display P3") {
   result = build("iphoneos", "15.0", {"--skip-unsupported"});
   CHECK_EQ(result.status, 0);
   CHECK_NOT_CONTAINS(result.out, "applicable content");
+}
+
+TEST("an app icon for Display P3 next to one for sRGB") {
+  makeGroup("A.xcassets");
+  iconSet({sized("iphone", "60", "2x", "p.png", "display-P3"),
+           sized("iphone", "60", "2x", "s.png", "sRGB"),
+           sized("ipad", "76", "2x", "i.png", "sRGB")});
+  file("p.png", p3png(120));
+  file("s.png", png(120));
+  file("i.png", png(152));
+  const harness::Result result = build(
+      "iphoneos", "15.0",
+      {"--target-device", "iphone", "--target-device", "ipad"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(describe("AppIcon"), "gamut=1 : p.png");
+  CHECK_CONTAINS(describe("AppIcon"), "s.png");
+  // The file is the one for sRGB, and the iPad's name has no ~ipad.
+  CHECK_EQ(read("out/AppIcon60x60@2x.png"), png(120));
+  CHECK(exists("out/AppIcon76x76@2x.png"));
+  CHECK(!exists("out/AppIcon76x76@2x~ipad.png"));
+  CHECK_CONTAINS(read("out/partial.plist"), "AppIcon76x76");
+}
+
+TEST("an app icon only for Display P3") {
+  makeGroup("A.xcassets");
+  iconSet({sized("iphone", "60", "2x", "p.png", "display-P3")});
+  file("p.png", p3png(120));
+  harness::Result result = build("iphoneos", "15.0");
+  CHECK_EQ(result.status, 0);
+  // A copy in sRGB, and no file next to Assets.car.
+  CHECK_CONTAINS(describe("AppIcon"), "scale=2 idiom=1 : p.png");
+  CHECK_CONTAINS(describe("AppIcon"), "scale=2 idiom=1 gamut=1 : p.png");
+  CHECK(!exists("out/AppIcon60x60@2x.png"));
+  CHECK_NOT_CONTAINS(read("out/partial.plist"), "CFBundleIconFiles");
+  CHECK_CONTAINS(read("out/partial.plist"), "CFBundleIconName");
+
+  // Catalyst has no gamut and takes the colors in sRGB.
+  iconSet({sized("ipad", "76", "2x", "i.png", "display-P3")});
+  file("i.png", p3png(152));
+  result = build("macosx", "13.0",
+                 {"--ui-framework-family", "uikit", "--target-device", "ipad"});
+  CHECK_EQ(result.status, 0);
+  CHECK_NOT_CONTAINS(describe("AppIcon"), "gamut=1");
+
+  // macOS writes the copy into the .icns file.
+  iconSet({"{\"idiom\":\"mac\",\"size\":\"16x16\",\"scale\":\"1x\","
+           "\"filename\":\"m.png\",\"display-gamut\":\"display-P3\"}"});
+  file("m.png", p3png(16));
+  result = build("macosx", "13.0");
+  CHECK_EQ(result.status, 0);
+  CHECK(exists("out/AppIcon.icns"));
+}
+
+TEST("an app store icon with a gamut is not assigned") {
+  makeGroup("A.xcassets");
+  iconSet({sized("iphone", "60", "2x", "p.png"),
+           sized("ios-marketing", "1024", "1x", "a.png", "sRGB")});
+  file("p.png", png(120));
+  file("a.png", png(1024));
+  const harness::Result result = build("iphoneos", "15.0");
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "has an unassigned child.");
+  CHECK_CONTAINS(result.out, "A 1024x1024 app store icon is required");
 }
 
 TEST("the icon files of an earlier run are removed") {

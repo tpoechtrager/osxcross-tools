@@ -46,13 +46,16 @@ const double MaxPoints = 1024;
 struct Slot {
   const CatalogEntry *entry;
   uint16_t idiom;
-  uint16_t subtype;
+  uint16_t subtype = 0;
   unsigned appearance;
   double points;
   unsigned scale;
   uint32_t pixels; // the width and the height that the file must have
   // Of an iOS image that stands for all sizes.
   bool single;
+  bool wide = false; // of an entry for Display P3
+  // The sRGB copy of an entry for Display P3 whose place has no other.
+  bool copy = false;
 };
 
 // A file that is made from an icon: a PNG file or an element of .icns.
@@ -139,8 +142,21 @@ struct Icon {
         ++unassigned;
       return;
     }
-    slots.push_back({&entry, idiom, 0, appearance, points, scale,
-                     static_cast<uint32_t>(pixels + 0.5), single});
+    Slot slot;
+    slot.entry = &entry;
+    slot.idiom = idiom;
+    slot.appearance = appearance;
+    slot.points = points;
+    slot.scale = scale;
+    slot.pixels = static_cast<uint32_t>(pixels + 0.5);
+    slot.single = single;
+    // Catalyst has no gamut; there the entry is as any other.
+    slot.wide = context.profile != image::CAR_CATALYST && isDisplayP3(entry);
+    slots.push_back(slot);
+  }
+
+  static bool isDisplayP3(const CatalogEntry &entry) {
+    return entry.displayGamut == "display-P3";
   }
 
   void classifyMac(const CatalogEntry &entry) {
@@ -179,6 +195,11 @@ struct Icon {
     if (!single && entry.idiom != "iphone" && entry.idiom != "ipad" &&
         entry.idiom != "ios-marketing")
       return;
+    // As actool: the store icon has no gamut.
+    if (entry.idiom == "ios-marketing" && !entry.displayGamut.empty()) {
+      ++unassigned;
+      return;
+    }
 
     unsigned appearance = 0;
     for (const resources::CatalogAppearance &given : entry.appearances) {
@@ -241,9 +262,8 @@ struct Icon {
         hasEmptyPlace |= isPlace(entry);
         continue;
       }
-      if (isPlace(entry) && (!entry.languageDirection.empty() ||
-                             entry.displayGamut == "display-P3")) {
-        unsupported("an icon for a language direction or for Display P3");
+      if (isPlace(entry) && !entry.languageDirection.empty()) {
+        unsupported("an icon for a language direction");
         continue;
       }
       if (context.isMac())
@@ -252,7 +272,7 @@ struct Icon {
         classifyMobile(entry);
     }
 
-    // One file for each place, the first by the bytes of the names.
+    // One file for each place and gamut, the first by the bytes of the names.
     const auto place = [](const Slot &slot) {
       return std::make_pair(
           std::make_pair(slot.idiom, slot.appearance),
@@ -262,15 +282,47 @@ struct Icon {
                      [&](const Slot &a, const Slot &b) {
                        if (place(a) != place(b))
                          return place(a) < place(b);
+                       if (isDisplayP3(*a.entry) != isDisplayP3(*b.entry))
+                         return !isDisplayP3(*a.entry);
                        return a.entry->filename < b.entry->filename;
                      });
-    const size_t before = slots.size();
-    slots.erase(std::unique(slots.begin(), slots.end(),
-                            [&](const Slot &a, const Slot &b) {
-                              return place(a) == place(b);
-                            }),
-                slots.end());
-    unassigned += static_cast<unsigned>(before - slots.size());
+    // Without a gamut, Catalyst passes over an entry for Display P3 quietly.
+    std::vector<Slot> kept;
+    for (const Slot &slot : slots) {
+      if (kept.empty() || place(kept.back()) != place(slot) ||
+          kept.back().wide != slot.wide)
+        kept.push_back(slot);
+      else if (isDisplayP3(*slot.entry) == isDisplayP3(*kept.back().entry))
+        ++unassigned;
+    }
+    slots.swap(kept);
+  }
+
+  // Adds the sRGB copy of each entry for Display P3 that is alone.
+  void addCopies() {
+    std::vector<Slot> all;
+    for (size_t i = 0; i < slots.size(); ++i) {
+      Slot slot = slots[i];
+      // The other entry of a place comes first.
+      const bool alone =
+          slot.wide && (!i || slots[i - 1].wide ||
+                        slots[i - 1].idiom != slot.idiom ||
+                        slots[i - 1].appearance != slot.appearance ||
+                        slots[i - 1].points != slot.points ||
+                        slots[i - 1].scale != slot.scale);
+      if (alone) {
+        slot.wide = false;
+        slot.copy = true;
+        all.push_back(slot);
+      }
+      all.push_back(slots[i]);
+    }
+    slots.swap(all);
+  }
+
+  // Whether the files next to Assets.car can be made from the slot.
+  bool givesFiles(const Slot &slot) const {
+    return !slot.wide && !(slot.copy && context.profile == image::CAR_IOS);
   }
 
   // Leaves out the files that are not PNG files of the size of their place.
@@ -319,6 +371,7 @@ struct Icon {
       kept.push_back(slot);
     }
     slots.swap(kept);
+    addCopies();
 
     // Phones of 3x have the 60 point icon a second time.
     const size_t count = slots.size();
@@ -425,24 +478,35 @@ struct Icon {
         bad.insert(&entry);
         continue;
       }
-      if (!convertSetColors(context, set, describe(entry), png.depth, profile,
-                            context.profile == image::CAR_CATALYST
-                                ? image::TARGET_SRGB
-                                : image::TARGET_KEEP_P3,
-                            png.bitmap, output))
-        continue;
 
-      image::CarBitmap bitmap;
-      bitmap.fileName = getRenditionName(entry.filename);
-      bitmap.width = png.width;
-      bitmap.height = png.height;
-      bitmap.format = output == image::OUTPUT_DISPLAY_P3 ? image::CAR_BGRA8_P3
-                                                         : image::CAR_BGRA8;
-      bitmap.pixels = image::toPremultipliedBgra(png.bitmap);
-      bitmap.intent = image::CAR_ORIGINAL;
-      bitmap.compression = image::CAR_GZIP;
-
+      // The copies of a Display P3 entry, and all on Catalyst, are in sRGB.
+      std::map<bool, image::CarBitmap> bitmaps;
       for (const Slot *slot : used->second) {
+        const bool srgb =
+            slot->copy || context.profile == image::CAR_CATALYST;
+        auto found = bitmaps.find(srgb);
+        if (found == bitmaps.end()) {
+          image::Bitmap copy = png.bitmap;
+          if (!convertSetColors(context, set, describe(entry), png.depth,
+                                profile,
+                                srgb ? image::TARGET_SRGB
+                                     : image::TARGET_KEEP_P3,
+                                copy, output))
+            break;
+
+          image::CarBitmap bitmap;
+          bitmap.fileName = getRenditionName(entry.filename);
+          bitmap.width = png.width;
+          bitmap.height = png.height;
+          bitmap.format = output == image::OUTPUT_DISPLAY_P3
+                              ? image::CAR_BGRA8_P3
+                              : image::CAR_BGRA8;
+          bitmap.pixels = image::toPremultipliedBgra(copy);
+          bitmap.intent = image::CAR_ORIGINAL;
+          bitmap.compression = image::CAR_GZIP;
+          found = bitmaps.insert(std::make_pair(srgb, std::move(bitmap))).first;
+        }
+
         image::CarKey key;
         key[image::CAR_SCALE] = static_cast<uint16_t>(slot->scale);
         key[image::CAR_DIMENSION2] = getIndex(slot->points);
@@ -451,11 +515,12 @@ struct Icon {
         if (slot->subtype)
           key[image::CAR_SUBTYPE] = slot->subtype;
         if (slot->appearance)
-          key[image::CAR_APPEARANCE] =
-              static_cast<uint16_t>(slot->appearance);
+          key[image::CAR_APPEARANCE] = static_cast<uint16_t>(slot->appearance);
+        if (slot->wide)
+          key[image::CAR_GAMUT] = 1;
 
         std::string error;
-        if (!writer.addIcon(set.name, key, bitmap, error)) {
+        if (!writer.addIcon(set.name, key, found->second, error)) {
           context.fail(set, error);
           continue;
         }
@@ -520,7 +585,8 @@ struct Icon {
                                    : slot.points > best->points;
     };
     for (const Slot &slot : slots)
-      if (!slot.appearance && !slot.subtype && isBetter(slot))
+      if (!slot.appearance && !slot.subtype && givesFiles(slot) &&
+          isBetter(slot))
         best = &slot;
     return best;
   }
@@ -530,7 +596,7 @@ struct Icon {
   const Slot *findHomeScreen(uint16_t idiom, double points) const {
     const Slot *single = nullptr;
     for (const Slot &slot : slots) {
-      if (slot.appearance || slot.subtype)
+      if (slot.appearance || slot.subtype || !givesFiles(slot))
         continue;
       if (slot.single)
         single = &slot;
@@ -582,7 +648,11 @@ struct Icon {
     // made from it.
     const std::string &name = context.options.appIcon;
     add(name + "60x60@2x.png", 60, 2, findHomeScreen(PhoneIdiom, 60));
-    add(name + "76x76@2x~ipad.png", 76, 2, findHomeScreen(PadIdiom, 76));
+    // actool leaves "~ipad" out if the entry names a gamut.
+    const Slot *pad = findHomeScreen(PadIdiom, 76);
+    const bool plain =
+        pad && !pad->single && !pad->entry->displayGamut.empty();
+    add(name + (plain ? "76x76@2x.png" : "76x76@2x~ipad.png"), 76, 2, pad);
     return files;
   }
 
@@ -695,7 +765,8 @@ void setMobileKeys(const Context &context, const Icon &icon,
   std::vector<std::string> phoneFiles, padFiles;
   if (hasPhone)
     phoneFiles.push_back(phone);
-  if (hasFile(loose, pad + "@2x~ipad.png")) {
+  if (hasFile(loose, pad + "@2x~ipad.png") ||
+      hasFile(loose, pad + "@2x.png")) {
     padFiles = phoneFiles;
     padFiles.push_back(pad);
   }
@@ -715,8 +786,9 @@ void setMobileKeys(const Context &context, const Icon &icon,
 void checkRequired(Context &context, Icon &icon) {
   const auto has = [&](uint16_t idiom, double points, unsigned scale) {
     for (const Slot &slot : icon.slots)
+      // An image of all sizes counts only if it is not for Display P3.
       if (!slot.appearance &&
-          (slot.single ? idiom != MarketingIdiom
+          (slot.single ? idiom != MarketingIdiom && !slot.wide && !slot.copy
                        : slot.idiom == idiom && slot.points == points &&
                              slot.scale == scale))
         return true;
@@ -724,8 +796,10 @@ void checkRequired(Context &context, Icon &icon) {
   };
   bool marketing = false;
   for (const Slot &slot : icon.slots)
-    marketing = marketing || (!slot.appearance &&
-                              (slot.single || slot.idiom == MarketingIdiom));
+    marketing = marketing ||
+                (!slot.appearance &&
+                 ((slot.single && !slot.wide && !slot.copy) ||
+                  slot.idiom == MarketingIdiom));
 
   if (!marketing)
     icon.warn("A 1024x1024 app store icon is required for iOS apps",
@@ -754,7 +828,8 @@ std::vector<std::string> getAppIconFileNames(const Context &context,
     return {};
   if (context.profile != image::CAR_IOS)
     return {name + ".icns"};
-  return {name + "60x60@2x.png", name + "76x76@2x~ipad.png"};
+  return {name + "60x60@2x.png", name + "76x76@2x~ipad.png",
+          name + "76x76@2x.png"};
 }
 
 size_t addAppIcon(Context &context, image::CarWriter &writer,

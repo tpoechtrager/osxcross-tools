@@ -18,8 +18,8 @@ Compared with the actool of Xcode 27.3. See the [status page](status.md) for the
 
 - An `.iconset` folder in a catalog for macOS is compiled into `Assets.car` only.
 - Icons for CarPlay and `.iconset` folders in catalogs for iOS are not supported.
-- App icon entries for a language direction or for Display P3 are not supported. Entries with a  
-  locale are ignored, as by Apple's actool.
+- App icon entries for a language direction are not supported. Entries with a locale are ignored,  
+  as by Apple's actool.
 - Icon files that actool has to scale differ slightly in their pixels, because the filter of  
   Apple's tool is not known.
 - The notice that Apple's actool prints about a missing 76x76 icon at 1x is not printed.
