@@ -426,6 +426,9 @@ stage_licenses() { # directory
   for p in libcxx libcxxabi libc; do
     cp "$cxx/$p/LICENSE.TXT" "$d/runtime/llvm-$p"
   done
+  case " $RUNTIMES " in *" armv6 "*)
+    cp "$B"/tmp/libstdcxx-39/COPYING "$d/runtime/GPL-2.0-libstdc++-armv6" ;;
+  esac
   # zlib.h starts with its license; the tar file has no other copy.
   sed -n '1,/\*\//p' "$B/tmp/zlib-$(zlib_version)/zlib.h" >"$d/runtime/zlib"
   # The BSD licenses require the notices of the sources with the binaries.
@@ -453,6 +456,9 @@ stage_sources_file() { # file host
     echo "Runtime ($RUNTIMES):"
     echo "  compiler-rt, libunwind: https://github.com/llvm/llvm-project, tag llvmorg-$llvm_version"
     echo "  libc++: https://github.com/llvm/llvm-project, tag llvmorg-$(libcxx_llvm_version)"
+    case " $RUNTIMES " in *" armv6 "*)
+      echo "  libstdc++ of armv6: https://github.com/apple-oss-distributions/libstdcxx, tags libstdcxx-104.1 and libstdcxx-39" ;;
+    esac
     echo "  zlib: https://zlib.net/fossils/zlib-$(zlib_version).tar.gz"
     echo "  CoreFoundation: https://github.com/swiftlang/swift-corelibs-foundation, tag swift-$scf-RELEASE"
     if [ "$SDKS" = open ]; then

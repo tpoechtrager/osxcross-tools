@@ -406,6 +406,18 @@ void DynLoader::map(Image* img) {
   }
 }
 
+// The option of the build that gives the runtime this dylib, for the message about a missing one.
+static const char* buildOption(const std::string& name, bool armv6) {
+  bool cxx = armv6 ? name == "/usr/lib/libstdc++.6.dylib"
+                   : name == "/usr/lib/libc++.1.dylib" || name == "/usr/lib/libc++abi.dylib";
+
+  if (cxx) {
+    return " (build the runtime with make rt LIBCXX=1)";
+  }
+
+  return name == "/usr/lib/libz.1.dylib" ? " (build the runtime with make rt ZLIB=1)" : "";
+}
+
 void DynLoader::loadDeps(Image* img) {
   if (img->depsLoaded) {
     return;
@@ -422,13 +434,9 @@ void DynLoader::loadDeps(Image* img) {
         r = nullptr;
       } else if (dep.name.compare(0, 9, "/usr/lib/") == 0 ||
                  dep.name.compare(0, 8, "/System/") == 0) {
-        const char* opt = dep.name == "/usr/lib/libc++.1.dylib" || dep.name == "/usr/lib/libc++abi.dylib"
-                              ? " (build the runtime with make rt LIBCXX=1)"
-                          : dep.name == "/usr/lib/libz.1.dylib" ? " (build the runtime with make rt ZLIB=1)"
-                                                                : "";
         throw Fail(EXIT_BAD_IMAGE, img->path + ": needs " + dep.name +
                                        ", which is not in " + rtDir + " and which the C library of the emulator does not stand in for" +
-                                       opt);
+                                       buildOption(dep.name, images[0]->sub == ARM_V6));
       } else {
         std::string list;
 

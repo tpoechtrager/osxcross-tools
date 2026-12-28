@@ -1,7 +1,7 @@
-# Sourced by build.sh unless LIBCXX=0: build libc++ and libc++abi of llvm-project (see libcxx_version) against the C
-# library of the emulator, as /usr/lib/libc++abi.dylib and /usr/lib/libc++.1.dylib (which re-exports libc++abi, as
-# on Apple platforms). It uses the variables and functions of build.sh: O, CF, LIBCXX_SRC, LU, par, wait_jobs,
-# dylib_link, run, clang++.
+# Sourced by build.sh unless LIBCXX=0, but not for armv6 (see libstdcxx/build-libstdcxx.sh): build libc++ and libc++abi
+# of llvm-project (see libcxx_version) against the C library of the emulator, as /usr/lib/libc++abi.dylib and
+# /usr/lib/libc++.1.dylib (which re-exports libc++abi, as on Apple platforms). It uses the variables and functions of
+# build.sh: O, CF, LIBCXX_SRC, LU, par, wait_jobs, dylib_link, run, clang++.
 step "libc++ and libc++abi"
 LC=$LIBCXX_SRC/libcxx
 LA=$LIBCXX_SRC/libcxxabi
@@ -89,23 +89,14 @@ if [ "$MACHO_RUN_ARCH" = armv7k ]; then # libunwind of armv7k has no compact unw
   case $(dwarf_unwind) in *=always) export DYLIB_LD_EXTRA=-keep_dwarf_unwind ;; esac
 fi
 CXXF="$CXXF -include $CX/config/mrun-compat.h -isystem $CX/config -isystem $LC/include -I$LA/include -I$LU/include -I$LC/src -I$LA/src -I$LIBCXX_SRC/libc -DLIBC_NAMESPACE=__llvm_libc_common_utils"
-# libc++ needs clock_gettime, openat and O_CLOEXEC in the C headers, which old iPhoneOS SDKs such as 4.2 lack. The armv6
-# SDK (iOS 4.2) never has them: the headers of a newer SDK with armv7 serve, and the functions that the
-# 4.2 libSystem stub lacks are looked up by name when the dylib is loaded (flat namespace): the runtime's own libSystem
-# has them. Without a suitable SDK there is no libc++; libc++.skipped tells build-all.sh not to try again.
-HSYS=$SDK
-if [ "$MACHO_RUN_ARCH" = armv6 ]; then
-  HSDK=$(python3 "$B/src/macho-runtime/tools/find-sdk.py" "$MACHO_RUN_SDK_DIR" iPhoneOS armv7) && HSYS=${HSDK%%$'\t'*}
-fi
-if ! grep -qs CLOCK_REALTIME "$HSYS/usr/include/time.h" "$HSYS/usr/include/_time.h"; then # _time.h: SDKs 26 and later
-  echo "build.sh: no libc++ for $MACHO_RUN_ARCH: the C headers of $(basename "$HSYS") are too old for it, add a newer iPhoneOS SDK (LIBCXX=0 hides this note)" >&2
+# libc++ needs clock_gettime, openat and O_CLOEXEC in the C headers, which old iPhoneOS SDKs lack. libc++.skipped tells
+# build-all.sh not to try again.
+if ! grep -qs CLOCK_REALTIME "$SDK/usr/include/time.h" "$SDK/usr/include/_time.h"; then # _time.h: SDKs 26 and later
+  echo "build.sh: no libc++ for $MACHO_RUN_ARCH: the C headers of $(basename "$SDK") are too old for it, add a newer iPhoneOS SDK (LIBCXX=0 hides this note)" >&2
   : > "$O/libc++.skipped"
   return 0
 fi
-if [ "$MACHO_RUN_ARCH" = armv6 ]; then
-  CXXF="$CXXF -isysroot $HSYS"
-  export DYLIB_LD_EXTRA="-undefined suppress -flat_namespace"
-elif ! grep -rqsw _utimensat "$SDK/usr/lib/"libSystem.B.* "$SDK/usr/lib/system"; then
+if ! grep -rqsw _utimensat "$SDK/usr/lib/"libSystem.B.* "$SDK/usr/lib/system"; then
   # libc++ calls utimensat where the headers have UTIME_OMIT. An SDK for iOS 10 with newer headers has only the macro.
   printf '#include <sys/stat.h>\n#undef UTIME_OMIT\n' >>"$CX/config/mrun-compat.h"
 fi

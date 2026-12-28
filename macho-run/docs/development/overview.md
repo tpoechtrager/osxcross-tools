@@ -107,7 +107,7 @@ Loader:
 Runtime:
 
 - [C library](runtime/c-library.md): structure, build rules, locks, heap.
-- [Dylibs of the runtime](runtime/dylibs.md): libc++, optional libraries, stand-ins.
+- [Dylibs of the runtime](runtime/dylibs.md): libc++, libstdc++ for `armv6`, optional libraries, stand-ins.
 - [Objective-C and frameworks](runtime/frameworks.md): Objective-C, CoreFoundation and Foundation.
 - [libdispatch](runtime/libdispatch.md): how it is built and what is different.
 - [Mach messages](runtime/mach-messages.md): ports and messages, also between processes.

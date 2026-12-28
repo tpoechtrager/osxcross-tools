@@ -36,6 +36,9 @@ Copyright (C) 2026 Thomas Pöchtrager
   ([LICENSE-swift-corelibs-foundation](../../src/macho-runtime/corefoundation/LICENSE-swift-corelibs-foundation)).  
   The prototypes in `corefoundation/icu-stubs.c` come from the headers of swift-foundation-icu
   ([LICENSE-swift-foundation-icu](../../src/macho-runtime/corefoundation/LICENSE-swift-foundation-icu)).
+- The runtime for `armv6` has a [libstdc++](runtime/dylibs.md#libstdc-for-armv6) that is built from Apple's `libstdcxx`.  
+  Its sources are under the GPL, version 2 or later, most of them with the exception for libraries that are linked  
+  into programs. They are downloaded for the build and are not in the repository.
 - The optional [Foundation](runtime/frameworks.md#foundation) replaces this CoreFoundation and the stand-in for Foundation  
   with those of [Darling](https://github.com/darlinghq): Foundation under the LGPL 2.1, most of CoreFoundation under  
   the APSL 2.0. [foundation.sh](../../src/macho-runtime/optlibs/foundation.sh) names the sources and puts the license  

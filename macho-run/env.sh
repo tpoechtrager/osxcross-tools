@@ -183,13 +183,14 @@ libcxx_version() {
 }
 
 # llvm_sources: set LLVM_SRC to the llvm-project checkout with compiler-rt and libunwind of the version of Clang, and
-# LIBCXX_SRC to the one with libc++, libc++abi and libc (LIBCXX=0: not fetched). Fails for Clang older than 16.
+# LIBCXX_SRC to the one with libc++, libc++abi and libc (not fetched for armv6 and with LIBCXX=0). Fails for Clang older
+# than 16.
 llvm_sources() {
   local v cxx dirs="compiler-rt/lib/builtins libunwind"
   v=$(clang_version) || return 1
   [ "${v%%.*}" -ge 16 ] || { echo "the runtimes need Clang 16 or later, $CLANG_DIR/clang is $v" >&2; return 1; }
   LIBCXX_SRC=
-  if [ "${LIBCXX:-1}" = 1 ]; then
+  if [ "${LIBCXX:-1}" = 1 ] && [ "$MACHO_RUN_ARCH" != armv6 ]; then
     cxx=$(libcxx_version) || return 1
     # One call for one checkout: llvm_src clones an incomplete one again, with only the directories of the call.
     if [ "$cxx" = "$v" ]; then

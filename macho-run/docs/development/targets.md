@@ -44,7 +44,7 @@ For the runtimes:
 
 - `CORE=1` leaves out the [optional libraries](runtime/dylibs.md#optional-libraries).
 - `OPTLIBS=<names>` selects the optional libraries.
-- `LIBCXX=0`, `ZLIB=0`, `OBJC=0` and `COREFOUNDATION=0` leave out these [libraries](runtime/dylibs.md#always-built).
+- `LIBCXX=0` (also the libstdc++ of `armv6`), `ZLIB=0`, `OBJC=0` and `COREFOUNDATION=0` leave out these [libraries](runtime/dylibs.md#always-built).
 - `LD64=<path>` selects the linker. It has to be ld64, `lld` does not work.
 - `MACHO_RUN_SDK_DIR=<dir>` is the directory of the SDKs, `sdks/` by default.
 

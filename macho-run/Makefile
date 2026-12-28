@@ -6,7 +6,7 @@
 #   make native    build/native-runner/*, the helpers of --native for this machine: x86_64 and i386, or arm64 and arm.
 #                  NATIVE_ARCHS="arm arm64" LD=ld.lld builds those of another machine
 #   make rt        build/macho-runtime/*, built again when a file of src/macho-runtime/ or env.sh changed;
-#                  with libc++ and zlib (/usr/lib dylibs of the runtime) unless LIBCXX=0 or ZLIB=0.
+#                  with libc++ (armv6: libstdc++) and zlib (/usr/lib dylibs of the runtime) unless LIBCXX=0 or ZLIB=0.
 #                  The macOS runtimes also get the other open source libraries of /usr/lib and Foundation; one that
 #                  cannot be built is left out with a warning. CORE=1 builds core runtimes without them.
 #                  OPTLIBS="names" or OPTLIBS=all selects them for every platform, and a failure is an error
