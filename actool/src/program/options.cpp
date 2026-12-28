@@ -42,7 +42,8 @@ enum Option {
   OBJC_SYMBOLS,
   SYMBOL_INDEX,
   SYMBOL_EXTENSIONS,
-  SYMBOL_FRAMEWORK
+  SYMBOL_FRAMEWORK,
+  STANDALONE_ICONS
 };
 
 struct Definition {
@@ -60,6 +61,7 @@ const Definition Definitions[] = {
     {"--app-icon", APP_ICON, true},
     {"--alternate-app-icon", ALTERNATE_APP_ICON, true},
     {"--include-all-app-icons", ALL_APP_ICONS, false},
+    {"--standalone-icon-behavior", STANDALONE_ICONS, true},
     {"--accent-color", ACCENT_COLOR, true},
     {"--output-partial-info-plist", PARTIAL_PLIST, true},
     {"--export-dependency-info", DEPENDENCY_INFO, true},
@@ -146,6 +148,11 @@ void apply(Option option, const std::string &name, const std::string &value,
     break;
   case ALL_APP_ICONS:
     options.includeAllAppIcons = true;
+    break;
+  case STANDALONE_ICONS:
+    if (value != "default" && value != "all" && value != "none")
+      invalid();
+    options.standaloneIcons = value != "none";
     break;
   case ACCENT_COLOR:
     options.accentColor = value;

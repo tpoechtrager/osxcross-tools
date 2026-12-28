@@ -134,6 +134,22 @@ TEST("an app icon of one size for iOS") {
     CHECK_CONTAINS(partial, text);
 }
 
+TEST("--standalone-icon-behavior none writes no icon files") {
+  makeGroup("A.xcassets");
+  iconSet({single("a.png")});
+  file("a.png", png(1024));
+  const harness::Result result =
+      build("iphoneos", "17.0",
+            {"--target-device", "iphone", "--standalone-icon-behavior",
+             "none"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(describe("AppIcon"), "idiom=1 ");
+  CHECK(!exists("out/AppIcon60x60@2x.png"));
+  const std::string partial = read("out/partial.plist");
+  CHECK_CONTAINS(partial, "CFBundleIconName");
+  CHECK_NOT_CONTAINS(partial, "CFBundleIconFiles");
+}
+
 TEST("a file of the size of an icon is copied next to Assets.car") {
   makeGroup("A.xcassets");
   iconSet({"{\"idiom\":\"iphone\",\"size\":\"60x60\",\"scale\":\"2x\","

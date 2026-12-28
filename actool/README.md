@@ -43,6 +43,7 @@ This writes `Assets.car` and `AppIcon.icns` into `out`, and the keys for the app
 | `--target-device <device>` | Device to compile for, such as `iphone` or `ipad` |
 | `--app-icon <name>` | App icon set to compile. Other app icon sets are left out. |
 | `--accent-color <name>` | Color set of the accent color |
+| `--standalone-icon-behavior none` | Write no PNG files of the icon of an iOS app; `default` and `all` write them |
 | `--output-partial-info-plist <file>` | Write the `Info.plist` keys for the icon and the accent color |
 | `--export-dependency-info <file>` | Write the files that were read and written, for build systems |
 | `--output-format <format>`, `--warnings` | Format of the messages, and show warnings |

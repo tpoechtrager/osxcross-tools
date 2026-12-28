@@ -908,7 +908,8 @@ size_t addAppIcon(Context &context, image::CarWriter &writer,
       checkRequired(context, icon);
     return renditions;
   }
-  icon.addFiles(derived, files, sources, loose);
+  if (context.profile != image::CAR_IOS || context.options.standaloneIcons)
+    icon.addFiles(derived, files, sources, loose);
 
   if (context.profile == image::CAR_IOS) {
     checkRequired(context, icon);

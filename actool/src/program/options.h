@@ -36,6 +36,8 @@ struct Options {
   bool includeAllAppIcons = false;
   // CFBundleLocalizations in the partial Info.plist.
   bool plistLocalizations = true;
+  // False leaves out the PNG files of the icon of an iOS app.
+  bool standaloneIcons = true;
   std::string accentColor;
   std::string partialPlist;
   std::string dependencyInfo;
