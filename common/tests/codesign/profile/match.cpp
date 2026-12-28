@@ -163,6 +163,13 @@ TEST("entitlements of macOS that need no profile") {
                                "TEAM123456"));
   CHECK(profile::needsProfile(groups, strings({"TEAM123456.a", "group.a"}),
                               true, "TEAM123456"));
+
+  for (const char *group :
+       {"TEAM123456.*", "TEAM123456.a.*", "TEAM123456.$(X)"}) {
+    ut::Context context(group);
+    CHECK(profile::needsProfile(groups, strings({group}), true, "TEAM123456"));
+  }
+
   CHECK(allows(groups, strings({"TEAM123456.a", "group.a"}), true));
   CHECK(!allows(groups, strings({"TEAM123456.a"}), false));
   CHECK(!allows(groups, strings({"group.b"}), true));

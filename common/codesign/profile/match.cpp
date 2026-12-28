@@ -308,7 +308,8 @@ bool needsProfile(const std::string &key, const plist::Value &value,
     return !value.isArray() || team.empty() ||
            !std::all_of(value.values.begin(), value.values.end(),
                         [&](const plist::Value &group) {
-                          return startsWith(group.string, team + ".");
+                          return isConcrete(group) &&
+                                 startsWith(group.string, team + ".");
                         });
   }
 

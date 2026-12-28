@@ -47,8 +47,9 @@ bool matchesBundleIdentifier(const Profile &profile,
 
 // Whether a signature with this entitlement needs a profile. On the other
 // platforms every entitlement does. On macOS, those of the sandbox and the
-// hardened runtime do not, nor do app groups of the form "<team>.<name>" and
-// the application identifier. Unknown keys do.
+// hardened runtime do not, nor do app groups of the form "<team>.<name>"
+// without a wildcard or variable, and the application identifier. Unknown
+// keys do.
 bool needsProfile(const std::string &key, const plist::Value &value,
                   bool macOS, const std::string &team);
 
