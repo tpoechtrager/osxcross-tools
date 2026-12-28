@@ -26,6 +26,9 @@
 
 ## Native mode
 
+- **Open files:** `macho-run` keeps half of the hard limit (`ulimit -Hn`) for itself and needs up to two descriptors for  
+  each thread of the program. A hard limit below about 100 is too low for programs with many threads, such as `ld`.  
+  A low soft limit (`ulimit -Sn`) only counts for the program itself, as on macOS.
 - **32-bit ARM programs** need a CPU with 32-bit support (AArch32).  
   A 64-bit kernel also needs `CONFIG_COMPAT`. It is enough if some of the CPU cores support AArch32.
 - **`i386`, `armv6` and `armv7` programs without PIE** are loaded at a fixed low address.  

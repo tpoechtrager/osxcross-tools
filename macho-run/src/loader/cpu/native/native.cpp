@@ -669,9 +669,24 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
 
   size_t i = 0;
   const size_t CHUNK = 128;
+  // The helper has the hard limit of the loader and cannot go on without a descriptor of the message.
+  rlimit limit;
+  const size_t fdMax = getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_max < 4 * CHUNK ? 8 : CHUNK;
+  auto withFd = [](const Op& o) {
+    return o.kind == MappingOp::MapShared || o.kind == MappingOp::MapPrivate || o.kind == MappingOp::Spawn ||
+           o.kind == MappingOp::RealThreads || o.kind == MappingOp::ForkLife || o.kind == MappingOp::Fork ||
+           o.kind == MappingOp::InsnCounts;
+  };
   const size_t rb = (size_t)slots->nregs * slots->wsize;
   do {
-    size_t k = std::min(CHUNK, pending.size() - i);
+    size_t k = 0;
+
+    for (size_t n = 0; k < CHUNK && i + k < pending.size(); k++) {
+      if (withFd(pending[i + k]) && ++n > fdMax) {
+        break;
+      }
+    }
+
     bool last = i + k >= pending.size();
     std::vector<uint8_t> msg(24 + rb + k * 32);
     // With real threads the helper applies the operations of different messages in the order of the numbers.
@@ -687,9 +702,7 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
       uint64_t w[4] = {o.kind, o.addr, o.size, o.prot};
       memcpy(&msg[24 + rb + j * 32], w, 32);
 
-      if (o.kind == MappingOp::MapShared || o.kind == MappingOp::MapPrivate ||
-          o.kind == MappingOp::Spawn || o.kind == MappingOp::RealThreads || o.kind == MappingOp::ForkLife ||
-          o.kind == MappingOp::Fork || o.kind == MappingOp::InsnCounts) {
+      if (withFd(o)) {
         fds.push_back(o.fd);
       }
     }
@@ -1003,6 +1016,12 @@ Fail NativeCpu::helperFailure() {
     return Fail(
         EXIT_INTERNAL,
         "the helper cannot install its seccomp filter (the kernel needs CONFIG_SECCOMP_FILTER)");
+  }
+
+  const int NoDescriptorLeft = 117;
+
+  if (ex == NoDescriptorLeft) {
+    return Fail(EXIT_INTERNAL, "the hard limit for open files is too low (ulimit -Hn)");
   }
 
   enum PtrauthStatus { NoPtrauthInstructions = 118, PtrauthKeysStuck = 119 };
@@ -1540,12 +1559,21 @@ void NativeCpu::finish(Chan& ch, std::unique_lock<std::mutex>& l) {
   handler->endProcess([this] { return threadsResult(); });
 }
 
+// Whether the helper has room for the channel of one more thread. The threads also receive descriptors of mappings, most
+// of them one at a time, and the helper cannot go on without one of these.
+bool NativeCpu::helperHasRoom() const {
+  const rlim_t threads = (rlim_t)live + 1, others = 8;
+  rlimit rl;
+
+  return getrlimit(RLIMIT_NOFILE, &rl) != 0 || threads + std::min<rlim_t>(threads, 32) + others <= rl.rlim_max;
+}
+
 int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, uint64_t id) {
   int sv[2];
 
   LoaderFdLimit raised;
 
-  if ((freeRecords.empty() && usedRecords == SharedCount) ||
+  if (!helperHasRoom() || (freeRecords.empty() && usedRecords == SharedCount) ||
       socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
     return 35; // EAGAIN
   }

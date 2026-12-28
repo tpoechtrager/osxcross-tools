@@ -1879,6 +1879,29 @@ backings_check() {
     [ $rc = 0 ] || { echo "FAIL mem-backings with $h descriptors: exit $rc: $(tail -1 "$OUT/mem-backings-$h.out")"; fail=$((fail+1)); }
   done
 }
+# A program with 30 dylibs and a low hard limit for descriptors: the loader passes one per mapped segment to the helper,
+# which must not get more in a message than it may have open.
+descriptor_limit_check() {
+  local D=$OUT/descriptor-limit i rc h libs=()
+  [ -n "$NATIVE_OPT" ] || return 0
+  if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
+    rm -rf "$D"; mkdir -p "$D"
+    echo 'const char text[40000] = {1}; int data[10000] = {NUMBER}; int NAME(void) { return data[0] + text[0] - 1; }' > "$D/lib.c"
+    { for i in {1..30}; do echo "int f$i(void);"; done; echo 'int main(void) { return 0'
+      for i in {1..30}; do echo "+ f$i()"; done; echo '!= 465; }'; } > "$D/main.c"
+    for i in {1..30}; do
+      "$CLANG_REF" -O1 -fuse-ld="$LD" -fvisibility=hidden -DNUMBER=$i "-DNAME=__attribute__((visibility(\"default\"))) f$i" -dynamiclib \
+        -install_name "@loader_path/$i.dylib" "$D/lib.c" -o "$D/$i.dylib" >> "$D.ld.log" 2>&1
+      libs+=("$D/$i.dylib")
+    done
+    "$CLANG_REF" -O1 -fuse-ld="$LD" "$D/main.c" "${libs[@]}" -o "$D/main" >> "$D.ld.log" 2>&1
+  fi
+  for h in 64 100; do
+    n=$((n+1))
+    ( ulimit -Sn $h && ulimit -Hn $h && exec "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$D/main" ) > "$D/out" 2>&1; rc=$?
+    [ $rc = 0 ] || { echo "FAIL descriptor-limit $h: exit $rc: $(tail -1 "$D/out")"; fail=$((fail+1)); }
+  done
+}
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$MACHO_RUN_ONLY" ] && ! [[ $id =~ $MACHO_RUN_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
@@ -1886,6 +1909,7 @@ done
 if [ -z "$MACHO_RUN_ONLY" ] || [[ fork-symbols =~ $MACHO_RUN_ONLY ]]; then fork_symbols_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ exec-e2big =~ $MACHO_RUN_ONLY ]]; then exec_stack_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ mem-backings =~ $MACHO_RUN_ONLY ]]; then backings_check; fi
+if [ -z "$MACHO_RUN_ONLY" ] || [[ descriptor-limit =~ $MACHO_RUN_ONLY ]]; then descriptor_limit_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ thr-parallel =~ $MACHO_RUN_ONLY ]]; then parallel_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ libstdcxx =~ $MACHO_RUN_ONLY ]]; then libstdcxx_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-cxx =~ $MACHO_RUN_ONLY ]]; then cxx_threads_check; fi

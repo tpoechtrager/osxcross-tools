@@ -589,6 +589,7 @@ private:
   void pushName();
 
   // The pending mapping changes, then the registers: the helper continues the program unless GO is false.
+  bool helperHasRoom() const;
   void sendBlock(Chan& c, bool go = true);
   void answer(Chan& c, std::unique_lock<std::mutex>& l);
   void sendRegs(Chan& c); // the lock is not held

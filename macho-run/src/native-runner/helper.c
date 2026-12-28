@@ -518,6 +518,8 @@ static int getmsg(struct hthr* t) {
 
   if (nops > MAXOPS)
     die(120);
+  if (mh.flags & 8 /* MSG_CTRUNC */) /* no descriptor left for one of the message */
+    die(117);
   const u64* op = (const u64*)(buf + 24 + sizeof t->out.r);
   const int* fd = 0;
 
