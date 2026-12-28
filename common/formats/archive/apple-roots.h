@@ -16,8 +16,7 @@
 
 // The Apple root certificates that the signatures of XIP and package
 // archives are checked against, built into the program from
-// formats/third_party/apple-roots/manifest.txt. The build checked each
-// against the SHA-256 pinned there; nothing is read at run time.
+// formats/third_party/apple-roots/roots.txt. Nothing is read at run time.
 
 #include <string>
 #include <vector>
@@ -27,7 +26,7 @@
 namespace archive {
 
 struct AppleRootCertificate {
-  std::string fileName; // as in the manifest
+  std::string fileName; // as in roots.txt
   util::Bytes der;
 };
 

@@ -1,4 +1,4 @@
-# Shell functions of fetch.sh and apple-roots/fetch-roots.sh, read with ".".
+# Shell functions of fetch.sh and apple-roots/update-certs.sh, read with ".".
 # The caller sets here (this directory), name (for messages and the
 # checksum tool) and upper (the prefix of the <UPPER>_SOURCE variable).
 

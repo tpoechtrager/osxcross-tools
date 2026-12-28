@@ -21,54 +21,40 @@
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
-// The certificates are compared with the manifest, not with copies: the
-// repository holds no Apple certificate.
-
 namespace {
 
-struct ManifestEntry {
-  std::string fileName, url, sha256, checked;
-};
+const char Directory[] = UT_COMMON_DIR "/formats/third_party/apple-roots/";
 
-std::vector<ManifestEntry> readManifest() {
+std::vector<std::string> readFileNames(const std::string &list) {
   std::string text;
-  REQUIRE(ut::readFile(std::string(UT_COMMON_DIR) +
-                           "/formats/third_party/apple-roots/manifest.txt",
-                       text));
-  std::vector<ManifestEntry> entries;
+  REQUIRE(ut::readFile(Directory + list, text));
+  std::vector<std::string> names;
   std::istringstream lines(text);
   std::string line;
 
   while (std::getline(lines, line)) {
-    if (line.empty() || line[0] == '#')
-      continue;
-
-    std::istringstream fields(line);
-    ManifestEntry entry;
-    REQUIRE(std::getline(fields, entry.fileName, '\t'));
-    REQUIRE(std::getline(fields, entry.url, '\t'));
-    REQUIRE(std::getline(fields, entry.sha256, '\t'));
-    REQUIRE(std::getline(fields, entry.checked, '\t'));
-    entries.push_back(entry);
+    if (!line.empty() && line[0] != '#')
+      names.push_back(line.substr(0, line.find('\t')));
   }
 
-  return entries;
+  return names;
 }
 
 } // unnamed namespace
 
-TEST("the built-in Apple roots are those of the manifest") {
-  const std::vector<ManifestEntry> manifest = readManifest();
+TEST("the built-in Apple roots are the files of roots.txt") {
+  const std::vector<std::string> names = readFileNames("roots.txt");
   const std::vector<archive::AppleRootCertificate> roots =
       archive::getAppleRootCertificates();
 
-  REQUIRE(!manifest.empty());
-  REQUIRE(roots.size() == manifest.size());
+  REQUIRE(!names.empty());
+  REQUIRE(roots.size() == names.size());
 
   for (size_t i = 0; i < roots.size(); ++i) {
-    CHECK_EQ(roots[i].fileName, manifest[i].fileName);
-    CHECK_EQ(util::toHex(crypto::hash(crypto::SHA256, roots[i].der)),
-             manifest[i].sha256);
+    std::string file;
+    REQUIRE(ut::readFile(Directory + names[i], file));
+    CHECK_EQ(roots[i].fileName, names[i]);
+    CHECK(roots[i].der == util::toBytes(file));
 
     // Each is a self-signed CA certificate.
     x509::Certificate certificate;

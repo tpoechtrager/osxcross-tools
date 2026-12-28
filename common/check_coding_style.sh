@@ -129,8 +129,8 @@ fi
 # crypto/identity/apple-certificates.cpp.
 if [ ! -f obj/apple-roots/apple-roots.inc ] ||
    [ ! -f obj/apple-roots/apple-intermediates.inc ]; then
-  sh formats/third_party/apple-roots/fetch-roots.sh \
-    formats/third_party/apple-roots/download obj/apple-roots 1>&2 || status=1
+  sh formats/third_party/apple-roots/make-tables.sh \
+    formats/third_party/apple-roots obj/apple-roots 1>&2 || status=1
 fi
 
 # The table of formats/archive/known-archives.cpp. The script writes the file
@@ -305,7 +305,7 @@ check_layer codesign/distribution \
 check_layer codesign/profile "$BASE|$CRYPTO|common/codesign/profile"
 check_layer codesign/ticket "$BASE|$CRYPTO|common/codesign/ticket"
 check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
-# apple-roots/apple-roots.inc is made by apple-roots/fetch-roots.sh,
+# apple-roots/apple-roots.inc is made by apple-roots/make-tables.sh,
 # known-archives/known-archives.inc by known-archives/make-table.sh.
 check_layer formats/archive \
   "$BASE|$CRYPTO|common/formats/(compress|archive)|apple-roots|known-archives"

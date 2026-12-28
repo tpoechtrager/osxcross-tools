@@ -73,5 +73,5 @@ build, not the target) into `third_party/download/`, checks it against the SHA-2
 it. `OWN_SHASUM=1` uses that tool even if the system has one.
 
 `check-third-party.sh` tests the download script (right and wrong hash, with a system
-tool and with ours, with a given file, no download tool), the checksum tool, and each failure
-mode of the probe.
+tool and with ours, with a given file, no download tool), the scripts for Apple's certificates,
+the checksum tool, and each failure mode of the probe.

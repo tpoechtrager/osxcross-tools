@@ -92,8 +92,6 @@ All libraries are optional:
   as does `notarytool` for its connections to Apple.  
   If it is not installed, the build downloads and compiles it.
 
-The first build also downloads Apple's root certificates and needs a network connection.
-
 ## First steps
 
 - [Extract an SDK for OSXCross](xc-sdk-gen/README.md#extracting-an-sdk-from-xcode)

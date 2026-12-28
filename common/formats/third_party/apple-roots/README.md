@@ -1,50 +1,42 @@
 # Apple root and intermediate certificates
 
-xc-sdk-gen and xc-unpack check the signatures of AEA, XIP and package archives against Apple root  
-certificates that are built into the programs. codesign and productsign complete the chain of a  
-signing identity with Apple intermediates and roots that are built in the same way. The repository  
-holds no Apple certificate for the builds; only the tests have a copy of Apple Root CA  
-([certificates.cpp](../../../tests/harness/certificates.cpp)). It holds [manifest.txt](manifest.txt) (the roots) and  
-[intermediates.txt](intermediates.txt), one line per certificate with four fields separated by tabs:
+This directory contains certificates of Apple that are built into the programs:
 
-| Field | Meaning |
-|---|---|
-| file name | The name of the file in the download directory, without a path |
-| URL | The official Apple HTTPS URL of the DER file |
-| SHA-256 | The reviewed SHA-256 of the whole DER file, 64 lowercase hex digits |
-| check time | The time in UTC of the last manual comparison with the file that Apple publishes, e.g. `2026-12-21T14:22:38Z` |
+- **Roots:** xc-sdk-gen, xc-unpack and other tools check Apple's signatures against them.
+- **Intermediates:** codesign and productsign use them to complete the certificate chain of a signing identity.
 
-The validity of a certificate comes from the certificate itself, never from the check time.
+The files come from <https://www.apple.com/certificateauthority/> and are unchanged.  
+[roots.txt](roots.txt) and [intermediates.txt](intermediates.txt) list them with their URLs.
 
-## Build
+The build does not download anything for them. `make-tables.sh` turns the files into C++ arrays  
+in `common/obj/apple-roots/`.
 
-`fetch-roots.sh`, run by `apple-roots.mk` whenever a tool or the tests build the `formats` or  
-the `crypto` library, downloads each file into `download/` (git-ignored) unless it is there,  
-checks its SHA-256 against the manifest and writes `apple-roots.inc` and  
-`apple-intermediates.inc` in `common/obj/apple-roots/` with the bytes as C++ arrays.  
-`formats/archive/apple-roots.cpp` and `crypto/identity/apple-certificates.cpp` include them. The  
-script writes each only when its contents change, so a build without a change recompiles nothing. It uses `od` and  
-`sed` and the download and checksum tools of [fetch.sh](../README.md#download-and-checksum).
+## Updating
 
-The first build needs a network connection. A file whose SHA-256 differs from the manifest stops  
-the build. The build never changes the manifest.
+`update-certs.sh` compares the files with the ones that Apple publishes:
 
-## Weekly comparison with Apple
+```sh
+./update-certs.sh           # only show the differences
+./update-certs.sh --write   # also replace the changed files
+```
 
-When a week (604800 seconds) has passed since the check time of the manifest or the last  
-successful comparison, a build downloads each file again from its URL (with time limits) and  
-compares it with the pin. A match is recorded in `download/<file name>.checked`; nothing is  
-recompiled. Other bytes or a failed download print a warning, the build goes on with the pinned  
-certificate and the check stays due. A malformed or future time in the `.checked` file is  
-ignored. The build never changes the manifest: update the check time there by hand after a  
-review.
+It shows the subject, the dates and the SHA-256 of a changed certificate.  
+It also reports certificates that expire within 90 days, files that cannot be downloaded,  
+and new certificates on Apple's page. The script needs `openssl`.
 
-| Variable | Meaning |
-|---|---|
-| `UPDATE_CERTS=1` | Compare now, even if the last check is recent. A difference or a failed download stops the build. |
+Before you commit a changed or new root, compare its SHA-256 with a second source, such as the keychain of a Mac:
 
-The comparison only covers the URLs in the manifest. It cannot find a new root, does not check  
-revocation and does not change programs that were built before.
+```sh
+security find-certificate -a -Z -c "Apple Root CA" /System/Library/Keychains/SystemRootCertificates.keychain
+```
+
+To add a certificate, add a line with its name and URL to one of the lists and run `./update-certs.sh --write`.  
+If the tools do not need a new certificate, add its name to `ignored` in the script.
+
+Keep old certificates. Older downloads and signing identities can still need them.
+
+A new intermediate for `.aea` files has to be entered in  
+[aea-signature.cpp](../../archive/aea-signature.cpp), because its SHA-256 is fixed there.
 
 ## Which roots and why
 
@@ -55,7 +47,7 @@ revocation and does not change programs that were built before.
 
 ## Which intermediates
 
-The ones that issue the certificates of developers and that have not expired:
+The ones that issue the certificates of developers:
 
 | File | Issues | Root above it |
 |---|---|---|
@@ -69,17 +61,8 @@ certificate below names and has signed it. It is not a trust anchor, and verific
 it. Apple's page also has the "Apple WWDR MP CA 1 - G1" below Apple Root CA - G2; it is not built  
 in.
 
-## Rotation
-
-1. Download the new file from <https://www.apple.com/certificateauthority/> and compare its  
-   fingerprint with a second source, such as the keychain of a Mac (`security find-certificate  
-   -a -Z -c "<name>" /System/Library/Keychains/SystemRootCertificates.keychain`).
-2. Check that the signatures that the tools verify actually chain to it.
-3. Change the file name, URL, SHA-256 and check time in the manifest and the tests together.
-4. Keep an old root as long as archives that users still have are signed under it.
-
 ## Redistribution
 
-The programs contain the bytes of these certificates, which Apple offers for download on its website.  
+Apple offers these certificates for download on its website.  
 Apple's Certificate Policy does not explicitly grant redistribution (sections 5.3 and 5.4 of v7.0  
 cover confidentiality and ownership).

@@ -16,8 +16,7 @@
 
 // Apple's certificates that are built into the programs from the lists of
 // formats/third_party/apple-roots, to complete the chain of a signing
-// identity. The build checked each against the SHA-256 pinned there;
-// nothing is read at run time.
+// identity. Nothing is read at run time.
 
 #include <vector>
 

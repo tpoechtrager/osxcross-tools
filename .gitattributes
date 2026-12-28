@@ -1,3 +1,4 @@
 # git archive writes the commit into these files (--version).
 common/build-commit export-subst
 macho-run/build-commit export-subst
+*.cer binary

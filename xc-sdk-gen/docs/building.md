@@ -17,8 +17,7 @@ Otherwise, it downloads a fixed version of the library and builds it.
 | `SYSTEM_LZMA=auto\|1\|0`<br>`SYSTEM_LIBDEFLATE=auto\|1\|0`<br>`SYSTEM_BZIP2=auto\|1\|0` | Use the library of the system if it works (default), require it, or always build the fixed version. |
 | `LZFSE=1` | Add support for LZFSE with Apple's library. It is off by default. |
 
-[Variables of the formats library](../../common/docs/building.md#variables-of-the-formats-library) lists the others.  
-The first build also downloads [Apple's certificates](../../common/formats/third_party/apple-roots/README.md) and needs a network connection.
+[Variables of the formats library](../../common/docs/building.md#variables-of-the-formats-library) lists the others.
 
 ## OpenSSL
 

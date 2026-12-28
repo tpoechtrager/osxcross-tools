@@ -1,0 +1,5 @@
+# The Apple root certificates that the tools trust (see README.md): the file
+# in this directory and, after a tab, its URL at Apple. make-tables.sh builds
+# them into the programs, update-certs.sh compares them with Apple's files.
+AppleIncRootCertificate.cer	https://www.apple.com/appleca/AppleIncRootCertificate.cer
+AppleRootCA-G3.cer	https://www.apple.com/certificateauthority/AppleRootCA-G3.cer

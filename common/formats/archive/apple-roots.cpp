@@ -26,7 +26,7 @@ struct AppleRoot {
   size_t size;
 };
 
-// Made by fetch-roots.sh in the build directory: AppleRoot0, AppleRoot1,
+// Made by make-tables.sh in the build directory: AppleRoot0, AppleRoot1,
 // ... and the table AppleRoots.
 #include "apple-roots/apple-roots.inc"
 
