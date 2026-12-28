@@ -134,6 +134,37 @@ static void offsets(void) {
     }
 }
 
+/* memchr and memcmp at the same lengths and offsets: the byte at every place, and the same byte right before and right
+   behind the range. */
+static void find_offsets(void) {
+  char *a = guarded(), *b = guarded();
+
+  for (size_t off = 0; off < 64; off++)
+    for (size_t n = 1; n <= 320; n++)
+      for (int end = 0; end < 2; end++) {
+        size_t from = (off * 5 + n) % 64, k = rnd() % n;
+        char* s = end ? a + SIZE - n - off : a + off;
+        char* t = end ? b + SIZE - n - from : b + from;
+
+        for (size_t i = 0; i < n; i++)
+          s[i] = t[i] = (char)(i % 100);
+        if (end || off)
+          s[-1] = (char)200;
+        if (!end || off)
+          s[n] = (char)200;
+        CHECK(!OPAQUE(memchr)(s, 200, n));
+        CHECK(OPAQUE(memcmp)(s, t, n) == 0);
+        s[k] = (char)200;
+        CHECK(OPAQUE(memchr)(s, 200, n) == s + k);
+        CHECK(OPAQUE(memchr)(s, 200, (size_t)-1) == s + k);
+        CHECK(!OPAQUE(memchr)(s, 200, k));
+        CHECK(OPAQUE(memcmp)(s, t, n) == 200 - t[k]);
+        CHECK(OPAQUE(memcmp)(s, t, k) == 0);
+        t[k + (n - k) / 2] = (char)255; /* the first difference counts */
+        CHECK(OPAQUE(memcmp)(s, t, n) == 200 - (unsigned char)t[k]);
+      }
+}
+
 typedef void pattern_fn(void*, const void*, size_t);
 
 static void patterns(void) {
@@ -365,6 +396,7 @@ static void run_checks(void) {
   moves();
   fills();
   offsets();
+  find_offsets();
   patterns();
   compares();
   searches();

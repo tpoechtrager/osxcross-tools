@@ -4,37 +4,104 @@
 
 #include "vec.h"
 
+#ifdef SIMD
+INLINE size_t smaller(size_t a, size_t b) {
+  return a < b ? a : b;
+}
+
 #ifdef __x86_64__
-/* S is 32 byte aligned, N > 0. The blocks do not cross a page, and a block that starts before S + N has bytes that
-   the caller may read. */
-static __attribute__((unused)) AVX2 const byte* find_avx2(const byte* s, byte c, size_t n) {
-  wide x = broadcast32(c);
-  const byte* result = NULL;
+/* Like find_index_base. */
+AVX_INLINE size_t find_index_avx2(const byte* s, byte c, size_t n) {
+  wide want = broadcast32(c);
+  unsigned off = (uintptr_t)s & 31u;
+  unsigned m = mask32((wide)(GET(wide, s - off) == want)) >> off;
 
-  for (size_t i = 0;; i += 32) {
-    unsigned mask = mask32((wide)(GET(wide, s + i) == x));
+  if (m)
+    return smaller((unsigned)__builtin_ctz(m), n);
 
-    if (mask) {
-      size_t k = i + (unsigned)__builtin_ctz(mask);
+  size_t i = 32 - off;
+  size_t single = smaller(i + (-(uintptr_t)(s + i) & 127u), n);
 
-      if (k < n)
-        result = s + k;
-      break;
-    }
-    if (n - i <= 32)
-      break;
+  for (; i < single; i += 32) {
+    m = mask32((wide)(GET(wide, s + i) == want));
+    if (m)
+      return smaller(i + (unsigned)__builtin_ctz(m), n);
   }
+  for (; i < n; i += 128) {
+    const byte* p = s + i;
+    wide x = GET(wide, p) ^ want, y = GET(wide, p + 32) ^ want;
+    wide z = GET(wide, p + 64) ^ want, w = GET(wide, p + 96) ^ want;
+
+    if (zero32(min32(min32(x, y), min32(z, w))))
+      return smaller(i + first_zero128(x, y, z, w), n);
+  }
+  return n;
+}
+
+static __attribute__((unused)) AVX2 const byte* find_avx2(const byte* s, byte c, size_t n) {
+  size_t k = find_index_avx2(s, c, n);
+
   _mm256_zeroupper();
-  return result;
+  return k < n ? s + k : NULL;
+}
+
+/* DONE plus the length of S, at most N. */
+static __attribute__((unused)) AVX2 size_t bounded_avx2(const byte* s, size_t n, size_t done) {
+  size_t k = find_index_avx2(s, 0, n);
+
+  _mm256_zeroupper();
+  return done + k;
 }
 #endif
 
-/* N may be larger than the object when C is in it, as for memchr, which reads as if byte by byte. So a block is only
-   read when it does not leave the page of a byte that is read: the first one is checked, the others are aligned. */
+/* The index of the first C in the N bytes at S, or N. N > 0. The blocks and groups of blocks are aligned, and only read
+   when they have a byte that the caller may read, so they do not leave its page. */
+INLINE size_t find_index_base(const byte* s, byte c, size_t n) {
+  unsigned off = (uintptr_t)s & 15u;
+  lanes m = matches(GET(vec, s - off), c) & ~before_lane(off);
+
+  if (m)
+    return smaller(first_lane(m) - off, n);
+
+  size_t i = 16 - off;
+  size_t single = smaller(i + (-(uintptr_t)(s + i) & 63u), n);
+
+  for (; i < single; i += 16) {
+    m = matches(GET(vec, s + i), c);
+    if (m)
+      return smaller(i + first_lane(m), n);
+  }
+  for (; i < n; i += 64) {
+    const byte* p = s + i;
+    vec want = splat(c);
+    vec x = GET(vec, p) ^ want, y = GET(vec, p + 16) ^ want;
+    vec z = GET(vec, p + 32) ^ want, w = GET(vec, p + 48) ^ want;
+
+    if (matches(min16(min16(x, y), min16(z, w)), 0))
+      return smaller(i + first_zero64(x, y, z, w), n);
+  }
+  return n;
+}
+
+#ifdef __x86_64__
+static __attribute__((noinline, unused)) const byte* find_rest(const byte* s, byte c, size_t n) {
+  if (mrun_has_avx2())
+    return find_avx2(s, c, n);
+
+  size_t k = find_index_base(s, c, n);
+
+  return k < n ? s + k : NULL;
+}
+
+static __attribute__((noinline, unused)) size_t bounded_rest(const byte* s, size_t n, size_t done) {
+  return mrun_has_avx2() ? bounded_avx2(s, n, done) : done + find_index_base(s, 0, n);
+}
+#endif
+#endif
+
+/* N may be larger than the object when C is in it, as for memchr, which reads as if byte by byte. */
 INLINE const byte* find_byte(const byte* s, byte c, size_t n) {
 #ifdef SIMD
-  size_t i;
-
   if (!n)
     return NULL;
   if (page_left(s) >= 16) {
@@ -47,41 +114,16 @@ INLINE const byte* find_byte(const byte* s, byte c, size_t n) {
     }
     if (n <= 16)
       return NULL;
-    i = 16 - ((uintptr_t)s & 15u);
-  } else {
-    for (i = 0; (uintptr_t)(s + i) & 15u; ++i) {
-      if (i == n)
-        return NULL;
-      if (s[i] == c)
-        return s + i;
-    }
+    s += 16;
+    n -= 16;
   }
 #ifdef __x86_64__
-  if (i < n && n - i > 64) {
-    if ((uintptr_t)(s + i) & 31u) {
-      lanes m = matches(GET(vec, s + i), c);
+  return avx2_ready() ? find_avx2(s, c, n) : find_rest(s, c, n);
+#else
+  size_t k = find_index_base(s, c, n);
 
-      if (m)
-        return s + i + first_lane(m);
-      i += 16;
-    }
-    if (mrun_has_avx2())
-      return find_avx2(s + i, c, n - i);
-  }
+  return k < n ? s + k : NULL;
 #endif
-  while (i < n) {
-    lanes m = matches(GET(vec, s + i), c);
-
-    if (m) {
-      size_t k = i + first_lane(m);
-
-      return k < n ? s + k : NULL;
-    }
-    if (n - i <= 16)
-      break;
-    i += 16;
-  }
-  return NULL;
 #else
   const word k = WORD_ONES * c;
 
@@ -103,10 +145,33 @@ INLINE const byte* find_byte(const byte* s, byte c, size_t n) {
 
 /* The length of S, at most N. */
 INLINE size_t bounded_length(const byte* s, size_t n) {
+#ifdef SIMD
+  size_t done = 0;
+
+  if (!n)
+    return 0;
+  if (page_left(s) >= 16) {
+    lanes m = matches(GET(vec, s), 0);
+
+    if (m)
+      return smaller(first_lane(m), n);
+    if (n <= 16)
+      return n;
+    s += 16;
+    n -= 16;
+    done = 16;
+  }
+#ifdef __x86_64__
+  return avx2_ready() ? bounded_avx2(s, n, done) : bounded_rest(s, n, done);
+#else
+  return done + find_index_base(s, 0, n);
+#endif
+#else
   const byte* end = find_byte(s, 0, n);
 
   /* Not end - s: on a 32-bit target the distance may not fit into ptrdiff_t. */
   return end ? (size_t)((uintptr_t)end - (uintptr_t)s) : n;
+#endif
 }
 
 #endif
