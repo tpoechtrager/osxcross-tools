@@ -298,12 +298,8 @@ private:
       if (devices.empty()) {
         devices = candidate.devices;
       } else {
-        std::vector<std::string> common;
-
-        for (const std::string &device : devices) {
-          if (signing::shareDevice({device}, candidate.devices))
-            common.push_back(device);
-        }
+        const std::vector<std::string> common =
+            profile::getSharedDevices(devices, candidate.devices);
 
         if (common.empty()) {
           problem = "The provisioning profiles of the app and its "

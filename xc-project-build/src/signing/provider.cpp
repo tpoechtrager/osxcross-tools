@@ -227,15 +227,6 @@ TargetProfile Provider::resolve(const TargetRequest &request) {
   return result;
 }
 
-bool shareDevice(const std::vector<std::string> &a,
-                 const std::vector<std::string> &b) {
-  return std::any_of(a.begin(), a.end(), [&](const std::string &device) {
-    return std::any_of(b.begin(), b.end(), [&](const std::string &other) {
-      return util::asciiLower(device) == util::asciiLower(other);
-    });
-  });
-}
-
 bool checkEmbeddedProfile(const std::string &bundle, bool resigned,
                           const std::string &fingerprint,
                           const profile::TrustSettings &trust, int64_t now,
@@ -302,7 +293,7 @@ bool checkProductDevices(const std::string &product,
                           : 0;
 
     for (const std::string &device : group ? watch : main) {
-      if (!shareDevice({device}, read.devices)) {
+      if (!profile::shareDevice({device}, read.devices)) {
         error = relative + ": the provisioning profile '" + read.name +
                 "' doesn't include the device " + device + ".";
         return false;
@@ -315,12 +306,8 @@ bool checkProductDevices(const std::string &product,
       continue;
     }
 
-    std::vector<std::string> shared;
-
-    for (const std::string &device : common[group]) {
-      if (shareDevice({device}, read.devices))
-        shared.push_back(device);
-    }
+    const std::vector<std::string> shared =
+        profile::getSharedDevices(common[group], read.devices);
 
     if (shared.empty()) {
       error = relative + ": the provisioning profile '" + read.name +

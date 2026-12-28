@@ -13,6 +13,8 @@
 
 #include "common/base/macho/image.h"
 
+#include <algorithm>
+
 #include <cstddef>
 #include <cstring>
 
@@ -132,6 +134,31 @@ const Segment *Image::findSegment(const std::string &name) const {
 
 uint32_t Image::getPlatform() const {
   return buildVersions.empty() ? 0 : buildVersions.front().platform;
+}
+
+std::vector<uint32_t> getTargetPlatforms(const Image &image) {
+  const bool intel =
+      image.cpuType == CPUTypeX86 || image.cpuType == CPUTypeX8664;
+  std::vector<uint32_t> platforms;
+
+  for (const BuildVersion &version : image.buildVersions) {
+    uint32_t platform = version.platform;
+
+    if (intel) {
+      if (platform == PlatformIOS)
+        platform = PlatformIOSSimulator;
+      else if (platform == PlatformTVOS)
+        platform = PlatformTVOSSimulator;
+      else if (platform == PlatformWatchOS)
+        platform = PlatformWatchOSSimulator;
+    }
+
+    if (std::find(platforms.begin(), platforms.end(), platform) ==
+        platforms.end())
+      platforms.push_back(platform);
+  }
+
+  return platforms;
 }
 
 bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {

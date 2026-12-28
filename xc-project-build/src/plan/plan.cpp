@@ -4310,7 +4310,7 @@ struct Planner {
            context.signing->getDestinationDevices(
                table.get("PLATFORM_NAME"))) {
         if (usable && !candidate.provisionsAllDevices &&
-            !signing::shareDevice({device}, candidate.devices)) {
+            !profile::shareDevice({device}, candidate.devices)) {
           error = "Provisioning profile '" + candidate.name +
                   "' doesn't include the device " + device + ".";
           usable = false;

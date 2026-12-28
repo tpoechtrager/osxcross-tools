@@ -119,10 +119,6 @@ bool checkProductDevices(const std::string &product,
 // Whether code inside the product has a profile of its own.
 bool hasNestedProfile(const std::string &product);
 
-// Whether two profiles with these devices have one in common.
-bool shareDevice(const std::vector<std::string> &a,
-                 const std::vector<std::string> &b);
-
 // The trust of the profiles: Apple's roots. Tests build a program with theirs.
 profile::TrustSettings getProfileTrust();
 

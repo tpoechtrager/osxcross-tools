@@ -196,25 +196,6 @@ bool checkRequest(const Request &request, std::string &error) {
   return true;
 }
 
-// The platform of a binary for one architecture: the first build version.
-// An old iOS, tvOS or watchOS object for an Intel CPU is for a simulator.
-uint32_t getPlatformOf(const macho::Image &image) {
-  const uint32_t platform = image.getPlatform();
-  const bool intel = image.cpuType == macho::CPUTypeX86 ||
-                     image.cpuType == macho::CPUTypeX8664;
-
-  if (intel) {
-    if (platform == macho::PlatformIOS)
-      return macho::PlatformIOSSimulator;
-    if (platform == macho::PlatformTVOS)
-      return macho::PlatformTVOSSimulator;
-    if (platform == macho::PlatformWatchOS)
-      return macho::PlatformWatchOSSimulator;
-  }
-
-  return platform;
-}
-
 // Reads a thin Mach-O file or a static library of one architecture.
 bool readSlice(const uint8_t *data, size_t size, const std::string &path,
                Binary &binary, std::string &error) {
@@ -250,10 +231,13 @@ bool readSlice(const uint8_t *data, size_t size, const std::string &path,
       macho::getArchName(images[0].cpuType, images[0].cpuSubtype));
 
   for (const macho::Image &each : images) {
-    const uint32_t platform = getPlatformOf(each);
+    // The platform of the first build version.
+    const std::vector<uint32_t> platforms = macho::getTargetPlatforms(each);
 
-    if (!platform)
+    if (platforms.empty() || !platforms.front())
       continue;
+
+    const uint32_t platform = platforms.front();
 
     if (binary.platform && binary.platform != platform) {
       error =

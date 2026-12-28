@@ -16,6 +16,8 @@
 #include <algorithm>
 #include <iterator>
 
+#include "common/base/util/text.h"
+
 namespace profile {
 namespace {
 
@@ -362,6 +364,27 @@ bool checkEntitlements(const Profile &profile, const plist::Value &entitlements,
   }
 
   return true;
+}
+
+bool shareDevice(const std::vector<std::string> &a,
+                 const std::vector<std::string> &b) {
+  return std::any_of(a.begin(), a.end(), [&](const std::string &device) {
+    return std::any_of(b.begin(), b.end(), [&](const std::string &other) {
+      return util::asciiLower(device) == util::asciiLower(other);
+    });
+  });
+}
+
+std::vector<std::string> getSharedDevices(const std::vector<std::string> &a,
+                                          const std::vector<std::string> &b) {
+  std::vector<std::string> shared;
+
+  for (const std::string &device : a) {
+    if (shareDevice({device}, b))
+      shared.push_back(device);
+  }
+
+  return shared;
 }
 
 } // namespace profile

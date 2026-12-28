@@ -101,6 +101,11 @@ struct Image {
   uint32_t getPlatform() const;
 };
 
+// The platforms that the image is for, in the order of its build versions
+// and each one once. An old iOS, tvOS or watchOS object for an Intel CPU is
+// for a simulator. Empty if it names none.
+std::vector<uint32_t> getTargetPlatforms(const Image &image);
+
 // Reads the header and the load commands. Fails for data that is not a
 // thin Mach-O file or whose load commands or segments do not fit into it.
 bool parseImage(const util::Bytes &slice, Image &image, std::string &error);

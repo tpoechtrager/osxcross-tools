@@ -19,6 +19,7 @@
 // so a '*' is a wildcard only in the profile.
 
 #include <string>
+#include <vector>
 
 #include "common/base/plist/plist.h"
 #include "common/codesign/profile/profile.h"
@@ -63,6 +64,15 @@ bool checkEntitlement(const Profile &profile, const std::string &key,
 bool checkEntitlements(const Profile &profile, const plist::Value &entitlements,
                        bool macOS, const std::string &team,
                        std::string &error);
+
+// Whether two profiles with these devices have one in common. The case of
+// the identifiers does not matter.
+bool shareDevice(const std::vector<std::string> &a,
+                 const std::vector<std::string> &b);
+
+// The devices of 'a' that are also in 'b'.
+std::vector<std::string> getSharedDevices(const std::vector<std::string> &a,
+                                          const std::vector<std::string> &b);
 
 } // namespace profile
 
