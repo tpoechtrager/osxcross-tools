@@ -62,7 +62,6 @@ A64::UserConfig DynarmicCpu::config() {
   c.check_halt_on_indirect_branch = true;
   c.halt_check_all_links = true;
   c.flags_look_ahead = false;
-  c.flags_undefined_across_calls = false;
   c.define_unpredictable_behaviour = true;
   // Without checked pointers, the instructions of pointer authentication do nothing. Otherwise dynarmic leaves them
   // to InterpreterFallback. It has pacga itself.
