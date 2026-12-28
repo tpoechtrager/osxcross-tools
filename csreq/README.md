@@ -50,8 +50,8 @@ The exit status is 0 on success, 1 if the requirement cannot be read or written 
 
 ## Differences from Apple's csreq
 
-- **Syntax errors:** the first two lines are those of Apple's tool. The third one has other words  
-  and no line or column.
+- **Syntax errors:** `csreq` prints the first message of Apple's tool, with its line and column.  
+  Apple's tool sometimes prints more messages after it.
 - **Damaged binary requirements:** `csreq` refuses a truncated one, an unknown operation and an  
   unknown kind of requirement. Apple's tool crashes on the first and prints something for the others.
 

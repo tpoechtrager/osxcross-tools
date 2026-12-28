@@ -9,7 +9,7 @@
 | Requirement sets (`designated => ...`) | ✅ | |
 | Text output (`-t`) and binary output (`-b`) | ✅ | With both, only the text, as Apple's tool |
 | Verbose output (`-v`) | ✅ | |
-| Messages for syntax errors | ⚠️ | Other words, no line and column |
+| Messages for syntax errors | ✅ | Only the first message, Apple's tool may print more |
 | Damaged binary requirements | ⚠️ | Refused; Apple's tool accepts an unknown operation or kind |
 
 ## Hosts

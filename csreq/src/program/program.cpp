@@ -94,7 +94,9 @@ int readRequirement(const std::string &argument, std::istream &in,
 
   if (!requirements::compile(util::toString(data), blob, error)) {
     failCorrupted(err);
-    err << "Requirement syntax error(s):\n " << error << "\n";
+    // Apple's csreq indents the messages that have no line and column.
+    err << "Requirement syntax error(s):\n"
+        << (error.compare(0, 5, "line ") ? " " : "") << error << "\n";
     return 1;
   }
 

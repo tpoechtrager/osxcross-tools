@@ -136,6 +136,60 @@ TEST("csreq: --version") {
   CHECK_EQ(result.out.compare(0, 15, "OSXCross csreq "), 0);
 }
 
+// The messages are those of Apple's csreq of Xcode 27.3, which may print a
+// second one.
+TEST("csreq: syntax errors have the line and column") {
+  static const char *const Cases[][2] = {
+      {"", "1:1: unexpected end of file"},
+      {"always never", "1:8: expecting EOF, found 'never'"},
+      {"identifier \"a\" and )", "1:20: unexpected token: )"},
+      {"identifier 0x1", "1:12: unexpected token: 1"},
+      {"identifier \"a", "1:14: expecting ''\"'', found 'EOF'"},
+      {"identifier \"a\\x\"", "1:15: expecting ''\"'', found ''x''"},
+      {"/**", "1:4: expecting ''/'', found 'EOF'"},
+      {"/usr", "1:5: unexpected char: EOF"},
+      {"a..b", "1:3: unexpected char: '.'"},
+      {"identifier a\r", "1:13: unexpected char: 0x0D"},
+      {"cdhash H\"zz\"", "1:10: unexpected char: 'z'"},
+      {"cdhash foo", "1:8: expecting HASHCONSTANT, found 'foo'"},
+      {"platform", "1:9: unexpected end of file"},
+      {"platform = x", "1:12: expecting INTEGER, found 'x'"},
+      {"certificate )", "1:1: unexpected token: certificate"},
+      {"certificate -x", "1:14: expecting INTEGER, found 'x'"},
+      {"anchor leaf", "1:1: unexpected token: anchor"},
+      {"anchor generic", "1:15: expecting \"apple\", found ''"},
+      {"anchor apple and", "1:17: unexpected end of file"},
+      {"anchor apple identifier", "1:14: unexpected token: identifier"},
+      {"anchor apple x y", "1:16: expecting EOF, found 'y'"},
+      {"info a", "1:6: expecting LBRACK, found 'a'"},
+      {"info[a", "1:7: expecting RBRACK, found ''"},
+      {"info[a] junk", "1:9: unexpected token: junk"},
+      {"info[a] >= )", "1:9: unexpected token: >="},
+      {"info[a] ~ )", "1:11: unexpected token: )"},
+      {"info[a] = a junk", "1:13: unexpected token: junk"},
+      {"info[a] = a* junk", "1:14: expecting EOF, found 'junk'"},
+      {"info[a] = timestamp 5", "1:21: expecting STRING, found '5'"},
+      {"( and", "1:1: unexpected token: ("},
+      {"(identifier a", "1:14: expecting RPAREN, found ''"},
+      {"host", "1:5: expecting ARROW, found ''"},
+      {"bogus => always", "1:1: unexpected token: bogus"},
+      {"host => always bogus", "1:16: expecting EOF, found 'bogus'"},
+      // Tab stops are 8 columns apart. A new line in a comment or string
+      // does not count.
+      {"\tidentifier \"a\" junk", "1:24: expecting EOF, found 'junk'"},
+      {"# c\njunk", "2:1: unexpected token: junk"},
+      {"identifier \"a\nb\" junk", "1:18: expecting EOF, found 'junk'"},
+      {"identifier a /* c\nd */ junk", "1:24: expecting EOF, found 'junk'"},
+  };
+
+  for (const auto &entry : Cases) {
+    ut::Context context(entry[0]);
+    checkFailure({std::string("-r=") + entry[0]}, 1,
+                 Corrupted + "Requirement syntax error(s):\nline " + entry[1] +
+                     "\n");
+  }
+}
+
 TEST("csreq: errors") {
   const std::string missing = path("missing");
   checkFailure({"-r", missing, "-t"}, 1,
@@ -151,11 +205,6 @@ TEST("csreq: errors") {
   checkFailure({"-r=certificate leaf[foo] = a"}, 1,
                Corrupted + "Requirement syntax error(s):\n"
                            " foo: unrecognized certificate field\n");
-
-  // The text after the two header lines is our own.
-  const harness::Result result = harness::runTool({"-r=always never"});
-  CHECK_EQ(result.status, 1);
-  CHECK_EQ(result.err.compare(0, Corrupted.size(), Corrupted), 0);
 
   checkFailure({"-r-"}, 1, "-: not a recognized requirement file\n",
                bytes("fade0c02" "0000000c" "00000000"));
