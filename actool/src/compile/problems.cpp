@@ -13,6 +13,8 @@
 
 #include "compile/problems.h"
 
+#include <algorithm>
+
 #include <map>
 
 #include "common/base/util/file.h"
@@ -243,8 +245,14 @@ struct Handler {
 } // unnamed namespace
 
 bool isCompiledSet(const Context &context, const CatalogSet &set) {
-  return set.type != resources::SET_APP_ICON ||
-         set.name == context.options.appIcon;
+  if (set.type != resources::SET_APP_ICON ||
+      set.name == context.options.appIcon ||
+      context.options.includeAllAppIcons)
+    return true;
+  const std::vector<std::string> &alternates =
+      context.options.alternateAppIcons;
+  return std::find(alternates.begin(), alternates.end(), set.name) !=
+         alternates.end();
 }
 
 std::vector<SetState>

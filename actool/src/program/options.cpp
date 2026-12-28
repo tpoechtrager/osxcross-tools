@@ -25,6 +25,8 @@ enum Option {
   DEVICE,
   TARGET,
   APP_ICON,
+  ALTERNATE_APP_ICON,
+  ALL_APP_ICONS,
   ACCENT_COLOR,
   PARTIAL_PLIST,
   DEPENDENCY_INFO,
@@ -55,6 +57,8 @@ const Definition Definitions[] = {
     {"--target-device", DEVICE, true},
     {"--minimum-deployment-target", TARGET, true},
     {"--app-icon", APP_ICON, true},
+    {"--alternate-app-icon", ALTERNATE_APP_ICON, true},
+    {"--include-all-app-icons", ALL_APP_ICONS, false},
     {"--accent-color", ACCENT_COLOR, true},
     {"--output-partial-info-plist", PARTIAL_PLIST, true},
     {"--export-dependency-info", DEPENDENCY_INFO, true},
@@ -134,6 +138,12 @@ void apply(Option option, const std::string &name, const std::string &value,
     break;
   case APP_ICON:
     options.appIcon = value;
+    break;
+  case ALTERNATE_APP_ICON:
+    options.alternateAppIcons.push_back(value);
+    break;
+  case ALL_APP_ICONS:
+    options.includeAllAppIcons = true;
     break;
   case ACCENT_COLOR:
     options.accentColor = value;

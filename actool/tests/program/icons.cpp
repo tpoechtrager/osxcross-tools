@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "common/base/plist/plist.h"
 #include "common/formats/image/png.h"
 #include "harness/catalog.h"
 #include "test-framework/files.h"
@@ -311,4 +312,64 @@ TEST("an icon for CarPlay is not supported") {
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.out, "CarPlay");
   CHECK_EQ(build("iphoneos", "15.0", {"--skip-unsupported"}).status, 0);
+}
+
+TEST("an alternate app icon is in Assets.car and in the Info.plist keys") {
+  makeGroup("A.xcassets");
+  iconSet({single("a.png")});
+  file("a.png", png(1024));
+  harness::makeSet("A.xcassets/Night.appiconset", "images",
+                   {single("n.png")});
+  write("A.xcassets/Night.appiconset/n.png", png(1024, 90));
+  harness::makeSet("A.xcassets/Empty.appiconset", "images", {single("")});
+
+  const std::vector<std::string> devices = {"--target-device", "iphone",
+                                            "--target-device", "ipad"};
+  std::vector<std::string> args = devices;
+  args.insert(args.end(), {"--alternate-app-icon", "Night",
+                           "--alternate-app-icon", "Empty",
+                           "--alternate-app-icon", "Missing"});
+  const harness::Result result = build("iphoneos", "17.0", args);
+  CHECK_EQ(result.status, 0);
+  // As Apple's actool: not a word about the two without content.
+  CHECK(result.out.find("Empty") == std::string::npos);
+  CHECK(result.out.find("Missing") == std::string::npos);
+  CHECK_CONTAINS(describe("Night"), "idiom=1 ");
+  CHECK(!exists("out/Night60x60@2x.png"));
+
+  plist::Value partial;
+  REQUIRE(plist::parse(read("out/partial.plist"), partial));
+  for (const char *key : {"CFBundleIcons", "CFBundleIcons~ipad"}) {
+    const plist::Value &alternates = partial[key]["CFBundleAlternateIcons"];
+    CHECK_EQ(alternates.size(), 1u);
+    CHECK_EQ(alternates["Night"]["CFBundleIconName"].string, "Night");
+    CHECK_EQ(partial[key]["CFBundlePrimaryIcon"]["CFBundleIconName"].string,
+             "AppIcon");
+  }
+}
+
+TEST("--include-all-app-icons takes every app icon set") {
+  makeGroup("A.xcassets");
+  iconSet({mac("16x16", "1x", "a.png")});
+  file("a.png", png(16));
+  harness::makeSet("A.xcassets/Night.appiconset", "images",
+                   {mac("16x16", "1x", "n.png")});
+  write("A.xcassets/Night.appiconset/n.png", png(16, 90));
+
+  CHECK_EQ(build("macosx", "13.0").status, 0);
+  CHECK(describe("Night").empty());
+
+  CHECK_EQ(build("macosx", "13.0", {"--include-all-app-icons"}).status, 0);
+  CHECK(!describe("Night").empty());
+  CHECK(!exists("out/Night.icns"));
+  CHECK(read("out/partial.plist").find("Night") == std::string::npos);
+
+  // Without --app-icon there are no keys to name them in.
+  CHECK_EQ(compileFor("iphoneos", "17.0",
+                      {"--target-device", "iphone", "--include-all-app-icons",
+                       "--output-partial-info-plist",
+                       path("out/partial.plist")})
+               .status,
+           0);
+  CHECK(read("out/partial.plist").find("CFBundle") == std::string::npos);
 }

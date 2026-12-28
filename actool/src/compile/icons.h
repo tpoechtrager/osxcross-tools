@@ -31,11 +31,18 @@ std::vector<std::string> getAppIconFileNames(const Context &context,
                                              const std::string &name);
 
 // Adds the app icon set 'set' and returns the number of renditions. 'omitted'
-// are indexes of entries that were left out already.
+// are indexes of entries that were left out already. An alternate icon, which
+// an app can switch to, has no files next to Assets.car and no keys of its own.
 size_t addAppIcon(Context &context, image::CarWriter &writer,
                   const resources::CatalogSet &set,
                   const std::vector<size_t> &omitted, unsigned unassignedFiles,
-                  std::vector<LooseFile> &loose, plist::Value &partialPlist);
+                  std::vector<LooseFile> &loose, plist::Value &partialPlist,
+                  bool alternate);
+
+// Names the alternate icons in the keys that addAppIcon() wrote for an iOS
+// app.
+void addAlternateIconKeys(const std::vector<std::string> &names,
+                          plist::Value &partialPlist);
 
 // Adds a .iconset folder, which actool compiles for macOS as the images of an
 // app icon.

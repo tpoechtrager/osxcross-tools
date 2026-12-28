@@ -32,6 +32,8 @@ struct Options {
   std::vector<std::string> devices; // "mac", "iphone", "ipad", ...
   bool uikit = false;               // Mac Catalyst
   std::string appIcon;
+  std::vector<std::string> alternateAppIcons;
+  bool includeAllAppIcons = false;
   std::string accentColor;
   std::string partialPlist;
   std::string dependencyInfo;

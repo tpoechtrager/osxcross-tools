@@ -67,6 +67,7 @@ struct Compiler {
   // The colors that are in the catalog, for the accent color.
   std::map<std::string, bool> colors;
   bool hasAppIcon = false;
+  std::vector<std::string> alternates; // app icons with renditions
   std::vector<SymbolAsset> assets;
 
   void addAsset(const CatalogSet &set, SymbolKind kind) {
@@ -125,9 +126,14 @@ struct Compiler {
   void addSet(const CatalogSet &set, const SetState &state,
               plist::Value &partialPlist) {
     if (set.type == resources::SET_APP_ICON) {
-      hasAppIcon = true;
-      renditions += addAppIcon(context, writer, set, state.omittedEntries,
-                               state.unassignedFiles, loose, partialPlist);
+      const bool alternate = set.name != context.options.appIcon;
+      hasAppIcon = hasAppIcon || !alternate;
+      const size_t added =
+          addAppIcon(context, writer, set, state.omittedEntries,
+                     state.unassignedFiles, loose, partialPlist, alternate);
+      renditions += added;
+      if (alternate && added)
+        alternates.push_back(set.name);
       return;
     }
     if (set.type == resources::SET_ICONSET) {
@@ -237,6 +243,12 @@ void compileCatalogs(const program::Options &options,
       context.profile, options.deploymentTarget, "actool (OSXCross tools)", ""};
   Compiler compiler(context, carOptions);
   compiler.addSets(contents, states, compilation.partialPlist);
+
+  // Apps on the Mac switch icons without keys, and actool writes none without
+  // --app-icon.
+  if (compiler.context.profile == image::CAR_IOS && !options.appIcon.empty() &&
+      !compiler.alternates.empty())
+    addAlternateIconKeys(compiler.alternates, compilation.partialPlist);
 
   if (!options.appIcon.empty() && !compiler.hasAppIcon) {
     const std::string text =

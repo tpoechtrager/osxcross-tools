@@ -760,7 +760,7 @@ std::vector<std::string> getAppIconFileNames(const Context &context,
 size_t addAppIcon(Context &context, image::CarWriter &writer,
                   const CatalogSet &set, const std::vector<size_t> &omitted,
                   unsigned unassignedFiles, std::vector<LooseFile> &loose,
-                  plist::Value &partialPlist) {
+                  plist::Value &partialPlist, bool alternate) {
   Icon icon(context, writer, set);
   if (set.name.find('/') != std::string::npos) {
     icon.unsupported("a namespace, which names of app icons cannot have here");
@@ -785,6 +785,13 @@ size_t addAppIcon(Context &context, image::CarWriter &writer,
   // What is not supported is reported by now.
   if (icon.slots.empty() && icon.leftOut)
     return 0;
+
+  // actool neither warns about what an alternate icon lacks nor says that it
+  // has nothing for the platform.
+  if (alternate) {
+    std::map<const CatalogEntry *, image::Bitmap> unused;
+    return icon.addRenditions(files, {}, unused);
+  }
 
   if (icon.slots.empty()) {
     const std::string text = "The stickers icon set, app icon set, or icon "
@@ -822,6 +829,24 @@ size_t addAppIcon(Context &context, image::CarWriter &writer,
                      plist::makeString(context.options.appIcon));
   }
   return renditions;
+}
+
+void addAlternateIconKeys(const std::vector<std::string> &names,
+                          plist::Value &partialPlist) {
+  plist::Value alternates = plist::makeDict();
+  for (const std::string &name : names) {
+    plist::Value icon = plist::makeDict();
+    icon.set("CFBundleIconName", plist::makeString(name));
+    alternates.set(name, icon);
+  }
+
+  for (const char *key : {"CFBundleIcons", "CFBundleIcons~ipad"}) {
+    plist::Value icons = partialPlist[key];
+    if (!icons.isDict())
+      icons = plist::makeDict();
+    icons.set("CFBundleAlternateIcons", alternates);
+    partialPlist.set(key, icons);
+  }
 }
 
 size_t addIconFolder(Context &context, image::CarWriter &writer,
