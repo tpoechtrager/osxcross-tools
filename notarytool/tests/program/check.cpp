@@ -180,6 +180,7 @@ TEST("certificates that only look like those of Apple") {
 
 TEST("an expired certificate needs a timestamp") {
   const harness::SignedCode code;
+  harness::requireOpenSSL3();
 
   if (harness::runOpenSSL({"req", "-help"}).err.find("-not_before") ==
       std::string::npos)

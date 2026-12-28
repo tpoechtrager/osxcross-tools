@@ -20,7 +20,6 @@
 #include "common/crypto/x509/x509.h"
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/macho-fixtures.h"
-#include "common/tests/harness/openssl.h"
 #include "test-framework/files.h"
 #include "test-framework/process.h"
 #include "test-framework/test.h"
@@ -49,7 +48,6 @@ void writeInfoPlist(const std::string &path, const std::string &name) {
 } // unnamed namespace
 
 SignedCode::SignedCode() {
-  requireOpenSSL3();
   pki = makeApplePKI();
   const std::vector<x509::Certificate> certificates =
       x509::readPEMCertificates(util::toBytes(read(pki + "/root.pem")));
