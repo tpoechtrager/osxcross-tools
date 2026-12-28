@@ -1,6 +1,7 @@
 // lto-helper: loads the libLTO.so named by MACHO_RUN_LIBLTO and runs the calls that bridge.c sends. The bridge starts it.
 // The main thread only gives out connections and waits for the end of the bridge; each connection has a thread.
 #include "protocol.h"
+#include <dirent.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <list>
@@ -520,9 +521,19 @@ int main() {
 #ifndef SYS_close_range
 #define SYS_close_range 436
 #endif
-  if (syscall(SYS_close_range, LTO_SOCKET_FD + 1, ~0u, 0))
-    for (int fd = LTO_SOCKET_FD + 1, n = (int)sysconf(_SC_OPEN_MAX); fd < n && fd < 65536; fd++)
-      close(fd);
+  if (syscall(SYS_close_range, LTO_SOCKET_FD + 1, ~0u, 0)) {
+    if (DIR* dir = opendir("/proc/self/fd")) {
+      while (dirent* e = readdir(dir)) {
+        int fd = atoi(e->d_name);
+        if (fd > LTO_SOCKET_FD && fd != dirfd(dir))
+          close(fd);
+      }
+      closedir(dir);
+    } else {
+      for (long fd = LTO_SOCKET_FD + 1, n = sysconf(_SC_OPEN_MAX); fd < n; fd++)
+        close((int)fd);
+    }
+  }
   if (fcntl(LTO_SOCKET_FD, F_SETFD, FD_CLOEXEC)) {
     dprintf(2, "lto-helper: the libLTO.dylib next to it starts this program\n");
     return 2;

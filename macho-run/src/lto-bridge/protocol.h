@@ -23,6 +23,9 @@ enum {
   LTO_SOCKET_FD = 3, // the first connection, in the helper
 };
 
+// Darwin refuses to transfer more than INT_MAX bytes at once.
+#define LTO_CHUNK ((size_t)1 << 30)
+
 enum LtoOp {
   // The first connection carries only these. The helper sends OpHello without a request, and it ends when this
   // connection is closed, also in the middle of a call on another connection.
@@ -178,7 +181,7 @@ static inline int ltoSend(int sock, uint32_t op, uint32_t status, const struct L
     if (h.size) {
       size_t off = done > sizeof h ? done - sizeof h : 0;
       v[n].iov_base = o->data + off;
-      v[n++].iov_len = (size_t)h.size - off;
+      v[n++].iov_len = (size_t)h.size - off < LTO_CHUNK ? (size_t)h.size - off : LTO_CHUNK;
     }
     m.msg_iov = v;
     m.msg_iovlen = n;
@@ -233,7 +236,8 @@ static inline int ltoReceive(int sock, struct LtoHeader* h, char** data, int* fd
   if (h->size >= SIZE_MAX || !(*data = (char*)malloc((size_t)h->size + 1)))
     goto lost;
   for (done = 0; done < h->size;) {
-    ssize_t r = recv(sock, *data + done, (size_t)h->size - done, 0);
+    size_t n = (size_t)h->size - done;
+    ssize_t r = recv(sock, *data + done, n < LTO_CHUNK ? n : LTO_CHUNK, 0);
     if (r < 0 && errno == EINTR)
       continue;
     if (r <= 0)
@@ -254,7 +258,7 @@ lost:
 static inline int ltoWriteAll(int fd, const void* data, size_t size) {
   const char* p = (const char*)data;
   while (size) {
-    size_t n = size < (1u << 30) ? size : (1u << 30); // Darwin refuses more than INT_MAX
+    size_t n = size < LTO_CHUNK ? size : LTO_CHUNK;
     ssize_t r = write(fd, p, n);
     if (r < 0 && errno == EINTR)
       continue;
