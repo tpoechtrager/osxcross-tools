@@ -6,7 +6,7 @@ For example, you can extract an SDK from Xcode, build an Xcode project, sign an 
 Most of the tools work on their own.  
 `xc-project-build` runs the compiler and linker of [OSXCross](https://github.com/tpoechtrager/osxcross), or those of Xcode on a Mac.
 
-**Fast:** `xc-sdk-gen` extracts all 9 SDKs of `Xcode_27.3.aea` in [**2.2 seconds**](xc-sdk-gen/README.md).
+**Fast:** `xc-sdk-gen` extracts all 9 SDKs of `Xcode_27.3.aea` in [**1.9 seconds**](xc-sdk-gen/README.md).
 
 ## Contents
 

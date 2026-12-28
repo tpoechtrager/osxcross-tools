@@ -6,8 +6,8 @@ and writes them as tarballs for [OSXCross](https://github.com/tpoechtrager/osxcr
 Every version from Xcode 1 to 27.3 is supported.  
 You do not need a Mac. Linux, \*BSD and even Windows work, too.
 
-`xc-sdk-gen` is blazing fast. Extracting all 9 SDKs of `Xcode_27.3.aea` takes [**2.2 seconds**](docs/compression.md#speed)  
-on an AMD Ryzen 9000 with 16 cores.
+`xc-sdk-gen` is blazing fast. Extracting all 9 SDKs of `Xcode_27.3.aea` takes [**1.9 seconds**](docs/compression.md#speed)  
+on an AMD Ryzen 9 9950X3D with 16 cores.
 
 ## Contents
 

@@ -39,12 +39,60 @@ This is how much memory it needs for all SDKs of Xcode 27.3:
 
 ## Speed
 
-Extracting all 9 SDKs of `Xcode_27.3.aea` on an AMD Ryzen 9000 with 16 cores and 32 threads takes
+Times for extracting all 9 SDKs of Xcode 27.3:
 
-- 2.2 seconds with gzip
-- 13.7 seconds with xz
+| Computer | Input | Output | Time |
+|---|---|---|---:|
+| AMD Ryzen 9 9950X3D, CachyOS | `.aea` | gzip | 1.9 s |
+| AMD Ryzen 9 9950X3D, CachyOS, with `--no-verify` | `.aea` | gzip | 1.5 s |
+| AMD Ryzen 9 9950X3D, WSL 2 | `.xip` | gzip | 4.2 s |
+| MacBook Air M1, macOS 27 | `.aea` | gzip | 17.4 s |
 
-From `Xcode_27.3.xip`, it takes 4.2 seconds with gzip.
+The Ryzen has 16 cores and 32 threads, the M1 has 8 cores. All of them were used.
+
+The output of the first run:
+
+```
+thomas@cachyos:~/sdks$ ./xc-sdk-gen Xcode_27.3.aea -f
+Reading Xcode_27.3.aea (2.17 GB)
+Checksums of the segments (SHA-256) that were read: ok
+Threads: 32, gzip blocks of 4 MiB, memory: up to 1.66 GB
+Found 9 SDKs in Xcode.app, writing all to /home/thomas/sdks:
+  SDK                        State           Tar data      Output  Rate
+  MacOSX27.3.sdk             done              993 MB ->   126 MB  1.59 GB/s
+  iPhoneOS27.3.sdk           done              230 MB ->  30.7 MB  1.81 GB/s
+  iPhoneSimulator27.3.sdk    done              262 MB ->  36.5 MB  3.72 GB/s
+  AppleTVOS27.3.sdk          done              229 MB ->  32.0 MB  299 MB/s
+  AppleTVSimulator27.3.sdk   done              226 MB ->  32.2 MB  310 MB/s
+  WatchOS27.3.sdk            done              256 MB ->  37.3 MB  664 MB/s
+  WatchSimulator27.3.sdk     done              194 MB ->  27.1 MB  650 MB/s
+  XROS27.3.sdk               done              209 MB ->  27.3 MB  782 MB/s
+  XRSimulator27.3.sdk        done              252 MB ->  35.3 MB  1.26 GB/s
+Wrote to /home/thomas/sdks
+Done: 9 tarballs, 384 MB, in 1.9 s (32 threads)
+```
+
+With `--no-verify`, which skips the checksums:
+
+```
+thomas@cachyos:~/sdks$ ./xc-sdk-gen Xcode_27.3.aea -f --no-verify
+Reading Xcode_27.3.aea (2.17 GB)
+Checksum of the input: not checked (--no-verify)
+Threads: 32, gzip blocks of 4 MiB, memory: up to 1.66 GB
+Found 9 SDKs in Xcode.app, writing all to /home/thomas/sdks:
+  SDK                        State           Tar data      Output  Rate
+  MacOSX27.3.sdk             done              993 MB ->   126 MB  1.66 GB/s
+  iPhoneOS27.3.sdk           done              230 MB ->  30.7 MB  1.80 GB/s
+  iPhoneSimulator27.3.sdk    done              262 MB ->  36.5 MB  3.65 GB/s
+  AppleTVOS27.3.sdk          done              229 MB ->  32.0 MB  313 MB/s
+  AppleTVSimulator27.3.sdk   done              226 MB ->  32.2 MB  326 MB/s
+  WatchOS27.3.sdk            done              256 MB ->  37.3 MB  688 MB/s
+  WatchSimulator27.3.sdk     done              194 MB ->  27.1 MB  679 MB/s
+  XROS27.3.sdk               done              209 MB ->  27.3 MB  798 MB/s
+  XRSimulator27.3.sdk        done              252 MB ->  35.3 MB  1.30 GB/s
+Wrote to /home/thomas/sdks
+Done: 9 tarballs, 384 MB, in 1.5 s (32 threads)
+```
 
 ## Reproducible tarballs
 
