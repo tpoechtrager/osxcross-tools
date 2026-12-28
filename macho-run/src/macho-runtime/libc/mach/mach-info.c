@@ -320,6 +320,7 @@ kern_t task_info(port_t task, int flavor, int* info, unsigned int* count) {
     case TASK_VM_INFO: {
       task_vm_info_data_t b;
       unsigned n = (unsigned)(sizeof b / sizeof(natural_t));
+      unsigned long long min, max; /* mach_vm_address_t has 32 bits below iOS 5.0 */
 
       NEED(count, TASK_VM_INFO_REV0_COUNT);
       memset(&b, 0, sizeof b);
@@ -328,7 +329,9 @@ kern_t task_info(port_t task, int flavor, int* info, unsigned int* count) {
       b.resident_size = b.resident_size_peak = p.rss;
       b.internal = p.rss;
       b.phys_footprint = p.rss; /* no compressor or shared memory to subtract */
-      mrun_vm_limits(&b.min_address, &b.max_address);
+      mrun_vm_limits(&min, &max);
+      b.min_address = min;
+      b.max_address = max;
       n = *count < n ? *count : n;
       memcpy(info, &b, n * sizeof(natural_t));
       *count = n;
