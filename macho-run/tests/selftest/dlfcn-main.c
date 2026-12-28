@@ -45,6 +45,11 @@ int main(int argc, char** argv) {
   if (argc > 1 && strcmp(argv[1], "env") == 0)
     return env_mode();
 
+#if defined(__i386__) || (defined(__arm__) && __ARM_ARCH >= 7)
+  /* libSystem exports the compiler helpers of 32-bit code, also those that the C library itself does not call. */
+  CHECK(4, dlsym(RTLD_DEFAULT, "__floatundisf") && dlsym(RTLD_DEFAULT, "__powidf2"));
+#endif
+
   /* Weak imports, bound at launch. */
   CHECK(1, weak_lib_value() == 9);
   CHECK(2, weak_sym == 0);

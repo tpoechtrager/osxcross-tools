@@ -401,7 +401,7 @@ helper_cc() {
     rm -f "$O/hobj/$b.err"
   fi
 }
-SKIP=" atomic emutls eprintf gcc_personality_v0 clear_cache enable_execute_stack os_version_check cpu_model trampoline_setup apple_versioning int_util fp_mode "
+SKIP=" atomic emutls eprintf gcc_personality_v0 clear_cache enable_execute_stack os_version_check cpu_model trampoline_setup apple_versioning "
 for f in "$CR"/*.c; do
   b=$(basename "$f" .c)
   case "$SKIP" in *" $b "*) continue ;; esac
@@ -502,22 +502,26 @@ if [ "$MACHO_RUN_ARCH" = arm64_32 ]; then
     -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
-# i386: the same, with the entry code of dyld-start-i386.S.
+# i386: the same, with the entry code of dyld-start-i386.S. Apple's libSystem exports all compiler helpers of 32-bit code,
+# so the image holds all of libhelpers.a.
 if [ $I386 = 1 ]; then
   par clang $CF -c "$B/src/macho-runtime/dyld/dyld-start-i386.S" -o "$O/dyld-start.o"
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch i386 -static -e start_dyn $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" $MACHO_RUN_LD_SDK -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -force_load "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
-# 32-bit ARM: the same for dyld-linked 32-bit programs.
+# 32-bit ARM: the same for dyld-linked 32-bit programs. The libSystem of iOS 4.2 (armv6) has no compiler helpers, a
+# program gets them from libgcc_s.
 case $MACHO_RUN_ARCH in armv6 | armv7 | armv7s | armv7k)
   par clang $CF -c "$B/src/macho-runtime/dyld/dyld-start-arm.S" -o "$O/dyld-start.o"
+  HELPERS=-force_load
+  [ $MACHO_RUN_ARCH != armv6 ] || HELPERS=
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch $MACHO_RUN_ARCH -static -e start_dyn $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" $HELPERS "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
   ;;
 esac
