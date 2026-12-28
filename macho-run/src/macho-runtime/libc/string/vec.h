@@ -159,6 +159,31 @@ INLINE unsigned zero_index(vec v) {
   return z ? first_lane(z) : 16;
 }
 
+/* The index of the first zero byte in four vectors that have one. */
+INLINE unsigned first_zero64(vec x, vec y, vec z, vec w) {
+#ifdef X86
+  uint64_t low = matches(x, 0) | (uint64_t)matches(y, 0) << 16;
+  uint64_t high = matches(z, 0) | (uint64_t)matches(w, 0) << 16;
+
+  return (unsigned)__builtin_ctzll(low | high << 32);
+#elif defined(__aarch64__)
+  uint8x16_t bit = vreinterpretq_u8_u64(vdupq_n_u64(0x8040201008040201));
+  uint8x16_t low = vpaddq_u8(vandq_u8((uint8x16_t)(x == 0), bit), vandq_u8((uint8x16_t)(y == 0), bit));
+  uint8x16_t high = vpaddq_u8(vandq_u8((uint8x16_t)(z == 0), bit), vandq_u8((uint8x16_t)(w == 0), bit));
+  uint8x16_t all = vpaddq_u8(low, high);
+
+  return (unsigned)__builtin_ctzll(vgetq_lane_u64(vreinterpretq_u64_u8(vpaddq_u8(all, all)), 0));
+#else
+  unsigned k = zero_index(x);
+
+  if (k == 16)
+    k = 16 + zero_index(y);
+  if (k == 32)
+    k = 32 + zero_index(z);
+  return k == 48 ? 48 + zero_index(w) : k;
+#endif
+}
+
 /* The bytes from P to the end of its page. The vector code reads past the end of a string only inside the page of
    bytes that it may read. Pages are 4096 bytes or a multiple of that. */
 INLINE size_t page_left(const void* p) {
@@ -186,6 +211,14 @@ AVX_INLINE wide min32(wide a, wide b) {
 
 AVX_INLINE unsigned zero32(wide x) {
   return mask32((wide)(x == (wide){0}));
+}
+
+/* The index of the first zero byte in four vectors that have one. */
+AVX_INLINE unsigned first_zero128(wide x, wide y, wide z, wide w) {
+  uint64_t low = zero32(x) | (uint64_t)zero32(y) << 32;
+  uint64_t high = zero32(z) | (uint64_t)zero32(w) << 32;
+
+  return low ? (unsigned)__builtin_ctzll(low) : 64 + (unsigned)__builtin_ctzll(high);
 }
 #endif
 #endif /* SIMD */

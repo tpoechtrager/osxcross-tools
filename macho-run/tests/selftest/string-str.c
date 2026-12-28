@@ -124,20 +124,70 @@ static void two_strings(char* a, char* b, size_t len) {
   }
 }
 
-/* Every length up to 320 at every offset from a multiple of 64. The string ends near the end of the pages, or starts near
-   their start with NULs before it and characters after its NUL. */
-static void offsets(char* a) {
+/* A place for LEN + 1 bytes: OFF bytes behind the start of the pages (WHERE 0), OFF bytes before their end (1), or
+   across a page of 4096 bytes (2). */
+static char* place(char* p, size_t len, size_t off, int where) {
+  if (where == 2)
+    return p + 4096 - (off * 11 + len) % (len + 1);
+  return where ? p + SIZE - 1 - off - len : p + off;
+}
+
+/* Every length up to 320 at every offset from a multiple of 64, with NULs before the string and characters after its NUL
+   where there is room; the second string and the copy have offsets of their own. */
+static void offsets(char* a, char* b, char* d) {
   for (size_t off = 0; off < 64; off++)
     for (size_t len = 0; len <= 320; len++)
-      for (int end = 0; end < 2; end++) {
-        char* s = end ? a + SIZE - 1 - off - len : a + off;
+      for (int where = 0; where < 3; where++) {
+        char* s = place(a, len, off, where);
+        char* t = place(b, len, rnd() % 64, (int)(rnd() % 3));
+        size_t before = where || off > 7 ? 8 : off, after = where != 1 || off > 7 ? 8 : off;
 
-        for (size_t i = 0; i < off; i++)
-          s[end ? len + 1 + i : i - off] = end ? 'y' : 0;
+        for (size_t i = 0; i < before; i++)
+          s[(long)(i - before)] = 0;
         for (size_t i = 0; i < len; i++)
-          s[i] = 'a';
-        s[len] = 0;
+          s[i] = t[i] = (char)('a' + i % 23);
+        for (size_t i = 1; i <= after; i++)
+          s[len + i] = 'y';
+        s[len] = t[len] = 0;
         CHECK(OPAQUE(strlen)(s) == len);
+        CHECK(OPAQUE(strchr)(s, 0) == s + len);
+        CHECK(!OPAQUE(strchr)(s, 'y'));
+        CHECK(OPAQUE(strnlen)(s, (size_t)-1) == len);
+        CHECK(OPAQUE(strnlen)(s, len + 1) == len);
+        CHECK(OPAQUE(strcmp)(s, t) == 0);
+        CHECK(OPAQUE(strncmp)(s, t, len + 7) == 0);
+        if (len) {
+          size_t k = rnd() % len;
+          char old = t[k];
+
+          CHECK(OPAQUE(strnlen)(s, k) == k);
+          t[k] = 'z';
+          CHECK(OPAQUE(strchr)(t, 'z') == t + k);
+          CHECK(OPAQUE(strcmp)(s, t) == old - 'z');
+          CHECK(OPAQUE(strncmp)(t, s, len) == 'z' - old);
+          CHECK(OPAQUE(strncmp)(s, t, k) == 0);
+          t[k] = 0;
+          CHECK(OPAQUE(strcmp)(s, t) == old);
+          CHECK(OPAQUE(strncmp)(t, s, k + 1) == -old);
+        }
+
+        char* u = place(d, len, rnd() % 64 + 8, (int)(rnd() % 3));
+
+        for (int kind = 0; kind < 3; kind++) {
+          size_t n = kind == 2 && len ? rnd() % len : len + 1, bad = 0;
+
+          for (size_t i = 0; i < len + 9; i++)
+            u[(long)i - 8 + (kind == 2)] = 0x44;
+          if (kind == 2)
+            CHECK(OPAQUE(strncpy)(u, s, n) == u);
+          else if (kind)
+            CHECK(OPAQUE(stpcpy)(u, s) == u + len);
+          else
+            CHECK(OPAQUE(strcpy)(u, s) == u);
+          for (size_t i = 0; i < n; i++)
+            bad += u[i] != s[i];
+          CHECK(!bad && u[-1] == 0x44 && (n > len || u[n] == 0x44));
+        }
       }
 }
 
@@ -228,7 +278,7 @@ static void run_checks(void) {
       CHECK(!r || r + 1 < s + len);
     }
 
-  offsets(a);
+  offsets(a, b, d);
   needles(a, b);
   long_strings(a, d);
 }
