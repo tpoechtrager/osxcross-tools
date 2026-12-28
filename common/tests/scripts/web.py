@@ -29,7 +29,8 @@
 #   sleep            reads the request and does not answer
 #   silent           accepts connections and does nothing
 #   proxy            a proxy: connects CONNECT requests to the port of the
-#                    request on 127.0.0.1, whatever their host is
+#                    request on 127.0.0.1, whatever their host is, and
+#                    forwards other requests to the port of their URL
 #   proxy:<status>   a proxy that answers with this status
 #   tsa:<dir>:<openssl>
 #                    a time-stamp authority made by tsa.py
@@ -263,12 +264,17 @@ class Server:
                                % self.argument.encode())
             return
 
-        target = head.split(" ")[1]
+        method, target = head.split(" ")[:2]
+        if method != "CONNECT":
+            target = target.split("/")[2]
         port = int(target.rpartition(":")[2])
         with socket.create_connection(("127.0.0.1", port)) as other:
-            # A length that belongs to nothing: it has no meaning here.
-            connection.sendall(b"HTTP/1.1 200 Connected\r\n"
-                               b"Content-Length: 5\r\n\r\n")
+            if method == "CONNECT":
+                # A length that belongs to nothing: it has no meaning here.
+                connection.sendall(b"HTTP/1.1 200 Connected\r\n"
+                                   b"Content-Length: 5\r\n\r\n")
+            else:
+                other.sendall(head.encode("latin-1"))
             thread = threading.Thread(target=pump, args=(other, connection))
             thread.start()
             pump(connection, other)

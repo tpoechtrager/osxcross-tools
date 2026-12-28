@@ -117,9 +117,11 @@ Notarization requires one.
 The service receives a hash of the signature, not the program. A request fails after 15 seconds without an answer.  
 An ad hoc signature never has a timestamp.
 
+`http_proxy` for `http`, `https_proxy` for `https` and `no_proxy` for exceptions (extensions) select a proxy.  
+Redirects are not followed.
+
 With `https`, the certificate of the server must be valid for its host name.  
 The root certificates are those of the system, or in the file that `SSL_CERT_FILE` (extension) names.  
-`https_proxy` and `no_proxy` (extension) select a proxy. Redirects are not followed.  
 `https` needs a [build with a TLS library](building.md#https).
 
 ## Reproducible signatures

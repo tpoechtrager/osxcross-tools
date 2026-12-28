@@ -556,6 +556,7 @@ TEST("the choice of the proxy") {
   ut::ScopedEnv lower("https_proxy", nullptr);
   ut::ScopedEnv upperList("NO_PROXY", nullptr);
   ut::ScopedEnv list("no_proxy", nullptr);
+  ut::ScopedEnv plain("http_proxy", nullptr);
   http::Proxy proxy;
   std::string error;
   const auto find = [&](const std::string &url) {
@@ -601,6 +602,36 @@ TEST("the choice of the proxy") {
 
   ut::ScopedEnv bad("https_proxy", "http://a%zz@proxy.example");
   CHECK_EQ(find("https://a.example/"), "https_proxy: invalid user or password");
+
+  // http has a variable of its own.
+  ut::ScopedEnv http("http_proxy", "plain.example:8");
+  CHECK_EQ(find("http://a.example/"), "plain.example:8:");
+  ut::ScopedEnv refused("http_proxy", "socks5://proxy.example");
+  CHECK_EQ(find("http://a.example/"),
+           "http_proxy: only proxies with http://host:port are supported");
+  ut::ScopedEnv skip("no_proxy", "a.example");
+  CHECK_EQ(find("http://a.example/"), "::");
+}
+
+TEST("http requests are sent to the proxy with their whole URL") {
+  harness::WebServer server(makeResponse(Hello));
+  harness::WebServer proxy("proxy");
+  const std::string address = "http://user:word@127.0.0.1:" + proxy.getPort();
+  ut::ScopedEnv list("no_proxy", nullptr);
+  ut::ScopedEnv upperList("NO_PROXY", nullptr);
+  ut::ScopedEnv variable("http_proxy", address.c_str());
+  http::Request request;
+  http::Response response;
+  std::string error;
+  const std::string host = "host.invalid:" + server.getPort();
+  request.url = parse("http://" + host + "/path");
+  REQUIRE(http::send(request, nullptr, after(20), response, error) ==
+          http::RESULT_OK);
+  CHECK_EQ(util::toString(response.body), "hello");
+  CHECK_EQ(proxy.getRequest(1),
+           "GET http://" + host + "/path HTTP/1.1\nHost: " + host +
+               "\nProxy-Authorization: Basic dXNlcjp3b3Jk\n"
+               "Connection: close\n\n");
 }
 
 TEST("requests through a proxy") {

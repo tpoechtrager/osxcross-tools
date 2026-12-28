@@ -44,16 +44,19 @@ struct URL {
 bool parseURL(const std::string &text, URL &url);
 
 // A proxy that is reached with plain HTTP. Requests with https go through it
-// with CONNECT, so it does not see their contents.
+// with CONNECT, so it does not see their contents. Requests with http are sent
+// to it whole.
 struct Proxy {
   std::string host; // empty: no proxy
   std::string port;
   std::string authorization; // the value of Proxy-Authorization, or empty
 };
 
-// The proxy for 'url' from https_proxy or HTTPS_PROXY, unless no_proxy or
-// NO_PROXY lists the host. An http URL never gets one. False if the variable
-// has something other than "[http://][user:password@]host[:port]".
+// The proxy for 'url', unless no_proxy or NO_PROXY lists the host: from
+// https_proxy or HTTPS_PROXY for https, from http_proxy for http. HTTP_PROXY is
+// ignored, as curl does, because CGI servers set it from a request header.
+// False if the variable has something other than
+// "[http://][user:password@]host[:port]".
 bool findProxy(const URL &url, Proxy &proxy, std::string &error);
 
 // The body of a request while it is sent.

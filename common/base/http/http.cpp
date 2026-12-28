@@ -252,8 +252,10 @@ Result openTunnel(platform::Connection &connection, const URL &url,
 }
 
 // The start of the request, up to the empty line.
-bool makeHead(const Request &request, uint64_t bodySize, std::string &head,
-              std::string &error) {
+// 'proxy' is set if the request goes to one without a tunnel. It then needs the
+// whole URL.
+bool makeHead(const Request &request, const Proxy &proxy, uint64_t bodySize,
+              std::string &head, std::string &error) {
   if (request.method != "GET" && request.method != "POST" &&
       request.method != "PUT") {
     error = "invalid HTTP method";
@@ -266,8 +268,13 @@ bool makeHead(const Request &request, uint64_t bodySize, std::string &head,
     return false;
   }
 
-  head = request.method + " " + request.url.path + " HTTP/1.1\r\n"
+  const std::string origin =
+      proxy.host.empty() ? "" : "http://" + request.url.hostHeader;
+  head = request.method + " " + origin + request.url.path + " HTTP/1.1\r\n"
          "Host: " + request.url.hostHeader + "\r\n";
+
+  if (!proxy.authorization.empty())
+    head += "Proxy-Authorization: " + proxy.authorization + "\r\n";
 
   for (const Header &header : request.headers) {
     const std::string name = util::asciiLower(header.name);
@@ -402,10 +409,9 @@ bool parseURL(const std::string &text, URL &url) {
 bool findProxy(const URL &url, Proxy &proxy, std::string &error) {
   proxy = Proxy();
 
-  if (!url.secure)
-    return true;
-
-  std::string value = getVariable("https_proxy", "HTTPS_PROXY");
+  const std::string name = url.secure ? "https_proxy" : "http_proxy";
+  std::string value = getVariable(name.c_str(),
+                                  url.secure ? "HTTPS_PROXY" : "http_proxy");
 
   if (value.empty() || isInList(getVariable("no_proxy", "NO_PROXY"), url))
     return true;
@@ -420,7 +426,7 @@ bool findProxy(const URL &url, Proxy &proxy, std::string &error) {
 
   if (at != std::string::npos) {
     if (!decodePercent(value.substr(start, at - start), credentials)) {
-      error = "https_proxy: invalid user or password";
+      error = name + ": invalid user or password";
       return false;
     }
 
@@ -431,7 +437,7 @@ bool findProxy(const URL &url, Proxy &proxy, std::string &error) {
 
   // The value is not shown: it may have a password.
   if (!parseURL(value, address) || address.secure) {
-    error = "https_proxy: only proxies with http://host:port are supported";
+    error = name + ": only proxies with http://host:port are supported";
     return false;
   }
 
@@ -452,11 +458,6 @@ Result send(const Request &request, Connector *connector,
   Proxy proxy;
   std::string head;
 
-  if (!makeHead(request,
-                request.source ? request.sourceSize : request.body.size(),
-                head, error))
-    return RESULT_FAILED;
-
   if (url.secure) {
     if (!connector) {
       error = "https is not supported here";
@@ -473,9 +474,15 @@ Result send(const Request &request, Connector *connector,
       return RESULT_FAILED;
     }
 
-    if (!connector->isAvailable(error) || !findProxy(url, proxy, error))
+    if (!connector->isAvailable(error))
       return RESULT_FAILED;
   }
+
+  if (!findProxy(url, proxy, error) ||
+      !makeHead(request, url.secure ? Proxy() : proxy,
+                request.source ? request.sourceSize : request.body.size(),
+                head, error))
+    return RESULT_FAILED;
 
   platform::Connection connection;
   const bool useProxy = !proxy.host.empty();
@@ -486,7 +493,7 @@ Result send(const Request &request, Connector *connector,
                             getStepDeadline(deadline, request.stallSeconds)),
                         connection, error));
 
-  if (result == RESULT_OK && useProxy)
+  if (result == RESULT_OK && useProxy && url.secure)
     result = openTunnel(connection, url, proxy,
                         getStepDeadline(deadline, request.stallSeconds),
                         error);
