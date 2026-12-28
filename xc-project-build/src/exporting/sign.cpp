@@ -17,9 +17,11 @@
 #include <map>
 #include <set>
 
+#include "common/base/macho/macho.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "common/codesign/profile/check.h"
 #include "common/codesign/profile/match.h"
 #include "common/crypto/x509/x509.h"
 #include "exporting/signed-entitlements.h"
@@ -724,7 +726,54 @@ private:
       result.products.push_back(product);
     }
 
-    return true;
+    return checkAppClip();
+  }
+
+  // An App Clip and its app name each other in their entitlements, with one
+  // entry each. Each profile has that list itself, as checkEntitlement()
+  // accepts no wildcard for these keys.
+  bool checkAppClip() {
+    const char *const parents =
+        "com.apple.developer.parent-application-identifiers";
+    const char *const clips =
+        "com.apple.developer.associated-appclip-app-identifiers";
+    const Item *clip = nullptr;
+
+    for (const Item &item : items) {
+      if (item.unit.appClip)
+        clip = &item;
+    }
+
+    if (!clip)
+      return true;
+
+    const Item &app = items.back();
+
+    if (!app.provisioned || !clip->provisioned)
+      return fail("An app with an App Clip can only be exported with "
+                  "provisioning profiles.");
+
+    const std::pair<const Item *, const char *> pairs[] = {{&app, clips},
+                                                           {clip, parents}};
+
+    for (const auto &pair : pairs) {
+      const Item &item = *pair.first;
+      const char *const key = pair.second;
+      const plist::Value &value = item.entitlements[key];
+
+      if (!value.isArray() || value.values.size() != 1 ||
+          !value.values[0].isString())
+        return fail(getName(item) + ": the entitlement " + key +
+                    " must have exactly one entry. Set it in the "
+                    "entitlements of the target and archive again.");
+    }
+
+    std::vector<std::string> problems = profile::checkAppClip(
+        *profile::getPlatformRules(macho::PlatformIOS),
+        {{getName(app), util::Bytes(), std::string(), app.entitlements}},
+        {{getName(*clip), util::Bytes(), std::string(), clip->entitlements}});
+
+    return problems.empty() || fail(problems.front() + ".");
   }
 };
 

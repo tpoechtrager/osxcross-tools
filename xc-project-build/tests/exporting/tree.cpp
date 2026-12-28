@@ -14,6 +14,7 @@
 #include "exporting/tree.h"
 #include "common/tests/harness/macho-fixtures.h"
 
+#include <algorithm>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -64,14 +65,24 @@ TEST("code that cannot be exported") {
   std::vector<exporting::Unit> units;
   std::string error;
 
-  for (const char *path :
-       {"AppClips/C.app", "SystemExtensions/x.systemextension"}) {
-    const std::string app = makeApp();
-    harness::writeBundle(app + "/" + path, "org.example.c", "arm64-ios");
-    CHECK(!exporting::findUnits(app, units, error));
-    CHECK_CONTAINS(error, "cannot be exported");
-    ut::removeAll(app);
-  }
+  std::string app = makeApp();
+  harness::writeBundle(app + "/SystemExtensions/x.systemextension",
+                       "org.example.c", "arm64-ios");
+  CHECK(!exporting::findUnits(app, units, error));
+  CHECK_CONTAINS(error, "system extensions cannot be exported");
+  ut::removeAll(app);
+
+  app = makeApp();
+  harness::writeBundle(app + "/AppClips/C.app", "org.example.c", "arm64-ios");
+  CHECK(exporting::findUnits(app, units, error));
+  CHECK_EQ(std::count_if(units.begin(), units.end(),
+                         [](const exporting::Unit &unit) {
+                           return unit.appClip;
+                         }),
+           1);
+  harness::writeBundle(app + "/AppClips/D.app", "org.example.d", "arm64-ios");
+  CHECK(!exporting::findUnits(app, units, error));
+  CHECK_CONTAINS(error, "it must have one App Clip and nothing else");
 }
 
 TEST("the copy of an app has no link that leads out of it") {

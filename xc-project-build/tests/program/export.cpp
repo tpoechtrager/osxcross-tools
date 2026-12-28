@@ -21,6 +21,7 @@
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
 #include "common/tests/harness/python.h"
+#include "harness/archive.h"
 #include "harness/program.h"
 #include "harness/signed-archive.h"
 #include "test-framework/files.h"
@@ -339,4 +340,106 @@ TEST("-exportArchive takes quoted keychain paths") {
 
   if (result.exitCode != 0)
     FAIL(result.out + result.err);
+}
+
+namespace {
+
+const char *const ParentKey =
+    "com.apple.developer.parent-application-identifiers";
+const char *const ClipsKey =
+    "com.apple.developer.associated-appclip-app-identifiers";
+
+// The fixture with the App Clip AppClips/C.app, signed with these values of
+// the two entitlements that pair them; an empty value leaves one out.
+struct ClipFixture : Fixture {
+  ClipFixture(const std::string &parent, const std::string &clips) {
+    const std::string clip = app() + "/AppClips/C.app";
+    harness::writeBundle(clip, "org.example.a.Clip", "arm64-ios");
+    sign(clip, withEntry("org.example.a.Clip", ParentKey, parent));
+    sign(app(), withEntry("org.example.a", ClipsKey, clips));
+  }
+
+  std::string withEntry(const std::string &bundleID, const char *key,
+                        const std::string &entry) {
+    const std::string file = writeEntitlements(bundleID);
+    plist::Value value = readPlist(file);
+
+    if (!entry.empty()) {
+      plist::Value entries = plist::makeArray();
+      entries.append(plist::makeString(entry));
+      value.set(key, entries);
+    }
+
+    REQUIRE(ut::writeFile(file, plist::writeXML(value)));
+    return file;
+  }
+
+  // Exports with ad hoc profiles that authorize these values.
+  ut::RunResult exportClip(const std::string &parent,
+                           const std::string &clips) {
+    addProfile("clip", "org.example.a.Clip", "distribution",
+               {"--device", "0001", "--entitlement",
+                std::string(ParentKey) + "=" + parent + ","});
+    addProfile("app", "org.example.a", "distribution",
+               {"--device", "0001", "--entitlement",
+                std::string(ClipsKey) + "=" + clips + ","});
+    const std::string file = work + "/options.plist";
+    REQUIRE(ut::writeFile(
+        file, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist "
+              "version=\"1.0\"><dict><key>method</key><string>release-testing"
+              "</string><key>provisioningProfiles</key><dict>"
+              "<key>org.example.a</key><string>app</string>"
+              "<key>org.example.a.s</key><string>adhoc</string>"
+              "<key>org.example.a.Clip</key><string>clip</string>"
+              "</dict></dict></plist>\n"));
+    return run({"-exportPath", ut::tmpDir() + "/out", "-exportOptionsPlist",
+                file});
+  }
+};
+
+const char *const AppID = "TEAM123456.org.example.a";
+const char *const ClipID = "TEAM123456.org.example.a.Clip";
+
+} // unnamed namespace
+
+TEST("-exportArchive signs an app with an App Clip") {
+  harness::requirePython();
+  ClipFixture f(AppID, ClipID);
+  const ut::RunResult result = f.exportClip(AppID, ClipID);
+
+  if (result.exitCode != 0)
+    FAIL(result.out + result.err);
+
+  harness::runPython(
+      "import zipfile\n"
+      "n = zipfile.ZipFile('out/A.ipa').namelist()\n"
+      "p = 'Payload/A.app/AppClips/C.app/'\n"
+      "assert p + 'embedded.mobileprovision' in n, n\n"
+      "assert p + '_CodeSignature/CodeResources' in n, n\n");
+}
+
+TEST("-exportArchive checks the pair of an app and its App Clip") {
+  harness::requirePython();
+  const auto expect = [](const std::string &parent, const std::string &clips,
+                         const std::string &profileParent,
+                         const std::string &error) {
+    ClipFixture f(parent, clips);
+    const ut::RunResult result = f.exportClip(profileParent, ClipID);
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.err, error);
+    CHECK(!ut::pathExists(ut::tmpDir() + "/out/A.ipa"));
+    REQUIRE(util::removeTree(ut::tmpDir()));
+    REQUIRE(ut::makeDirs(ut::tmpDir()));
+  };
+
+  expect(AppID, "", AppID,
+         std::string("A.app: the entitlement ") + ClipsKey +
+             " must have exactly one entry");
+  expect(AppID, ClipID, "TEAM123456.*",
+         std::string("doesn't match the entitlements file's value for the ") +
+             ParentKey);
+  expect("TEAM123456.org.example.other", ClipID,
+         "TEAM123456.org.example.other",
+         std::string("C.app: the ") + ParentKey +
+             " entitlement does not name TEAM123456.org.example.a");
 }

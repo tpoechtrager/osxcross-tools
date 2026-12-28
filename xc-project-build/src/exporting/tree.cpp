@@ -241,6 +241,8 @@ struct Finder {
     unit.relative = getRelative(path);
     unit.bundle = isBundle;
     unit.provisionable = provisionable;
+    unit.appClip = provisionable && util::endsWith(path, ".app") &&
+                   util::getDirName(path) == app + "/AppClips";
     units.push_back(unit);
   }
 
@@ -258,9 +260,11 @@ struct Finder {
                     util::endsWith(name, ".plugin");
 
     if (util::endsWith(name, ".systemextension") ||
-        util::endsWith(name, ".dext") || name == "SystemExtensions" ||
-        name == "AppClips")
-      return fail(dir, "App Clips and system extensions cannot be exported");
+        util::endsWith(name, ".dext") || name == "SystemExtensions")
+      return fail(dir, "system extensions cannot be exported");
+
+    if (name == "AppClips" && !checkAppClips(dir))
+      return false;
 
     std::string executable;
 
@@ -325,6 +329,23 @@ struct Finder {
 
     if (isBundle && !top)
       add(dir, executable, /*isBundle=*/true, provisionable);
+
+    return true;
+  }
+
+  // An iOS app has at most one App Clip, directly in it.
+  bool checkAppClips(const std::string &dir) {
+    std::vector<std::string> names;
+
+    if (dir != app + "/AppClips" || util::isDirectory(app + "/Contents"))
+      return fail(dir, "only an iOS app can have an App Clip");
+
+    if (!util::listDirectory(dir, names))
+      return fail(dir, "unable to read the directory");
+
+    if (names.size() != 1 || !util::endsWith(names.front(), ".app") ||
+        !util::isDirectory(util::joinPath(dir, names.front())))
+      return fail(dir, "it must have one App Clip and nothing else");
 
     return true;
   }

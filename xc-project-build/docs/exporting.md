@@ -69,6 +69,22 @@ With the method `mac-application`, the directory gets only the app.
 Files and apps of these names are replaced, other files stay. If the export fails, the directory is not  
 changed.
 
+### App Clips
+
+An App Clip is a small part of an iOS app that can be used without installing the app. It is built  
+into `AppClips/` of the app and has its own profile. The export signs it like an app extension and  
+then checks that the two name each other. Each of these entitlements needs exactly one entry, and  
+the profile of the export must list it:
+
+| Entitlement | Of | Value |
+|---|---|---|
+| `com.apple.developer.parent-application-identifiers` | the App Clip | `$(AppIdentifierPrefix)` and the bundle identifier of the app |
+| `com.apple.developer.associated-appclip-app-identifiers` | the app | `$(AppIdentifierPrefix)` and the bundle identifier of the App Clip |
+
+Put both into the entitlements files of the targets. Xcode may add the second one when it archives,  
+which `xc-project-build` does not do. These rules follow Apple's documentation and were not tried  
+with profiles from Apple.
+
 ## Export options
 
 | Key | Value |
