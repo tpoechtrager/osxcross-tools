@@ -162,7 +162,12 @@ static __attribute__((noinline, unused)) int string_diff_start(const byte* a, co
 
 INLINE int string_diff(const byte* a, const byte* b, size_t n) {
 #ifdef SIMD
-  if (!n || page_left(a) < 16 || page_left(b) < 16)
+  if (!n)
+    return 0;
+  /* Two rare branches; as one condition, Clang computes both sides first. */
+  if (__builtin_expect(page_left(a) < 16, 0))
+    return string_diff_start(a, b, n);
+  if (__builtin_expect(page_left(b) < 16, 0))
     return string_diff_start(a, b, n);
 
   lanes m = end_lanes(a, b);
