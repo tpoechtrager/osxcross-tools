@@ -31,8 +31,10 @@ bool isAnalyzed(const settings::Table &table, const std::string &language);
 // The kind of the step: "Analyze" (deep) or "AnalyzeShallow".
 std::string getAnalyzeKind(const settings::Table &table);
 
-// The arguments that follow those of the compiler.
-std::vector<std::string> getAnalyzerFlags(const settings::Table &table);
+// The arguments that follow those of the compiler, for a source in
+// 'language' with the CLANG_ANALYZER_* settings of the table.
+std::vector<std::string> getAnalyzerFlags(const settings::Table &table,
+                                          const std::string &language);
 
 } // namespace plan
 

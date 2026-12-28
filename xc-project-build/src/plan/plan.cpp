@@ -1446,14 +1446,16 @@ struct Planner {
                std::vector<std::string> command,
                std::vector<std::string> inputs,
                const std::string &name) {
+    const std::string base = table.get("CLANG_ANALYZER_OUTPUT_DIR");
     const std::string dir = util::joinPath(
-        table.get("TARGET_TEMP_DIR"), "StaticAnalyzer/" + project.name + "/" +
-                                          target.name + "/normal/" + arch);
+        base.empty() ? table.get("TARGET_TEMP_DIR") : getSourcePath(base),
+        "StaticAnalyzer/" + project.name + "/" + target.name + "/normal/" +
+            arch);
     const std::string plist = util::joinPath(dir, name + ".plist");
     const std::string dependencies = util::joinPath(dir, name + ".d");
     Step &step = addStep(getAnalyzeKind(table),
                          getTitlePath(source.path) + " normal " + arch);
-    append(command, getAnalyzerFlags(table));
+    append(command, getAnalyzerFlags(table, source.language));
     append(command, {"-MMD", "-MT", "dependencies", "-MF", dependencies,
                      "--analyze", source.path, "-o", plist});
     step.command = command;

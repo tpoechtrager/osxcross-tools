@@ -69,3 +69,37 @@ TEST("a build does not analyze") {
   CHECK_EQ(r.exitCode, 0);
   CHECK(r.out.find("Analyze") == std::string::npos);
 }
+
+TEST("the CLANG_ANALYZER settings change the checkers") {
+  const std::string dir = harness::copyProject("tool");
+  const ut::RunResult r = run(
+      {"-target", "tool", "CODE_SIGNING_ALLOWED=NO", "analyze",
+       "CLANG_ANALYZER_DEADCODE_DEADSTORES=NO", "CLANG_ANALYZER_NONNULL=NO",
+       "CLANG_ANALYZER_DIVIDE_BY_ZERO=NO",
+       "CLANG_ANALYZER_NULL_DEREFERENCE=NO",
+       "CLANG_ANALYZER_SECURITY_INSECUREAPI_RAND=YES",
+       "CLANG_ANALYZER_OTHER_CHECKERS=alpha.One",
+       "CLANG_ANALYZER_OTHER_FLAGS=-DOTHER", "CLANG_ANALYZER_OUTPUT=html",
+       "CLANG_ANALYZER_OUTPUT_DIR=results"},
+      dir);
+  CHECK_EQ(r.exitCode, 0);
+
+  const std::string log = harness::readToolLog("clang");
+
+  for (const char *part :
+       {"-Xclang -analyzer-output=html ",
+        "-analyzer-disable-checker -Xclang deadcode.DeadStores ",
+        "-analyzer-disable-checker -Xclang nullability ",
+        "silence-checkers=core.NullDereference;core.DivideZero",
+        "-analyzer-checker -Xclang security.insecureAPI.rand ",
+        "-analyzer-checker -Xclang alpha.One -DOTHER "}) {
+    ut::Context context(part);
+    CHECK_CONTAINS(log, part);
+  }
+
+  CHECK_NOT_CONTAINS(log, "NoDiagnoseCallsToSystemHeaders");
+  CHECK_NOT_CONTAINS(log, "SelfInit");
+  CHECK_CONTAINS(log, "-o " + dir +
+                          "/results/StaticAnalyzer/tool/tool/normal/arm64/"
+                          "main.plist");
+}
