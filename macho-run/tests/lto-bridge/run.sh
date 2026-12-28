@@ -73,9 +73,9 @@ same() { # <direct prefix> <prefix> <count>
 # compare <name> <command with the bridge>...
 compare() {
   local name=$1 a m k n; shift
-  for a in arm64 x86_64; do for m in full thin threads; do
-    k=$m; [ $m = threads ] && k=full
-    n=2; [ $m = full ] && n=1
+  for a in arm64 x86_64; do for m in full thin threads old; do
+    k=full; [ $m = thin ] && k=thin
+    n=1; case $m in thin | threads) n=2 ;; esac
     CLIENT_SYMBOLS=1 direct $m direct-$a-$m a-$a-$k.o b-$a-$k.o > direct.txt || die "libLTO.so cannot link the test files"
     CLIENT_SYMBOLS=1 "$@" $m "$name-$a-$m" a-$a-$k.o b-$a-$k.o > "$name.txt"
     ok "$name: $a, $m: the same objects" same direct-$a-$m "$name-$a-$m" $n

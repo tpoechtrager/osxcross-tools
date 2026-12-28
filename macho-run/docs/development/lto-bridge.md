@@ -1,6 +1,7 @@
 # The libLTO bridge
 
-Apple's `ld` loads `@rpath/libLTO.dylib` and calls the C interface of LLVM's libLTO. The bridge in  
+Apple's `ld` loads `@rpath/libLTO.dylib` and calls the C interface of LLVM's libLTO, and so do `ld-classic` and the  
+tools of cctools. The bridge in  
 [src/lto-bridge](../../src/lto-bridge) is a small Mach-O library with these functions. It passes the calls to a  
 program of the host that has loaded the host's own `libLTO.so`. [Xcode's clang and ld](../using/xcode-tools.md#link-time-optimization-with-another-clang)  
 describes how to use it.

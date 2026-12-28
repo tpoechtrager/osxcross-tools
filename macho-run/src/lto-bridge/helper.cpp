@@ -30,6 +30,11 @@ typedef void (*DiagnosticHandler)(int severity, const char* text, void* context)
   F(bool, lto_module_has_objc_category, (const void*, size_t))                                          \
   F(Handle, lto_module_create_in_local_context, (const void*, size_t, const char*))                     \
   F(Handle, lto_module_create_in_codegen_context, (const void*, size_t, const char*, Handle))           \
+  F(Handle, lto_module_create_from_memory, (const void*, size_t))                                       \
+  F(Handle, lto_module_create_from_memory_with_path, (const void*, size_t, const char*))                \
+  F(bool, lto_module_is_object_file_in_memory, (const void*, size_t))                                   \
+  F(bool, lto_module_is_object_file_in_memory_for_target, (const void*, size_t, const char*))           \
+  F(bool, lto_module_get_macho_cputype, (Handle, unsigned*, unsigned*))                                 \
   F(void, lto_module_dispose, (Handle))                                                                 \
   F(const char*, lto_module_get_target_triple, (Handle))                                                \
   F(bool, lto_module_is_thinlto, (Handle))                                                              \
@@ -39,6 +44,13 @@ typedef void (*DiagnosticHandler)(int severity, const char* text, void* context)
   F(unsigned, lto_module_get_num_asm_undef_symbols, (Handle))                                           \
   F(const char*, lto_module_get_asm_undef_symbol_name, (Handle, unsigned))                              \
   F(Handle, lto_codegen_create_in_local_context, ())                                                    \
+  F(Handle, lto_codegen_create, ())                                                                     \
+  F(void, lto_codegen_dispose, (Handle))                                                                \
+  F(void, lto_codegen_debug_options, (Handle, const char*))                                             \
+  F(void, lto_codegen_set_assembler_path, (Handle, const char*))                                        \
+  F(void, lto_codegen_set_module, (Handle, Handle))                                                     \
+  F(void, lto_codegen_set_should_internalize, (Handle, bool))                                           \
+  F(const void*, lto_codegen_compile, (Handle, size_t*))                                                \
   F(void, lto_codegen_set_diagnostic_handler, (Handle, DiagnosticHandler, void*))                       \
   F(void, lto_codegen_add_must_preserve_symbol, (Handle, const char*))                                  \
   F(bool, lto_codegen_add_module, (Handle, Handle))                                                     \
@@ -59,6 +71,7 @@ typedef void (*DiagnosticHandler)(int severity, const char* text, void* context)
   F(void, thinlto_set_generated_objects_dir, (Handle, const char*))                                     \
   F(void, thinlto_codegen_set_cache_dir, (Handle, const char*))                                         \
   F(void, thinlto_codegen_set_codegen_only, (Handle, bool))                                             \
+  F(void, thinlto_codegen_disable_codegen, (Handle, bool))                                              \
   F(void, thinlto_codegen_set_cache_pruning_interval, (Handle, int))                                    \
   F(void, thinlto_codegen_set_final_cache_size_relative_to_available_space, (Handle, unsigned))         \
   F(void, thinlto_codegen_set_cache_entry_expiration, (Handle, unsigned))                               \
@@ -237,15 +250,32 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
       m.unmap();
       return true;
     }
+    case OpIsObject: {
+      const char* triple = ltoGetString(&in, nullptr);
+      Memory m = takeBuffer();
+      ltoPutNumber(&out, triple ? lto_module_is_object_file_in_memory_for_target(m.data, m.size, triple)
+                                : lto_module_is_object_file_in_memory(m.data, m.size));
+      m.unmap();
+      return true;
+    }
 
     case OpModuleCreate: {
+      uint64_t kind = ltoGetNumber(&in);
       const char* path = ltoGetString(&in, nullptr);
       uint64_t id = ltoGetNumber(&in);
       Object* cg = id ? findObject(OpCgCreate, id) : nullptr;
       DiagnosticScope scope(cg, &c);
       Memory m = takeBuffer();
-      Handle h = cg ? lto_module_create_in_codegen_context(m.data, m.size, path, cg->handle)
-                    : lto_module_create_in_local_context(m.data, m.size, path);
+      Handle h = nullptr;
+      switch (kind) {
+        case ModuleLocal: h = lto_module_create_in_local_context(m.data, m.size, path); break;
+        case ModuleInCodeGen:
+          h = lto_module_create_in_codegen_context(m.data, m.size, path, cg ? cg->handle : nullptr);
+          break;
+        case ModuleGlobal: h = lto_module_create_from_memory(m.data, m.size); break;
+        case ModuleGlobalWithPath: h = lto_module_create_from_memory_with_path(m.data, m.size, path); break;
+        default: protocolError("unknown kind of module");
+      }
       if (!h) {
         m.unmap();
         return failLto();
@@ -253,6 +283,10 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
       ltoPutNumber(&out, addObject(OpModuleCreate, h, m));
       ltoPutString(&out, lto_module_get_target_triple(h));
       ltoPutNumber(&out, lto_module_is_thinlto(h));
+      unsigned cpu = 0, subtype = 0;
+      ltoPutNumber(&out, lto_module_get_macho_cputype(h, &cpu, &subtype));
+      ltoPutNumber(&out, cpu);
+      ltoPutNumber(&out, subtype);
       unsigned n = lto_module_get_num_symbols(h);
       ltoPutNumber(&out, n);
       for (unsigned i = 0; i < n; i++) {
@@ -277,7 +311,7 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
     }
 
     case OpCgCreate: {
-      Handle h = lto_codegen_create_in_local_context();
+      Handle h = ltoGetNumber(&in) ? lto_codegen_create_in_local_context() : lto_codegen_create();
       if (!h)
         return failLto();
       ltoPutNumber(&out, addObject(OpCgCreate, h));
@@ -295,6 +329,16 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
       thinlto_debug_options(l.items.data(), (int)l.items.size());
       return true;
     }
+  }
+
+  if (op == OpCgDispose) {
+    uint64_t id = ltoGetNumber(&in);
+    Object* o = findObject(OpCgCreate, id);
+    lto_codegen_dispose(o->handle);
+    std::lock_guard<std::mutex> guard(objectsLock);
+    objects.erase(id);
+    delete o;
+    return true;
   }
 
   if (op >= OpCgDiagnostics && op <= OpCgCompile) {
@@ -316,12 +360,18 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
         lto_codegen_debug_options_array(cg, l.items.data(), (int)l.items.size());
         return true;
       }
+      case OpCgOptionText: lto_codegen_debug_options(cg, ltoGetString(&in, nullptr)); return true;
+      case OpCgAssembler: lto_codegen_set_assembler_path(cg, ltoGetString(&in, nullptr)); return true;
+      case OpCgSetModule:
+        lto_codegen_set_module(cg, findObject(OpModuleCreate, ltoGetNumber(&in))->handle);
+        return true;
+      case OpCgInternalize: lto_codegen_set_should_internalize(cg, ltoGetNumber(&in)); return true;
       case OpCgUselists: lto_codegen_set_should_embed_uselists(cg, ltoGetNumber(&in)); return true;
       case OpCgWriteMerged: return !lto_codegen_write_merged_modules(cg, ltoGetString(&in, nullptr)) || failLto();
       case OpCgOptimize: return !lto_codegen_optimize(cg) || failLto();
       case OpCgCompile: {
         size_t size = 0;
-        const void* data = lto_codegen_compile_optimized(cg, &size);
+        const void* data = ltoGetNumber(&in) ? lto_codegen_compile(cg, &size) : lto_codegen_compile_optimized(cg, &size);
         return data ? sendObject(data, size) : failLto();
       }
     }
@@ -358,6 +408,7 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
       case OpThinObjectsDir: thinlto_set_generated_objects_dir(cg, ltoGetString(&in, nullptr)); return true;
       case OpThinCacheDir: thinlto_codegen_set_cache_dir(cg, ltoGetString(&in, nullptr)); return true;
       case OpThinCodegenOnly: thinlto_codegen_set_codegen_only(cg, ltoGetNumber(&in)); return true;
+      case OpThinNoCodegen: thinlto_codegen_disable_codegen(cg, ltoGetNumber(&in)); return true;
       case OpThinCachePruning: thinlto_codegen_set_cache_pruning_interval(cg, (int)ltoGetNumber(&in)); return true;
       case OpThinCacheSize:
         thinlto_codegen_set_final_cache_size_relative_to_available_space(cg, (unsigned)ltoGetNumber(&in));

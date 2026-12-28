@@ -1,5 +1,6 @@
-// Links bitcode with a libLTO: client <libLTO> full|thin|threads <output prefix> <bitcode>...
-// The objects are written to <output prefix>.<number>. "threads" runs one full LTO per file, all at the same time.
+// Links bitcode with a libLTO: client <libLTO> full|thin|threads|old <output prefix> <bitcode>...
+// The objects are written to <output prefix>.<number>. "threads" runs one full LTO per file, all at the same time;
+// "old" is full LTO with the functions that ld-classic uses.
 // run.sh compares the objects of the bridge with those of the libLTO.so of the host, and sets the CLIENT_ variables.
 #include <dlfcn.h>
 #include <pthread.h>
@@ -163,6 +164,37 @@ static void thin(char** files, int count) {
     printf("%s\n", F(const char*, thinlto_module_get_object_file, void*, unsigned)(cg, i));
 }
 
+static void old(char** files, int count) {
+  void* cg = F(void*, lto_codegen_create, void)();
+  for (int i = 0; i < count; i++) {
+    size_t size;
+    char* data = readFile(files[i], &size);
+    unsigned cpu = 0, subtype = 0;
+    printf("bitcode %d, for arm64 %d, a part of it %d\n",
+           F(bool, lto_module_is_object_file_in_memory, const void*, size_t)(data, size),
+           F(bool, lto_module_is_object_file_in_memory_for_target, const void*, size_t, const char*)(data, size, "arm64"),
+           F(bool, lto_module_is_object_file_in_memory, const void*, size_t)(data + 64, size - 64));
+    void* m = i ? F(void*, lto_module_create_from_memory, const void*, size_t)(data, size)
+                : F(void*, lto_module_create_from_memory_with_path, const void*, size_t, const char*)(data, size, files[i]);
+    check(m, "lto_module_create_from_memory");
+    check(!F(bool, lto_module_get_macho_cputype, void*, unsigned*, unsigned*)(m, &cpu, &subtype), "cputype");
+    printf("CPU %x %x\n", cpu, subtype);
+    preserve(m, addFull, cg);
+    if (i)
+      check(!F(bool, lto_codegen_add_module, void*, void*)(cg, m), "lto_codegen_add_module");
+    else
+      F(void, lto_codegen_set_module, void*, void*)(cg, m);
+  }
+  F(void, lto_codegen_set_assembler_path, void*, const char*)(cg, "/usr/bin/as");
+  F(void, lto_codegen_set_should_internalize, void*, bool)(cg, true);
+  F(void, lto_codegen_debug_options, void*, const char*)(cg, "-disable-preinline");
+  size_t size;
+  const void* object = F(const void*, lto_codegen_compile, void*, size_t*)(cg, &size);
+  check(object, "lto_codegen_compile");
+  writeFile(0, object, size);
+  F(void, lto_codegen_dispose, void*)(cg);
+}
+
 static char** threadFiles;
 static void* fullThread(void* number) {
   full(threadFiles + (long)number, 1, (int)(long)number);
@@ -186,6 +218,8 @@ int main(int argc, char** argv) {
   }
   if (!strcmp(argv[2], "thin")) {
     thin(argv + 4, argc - 4);
+  } else if (!strcmp(argv[2], "old")) {
+    old(argv + 4, argc - 4);
   } else if (!strcmp(argv[2], "threads")) {
     pthread_t t[64];
     threadFiles = argv + 4;

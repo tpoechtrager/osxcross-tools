@@ -1,4 +1,5 @@
-// libLTO.dylib for Apple's ld: the functions of the C interface of libLTO that ld uses. Each call goes to lto-helper, a
+// libLTO.dylib for Apple's ld: the functions of the C interface of libLTO that ld, ld-classic and the
+// tools of cctools use. Each call goes to lto-helper, a
 // program of the host next to this library, which has loaded the libLTO.so named by MACHO_RUN_LIBLTO. So the linker can
 // read the bitcode of any Clang of the host.
 //
@@ -36,7 +37,8 @@ typedef struct Module {
   uint64_t id;
   char* reply; // the strings below point into it
   const char* triple;
-  bool thin;
+  bool thin, hasCpu;
+  unsigned cpu, cpuSubtype;
   unsigned symbolCount, undefCount;
   struct Symbol {
     const char* name;
@@ -428,11 +430,29 @@ API bool lto_module_has_objc_category(const void* data, size_t size) {
   return yes;
 }
 
-// ---- modules ----
-
-static Module* moduleCreate(const void* data, size_t size, const char* path, CodeGen* cg) {
+// TRIPLE is null for any target.
+static bool isObject(const void* data, size_t size, const char* triple) {
   struct LtoOut out = {0};
   Reply r;
+  ltoPutString(&out, triple);
+  if (!call(OpIsObject, &out, data, size, NULL, &r))
+    return false;
+  bool yes = ltoGetNumber(&r.read);
+  free(r.data);
+  return yes;
+}
+
+API bool lto_module_is_object_file_in_memory(const void* data, size_t size) { return isObject(data, size, NULL); }
+API bool lto_module_is_object_file_in_memory_for_target(const void* data, size_t size, const char* triple) {
+  return isObject(data, size, triple ? triple : "");
+}
+
+// ---- modules ----
+
+static Module* moduleCreate(uint64_t kind, const void* data, size_t size, const char* path, CodeGen* cg) {
+  struct LtoOut out = {0};
+  Reply r;
+  ltoPutNumber(&out, kind);
   ltoPutString(&out, path);
   ltoPutNumber(&out, cg ? cg->id : 0);
   if (!call(OpModuleCreate, &out, data, size, cg, &r))
@@ -442,6 +462,9 @@ static Module* moduleCreate(const void* data, size_t size, const char* path, Cod
   m->id = ltoGetNumber(&r.read);
   m->triple = ltoGetString(&r.read, NULL);
   m->thin = ltoGetNumber(&r.read);
+  m->hasCpu = !ltoGetNumber(&r.read);
+  m->cpu = (unsigned)ltoGetNumber(&r.read);
+  m->cpuSubtype = (unsigned)ltoGetNumber(&r.read);
   m->symbolCount = (unsigned)ltoGetNumber(&r.read);
   m->symbols = calloc(m->symbolCount + 1, sizeof *m->symbols);
   for (unsigned i = 0; i < m->symbolCount; i++) {
@@ -456,11 +479,19 @@ static Module* moduleCreate(const void* data, size_t size, const char* path, Cod
 }
 
 API Module* lto_module_create_in_local_context(const void* data, size_t size, const char* path) {
-  return moduleCreate(data, size, path, NULL);
+  return moduleCreate(ModuleLocal, data, size, path, NULL);
 }
 
 API Module* lto_module_create_in_codegen_context(const void* data, size_t size, const char* path, CodeGen* cg) {
-  return moduleCreate(data, size, path, cg);
+  return moduleCreate(ModuleInCodeGen, data, size, path, cg);
+}
+
+API Module* lto_module_create_from_memory(const void* data, size_t size) {
+  return moduleCreate(ModuleGlobal, data, size, NULL, NULL);
+}
+
+API Module* lto_module_create_from_memory_with_path(const void* data, size_t size, const char* path) {
+  return moduleCreate(ModuleGlobalWithPath, data, size, path, NULL);
 }
 
 API void lto_module_dispose(Module* m) {
@@ -476,6 +507,13 @@ API void lto_module_dispose(Module* m) {
 }
 
 API const char* lto_module_get_target_triple(Module* m) { return m->triple; }
+API bool lto_module_get_macho_cputype(Module* m, unsigned* cpu, unsigned* subtype) {
+  if (!m->hasCpu)
+    return true;
+  *cpu = m->cpu;
+  *subtype = m->cpuSubtype;
+  return false;
+}
 API bool lto_module_is_thinlto(Module* m) { return m->thin; }
 API unsigned lto_module_get_num_symbols(Module* m) { return m->symbolCount; }
 API const char* lto_module_get_symbol_name(Module* m, unsigned i) {
@@ -491,9 +529,11 @@ API const char* lto_module_get_asm_undef_symbol_name(Module* m, unsigned i) {
 
 // ---- the code generator of full LTO ----
 
-API CodeGen* lto_codegen_create_in_local_context(void) {
+static CodeGen* cgCreate(bool local) {
+  struct LtoOut out = {0};
   Reply r;
-  if (!call(OpCgCreate, NULL, NULL, 0, NULL, &r))
+  ltoPutNumber(&out, local);
+  if (!call(OpCgCreate, &out, NULL, 0, NULL, &r))
     return NULL;
   CodeGen* cg = calloc(1, sizeof *cg);
   cg->id = ltoGetNumber(&r.read);
@@ -501,6 +541,9 @@ API CodeGen* lto_codegen_create_in_local_context(void) {
   free(r.data);
   return cg;
 }
+
+API CodeGen* lto_codegen_create_in_local_context(void) { return cgCreate(true); }
+API CodeGen* lto_codegen_create(void) { return cgCreate(false); }
 
 // A call that begins with the code generator, after the names that were collected for it.
 static bool cgCall(CodeGen* cg, uint32_t op, struct LtoOut* rest, Reply* reply) {
@@ -516,6 +559,22 @@ static bool cgCall(CodeGen* cg, uint32_t op, struct LtoOut* rest, Reply* reply) 
     return false;
   }
   return call(op, &out, NULL, 0, cg, reply);
+}
+
+static void unmapObject(CodeGen* cg) {
+  if (cg->object)
+    munmap(cg->object, cg->objectSize ? cg->objectSize : 1);
+  cg->object = NULL;
+}
+
+API void lto_codegen_dispose(CodeGen* cg) {
+  if (!cg)
+    return;
+  cgCall(cg, OpCgDispose, NULL, NULL);
+  unmapObject(cg);
+  pthread_mutex_destroy(&cg->lock);
+  free(cg->preserve.out.data);
+  free(cg);
 }
 
 API void lto_codegen_set_diagnostic_handler(CodeGen* cg, DiagnosticHandler handler, void* context) {
@@ -555,6 +614,34 @@ API void lto_codegen_debug_options_array(CodeGen* cg, const char* const* options
     fatal();
 }
 
+API void lto_codegen_debug_options(CodeGen* cg, const char* options) {
+  struct LtoOut out = {0};
+  ltoPutString(&out, options);
+  if (!cgCall(cg, OpCgOptionText, &out, NULL))
+    fatal();
+}
+
+API void lto_codegen_set_assembler_path(CodeGen* cg, const char* path) {
+  struct LtoOut out = {0};
+  putPath(&out, path);
+  if (!cgCall(cg, OpCgAssembler, &out, NULL))
+    fatal();
+}
+
+API void lto_codegen_set_module(CodeGen* cg, Module* m) {
+  struct LtoOut out = {0};
+  ltoPutNumber(&out, m->id);
+  if (!cgCall(cg, OpCgSetModule, &out, NULL))
+    fatal();
+}
+
+API void lto_codegen_set_should_internalize(CodeGen* cg, bool internalize) {
+  struct LtoOut out = {0};
+  ltoPutNumber(&out, internalize);
+  if (!cgCall(cg, OpCgInternalize, &out, NULL))
+    fatal();
+}
+
 API void lto_codegen_set_should_embed_uselists(CodeGen* cg, bool embed) {
   struct LtoOut out = {0};
   ltoPutNumber(&out, embed);
@@ -570,18 +657,22 @@ API bool lto_codegen_write_merged_modules(CodeGen* cg, const char* path) {
 
 API bool lto_codegen_optimize(CodeGen* cg) { return !cgCall(cg, OpCgOptimize, NULL, NULL); }
 
-API const void* lto_codegen_compile_optimized(CodeGen* cg, size_t* size) {
+static const void* cgCompile(CodeGen* cg, bool optimize, size_t* size) {
+  struct LtoOut out = {0};
   Reply r;
   *size = 0;
-  if (!cgCall(cg, OpCgCompile, NULL, &r))
+  ltoPutNumber(&out, optimize);
+  if (!cgCall(cg, OpCgCompile, &out, &r))
     return NULL;
   // The object belongs to the code generator and is valid until the next compilation.
-  if (cg->object)
-    munmap(cg->object, cg->objectSize ? cg->objectSize : 1);
+  unmapObject(cg);
   cg->object = mapObject(&r, &cg->objectSize);
   *size = cg->object ? cg->objectSize : 0;
   return cg->object;
 }
+
+API const void* lto_codegen_compile_optimized(CodeGen* cg, size_t* size) { return cgCompile(cg, false, size); }
+API const void* lto_codegen_compile(CodeGen* cg, size_t* size) { return cgCompile(cg, true, size); }
 
 // ---- the code generator of ThinLTO ----
 
@@ -646,6 +737,7 @@ API void thinlto_codegen_set_cpu(ThinCodeGen* cg, const char* cpu) {
 }
 
 API void thinlto_codegen_set_codegen_only(ThinCodeGen* cg, bool only) { thinNumber(cg, OpThinCodegenOnly, only); }
+API void thinlto_codegen_disable_codegen(ThinCodeGen* cg, bool disable) { thinNumber(cg, OpThinNoCodegen, disable); }
 API void thinlto_codegen_set_savetemps_dir(ThinCodeGen* cg, const char* dir) { thinPath(cg, OpThinSaveTemps, dir); }
 API void thinlto_set_generated_objects_dir(ThinCodeGen* cg, const char* dir) { thinPath(cg, OpThinObjectsDir, dir); }
 API void thinlto_codegen_set_cache_dir(ThinCodeGen* cg, const char* dir) { thinPath(cg, OpThinCacheDir, dir); }

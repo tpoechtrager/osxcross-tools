@@ -102,8 +102,8 @@ DYLD_LIBRARY_PATH=$PWD/build/lto-bridge ./macho-run "$TC/bin/ld" -arch arm64 \
 - `ld -v` prints the version of the LLVM in use.
 - Bitcode of Apple's `clang` for `arm64` needs Apple's libLTO: LLVM 23 does not know its method of stack probing and  
   ends with "Unsupported stack probing method".
-- The bridge has the functions that `ld` and `libtool` of Xcode 26.6 use. `ld-classic` and the tools of cctools,  
-  such as `nm-classic` and `lipo`, use others as well and do not work with bitcode and the bridge.
+- The bridge has the functions that `ld`, `ld-classic`, `libtool` and the tools of cctools in Xcode 26.6 use for  
+  bitcode. It has no disassembler: use Apple's libLTO for `otool-classic -tV`.
 
 [The libLTO bridge](../development/lto-bridge.md) describes how it works.
 

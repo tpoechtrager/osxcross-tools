@@ -32,18 +32,19 @@ enum LtoOp {
   // Sent by the helper during a call; the bridge answers with an empty OpDiagnostic.
   OpDiagnostic, // severity, text
 
-  // The contents of the next OpHasObjcCategory, OpModuleCreate or OpThinAddModule of the same connection.
+  // The contents of the next OpHasObjcCategory, OpIsObject, OpModuleCreate or OpThinAddModule of the same connection.
   OpBuffer, // size -> descriptor
 
   OpApiVersion,     // -> number
   OpVersion,        // -> string
   OpRuntimeSymbols, // -> list
   OpHasObjcCategory, // -> number
+  OpIsObject,        // target triple or null -> number
 
-  OpModuleCreate, // path, code generator or 0 -> see moduleCreate in bridge.c
+  OpModuleCreate, // kind (LtoModuleKind), path, code generator or 0 -> see moduleCreate in bridge.c
   OpModuleDispose, // module
 
-  OpCgCreate,
+  OpCgCreate, // whether it gets a context of its own
   OpCgDiagnostics, // cg
   OpCgPreserve,    // cg, list
   OpCgAddModule,   // cg, module
@@ -53,7 +54,12 @@ enum LtoOp {
   OpCgUselists,    // cg, number
   OpCgWriteMerged, // cg, path
   OpCgOptimize,    // cg
-  OpCgCompile,     // cg -> size, descriptor
+  OpCgOptionText,  // cg, string
+  OpCgAssembler,   // cg, path
+  OpCgSetModule,   // cg, module
+  OpCgInternalize, // cg, number
+  OpCgDispose,     // cg
+  OpCgCompile,     // cg, whether it also optimizes -> size, descriptor
 
   OpThinCreate,
   OpThinAddModule,    // cg, identifier
@@ -65,6 +71,7 @@ enum LtoOp {
   OpThinObjectsDir,   // cg, path
   OpThinCacheDir,     // cg, path
   OpThinCodegenOnly,  // cg, number
+  OpThinNoCodegen,    // cg, number
   OpThinCachePruning, // cg, number
   OpThinCacheSize,    // cg, number
   OpThinCacheExpiry,  // cg, number
@@ -72,6 +79,9 @@ enum LtoOp {
   OpThinProcess,      // cg -> number of objects, list of object files
   OpThinObject,       // cg, index -> size, descriptor
 };
+
+// The function that creates a module. They differ in the context of LLVM.
+enum LtoModuleKind { ModuleLocal, ModuleInCodeGen, ModuleGlobal, ModuleGlobalWithPath };
 
 struct LtoHeader {
   uint32_t op;
