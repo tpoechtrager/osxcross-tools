@@ -91,7 +91,8 @@ It needs `pidfd_open` (Linux 5.3). Without it, and with several green threads, `
 The child gets a loader and a helper of its own, but the parent still manages the address space:
 
 - System calls that change mappings, such as `mmap`, run in the parent.  
-  The calling thread of the parent waits for the child and handles them in the meantime.
+  The calling thread of the parent waits for the child and handles them in the meantime.  
+  It answers when the helper of the parent has applied the change, so other threads can use the memory at once.
 - Other threads of the parent go on and can change mappings too.  
   A counter in shared memory tells the child to update its helper.
 - Addresses that are freed during this time are only used again if no other address is free.

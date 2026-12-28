@@ -50,7 +50,8 @@ enum MappingOp : uint64_t {
   PatchText = 17, // address, size: text in which the helper may replace instructions; prot: the area for its stubs,
                   // with the size of the area in units of 64 KB in the low 12 bits
   InsnCounts = 18, // the descriptor of the memory for InsnCounters
-  FileAgain = 19 // address, size: pages of the shared file mapping that has the page before them (see showFileAgain)
+  FileAgain = 19, // address, size: pages of the shared file mapping that has the page before them (see showFileAgain)
+  Confirm = 20    // the helper answers with TrapApplied: all operations up to this one are applied
 };
 
 // The kind of a message of the helper after the register block.
@@ -63,7 +64,8 @@ enum TrapKind : uint64_t {
   TrapThreadExit = 2,
   TrapFault = 3,
   TrapStop = 4,
-  TrapForked = 5
+  TrapForked = 5,
+  TrapApplied = 6 // the answer to Confirm
 };
 
 // The record of a thread in the memory shared with the helper (struct shared in native-runner/helper.c); the register
@@ -546,6 +548,7 @@ private:
 
   // The pending mapping changes, then the registers: the helper continues the program unless GO is false.
   void sendBlock(Chan& c, bool go = true);
+  bool applyOps(Chan& ch);
 
   std::vector<uint64_t> stateOf(const std::vector<uint64_t>& regs) const;
   void changeState(std::vector<uint64_t>& regs, const std::vector<uint64_t>& v) const;

@@ -23,7 +23,8 @@
  *                     17 (aarch64) instructions in the text at address, size may be replaced (patch-aarch64.h), with
  *                     stubs in the free area whose address is in the protection: its low 12 bits are the size in
  *                     units of 64 KB, 18 (aarch64) the next descriptor is the memory for the counters of that,
- *                     19 the pages at address, size show the shared file mapping that the page before them has.
+ *                     19 the pages at address, size show the shared file mapping that the page before them has,
+ *                     20 answer with kind 6 when everything up to here is applied.
  *                     run = 1 ends the message series: continue the program with this register block.
  *   helper -> loader: the register block (system call number in the slot of the architecture), then a u64 kind
  *                     (0: system call, 1: the time slice ended or the loader interrupted the program with SIGALRM,
@@ -31,6 +32,7 @@
  *                     wants it stopped), four u64: the signal, si_code, si_addr and the access
  *                     (1 read, 2 write, 0 not known) of a fault, and the u64 thread id of the sending thread in the
  *                     host. Kind 5 answers operation 14: the first of the four u64 is the pid or a negative errno.
+ *                     Kind 6 answers operation 20.
  * A fault of the program (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) goes to the loader, which may answer with the
  * registers of a signal handler of the program. A fault of the helper's own code ends the helper with the signal.
  * On aarch64 the handler of SIGILL first tries to execute the instruction itself (emulate-aarch64.h) and then to
@@ -584,6 +586,12 @@ static int getmsg(struct hthr* t) {
       sc(NR_close, life, 0, 0, 0, 0, 0);
       t->out.kind = 5;
       t->out.fsig = (u64)(long long)r;
+      wr(t, &t->out, sizeof t->out);
+      continue;
+    }
+
+    if (op[0] == 20) {
+      t->out.kind = 6;
       wr(t, &t->out, sizeof t->out);
       continue;
     }

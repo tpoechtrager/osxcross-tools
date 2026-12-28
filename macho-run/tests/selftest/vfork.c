@@ -505,6 +505,82 @@ static void mapped_by_thread(void) {
   pthread_join(t, NULL);
 }
 
+/* The child changes mappings and hands the address to a thread of the parent that waits for it without a system call: the
+   change must be in the parent by then. */
+static char* given;
+static int wrong;
+static void* user(void* arg) {
+  char* m;
+  for (;;) {
+    while (!(m = __atomic_load_n(&given, __ATOMIC_ACQUIRE)))
+      ;
+    if (m == MAP_FAILED)
+      return arg;
+    if (!wrong && m[70000] != 'C')
+      wrong = m[0];
+    m[70001] = 'P';
+    __atomic_store_n(&given, NULL, __ATOMIC_RELEASE);
+  }
+}
+
+/* The byte at M names the step in a failure. */
+static void give(char* m, char step) {
+  m[0] = step;
+  m[70000] = 'C';
+  __atomic_store_n(&given, m, __ATOMIC_RELEASE);
+  while (__atomic_load_n(&given, __ATOMIC_ACQUIRE))
+    ;
+  if (m[70001] != 'P')
+    _exit(10 + step);
+}
+
+static void mapped_by_child(void) {
+  enum { Size = 2 << 20, Rounds = 200 };
+  pthread_t t;
+  char name[] = "/tmp/vfork-mapped-XXXXXX";
+  int fd = mkstemp(name);
+  if (shares() != 1) {
+    close(fd);
+    unlink(name);
+    return;
+  }
+  CHECK(fd >= 0 && unlink(name) == 0);
+  for (int i = 0; i < Size; i += 1 << 16) {
+    static char x[1 << 16];
+    memset(x, 'F', sizeof x);
+    CHECK(write(fd, x, sizeof x) == sizeof x);
+  }
+  given = NULL;
+  CHECK(pthread_create(&t, NULL, user, NULL) == 0);
+  pid_t pid = vfork();
+  if (pid == 0) {
+    for (int i = 0; i < Rounds; i++) {
+      char* m = mmap(NULL, Size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+      if (m == MAP_FAILED)
+        _exit(1);
+      give(m, 1);
+      if (mmap(m, Size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) != m || m[70000])
+        _exit(2);
+      give(m, 2);
+      if (mprotect(m, Size, PROT_NONE) || mprotect(m, Size, PROT_READ | PROT_WRITE))
+        _exit(3);
+      give(m, 3);
+      munmap(m, Size);
+      m = mmap(NULL, Size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+      if (m == MAP_FAILED || m[70000] != 'F')
+        _exit(4);
+      give(m, 4); /* the first write gives the program a copy of the pages */
+      munmap(m, Size);
+    }
+    _exit(0);
+  }
+  CHECK_EXIT(pid, 0);
+  __atomic_store_n(&given, MAP_FAILED, __ATOMIC_RELEASE);
+  pthread_join(t, NULL);
+  CHECK(wrong == 0);
+  close(fd);
+}
+
 static void* volatile handed[64];
 static int both;
 
@@ -631,6 +707,7 @@ int main(int argc, char** argv) {
   others_run();
   killed_by_thread();
   mapped_by_thread();
+  mapped_by_child();
   allocated_by_both();
   for (long i = 0; i < 6; i++)
     CHECK(pthread_create(&t[i], NULL, many, (void*)(i + 1)) == 0);

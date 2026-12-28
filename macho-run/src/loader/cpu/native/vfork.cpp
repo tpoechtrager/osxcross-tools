@@ -5,7 +5,8 @@
 // Both processes must have the same mappings: the child may use memory that another thread of the parent has mapped, and
 // an allocator that maps memory in the child leaves the address in the memory of the parent. Only the parent changes
 // mappings. The child sends it such system calls over a socket, the waiting thread runs them, and the child repeats the
-// changes that the parent has made. A counter in shared memory tells the child that other threads have made some.
+// changes that the parent has made. The child gets its answer when the helper of the parent has applied the change. A
+// counter in shared memory tells the child that other threads have made some.
 #ifdef __linux__
 #include "native.h"
 #include "support/fds.h"
@@ -222,9 +223,28 @@ void NativeCpu::wakeVforks() {
   }
 }
 
+// Sends the operations and waits until the helper has applied them. Other threads of the parent can use the memory as soon
+// as the child has its answer, and their accesses do not wait for the helper thread of CH. False: the helper has ended, or
+// the time is over.
+bool NativeCpu::applyOps(Chan& ch) {
+  if (!real || ops.empty()) { // without real threads the helper applies them before any other thread runs
+    sendBlock(ch, false);
+    return true;
+  }
+
+  const std::vector<uint64_t> regs = ch.regs;
+  uint64_t kind = 0;
+  ops.push_back({Confirm, 0, 0, 0, -1, false, nullptr, false});
+  sendBlock(ch, false);
+  const bool ok = recvBlock(ch, limitOf(ch), kind) == Received && kind == TrapApplied;
+  ch.regs = regs;
+  return ok;
+}
+
 bool NativeCpu::answer(Chan& ch, Vfork& v, const Request& q, int fd) {
   Reply last = {};
   int ranges = -1;
+  bool applied = true;
   last.last = true;
 
   while (real && ch.held() && !ended) { // another thread copies the memory for a fork, or has suspended this one
@@ -245,11 +265,11 @@ bool NativeCpu::answer(Chan& ch, Vfork& v, const Request& q, int fd) {
 
     std::copy(ch.regs.begin(), ch.regs.end(), last.regs);
     ch.regs = own;
-    sendBlock(ch, false); // the helper of this process first
+    applied = applyOps(ch);
   } else if (q.kind == Request::Promote) {
     promote(q.regs[0], q.regs[1]);
     promoteLazy(q.regs[0], q.regs[1]);
-    sendBlock(ch, false);
+    applied = applyOps(ch);
   } else if (q.kind == Request::Ranges) {
     std::vector<uint64_t> words = handler->saveRanges();
     size_t n = words.size() * sizeof(uint64_t);
@@ -261,6 +281,10 @@ bool NativeCpu::answer(Chan& ch, Vfork& v, const Request& q, int fd) {
       close(ranges);
       ranges = -1;
     }
+  }
+
+  if (!applied) {
+    return false; // the next receive on the channel reports why
   }
 
   std::vector<Op> changes;
