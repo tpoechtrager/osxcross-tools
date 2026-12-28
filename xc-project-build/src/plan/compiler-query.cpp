@@ -134,6 +134,14 @@ bool rejectsLinkerOption(const LinkQuery &link, const std::string &option,
   return isRejected(answer.output, option);
 }
 
+bool rejectsObjectLinking(const LinkQuery &link, std::string &error) {
+  const Answer answer =
+      ask(link, {"-nostdlib", "-Wl,-r", "-Wl,-v", "-o", "/dev/null"});
+  error = answer.error;
+  return answer.output.find("`-r' is not yet implemented") !=
+         std::string::npos;
+}
+
 bool hasArchitectures(const std::string &path,
                       const std::vector<std::string> &archs) {
   // Many targets have the same libraries.

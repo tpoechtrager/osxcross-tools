@@ -154,3 +154,21 @@ TEST("programs: a change of the program builds again") {
   CHECK_EQ(run("tool", dir, {"CC=" + second}).exitCode, 0);
   CHECK_EQ(countRuns("second"), before);
 }
+
+TEST("programs: a linker that cannot write object files fails the step") {
+  // As the compiler of a toolchain with ld64.lld.
+  const std::string ld = ut::tmpDir() + "/programs/lld-clang";
+  REQUIRE(ut::writeFile(ld,
+                        "#!/bin/sh\ncase \"$*\" in *-Wl,-r*) echo \"ld64.lld: "
+                        "warning: Option \\`-r' is not yet implemented.\" >&2;"
+                        " exit 1;; esac\nexec '" +
+                            harness::makeFakeToolchain() +
+                            "/xcrun' clang \"$@\"\n",
+                        0755));
+  const std::string dir = harness::copyProject("object-file");
+  const ut::RunResult result =
+      run("object-file", dir, {"-target", "mylib", "LD=" + ld});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out,
+                 "error: the linker cannot write an object file (-r)");
+}

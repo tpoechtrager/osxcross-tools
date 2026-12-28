@@ -210,3 +210,30 @@ TEST("platform filters count for the platform that a target is built for") {
   CHECK_CONTAINS(macos.out, "multi.c");
   CHECK_NOT_CONTAINS(macos.out, "single.c");
 }
+
+TEST("-dry-run of an object file links with -r") {
+  const ut::RunResult result = runIn(
+      "object-file", {"-dry-run", "-target", "use", "-arch", "arm64"});
+  CHECK_EQ(result.exitCode, 0);
+  const size_t link = result.out.find(" -r -isysroot ");
+  REQUIRE(link != std::string::npos);
+  const std::string command = result.out.substr(
+      link, result.out.find('\n', link) - link);
+  CHECK_CONTAINS(command, " -nostdlib -keep_private_externs ");
+  CHECK_CONTAINS(command, "/mylib.o");
+  CHECK(command.find(" -L") == std::string::npos);
+  CHECK(command.find("-dead_strip") == std::string::npos);
+  // The tool that depends on it has it in its list of objects.
+  CHECK_CONTAINS(result.out, "/build/Release/mylib.o");
+}
+
+TEST("-showBuildSettings of an object file for iOS") {
+  const ut::RunResult result = runIn(
+      "object-file", {"-showBuildSettings", "-target", "mylib", "-sdk",
+                      "iphoneos"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "    DEAD_CODE_STRIPPING = NO\n");
+  CHECK_CONTAINS(result.out, "    EXECUTABLE_NAME = mylib.o\n");
+  CHECK_CONTAINS(result.out, "    SKIP_INSTALL = YES\n");
+  CHECK_CONTAINS(result.out, "    CODE_SIGNING_ALLOWED = NO\n");
+}

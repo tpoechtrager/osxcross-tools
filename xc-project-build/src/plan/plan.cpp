@@ -1768,6 +1768,11 @@ struct Planner {
                                      error))
       step.error = "cannot ask the linker which options it takes: " + error;
 
+    if (context.queryTools && machOType == "mh_object" &&
+        rejectsObjectLinking(getLinkQuery(linker, archTable, arch), error))
+      step.error = "the linker cannot write an object file (-r); ld64.lld "
+                   "does not support it, the ld64 of cctools does";
+
     addLinkInputs(archTable, inputs);
     const std::string infoSection = getInfoSectionPath(archTable);
 

@@ -238,3 +238,19 @@ TEST("installsrc refuses a scheme and a destination it cannot use") {
   CHECK_EQ(result.exitCode, 70);
   CHECK_CONTAINS(result.err, "** INSTALL SOURCE FAILED **");
 }
+
+TEST("install strips an object file and does not install or sign it") {
+  const std::string dir = harness::copyProject("object-file");
+  const ut::RunResult result = install(dir, {"-target", "use", "install"});
+  CHECK_EQ(result.exitCode, 0);
+
+  // As Xcode 27.3: not installed although INSTALL_PATH is $(HOME)/Objects.
+  const std::string product = dir + "/obj/UninstalledProducts/macosx/mylib.o";
+  CHECK(util::isRegularFile(product));
+  CHECK_EQ(getLink(dir + "/sym/Release/mylib.o"),
+           "../../obj/UninstalledProducts/macosx/mylib.o");
+  CHECK(util::isRegularFile(dir + "/dst/usr/local/bin/use"));
+  CHECK_CONTAINS(harness::readToolLog("strip"),
+                 "strip -D -S " + product + "\n");
+  CHECK(harness::readToolLog("codesign").find("mylib.o") == std::string::npos);
+}

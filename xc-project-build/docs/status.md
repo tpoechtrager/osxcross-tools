@@ -65,11 +65,12 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | Framework, static framework | ✅ | |
 | Dynamic library | ✅ | |
 | Static library | ✅ | LLVM's `libtool` rejects `EXPORTED_SYMBOLS_FILE` and `UNEXPORTED_SYMBOLS_FILE` |
+| Object file | ⚠️ | Needs the `ld64` of cctools, `ld64.lld` cannot write object files |
 | Bundle | ✅ | |
 | Aggregate target | ✅ | |
 | App extension, ExtensionKit extension, XPC service | ✅ | |
 | System, driver and kernel extension | ❌ | The build stops with an error |
-| watchOS 2 watch app, iMessage app, App Clip, object file | ❌ | The same |
+| watchOS 2 watch app, iMessage app, App Clip | ❌ | The same |
 | Unit test bundle | ⚠️ | Built, not run. Needs `XCTest.framework`, which is not in the SDK; give it with `FRAMEWORK_SEARCH_PATHS`. |
 | UI test bundle | ❌ | The build stops with an error |
 | External build system (legacy target) | ✅ | The command runs, also for `clean` |

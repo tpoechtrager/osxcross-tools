@@ -45,6 +45,11 @@ std::string findRuntimeLibrary(const LinkQuery &link, const std::string &name,
 bool rejectsLinkerOption(const LinkQuery &link, const std::string &option,
                          std::string &error);
 
+// Whether the linker cannot write an object file, as ld64.lld, which only
+// warns about -r and links an executable. False, with error, if the compiler
+// cannot start.
+bool rejectsObjectLinking(const LinkQuery &link, std::string &error);
+
 // True if the file is Mach-O and has all of these architectures.
 bool hasArchitectures(const std::string &path,
                       const std::vector<std::string> &archs);

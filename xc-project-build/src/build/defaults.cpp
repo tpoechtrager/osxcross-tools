@@ -268,6 +268,25 @@ const Default StaticLibraryDefaults[] = {
     {"CLANG_ENABLE_MODULE_DEBUGGING", "NO"},
 };
 
+const Default ObjectFileDefaults[] = {
+    {"CODE_SIGNING_ALLOWED", "NO"},
+    {"MACH_O_TYPE", "mh_object"},
+    {"PACKAGE_TYPE", "com.apple.package-type.mach-o-objfile"},
+    {"EXECUTABLE_SUFFIX", ".o"},
+    {"EXECUTABLE_EXTENSION", "o"},
+    {"INSTALL_PATH", "$(HOME)/Objects"},
+    // Not installed, even with an INSTALL_PATH.
+    {"SKIP_INSTALL", "YES"},
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
+    {"KEEP_PRIVATE_EXTERNS", "YES"},
+    {"LINK_WITH_STANDARD_LIBRARIES", "NO"},
+    {"PUBLIC_HEADERS_FOLDER_PATH", "/usr/local/include"},
+    {"PRIVATE_HEADERS_FOLDER_PATH", "/usr/local/include"},
+    {"STRIP_STYLE", "debugging"},
+    // Also for iOS, where other products are dead stripped.
+    {"DEAD_CODE_STRIPPING", "NO"},
+};
+
 const Default DynamicLibraryDefaults[] = {
     // Measured for dynamic libraries; frameworks have no such defaults.
     {"DYLIB_COMPATIBILITY_VERSION", "1"},
@@ -400,6 +419,8 @@ const ProductType ProductTypes[] = {
      DEFAULTS(ToolDefaults)},
     {"com.apple.product-type.library.static", false, false, false,
      DEFAULTS(StaticLibraryDefaults)},
+    {"com.apple.product-type.objfile", false, false, false,
+     DEFAULTS(ObjectFileDefaults)},
     {"com.apple.product-type.library.dynamic", false, false, true,
      DEFAULTS(DynamicLibraryDefaults)},
     {"com.apple.product-type.framework", true, true, true,
