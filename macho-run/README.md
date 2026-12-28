@@ -36,7 +36,7 @@ The loader accepts thin and universal binaries for these architectures.
 - 64-bit `ARM`: `arm64`, `arm64e` and `arm64_32` (32-bit pointers)
 - Intel: `i386` and `x86_64`
 
-All of these architectures can run natively with a compatible CPU and kernel.  
+All of these architectures can run natively with a compatible CPU and Linux kernel.  
 Native `arm64` execution needs an `aarch64` CPU (ARMv8.0 or later). ARMv8.4 or later is [recommended](docs/using/native-mode.md#cpu-requirements).
 
 Examples of programs that run in `macho-run` include
