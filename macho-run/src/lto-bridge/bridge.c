@@ -90,6 +90,7 @@ static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER; // of the variables be
 static int gMain = -1;                                    // the first connection
 static int gState;                                        // 0: not started, 1: runs, -1: gone or cannot start
 static pid_t gPid;
+static pid_t gOwner; // the process that started the helper
 static Connection* gIdle;
 static char* gStartError;
 
@@ -97,10 +98,18 @@ static pthread_mutex_t gErrorLock = PTHREAD_MUTEX_INITIALIZER;
 static const char* gLastError = "";
 static __thread const char* tLastError;
 
+// A child of fork shares the sockets with its parent and must not use them. It must not take a lock either: a thread
+// that it does not have may hold it.
+static bool forked(void) { return gOwner && getpid() != gOwner; }
+
+#define FORKED "lto-helper belongs to the parent process: libLTO does not work after fork"
+
 // The interface does not say how long a message is valid, so none is freed. There are few.
 static void setError(const char* text) {
   const char* copy = strdup(text ? text : "unknown error");
   tLastError = copy;
+  if (forked())
+    return;
   pthread_mutex_lock(&gErrorLock);
   gLastError = copy;
   pthread_mutex_unlock(&gErrorLock);
@@ -203,8 +212,13 @@ static void helperGone(void) {
 // Takes an idle connection or asks for a new one. Starts the helper at the first call.
 static Connection* acquire(void) {
   Connection* c = NULL;
+  if (forked()) {
+    setError(FORKED);
+    return NULL;
+  }
   pthread_mutex_lock(&gLock);
   if (!gState) {
+    gOwner = getpid();
     gStartError = startHelper();
     gState = gStartError ? -1 : 1;
   }
@@ -273,6 +287,11 @@ static bool exchange(Connection** pc, uint32_t op, const struct LtoOut* out, Cod
     if (cg && cg->handler)
       cg->handler(severity, text ? text : "", cg->context);
     free(data);
+    if (forked()) { // in the handler
+      setError(FORKED);
+      *pc = NULL;
+      return false;
+    }
     if (ltoSend(c->fd, OpDiagnostic, 0, NULL, -1))
       goto gone;
   }
@@ -328,6 +347,8 @@ static bool call(uint32_t op, struct LtoOut* out, const void* buffer, size_t siz
 }
 
 static void addName(pthread_mutex_t* lock, Names* names, const char* name, size_t size) {
+  if (forked())
+    return;
   pthread_mutex_lock(lock);
   ltoPutBytes(&names->out, name, size);
   names->count++;
@@ -336,6 +357,8 @@ static void addName(pthread_mutex_t* lock, Names* names, const char* name, size_
 
 static bool sendNames(pthread_mutex_t* lock, Names* names, uint32_t op, uint64_t id) {
   bool ok = true;
+  if (forked())
+    return ok; // the call that follows fails
   pthread_mutex_lock(lock);
   if (names->count) {
     struct LtoOut out = {0};
@@ -385,6 +408,8 @@ static void* mapObject(Reply* r, size_t* size) {
 API const char* lto_get_error_message(void) {
   if (tLastError)
     return tLastError;
+  if (forked())
+    return gLastError;
   pthread_mutex_lock(&gErrorLock);
   const char* e = gLastError;
   pthread_mutex_unlock(&gErrorLock);
@@ -404,6 +429,8 @@ API const char* lto_get_version(void) {
   static const char* version;
   static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
   Reply r;
+  if (forked())
+    return version ? version : "unknown (libLTO is not available)";
   pthread_mutex_lock(&lock);
   if (!version) {
     if (call(OpVersion, NULL, NULL, 0, NULL, &r))
@@ -420,6 +447,10 @@ API const char* const* lto_runtime_lib_symbols_list(size_t* size) {
   static size_t count;
   static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
   Reply r;
+  if (forked()) {
+    setError(FORKED);
+    fatal();
+  }
   pthread_mutex_lock(&lock);
   if (!list) {
     if (!call(OpRuntimeSymbols, NULL, NULL, 0, NULL, &r))
@@ -825,6 +856,12 @@ API ObjectBuffer thinlto_module_get_object(ThinCodeGen* cg, unsigned i) {
   ObjectBuffer none = {NULL, 0};
   if (i >= cg->objectCount)
     return none;
+  if (forked()) {
+    if (cg->objects[i].Buffer)
+      return cg->objects[i];
+    setError(FORKED);
+    fatal();
+  }
   pthread_mutex_lock(&cg->lock);
   if (!cg->objects[i].Buffer) {
     struct LtoOut out = {0};
