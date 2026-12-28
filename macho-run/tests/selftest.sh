@@ -1233,6 +1233,27 @@ if [ $REAL = 1 ] && [ "$(nproc)" -ge 4 ]; then
   fi
 fi
 }
+libstdcxx_check() {
+# libstdc++ of the armv6 runtime (LIBCXX=1). Its headers and the stub are those of the SDK, or, without them, the headers
+# that the runtime was built with and its dylib.
+[ $MACHO_RUN_ARCH = armv6 ] && [ -f "$RT/libstdc++.6.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return 0
+local opt x rc inc=(-isystem "$SDK/usr/include/c++/4.2.1") lib=-lstdc++.6
+if [ ! -d "$SDK/usr/include/c++/4.2.1" ]; then
+  # cxxabi.h is among the files of libsupc++.
+  inc=(-isystem "$(ls -d "$TMPDIR"/libstdcxx-*/include/c++/4.2.1 | tail -1)" -idirafter "$RT/libstdcxx/supc++")
+  lib=$RT/libstdc++.6.dylib
+fi
+for opt in -O0 -O2; do
+  x=$OUT/libstdcxx$opt
+  rm -f "$x"
+  "$CLANG_REF" --driver-mode=g++ $opt -std=gnu++98 -marm -nostdinc++ -nostdlib++ "${inc[@]}" -fuse-ld="$LD" \
+    "$TS/libstdcxx.cpp" "$lib" -lgcc_s.1 -o "$x" > "$x.ld.log" 2>&1
+  n=$((n+1))
+  if [ ! -x "$x" ]; then echo "FAIL libstdcxx $opt: does not build"; fail=$((fail+1)); continue; fi
+  "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$x" > "$x.out" 2> "$x.err"; rc=$?
+  [ $rc = 0 ] || { echo "FAIL libstdcxx $opt: exit $rc: $(grep FAIL "$x.out" | tr '\n' ' ')$(tail -1 "$x.err")"; fail=$((fail+1)); }
+done
+}
 cxx_threads_check() {
 # Threads with libc++ (LIBCXX=1): std::thread, mutex and condition variable, exceptions and statics in several threads.
 # The test uses thread_local, which armv6, armv7 and armv7s do not have.
@@ -1839,6 +1860,7 @@ if [ -z "$MACHO_RUN_ONLY" ] || [[ fork-symbols =~ $MACHO_RUN_ONLY ]]; then fork_
 if [ -z "$MACHO_RUN_ONLY" ] || [[ exec-e2big =~ $MACHO_RUN_ONLY ]]; then exec_stack_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ mem-backings =~ $MACHO_RUN_ONLY ]]; then backings_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ thr-parallel =~ $MACHO_RUN_ONLY ]]; then parallel_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ libstdcxx =~ $MACHO_RUN_ONLY ]]; then libstdcxx_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-cxx =~ $MACHO_RUN_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ dlfcn =~ $MACHO_RUN_ONLY ]]; then dlfcn_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ preflight =~ $MACHO_RUN_ONLY ]]; then preflight_check; fi
@@ -2200,6 +2222,7 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     fi
   done
 fi
+[ -z "$MACHO_RUN_ONLY" ] && libstdcxx_check
 [ -z "$MACHO_RUN_ONLY" ] && cxx_threads_check
 [ -z "$MACHO_RUN_ONLY" ] && dlfcn_check
 [ -z "$MACHO_RUN_ONLY" ] && preflight_check
