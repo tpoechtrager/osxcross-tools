@@ -41,8 +41,6 @@ typedef void (*DiagnosticHandler)(int severity, const char* text, void* context)
   F(unsigned, lto_module_get_num_symbols, (Handle))                                                     \
   F(const char*, lto_module_get_symbol_name, (Handle, unsigned))                                        \
   F(int, lto_module_get_symbol_attribute, (Handle, unsigned))                                           \
-  F(unsigned, lto_module_get_num_asm_undef_symbols, (Handle))                                           \
-  F(const char*, lto_module_get_asm_undef_symbol_name, (Handle, unsigned))                              \
   F(Handle, lto_codegen_create_in_local_context, ())                                                    \
   F(Handle, lto_codegen_create, ())                                                                     \
   F(void, lto_codegen_dispose, (Handle))                                                                \
@@ -82,8 +80,14 @@ typedef void (*DiagnosticHandler)(int severity, const char* text, void* context)
   F(unsigned, thinlto_module_get_num_object_files, (Handle))                                            \
   F(const char*, thinlto_module_get_object_file, (Handle, unsigned))
 
+// LLVM 21 added these. Without them, modules have no symbols that inline assembly refers to.
+#define OPTIONAL_FUNCTIONS(F)                                \
+  F(unsigned, lto_module_get_num_asm_undef_symbols, (Handle)) \
+  F(const char*, lto_module_get_asm_undef_symbol_name, (Handle, unsigned))
+
 #define DECLARE(result, name, arguments) result(*name) arguments;
 FUNCTIONS(DECLARE)
+OPTIONAL_FUNCTIONS(DECLARE)
 #undef DECLARE
 
 // Returns an error message, or an empty string.
@@ -99,6 +103,9 @@ std::string loadLibrary() {
   if (!(name = (decltype(name))dlsym(lib, #name))) \
     return std::string("MACHO_RUN_LIBLTO: ") + path + " has no " #name;
   FUNCTIONS(LOAD)
+#undef LOAD
+#define LOAD(result, name, arguments) name = (decltype(name))dlsym(lib, #name);
+  OPTIONAL_FUNCTIONS(LOAD)
 #undef LOAD
   return "";
 }
@@ -293,7 +300,7 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
         ltoPutNumber(&out, (uint64_t)lto_module_get_symbol_attribute(h, i));
         ltoPutString(&out, lto_module_get_symbol_name(h, i));
       }
-      n = lto_module_get_num_asm_undef_symbols(h);
+      n = lto_module_get_num_asm_undef_symbols ? lto_module_get_num_asm_undef_symbols(h) : 0;
       ltoPutNumber(&out, n);
       for (unsigned i = 0; i < n; i++)
         ltoPutString(&out, lto_module_get_asm_undef_symbol_name(h, i));
