@@ -214,6 +214,7 @@ build::Request getProjectRequest(const build::Request &request) {
   build::Request own = request;
   own.catalyst = false;
   own.macSDK.clear();
+  own.companionSDK.clear();
   own.overrides.erase(
       std::remove_if(own.overrides.begin(), own.overrides.end(),
                      [](const std::pair<std::string, std::string> &setting) {
@@ -503,6 +504,27 @@ bool selectTargets(const Options &options,
   return true;
 }
 
+namespace {
+
+// The SDK of the other system of a pair of an iOS and a watch app, for the
+// same kind of destination, "" for other platforms.
+std::string getCompanionSDK(const std::string &platform) {
+  static const std::pair<const char *, const char *> Pairs[] = {
+      {"iphoneos", "watchos"}, {"iphonesimulator", "watchsimulator"}};
+
+  for (const auto &pair : Pairs) {
+    if (platform == pair.first)
+      return pair.second;
+
+    if (platform == pair.second)
+      return pair.first;
+  }
+
+  return std::string();
+}
+
+} // unnamed namespace
+
 bool applyDestination(const std::string &destination, Selection &selection,
                       std::string &error) {
   std::vector<std::pair<std::string, std::string>> keys;
@@ -626,11 +648,16 @@ bool applyDestination(const std::string &destination, Selection &selection,
                         return getMacSupport(selected, project).native;
                       });
 
-      if (hasMacTarget)
+      if (hasMacTarget) {
         selection.request.macSDK = found.canonicalName;
-      else
+      } else {
+        // -sdk and SDKROOT= count for all targets.
+        if (getGivenSDK(selection) == NO_SDK)
+          selection.request.companionSDK = getCompanionSDK(platform.name);
+
         selection.request.overrides.push_back(
             std::make_pair("SDKROOT", found.canonicalName));
+      }
     }
 
     // A scheme builds the active architecture of a destination; a generic

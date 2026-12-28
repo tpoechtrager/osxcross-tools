@@ -84,6 +84,10 @@ struct Request {
   // their SDKROOT: platform=macOS with a scheme that has targets of both. An
   // SDKROOT in the overrides goes first.
   std::string macSDK;
+  // The SDK of watchOS or iOS, the other one than that of the -destination:
+  // the targets of that system, which cannot build for the destination, are
+  // built with it (an iOS app with a watch app).
+  std::string companionSDK;
   // The default of COLOR_DIAGNOSTICS (extension): Apple's xcodebuild has
   // NO also on a terminal, this one YES there.
   bool colorDiagnostics;

@@ -460,10 +460,57 @@ getProducts(const project::Project &project, const build::Request &request,
   return products;
 }
 
+// Whether the target itself has SDKROOT = auto, which the SDKROOT of the
+// destination in the request hides.
+bool hasAutoSDK(const graph::Node &node, const build::Request &request) {
+  build::Request own = request;
+  own.macSDK.clear();
+  own.companionSDK.clear();
+  own.overrides.erase(
+      std::remove_if(own.overrides.begin(), own.overrides.end(),
+                     [](const std::pair<std::string, std::string> &setting) {
+                       return setting.first == "SDKROOT";
+                     }),
+      own.overrides.end());
+
+  build::TargetSettings settings;
+  std::string error;
+
+  return build::makeSettings(*node.project, *node.target, own, settings,
+                             error) &&
+         settings.table.get("SDKROOT") == "auto";
+}
+
+// A library cannot be linked by targets for watchOS and by targets for another
+// platform at once: there is one build of each target, where Xcode makes one
+// for each platform. False after printing an error.
+bool checkWatchLibrary(const graph::Node &node, const std::string &platform,
+                       const std::map<std::string, std::string> &clients) {
+  const std::string &type = node.target->productType;
+
+  if (!util::startsWith(type, "com.apple.product-type.library.") &&
+      !util::startsWith(type, "com.apple.product-type.framework"))
+    return true;
+
+  for (const auto &client : clients) {
+    if (util::startsWith(client.first, "watch") ==
+        util::startsWith(platform, "watch"))
+      continue;
+
+    printError("target '" + node.target->name + "' is built for " + platform +
+               " and cannot be used by the targets for " + client.first +
+               " that depend on it. A target is built for one platform only; "
+               "use a separate library target for each platform.");
+    return false;
+  }
+
+  return true;
+}
+
 // The request and the settings of each node of the graph. A dependency with
-// ALLOW_TARGET_PLATFORM_SPECIALIZATION = YES is built for the platform of
-// the targets that depend on it if it supports that platform, as Apple
-// documents for this setting. Targets that depend on it from several
+// ALLOW_TARGET_PLATFORM_SPECIALIZATION = YES or SDKROOT = auto is built for
+// the platform of the targets that depend on it if it supports that platform
+// (measured with Xcode 27.3 for auto). Targets that depend on it from several
 // platforms would need several builds of it; it keeps its own platform
 // then. False after printing an error.
 bool makeNodeSettings(const graph::Graph &targetGraph,
@@ -495,9 +542,10 @@ bool makeNodeSettings(const graph::Graph &targetGraph,
 
     bool specialize = false;
 
-    if (settings.table.get("ALLOW_TARGET_PLATFORM_SPECIALIZATION") ==
-            "YES" &&
-        clients.size() == 1 && clients.begin()->first != platform) {
+    if (clients.size() == 1 && clients.begin()->first != platform &&
+        (settings.table.get("ALLOW_TARGET_PLATFORM_SPECIALIZATION") ==
+             "YES" ||
+         hasAutoSDK(node, request))) {
       for (const std::string &each : settings::splitList(
                settings.table.get("SUPPORTED_PLATFORMS")))
         specialize |= each == clients.begin()->first;
@@ -514,6 +562,9 @@ bool makeNodeSettings(const graph::Graph &targetGraph,
         return false;
       }
     }
+
+    if (!checkWatchLibrary(node, settings.table.get("PLATFORM_NAME"), clients))
+      return false;
 
     for (size_t dependency : node.dependencies)
       clientSDKs[dependency][settings.table.get("PLATFORM_NAME")] =

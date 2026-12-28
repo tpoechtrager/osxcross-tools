@@ -85,7 +85,11 @@ TEST("info: -showsdks lists the SDKs of each platform") {
   // The SDKs of the test have no DisplayName; the name takes 30 columns.
   const std::string name(30, ' ');
   CHECK_EQ(result.out, "iOS SDKs:\n\t" + name + "\t-sdk iphoneos26.5\n\n"
-                       "macOS SDKs:\n\t" + name + "\t-sdk macosx26.5\n\n");
+                       "macOS SDKs:\n\t" + name + "\t-sdk macosx26.5\n\n"
+                       "watchOS SDKs:\n\t" + name +
+                       "\t-sdk watchos26.5\n\n"
+                       "watchOS Simulator SDKs:\n\t" + name +
+                       "\t-sdk watchsimulator26.5\n\n");
 
   result = runWithSDKs({"-showsdks", "-json"});
   CHECK_EQ(result.exitCode, 0);

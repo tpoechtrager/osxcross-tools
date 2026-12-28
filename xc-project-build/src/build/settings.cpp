@@ -520,7 +520,7 @@ std::string getDerivedDataName(const std::string &path) {
 
 namespace {
 
-// makeSettings() without request.macSDK.
+// makeSettings() without request.macSDK and request.companionSDK.
 bool makeOwnSettings(const project::Project &project,
                      const project::Target &target, const Request &request,
                      TargetSettings &result, std::string &error) {
@@ -669,9 +669,55 @@ bool supportsMacOS(const settings::Table &table) {
              platforms.end();
 }
 
+namespace {
+
+// Whether the target is one of the system of request.companionSDK: its own
+// SDKROOT is one of that system, and it cannot build for the SDKROOT of the
+// destination, which is the last override.
+bool isCompanion(const project::Project &project,
+                 const project::Target &target, const Request &request) {
+  std::string destination;
+  Request own = request;
+  own.overrides.clear();
+
+  for (const auto &setting : request.overrides) {
+    if (setting.first == "SDKROOT")
+      destination = setting.second;
+    else
+      own.overrides.push_back(setting);
+  }
+
+  TargetSettings settings;
+  std::string error;
+  sdk::SDK found;
+
+  if (!makeOwnSettings(project, target, own, settings, error) ||
+      !sdk::findSDK(destination, found, error))
+    return false;
+
+  const std::vector<std::string> platforms =
+      settings::splitList(settings.table.get("SUPPORTED_PLATFORMS"));
+  const bool watch = util::startsWith(request.companionSDK, "watch");
+
+  return util::startsWith(settings.table.get("PLATFORM_NAME"),
+                          watch ? "watch" : "iphone") &&
+         std::find(platforms.begin(), platforms.end(),
+                   found.platform->name) == platforms.end();
+}
+
+} // unnamed namespace
+
 bool makeSettings(const project::Project &project,
                   const project::Target &target, const Request &request,
                   TargetSettings &result, std::string &error) {
+  if (!request.companionSDK.empty() && isCompanion(project, target, request)) {
+    Request companion = request;
+    companion.companionSDK.clear();
+    companion.overrides.push_back(
+        std::make_pair("SDKROOT", request.companionSDK));
+    return makeOwnSettings(project, target, companion, result, error);
+  }
+
   if (!makeOwnSettings(project, target, request, result, error))
     return false;
 

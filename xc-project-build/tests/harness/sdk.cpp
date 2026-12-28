@@ -21,11 +21,15 @@ namespace harness {
 
 std::string fakeSDKPath(const std::string &platform) {
   return ut::tmpDir() + "/sdks/" +
-         (platform == "iphoneos" ? "iPhoneOS26.5.sdk" : "MacOSX26.5.sdk");
+         (platform == "iphoneos"         ? "iPhoneOS26.5.sdk"
+          : platform == "watchos"        ? "WatchOS26.5.sdk"
+          : platform == "watchsimulator" ? "WatchSimulator26.5.sdk"
+                                         : "MacOSX26.5.sdk");
 }
 
 std::string makeFakeSDKs() {
-  for (const char *platform : {"macosx", "iphoneos"}) {
+  for (const char *platform :
+       {"macosx", "iphoneos", "watchos", "watchsimulator"}) {
     // The macOS SDK has the Mac Catalyst entries, with a few versions of
     // the SDK of Xcode 27.3.
     const std::string catalyst =
@@ -64,6 +68,12 @@ std::string makeFakeSDKs() {
                             " ;;\n"
                             "iphoneos|iphoneos26.5) echo " +
                             fakeSDKPath("iphoneos") +
+                            " ;;\n"
+                            "watchos|watchos26.5) echo " +
+                            fakeSDKPath("watchos") +
+                            " ;;\n"
+                            "watchsimulator|watchsimulator26.5) echo " +
+                            fakeSDKPath("watchsimulator") +
                             " ;;\n"
                             "*) exit 1 ;;\n"
                             "esac\n",
