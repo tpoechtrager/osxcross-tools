@@ -18,6 +18,9 @@
 #define MRUN_DIRECT_YIELD 2 /* long f(void): sched_yield of Linux */
 #define MRUN_DIRECT_PID 3   /* not a function: the address of an int with the process id, for getpid */
 
+#define MRUN_DIRECT_CALL 4  /* the way of the system call stubs to the loader, with a calling convention of its own:
+                               native-runner/helper-x86_64.S. Not for calls that end or start a thread or a process. */
+
 /* The end of the main thread's stack (Machine::buildStack). */
 #define MRUN_STACK_TOP 0x70000000
 

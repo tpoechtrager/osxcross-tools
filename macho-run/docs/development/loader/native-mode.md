@@ -6,6 +6,7 @@ See [Native mode](../../using/native-mode.md) in the user guide for its options 
 - [Selecting the mode](#selecting-the-mode)
 - [The native helper](#the-native-helper)
 - [Protocol](#protocol)
+- [File calls](#file-calls)
 - [Changing mappings](#changing-mappings)
 - [Emulated instructions](#emulated-instructions)
 - [Adding an instruction](#adding-an-instruction)
@@ -52,6 +53,7 @@ With real threads on x86_64, the C library calls functions in the image of the h
 - the clock
 - the wake of other threads in the process
 - `sched_yield`
+- `read`, `pread`, `lseek`, `fstat`, `open` and `close`, see [File calls](#file-calls)
 
 The system calls in them raise no signal, because the seccomp filter allows system calls from the image.  
 The C library gets the addresses with `mrun_direct` at startup.  
@@ -84,6 +86,27 @@ The comment at the top of [helper.c](../../../src/native-runner/helper.c) descri
 The operations are listed as `MappingOp` in [native.h](../../../src/loader/cpu/native/native.h).
 
 Change both sides together when you change a message or an operation, and rebuild the helper with `make native`.
+
+## File calls
+
+With real threads on x86_64, `read`, `pread`, `lseek`, `fstat`, `open` and `close` reach the loader without `SIGSYS` and  
+usually without the socket. The program and the loader use the record of the thread in shared memory  
+([direct-call.h](../../../src/native-runner/direct-call.h)):
+
+1. While the loader polls the socket of a thread, it also sets `LISTENING` in the record.
+2. The stub in the C library jumps to `mrun_direct_call` in the helper. If `LISTENING` is set, the function writes the  
+   registers to the record and clears the word. Otherwise it returns to the `syscall` instruction of the stub.
+3. The loader copies the registers and handles the call like any other.
+4. If only the result register has changed, the loader writes the result to the record.  
+   Otherwise it sends the usual messages through the socket, for example for a signal handler or a new mapping.
+5. If the messages come through the socket, or if the answer takes longer than 1500 polls, the function runs into `ud2`.  
+   The `SIGILL` handler of the helper receives the messages. It sends nothing, so the loader never gets a call twice.
+
+The loader stops listening before it sleeps. It clears `LISTENING` with an atomic exchange, as the program does, and the  
+result tells whether a call has come first. In the same way, the program and the loader decide with an atomic operation  
+on `ANSWER` whether a late answer goes through the socket. Nobody sleeps on these words.
+
+With one CPU the loader does not poll, and all calls raise `SIGSYS`.
 
 ## Changing mappings
 

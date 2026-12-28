@@ -646,6 +646,11 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
   }
 
   ch.running = go;
+
+  if (ch.direct && answerDirect(ch, go)) {
+    return;
+  }
+
   std::vector<Op> pending;
   pending.swap(ops);
 
@@ -744,6 +749,12 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
   } while (i < pending.size());
 }
 
+static void cpuRelax() {
+#if defined(__x86_64__)
+  __builtin_ia32_pause();
+#endif
+}
+
 // Polls of a channel before the loader sleeps in poll(). On an x86_64 PC a wake-up costs about 57 us and the
 // polls save it. On the aarch64 phone (Dimensity 9000) they only cost: compiling hello.cpp took 1.33 s without and
 // 1.53 s with 200 polls, so only x86_64 polls. None with one CPU either, where the helper cannot run during them.
@@ -760,8 +771,48 @@ static int spinTries() {
   return tries;
 }
 
-NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& kind) {
+// The program can change its record at any time: only this copy of the registers counts.
+void NativeCpu::takeDirect(Chan& ch) {
+  const DirectAsk* a = directAsk(ch);
+  static_assert(offsetof(DirectAsk, regs) == DIRECT_ASK - DIRECT_LISTENING &&
+                    offsetof(DirectAnswer, result) == DIRECT_RESULT - DIRECT_ANSWER &&
+                    offsetof(DirectAnswer, answered) == DIRECT_ANSWERED - DIRECT_ANSWER &&
+                    offsetof(DirectAnswer, moved) == DIRECT_MOVED - DIRECT_ANSWER,
+                "native-runner/direct-call.h");
+  loadBlock(ch.regs, reinterpret_cast<const uint8_t*>(a->regs));
+  ch.asked = ch.regs;
+  ch.direct = true;
+}
+
+bool NativeCpu::answerDirect(Chan& ch, bool go) {
+  DirectAnswer* a = directAnswer(ch);
+  ch.direct = false;
+
+  if (go && ops.empty()) {
+    const uint64_t result = ch.regs[slots->ret];
+    ch.asked[slots->ret] = result;
+
+    if (ch.regs == ch.asked) {
+      uint32_t wait = DIRECT_WAIT;
+      a->result = result;
+      a->answered++;
+
+      if (__atomic_compare_exchange_n(&a->answer, &wait, DIRECT_DONE, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        return true;
+      }
+
+      a->answered--; // the program waits at the socket by now
+    }
+  }
+
+  a->moved++;
+  __atomic_store_n(&a->answer, DIRECT_SOCKET, __ATOMIC_RELEASE);
+  return false;
+}
+
+NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& kind, bool direct) {
   const size_t rb = (size_t)slots->nregs * slots->wsize;
+  uint32_t* listening = direct && x86 && spinTries() ? &directAsk(ch)->listening : nullptr;
   std::vector<uint8_t> buf(rb + 48);
 
   for (;;) {
@@ -780,14 +831,41 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& 
     // The program usually sends its next system call within a few microseconds. Waking a sleeping process
     // takes several times that.
     ssize_t n = -1;
-    bool again = true;
+    bool again = true, called = false;
+
+    if (listening) {
+      __atomic_store_n(listening, 1, __ATOMIC_RELEASE);
+    }
 
     for (int i = 0; i < spinTries() && again; i++) {
+      if (listening) {
+        for (int j = 0; j < 8 && !called; j++) {
+          called = !__atomic_load_n(listening, __ATOMIC_ACQUIRE);
+          cpuRelax();
+        }
+
+        if (called) {
+          break;
+        }
+      }
+
       n = ::recv(ch.sock, buf.data(), buf.size(), MSG_DONTWAIT);
       // 0 is the end of the channel, unless the helper has sent its last message and closed the socket while this
       // call looked at the queue (the kernel reports the close but not the message). poll() and a recv without
       // MSG_DONTWAIT below see both.
       again = (n < 0 && errno == EAGAIN) || n == 0;
+    }
+
+    // The program and this thread both clear the word: whoever does it first decides how the call comes.
+    if (listening && !called && !__atomic_exchange_n(listening, 0, __ATOMIC_ACQ_REL)) {
+      called = again;
+    }
+
+    if (called) {
+      takeDirect(ch);
+      kind = TrapSyscall;
+      memset(ch.fault, 0, sizeof ch.fault);
+      return Received;
     }
 
     if (again) {
@@ -1188,7 +1266,7 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
     const double deadline = limitOf(ch);
 
     l.unlock();
-    RecvResult rr = recvBlock(ch, deadline, kind);
+    RecvResult rr = recvBlock(ch, deadline, kind, true);
     l.lock();
 
     if (ended) {

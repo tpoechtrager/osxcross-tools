@@ -11,12 +11,14 @@ long (*mrun_direct_clock)(long, long[2]);
 long (*mrun_direct_wake)(volatile void*, long);
 long (*mrun_direct_yield)(void);
 const volatile int* mrun_direct_pid;
+void* mrun_direct_call;
 
 void mrun_direct_init(void) {
   mrun_direct_clock = (long (*)(long, long[2]))mrun_direct(MRUN_DIRECT_CLOCK);
   mrun_direct_wake = (long (*)(volatile void*, long))mrun_direct(MRUN_DIRECT_WAKE);
   mrun_direct_yield = (long (*)(void))mrun_direct(MRUN_DIRECT_YIELD);
   mrun_direct_pid = mrun_direct(MRUN_DIRECT_PID);
+  mrun_direct_call = mrun_direct(MRUN_DIRECT_CALL);
 }
 
 /* The loader sets the value for each process, before the child of fork or vfork runs. */

@@ -14,29 +14,49 @@
   syscall
   ret
   .endm
+// The same, but through a function of the native helper where there is one (mrun_direct_call): it needs no SIGSYS. It gets
+// the address behind the syscall instruction in rcx, and returns there or, when the loader is not ready, two bytes
+// before. The loader recognizes the three instructions from movl to syscall (Signals::afterStubCall).
+  .macro    SYSD name, num
+  .globl    \name
+\name:
+  movq      _mrun_direct_call(%rip), %r11
+  testq     %r11, %r11
+  jnz       1f
+  movl      $\num, %eax
+  movq      %rcx, %r10
+  syscall
+2:
+  ret
+1:
+  movl      $\num, %eax
+  movq      %rcx, %r10
+  leaq      2b(%rip), %rcx
+  jmpq      *%r11
+  .endm
   .macro    SYSW name, num
   SYS       \name, \num
   .endm
   SYS       ___armv7run_exit, 1
-  SYS       _mrun_read, 3
+  SYSD      _mrun_read, 3
   SYS       _mrun_write, 4
   SYS       _mrun_readv, 120
   SYS       _mrun_writev, 121
   SYS       _mrun_map, 197
-  SYS       _mrun_info, 0x1004
-  SYS       _mrun_file_extra, 0x1005
+  SYSD      _mrun_info, 0x1004
+  SYSD      _mrun_file_extra, 0x1005
   SYS       ___armv7run_abort, 0x1000
   SYS       ___armv7run_vm_allocate, 0x1001
   SYS       ___armv7run_vm_deallocate, 0x1002
   SYS       ___armv7run_vm_remap, 0x1003
   SYS       ___armv7run_open, 5
-  SYS       _mrun_close, 6
+  SYSD      _mrun_close, 6
   SYS       _mrun_unlink, 10
   SYS       _mrun_getpid, 20
   SYS       _getppid, 39
-  SYSW      _mrun_lseek, 199
+  SYSD      _mrun_lseek, 199
 
-  SYS       _mrun_open, 0x1006
+  SYSD      _mrun_open, 0x1006
   SYS       _mrun_spawn, 0x1007
   SYS       _mrun_wait, 0x1008
   SYS       _mrun_fork, 0x1009

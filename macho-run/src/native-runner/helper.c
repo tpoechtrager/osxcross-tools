@@ -53,6 +53,7 @@
  * aarch64; rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, rbx, rbp, r12-r15, rflags on x86_64 (64-bit words);
  * eax, ecx, edx, ebx, esi, edi, ebp, esp, eip, eflags on i386 (32-bit words). */
 #include "../macho-runtime/include/mrun-interface.h"
+#include "direct-call.h"
 
 /* helper.ld puts it behind the headers. */
 __attribute__((section(".interface"), used)) static const struct mrun_interface interface_tag = {
@@ -1017,7 +1018,12 @@ static long futex_wait(const reg_t* r, u64 us) {
 
 #if defined(__x86_64__)
 extern char mrun_direct_begin[], mrun_direct_end[];
-extern void mrun_direct_clock(void), mrun_direct_wake(void), mrun_direct_yield(void);
+extern void mrun_direct_clock(void), mrun_direct_wake(void), mrun_direct_yield(void), mrun_direct_call(void);
+extern char mrun_direct_call_return[], mrun_direct_call_moved[];
+_Static_assert(__builtin_offsetof(struct shared, mask) == DIRECT_MASK, "mrun_direct_call");
+_Static_assert(sizeof(struct shared) <= DIRECT_LISTENING, "mrun_direct_call");
+_Static_assert(DIRECT_ASK + sizeof(reg_t[REGS]) <= DIRECT_ANSWER, "mrun_direct_call");
+_Static_assert(DIRECT_MOVED + sizeof(u32) <= SHARED_SIZE - 2 * sizeof(u32), "PROGRAM_PID is behind it");
 #endif
 
 /* Real threads: the calls of the runtime that the helper does itself. Returns 1 when REGS holds the result, 2 when the
@@ -1096,6 +1102,7 @@ static int local_call(struct hthr* t, reg_t* r) {
         [MRUN_DIRECT_WAKE] = mrun_direct_wake,
         [MRUN_DIRECT_YIELD] = mrun_direct_yield,
         [MRUN_DIRECT_PID] = (void*)&PROGRAM_PID,
+        [MRUN_DIRECT_CALL] = mrun_direct_call,
     };
 
     r[S_RET] = r[S_A0] < sizeof functions / sizeof *functions ? (reg_t)(uptr)functions[r[S_A0]] : 0;
@@ -1263,9 +1270,14 @@ static void leave_stub(void* uc) {
  * become those after the return. Most signals for a thread that makes one such call after another arrive there. */
 static int leave_direct(void* uc) {
 #if defined(__x86_64__)
-  enum { rip = 16, rsp = 15 };
+  enum { rcx = 14, rsp = 15, rip = 16 };
   reg_t* r = UC_REGS(uc);
   const reg_t pc = r[rip];
+
+  if (pc == (uptr)mrun_direct_call_return) {
+    r[rip] = r[rcx];
+    return 1;
+  }
 
   if (pc < (uptr)mrun_direct_begin || pc >= (uptr)mrun_direct_end || *(const unsigned char*)pc != 0xc3 /* ret */)
     return 0;
@@ -1361,8 +1373,28 @@ static int do_unaligned(struct hthr* t, u32 insn, void* info, void* uc) {
 }
 #endif
 
+#if defined(__x86_64__)
+/* The ud2 of mrun_direct_call: the loader has the call and answers it through the socket. The answer has all registers.
+ * Nothing is sent here, so the call cannot run twice. */
+static int finish_direct(struct hthr* t, int sig, void* uc) {
+  if (sig != 4 /* SIGILL */ || UC_REGS(uc)[16] != (uptr)mrun_direct_call_moved)
+    return 0;
+  t->cur_uc = uc;
+  t->waited = 0;
+  while (!getmsg(t))
+    ;
+  resume(t, uc);
+  return 1;
+}
+#endif
+
 static void on_fault(int sig, void* info, void* uc) {
   struct hthr* t = ME();
+
+#if defined(__x86_64__)
+  if (finish_direct(t, sig, uc))
+    return;
+#endif
 
 #if defined(__aarch64__)
   uptr pc = UC_REGS(uc)[S_PC];

@@ -1,5 +1,6 @@
 #pragma once
 #include "affinity.h"
+#include "../../../native-runner/direct-call.h"
 #include "cpu/cpu.h"
 #include <atomic>
 #include <condition_variable>
@@ -77,6 +78,18 @@ struct Shared {
   uint32_t held;    // the thread leaves SIGALRM alone inside the C library while this is the number of the last signal
   uint32_t mask;    // the signal mask of the program, which setjmp and longjmp read
   uint32_t unused;
+};
+
+// Parts of the record for a call without SIGSYS and the socket, see native-runner/direct-call.h.
+struct DirectAsk {
+  uint32_t listening, unused;
+  uint64_t regs[18];
+};
+
+struct DirectAnswer {
+  uint32_t answer, unused;
+  uint64_t result;
+  uint32_t answered, moved;
 };
 
 // struct patch_counters in native-runner/patch-aarch64.h.
@@ -350,6 +363,8 @@ private:
     int sock = -1;
     std::vector<uint64_t> regs;
     uint64_t id = 1;       // the number of the guest thread
+    bool direct = false;   // the call that the loader works on came without the socket
+    std::vector<uint64_t> asked; // its registers
     bool started = false;  // the helper thread has sent a message
     uint64_t fault[4] = {}; // TrapFault: Linux signal, si_code, si_addr, access (as Fault::access)
     uint64_t fixed[2] = {}; // pc and address of the last fault that fixFault has handled, and how often in a row
@@ -388,6 +403,14 @@ private:
 
   Shared* record(int number) const {
     return reinterpret_cast<Shared*>(shared + (size_t)number * SharedSize);
+  }
+
+  DirectAsk* directAsk(const Chan& c) const {
+    return reinterpret_cast<DirectAsk*>(reinterpret_cast<uint8_t*>(record(c)) + DIRECT_LISTENING);
+  }
+
+  DirectAnswer* directAnswer(const Chan& c) const {
+    return reinterpret_cast<DirectAnswer*>(reinterpret_cast<uint8_t*>(record(c)) + DIRECT_ANSWER);
   }
 
   Shared* record(const Chan& c) const {
@@ -556,8 +579,12 @@ private:
 
   enum RecvResult { Received, TimedOut, Eof };
 
-  // KIND is how the program stopped. Eof: the helper ended (see helperFailure).
-  RecvResult recvBlock(Chan& c, double deadline, uint64_t& kind);
+  // KIND is how the program stopped. Eof: the helper ended (see helperFailure). DIRECT: also take a call that comes
+  // without the socket.
+  RecvResult recvBlock(Chan& c, double deadline, uint64_t& kind, bool direct = false);
+  void takeDirect(Chan& c);
+  // Ends the exchange of a direct call without the socket if only its result is new.
+  bool answerDirect(Chan& c, bool go);
 
   Fault faultOf(const Chan& c);
   Fail helperFailure();

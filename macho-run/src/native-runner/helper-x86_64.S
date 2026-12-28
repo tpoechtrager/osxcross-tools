@@ -1,4 +1,5 @@
 # Start code of the x86_64 helper (see helper.c). No libc.
+#include "direct-call.h"
   .text
   .p2align  4
   .globl    _start
@@ -17,7 +18,8 @@ mrun_restorer:
 
 # The functions of mrun_direct (mrun-interface.h), called by the C library of the program: system calls that need no
 # SIGSYS, as they are inside the image. They run on the stack of the program, write nothing there and change only the
-# registers that a call may change. Each one ends with the only ret, which leave_direct relies on.
+# registers that a call may change. Each one ends with the only ret, which leave_direct relies on (mrun_direct_call: with
+# the jump at mrun_direct_call_return).
   .globl    mrun_direct_begin, mrun_direct_end, mrun_direct_clock, mrun_direct_wake, mrun_direct_yield
 mrun_direct_begin:
   .p2align  4
@@ -37,6 +39,64 @@ mrun_direct_yield:
   movl      $24, %eax
   syscall
   ret
+
+# A call to the loader (direct-call.h). The stub jumps here with the registers of the call and, in rcx, the address behind
+# its syscall instruction, where that instruction leaves it too: the loader sees what it sees after a SIGSYS. The stack
+# is not used. The record of the thread is at %gs:-8, as mrun_set_tp has said. If the loader does not look at it, the stub
+# makes its system call.
+  .globl    mrun_direct_call, mrun_direct_call_return, mrun_direct_call_moved
+  .p2align  4
+mrun_direct_call:
+  movq      %gs:-8, %r11
+  testq     %r11, %r11
+  jz        4f
+  cmpl      $0, DIRECT_LISTENING-DIRECT_MASK(%r11)
+  je        4f
+  movl      $DIRECT_WAIT, DIRECT_ANSWER-DIRECT_MASK(%r11)
+  movq      %rax, DIRECT_ASK-DIRECT_MASK+0(%r11)
+  movq      %rdi, DIRECT_ASK-DIRECT_MASK+8(%r11)
+  movq      %rsi, DIRECT_ASK-DIRECT_MASK+16(%r11)
+  movq      %rdx, DIRECT_ASK-DIRECT_MASK+24(%r11)
+  movq      %r10, DIRECT_ASK-DIRECT_MASK+32(%r11)
+  movq      %r8, DIRECT_ASK-DIRECT_MASK+40(%r11)
+  movq      %r9, DIRECT_ASK-DIRECT_MASK+48(%r11)
+  movq      %rsp, DIRECT_ASK-DIRECT_MASK+56(%r11)
+  movq      %rcx, DIRECT_ASK-DIRECT_MASK+64(%r11)
+  movq      $0x202, DIRECT_ASK-DIRECT_MASK+72(%r11)
+  movq      %rcx, DIRECT_ASK-DIRECT_MASK+80(%r11)
+  movq      %rbx, DIRECT_ASK-DIRECT_MASK+88(%r11)
+  movq      %rbp, DIRECT_ASK-DIRECT_MASK+96(%r11)
+  movq      %r12, DIRECT_ASK-DIRECT_MASK+104(%r11)
+  movq      %r13, DIRECT_ASK-DIRECT_MASK+112(%r11)
+  movq      %r14, DIRECT_ASK-DIRECT_MASK+120(%r11)
+  movq      %r15, DIRECT_ASK-DIRECT_MASK+128(%r11)
+  movq      $0x202, DIRECT_ASK-DIRECT_MASK+136(%r11)
+  lock btrl $0, DIRECT_LISTENING-DIRECT_MASK(%r11)
+  jnc       4f
+  movl      $1500, %esi
+1:
+  movl      DIRECT_ANSWER-DIRECT_MASK(%r11), %eax
+  testl     %eax, %eax
+  jnz       2f
+  pause
+  decl      %esi
+  jnz       1b
+  movl      $DIRECT_SOCKET, %edx
+  lock cmpxchgl %edx, DIRECT_ANSWER-DIRECT_MASK(%r11)
+  je        3f
+2:
+  cmpl      $DIRECT_DONE, %eax
+  jne       3f
+  movq      DIRECT_RESULT-DIRECT_MASK(%r11), %rax
+mrun_direct_call_return:
+  jmp       *%rcx
+# SIGILL: its handler receives the messages of the loader (on_fault).
+3:
+mrun_direct_call_moved:
+  ud2
+4:
+  leaq      -2(%rcx), %r11    # the syscall instruction of the stub
+  jmp       *%r11
 mrun_direct_end:
 
 # mrun_jump(regs): rdi, rsi, rsp and rip from the block (slots 1, 2, 7, 10), the other registers are cleared.

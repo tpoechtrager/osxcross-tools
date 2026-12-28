@@ -9,6 +9,7 @@ extern long (*mrun_direct_clock)(long kind, long time[2]);
 extern long (*mrun_direct_wake)(volatile void* addr, long n);
 extern long (*mrun_direct_yield)(void);
 extern const volatile int* mrun_direct_pid;
+extern void* mrun_direct_call; /* only for the stubs in sys-x86_64.S */
 #endif
 
 #endif
