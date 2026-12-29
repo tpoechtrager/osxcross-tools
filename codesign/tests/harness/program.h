@@ -26,11 +26,14 @@ namespace harness {
 
 // Runs codesign with the arguments; 'env' adds "NAME=value" entries to a
 // minimal environment.
-// 'input' is written to the standard input.
+// 'input' is written to the standard input. The program is killed after
+// 'timeoutSeconds', which UT_TIMEOUT_FACTOR scales.
 ut::RunResult runCodesign(const std::vector<std::string> &args,
                           const std::vector<std::string> &env =
                               std::vector<std::string>(),
-                          const std::string &input = std::string());
+                          const std::string &input = std::string(),
+                          double timeoutSeconds =
+                              6 * ut::DefaultTimeoutSeconds);
 
 // Copies macho/<name> into the temporary directory as 'as' (default: the
 // name) and returns its path.

@@ -38,6 +38,9 @@ constexpr off_t LargeSize = off_t(3) << 30;
 // Far below LargeSize and above what codesign needs with sanitizers.
 constexpr long MaximumPeakMegaBytes = 600;
 
+// Signing 3 GB takes about a minute on an M1 in a build with sanitizers.
+constexpr double LargeTimeoutSeconds = 60 * ut::DefaultTimeoutSeconds;
+
 // The largest resident memory of a program that this test has run.
 long getPeakMegaBytes() {
   struct rusage usage;
@@ -50,7 +53,8 @@ long getPeakMegaBytes() {
 }
 
 void run(const std::vector<std::string> &args) {
-  const ut::RunResult result = harness::runCodesign(args);
+  const ut::RunResult result =
+      harness::runCodesign(args, {}, "", LargeTimeoutSeconds);
   CHECK_EQ(result.exitCode, 0);
   CHECK(getPeakMegaBytes() < MaximumPeakMegaBytes);
 }
