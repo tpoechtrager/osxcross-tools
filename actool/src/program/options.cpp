@@ -34,6 +34,7 @@ enum Option {
   WARNINGS,
   UI_FRAMEWORK,
   SKIP_UNSUPPORTED,
+  PLIST_LOCALIZATIONS,
   IGNORED,       // without a value
   IGNORED_VALUE, // with one
   BUNDLE_IDENTIFIER,
@@ -68,6 +69,7 @@ const Definition Definitions[] = {
     {"--notices", IGNORED, false},
     {"--ui-framework-family", UI_FRAMEWORK, true},
     {"--skip-unsupported", SKIP_UNSUPPORTED, false},
+    {"--include-partial-info-plist-localizations", PLIST_LOCALIZATIONS, true},
     {"--compress-pngs", IGNORED, false},
     {"--development-region", IGNORED_VALUE, true},
     {"--enable-on-demand-resources", IGNORED_VALUE, true},
@@ -170,6 +172,9 @@ void apply(Option option, const std::string &name, const std::string &value,
     break;
   case SKIP_UNSUPPORTED:
     options.skipUnsupported = true;
+    break;
+  case PLIST_LOCALIZATIONS:
+    options.plistLocalizations = value != "NO";
     break;
   case BUNDLE_IDENTIFIER:
     options.bundleIdentifier = value;

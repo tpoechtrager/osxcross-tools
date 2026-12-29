@@ -280,7 +280,7 @@ void compileCatalogs(const program::Options &options,
       report.add({report::ERRORS, catalogs.front(), "", text, "", ""});
   }
 
-  if (!compiler.locales.empty()) {
+  if (options.plistLocalizations && !compiler.locales.empty()) {
     plist::Value list = plist::makeArray();
     for (const std::string &locale : compiler.locales)
       list.append(plist::makeString(locale));

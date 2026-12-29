@@ -354,6 +354,12 @@ TEST("entries with a locale are stored for that locale") {
   CHECK_CONTAINS(partial, "CFBundleLocalizations");
   CHECK_CONTAINS(partial, "<string>de</string>");
   CHECK_CONTAINS(partial, "<string>fr</string>");
+
+  CHECK_EQ(compile({"--output-partial-info-plist", path("out/partial.plist"),
+                    "--include-partial-info-plist-localizations", "NO"})
+               .status,
+           0);
+  CHECK_NOT_CONTAINS(read("out/partial.plist"), "CFBundleLocalizations");
 }
 
 TEST("an image for a locale, and a data set whose locale is ignored") {

@@ -34,6 +34,8 @@ struct Options {
   std::string appIcon;
   std::vector<std::string> alternateAppIcons;
   bool includeAllAppIcons = false;
+  // CFBundleLocalizations in the partial Info.plist.
+  bool plistLocalizations = true;
   std::string accentColor;
   std::string partialPlist;
   std::string dependencyInfo;
