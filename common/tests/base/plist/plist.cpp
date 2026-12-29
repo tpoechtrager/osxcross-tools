@@ -690,6 +690,61 @@ TEST("the layout of written XML") {
            "</plist>\n");
 }
 
+TEST("written data lines shrink with the level") {
+  // As plutil of macOS 27 writes them: 76 characters less 8 per level, at
+  // most 8 tabs.
+  for (int level : {0, 1, 3, 8, 12}) {
+    plist::Value value = plist::makeData(std::string(70, '\0'));
+
+    for (int i = 0; i < level; ++i) {
+      plist::Value outer = plist::makeArray();
+      outer.append(value);
+      value = outer;
+    }
+
+    const std::string xml = plist::writeXML(value);
+    const size_t tabs = level < 8 ? level : 8;
+    const std::string first =
+        std::string(tabs, '\t') + std::string(76 - 8 * tabs, 'A') + "\n";
+    CHECK_CONTAINS(xml, "<data>\n" + first);
+  }
+}
+
+TEST("written XML has a UID as CoreFoundation writes it") {
+  plist::Value value;
+  value.type = plist::Value::UID;
+  value.string = "7";
+  CHECK_CONTAINS(plist::writeXML(value),
+                 "<dict>\n\t<key>CF$UID</key>\n\t<integer>7</integer>\n"
+                 "</dict>\n");
+}
+
+TEST("written XML sorts keys by their UTF-16 code units") {
+  plist::Value value = plist::makeDict();
+  value.set("\xef\xbc\xa1", plist::makeString("")); // U+FF21
+  value.set("\xf0\x9f\x98\x80", plist::makeString("")); // U+1F600
+  const std::string xml = plist::writeXML(value);
+  CHECK(xml.find("\xf0\x9f\x98\x80") < xml.find("\xef\xbc\xa1"));
+}
+
+TEST("check refuses what a property list cannot hold") {
+  std::string error;
+  CHECK(!plist::check(plist::Value(), plist::XML_FORMAT, error));
+  CHECK(!error.empty());
+  plist::Value dict = plist::makeDict();
+  dict.set("a", plist::makeString(std::string("x\0y", 3)));
+  CHECK(!plist::check(dict, plist::XML_FORMAT, error));
+  CHECK(plist::check(dict, plist::BINARY_FORMAT, error));
+  plist::Value number;
+  number.type = plist::Value::REAL;
+  number.string = "x";
+  CHECK(!plist::check(number, plist::BINARY_FORMAT, error));
+  number.type = plist::Value::DATE;
+  number.string = "2000-01-01";
+  CHECK(!plist::check(number, plist::XML_FORMAT, error));
+  CHECK(plist::check(plist::makeInteger(1), plist::XML_FORMAT, error));
+}
+
 TEST("NUL bytes after an XML property list") {
   // As in __TEXT,__info_plist of dyld of macOS 26, whose 18 entries
   // Apple's codesign -dv counts.

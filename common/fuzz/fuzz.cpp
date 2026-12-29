@@ -911,7 +911,7 @@ FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
   checkResourceSeals(data);
   plist::Value value;
   plist::Loaded loaded;
-  plist::load(std::string(data.begin(), data.end()), loaded);
+  plist::load(std::string(data.begin(), data.end()), true, loaded);
 
   if (plist::parse(std::string(data.begin(), data.end()), value)) {
     plist::Value copy;

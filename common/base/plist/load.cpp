@@ -19,6 +19,7 @@
 
 #include <stddef.h>
 
+#include "common/base/plist/convert.h"
 #include "common/base/plist/openstep.h"
 #include "common/base/util/text.h"
 
@@ -118,7 +119,7 @@ bool isBlank(char c) {
          c == '\v';
 }
 
-bool loadText(const std::string &text, Loaded &loaded) {
+bool loadText(const std::string &text, bool json, Loaded &loaded) {
   size_t start = text.compare(0, 3, "\xef\xbb\xbf") ? 0 : 3;
 
   while (start < text.size() && isBlank(text[start]))
@@ -149,12 +150,24 @@ bool loadText(const std::string &text, Loaded &loaded) {
     return false;
   }
 
-  return parseStrings(text.substr(start), loaded.value, loaded.error);
+  if (parseStrings(text.substr(start), loaded.value, loaded.error))
+    return true;
+
+  if (!json)
+    return false;
+
+  if (parseJSON(text.substr(start), loaded.value, loaded.jsonError)) {
+    loaded.format = JSON_FORMAT;
+    loaded.error.clear();
+    return true;
+  }
+
+  return false;
 }
 
 } // unnamed namespace
 
-bool load(const std::string &data, Loaded &loaded) {
+bool load(const std::string &data, bool json, Loaded &loaded) {
   loaded = Loaded();
 
   if (data.empty()) {
@@ -171,6 +184,7 @@ bool load(const std::string &data, Loaded &loaded) {
     }
 
     removeRepeatedKeys(loaded.value, /*firstWins=*/true);
+    canonicalize(loaded.value);
     return true;
   }
 
@@ -194,10 +208,11 @@ bool load(const std::string &data, Loaded &loaded) {
     }
   }
 
-  if (!loadText(text, loaded))
+  if (!loadText(text, json, loaded))
     return false;
 
   removeRepeatedKeys(loaded.value, /*firstWins=*/false);
+  canonicalize(loaded.value);
   return true;
 }
 

@@ -24,8 +24,6 @@
 
 namespace plist {
 
-enum Format { BINARY_FORMAT, XML_FORMAT, OPENSTEP_FORMAT };
-
 struct Loaded {
   Loaded() : format(XML_FORMAT), hasSet(false) {}
 
@@ -33,15 +31,19 @@ struct Loaded {
   Format format;     // of the input
   bool hasSet;       // a binary list with a set, which value has as an array
   std::string error; // why the input could not be read, with a line if known
+  std::string jsonError; // why JSON input was refused too, if it was tried
 };
 
-// Binary (bplist00), XML, OpenStep and .strings input. XML may be UTF-8, have
-// a UTF-16 byte order mark or declare ISO-8859-1; the other text formats are
-// UTF-8 or UTF-16 with a byte order mark. Keys of a dictionary are unique in
-// the result: a binary list keeps the first value of a repeated key, the text
-// formats the last one, in the place of the first. An empty input is an error,
-// white space alone an empty dictionary.
-bool load(const std::string &data, Loaded &loaded);
+// Binary (bplist00), XML, OpenStep and .strings input, and with 'json'
+// also JSON (see plist/convert.h) for text that is none of these. XML may
+// be UTF-8, have a UTF-16 byte order mark or declare ISO-8859-1; the other
+// text formats are UTF-8 or UTF-16 with a byte order mark. Keys of a
+// dictionary are unique in the result: a binary list keeps the first value
+// of a repeated key, the text formats the last one, in the place of the
+// first. An empty input is an error, white space alone an empty
+// dictionary. Integers and reals have the text of canonicalize()
+// (plist/convert.h).
+bool load(const std::string &data, bool json, Loaded &loaded);
 
 } // namespace plist
 

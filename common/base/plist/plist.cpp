@@ -1116,124 +1116,6 @@ bool parseBinary(const std::string &data, Value &value, bool &hasSet) {
 
 namespace {
 
-// A carriage return is written as it is, as CoreFoundation does, and not as
-// "&#13;" (measured with plutil of macOS 27). CoreFoundation and parse() keep
-// it; other XML readers turn it into a line feed.
-std::string escapeXML(const std::string &text) {
-  std::string out;
-
-  for (char c : text) {
-    if (c == '&')
-      out += "&amp;";
-    else if (c == '<')
-      out += "&lt;";
-    else if (c == '>')
-      out += "&gt;";
-    else
-      out += c;
-  }
-
-  return out;
-}
-
-void writeValue(const Value &value, size_t level, std::string &out) {
-  const std::string indent(level, '\t');
-
-  switch (value.type) {
-  case Value::NONE:
-  case Value::STRING:
-    out += indent + "<string>" + escapeXML(value.string) + "</string>\n";
-    break;
-  case Value::INTEGER:
-  case Value::UID:
-    out += indent + "<integer>" + value.string + "</integer>\n";
-    break;
-  case Value::REAL:
-    out += indent + "<real>" + value.string + "</real>\n";
-    break;
-  case Value::BOOLEAN:
-    out += indent + (value.boolean ? "<true/>\n" : "<false/>\n");
-    break;
-  case Value::DATE:
-    out += indent + "<date>" + value.string + "</date>\n";
-    break;
-  case Value::DATA: {
-    const std::string text = util::encodeBase64(value.string);
-    out += indent + "<data>\n";
-
-    for (size_t i = 0; i < text.size(); i += 76)
-      out += indent + text.substr(i, 76) + "\n";
-
-    out += indent + "</data>\n";
-    break;
-  }
-  case Value::ARRAY:
-    if (value.values.empty()) {
-      out += indent + "<array/>\n";
-      break;
-    }
-
-    out += indent + "<array>\n";
-
-    for (const Value &element : value.values)
-      writeValue(element, level + 1, out);
-
-    out += indent + "</array>\n";
-    break;
-  case Value::DICT: {
-    if (value.keys.empty()) {
-      out += indent + "<dict/>\n";
-      break;
-    }
-
-    std::vector<std::pair<std::string, const Value *>> members;
-
-    for (size_t i = 0; i < value.keys.size(); ++i)
-      members.push_back(std::make_pair(value.keys[i], &value.values[i]));
-
-    std::stable_sort(members.begin(), members.end(),
-                     [](const std::pair<std::string, const Value *> &a,
-                        const std::pair<std::string, const Value *> &b) {
-                       return a.first < b.first;
-                     });
-
-    out += indent + "<dict>\n";
-
-    for (size_t i = 0; i < members.size(); ++i) {
-      const auto &member = members[i];
-
-      // The last member of a repeated key counts, as for the reader.
-      if (i + 1 < members.size() && members[i + 1].first == member.first)
-        continue;
-
-      out += indent + "\t<key>" + escapeXML(member.first) + "</key>\n";
-      writeValue(*member.second, level + 1, out);
-    }
-
-    out += indent + "</dict>\n";
-    break;
-  }
-  }
-}
-
-//
-// Binary property lists
-//
-
-// The number of an integer or UID, a negative one in two's complement. Only
-// "0x" selects base 16, so "010" is 10, as plutil of macOS 27 reads it. 0 for
-// text that isInteger() does not accept.
-uint64_t toInteger(const std::string &text) {
-  if (!isInteger(text))
-    return 0;
-
-  const size_t sign = text[0] == '+' || text[0] == '-';
-  const bool hex = !text.compare(sign, 2, "0x") || !text.compare(sign, 2, "0X");
-  const uint64_t magnitude =
-      strtoull(text.c_str() + sign, nullptr, hex ? 16 : 10);
-  return text[0] == '-' ? 0 - magnitude : magnitude;
-}
-
 // UTF-16 code units of UTF-8 text; the text is valid UTF-8.
 std::vector<uint16_t> toUTF16(const std::string &text) {
   std::vector<uint16_t> units;
@@ -1269,6 +1151,138 @@ std::vector<uint16_t> toUTF16(const std::string &text) {
   }
 
   return units;
+}
+
+
+// A carriage return is written as it is, as CoreFoundation does, and not as
+// "&#13;" (measured with plutil of macOS 27). CoreFoundation and parse() keep
+// it; other XML readers turn it into a line feed.
+std::string escapeXML(const std::string &text) {
+  std::string out;
+
+  for (char c : text) {
+    if (c == '&')
+      out += "&amp;";
+    else if (c == '<')
+      out += "&lt;";
+    else if (c == '>')
+      out += "&gt;";
+    else
+      out += c;
+  }
+
+  return out;
+}
+
+// Data lines lose 8 of their 76 characters per level, and both the width and
+// the indentation stop changing at level 8 (measured with plutil of macOS 27).
+void writeData(const std::string &data, size_t level, std::string &out) {
+  const size_t capped = std::min<size_t>(level, 8);
+  const std::string indent(capped, '\t');
+  const size_t width = 76 - 8 * capped;
+  const std::string text = util::encodeBase64(data);
+
+  for (size_t i = 0; i < text.size(); i += width)
+    out += indent + text.substr(i, width) + "\n";
+}
+
+void writeValue(const Value &value, size_t level, std::string &out) {
+  const std::string indent(level, '\t');
+
+  switch (value.type) {
+  case Value::NONE:
+  case Value::STRING:
+    out += indent + "<string>" + escapeXML(value.string) + "</string>\n";
+    break;
+  case Value::INTEGER:
+    out += indent + "<integer>" + value.string + "</integer>\n";
+    break;
+  case Value::UID:
+    // As CoreFoundation writes it, which has no element for a UID.
+    out += indent + "<dict>\n" + indent + "\t<key>CF$UID</key>\n" + indent +
+           "\t<integer>" + value.string + "</integer>\n" + indent +
+           "</dict>\n";
+    break;
+  case Value::REAL:
+    out += indent + "<real>" + value.string + "</real>\n";
+    break;
+  case Value::BOOLEAN:
+    out += indent + (value.boolean ? "<true/>\n" : "<false/>\n");
+    break;
+  case Value::DATE:
+    out += indent + "<date>" + value.string + "</date>\n";
+    break;
+  case Value::DATA:
+    out += indent + "<data>\n";
+    writeData(value.string, level, out);
+    out += indent + "</data>\n";
+    break;
+  case Value::ARRAY:
+    if (value.values.empty()) {
+      out += indent + "<array/>\n";
+      break;
+    }
+
+    out += indent + "<array>\n";
+
+    for (const Value &element : value.values)
+      writeValue(element, level + 1, out);
+
+    out += indent + "</array>\n";
+    break;
+  case Value::DICT: {
+    if (value.keys.empty()) {
+      out += indent + "<dict/>\n";
+      break;
+    }
+
+    // CoreFoundation sorts by UTF-16 code units, which differs from the order
+    // of the UTF-8 bytes for characters above U+FFFF.
+    std::vector<std::pair<std::vector<uint16_t>, size_t>> members;
+
+    for (size_t i = 0; i < value.keys.size(); ++i)
+      members.push_back(std::make_pair(toUTF16(value.keys[i]), i));
+
+    std::stable_sort(members.begin(), members.end(),
+                     [](const std::pair<std::vector<uint16_t>, size_t> &a,
+                        const std::pair<std::vector<uint16_t>, size_t> &b) {
+                       return a.first < b.first;
+                     });
+
+    out += indent + "<dict>\n";
+
+    for (size_t i = 0; i < members.size(); ++i) {
+      // The last member of a repeated key counts, as for the reader.
+      if (i + 1 < members.size() && members[i + 1].first == members[i].first)
+        continue;
+
+      const size_t index = members[i].second;
+      out += indent + "\t<key>" + escapeXML(value.keys[index]) + "</key>\n";
+      writeValue(value.values[index], level + 1, out);
+    }
+
+    out += indent + "</dict>\n";
+    break;
+  }
+  }
+}
+
+//
+// Binary property lists
+//
+
+// The number of an integer or UID, a negative one in two's complement. Only
+// "0x" selects base 16, so "010" is 10, as plutil of macOS 27 reads it. 0 for
+// text that isInteger() does not accept.
+uint64_t toInteger(const std::string &text) {
+  if (!isInteger(text))
+    return 0;
+
+  const size_t sign = text[0] == '+' || text[0] == '-';
+  const bool hex = !text.compare(sign, 2, "0x") || !text.compare(sign, 2, "0X");
+  const uint64_t magnitude =
+      strtoull(text.c_str() + sign, nullptr, hex ? 16 : 10);
+  return text[0] == '-' ? 0 - magnitude : magnitude;
 }
 
 void appendBE(std::string &out, uint64_t value, size_t size) {
@@ -1507,6 +1521,59 @@ struct BinaryWriter {
 };
 
 } // unnamed namespace
+
+bool check(const Value &value, Format format, std::string &error) {
+  switch (value.type) {
+  case Value::NONE:
+    error = "Invalid object in plist for property list format";
+    return false;
+  case Value::STRING:
+    if (format == XML_FORMAT && value.string.find('\0') != std::string::npos) {
+      error = "Invalid object in plist for property list format";
+      return false;
+    }
+    break;
+  case Value::INTEGER:
+  case Value::UID:
+    if (!isInteger(value.string)) {
+      error = "Invalid number in plist";
+      return false;
+    }
+    break;
+  case Value::REAL:
+    if (!isReal(value.string)) {
+      error = "Invalid number in plist";
+      return false;
+    }
+    break;
+  case Value::DATE: {
+    double seconds;
+
+    if (!parseDate(value.string, seconds)) {
+      error = "Invalid date in plist";
+      return false;
+    }
+    break;
+  }
+  default:
+    break;
+  }
+
+  for (size_t i = 0; i < value.keys.size(); ++i) {
+    if (format == XML_FORMAT &&
+        value.keys[i].find('\0') != std::string::npos) {
+      error = "Invalid object in plist for property list format";
+      return false;
+    }
+  }
+
+  for (const Value &member : value.values) {
+    if (!check(member, format, error))
+      return false;
+  }
+
+  return true;
+}
 
 std::string writeXML(const Value &value) {
   std::string out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"

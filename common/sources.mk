@@ -195,6 +195,7 @@ MODULE_SRCS_base = \
   base/macho/file.cpp \
   base/macho/image.cpp \
   base/macho/macho.cpp \
+  base/plist/convert.cpp \
   base/plist/load.cpp \
   base/plist/openstep.cpp \
   base/plist/plist.cpp \

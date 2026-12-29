@@ -67,6 +67,9 @@ struct Value {
   void append(const Value &value);
 };
 
+// The formats of property lists, and JSON, which load() reads.
+enum Format { BINARY_FORMAT, XML_FORMAT, OPENSTEP_FORMAT, JSON_FORMAT };
+
 Value makeString(const std::string &text);
 Value makeInteger(long long number);
 Value makeBoolean(bool boolean);
@@ -118,11 +121,17 @@ bool parseLenientXML(const std::string &text, Value &value,
 // has as an array.
 bool parseBinary(const std::string &data, Value &value, bool &hasSet);
 
+// False if a property list in XML_FORMAT or BINARY_FORMAT cannot hold the
+// value: a NONE value, in XML a string or key with a NUL, or a number or date
+// text that the writers would have to replace. Call it before writing.
+bool check(const Value &value, Format format, std::string &error);
+
 // Writes the value as an XML property list in the layout of Apple's
-// CoreFoundation: a tab per level, dictionary keys sorted by their bytes,
-// data as base64 in lines of at most 76 characters, and "<dict/>",
-// "<array/>" for empty containers. A NONE value is written as an empty
-// string. Strings must be UTF-8.
+// CoreFoundation: a tab per level, dictionary keys sorted by their UTF-16
+// code units, data as base64 in lines of 76 characters less 8 per level (at
+// least 12, with at most 8 tabs), a UID as a dictionary with the key CF$UID,
+// and "<dict/>", "<array/>" for empty containers. A NONE value is written as
+// an empty string. Strings must be UTF-8.
 std::string writeXML(const Value &value);
 
 // Writes the value as a binary property list (bplist00). Equal keys and
