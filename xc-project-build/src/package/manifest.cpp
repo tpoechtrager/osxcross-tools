@@ -46,7 +46,7 @@ Setting getSetting(const json::Value &value) {
   setting.condition = getCondition(value["condition"]);
   const json::Value &kind = value["kind"];
 
-  if (kind.size() > 0) {
+  if (kind.isObject() && kind.size() > 0) {
     setting.kind = kind.keys[0];
     const json::Value &argument = kind.values[0]["_0"];
     setting.values = argument.isString()
@@ -60,7 +60,7 @@ Setting getSetting(const json::Value &value) {
 Dependency getDependency(const json::Value &value) {
   Dependency dependency;
 
-  if (value.size() == 0)
+  if (!value.isObject() || value.size() == 0)
     return dependency;
 
   dependency.kind = value.keys[0];
@@ -112,7 +112,7 @@ Product getProduct(const json::Value &value) {
   product.targets = getStrings(value["targets"]);
   const json::Value &type = value["type"];
 
-  if (type.size() > 0) {
+  if (type.isObject() && type.size() > 0) {
     product.type = type.keys[0];
     product.linkage = type.values[0][0].string;
   }

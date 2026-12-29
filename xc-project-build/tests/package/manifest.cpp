@@ -51,3 +51,13 @@ TEST("paths of a manifest that leave the package are rejected") {
   CHECK(!parses("Lib", "Sources/../../Lib"));
   CHECK(parses("Lib", "Sources/../Lib"));
 }
+
+TEST("an array where a manifest names a kind by a key is skipped") {
+  package::Manifest parsed;
+  std::string error;
+  CHECK(package::parseManifest(
+      "{\"name\":\"Pkg\",\"products\":[{\"name\":\"Lib\",\"type\":[1]}],"
+      "\"targets\":[{\"name\":\"Lib\",\"type\":\"regular\","
+      "\"dependencies\":[[1]],\"settings\":[{\"kind\":[1]}]}]}",
+      parsed, error));
+}
