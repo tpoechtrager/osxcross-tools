@@ -14,7 +14,9 @@
 #include "common/base/json/json.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -301,13 +303,14 @@ char toLower(char c) {
   return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
-std::string escape(const std::string &text) {
+std::string escape(const std::string &text, bool escapeSlash = false) {
   std::string out = "\"";
 
   for (char c : text) {
     switch (c) {
     case '"': out += "\\\""; break;
     case '\\': out += "\\\\"; break;
+    case '/': out += escapeSlash ? "\\/" : "/"; break;
     case '\n': out += "\\n"; break;
     case '\r': out += "\\r"; break;
     case '\t': out += "\\t"; break;
@@ -328,90 +331,97 @@ std::string escape(const std::string &text) {
   return out + "\"";
 }
 
-void writeValue(const plist::Value &value, size_t level, std::string &out) {
-  const std::string indent(2 * (level + 1), ' ');
-  const std::string closeIndent(2 * level, ' ');
+struct Writer {
+  const WriteOptions &options;
+  std::string out;
 
-  switch (value.type) {
-  case plist::Value::STRING:
-    out += escape(value.string);
-    break;
-  case plist::Value::INTEGER:
-  case plist::Value::REAL:
-    out += value.string;
-    break;
-  case plist::Value::BOOLEAN:
-    out += value.boolean ? "true" : "false";
-    break;
-  case plist::Value::ARRAY:
-    if (value.values.empty()) {
-      out += "[\n\n" + closeIndent + "]";
-      break;
+  // A line break and the indentation of a level, in the readable layout.
+  void newLine(size_t level) {
+    if (options.readable)
+      out += "\n" + std::string(2 * level, ' ');
+  }
+
+  bool writeValue(const plist::Value &value, size_t level) {
+    switch (value.type) {
+    case plist::Value::STRING:
+      out += escape(value.string, options.escapeSlash);
+      return true;
+    case plist::Value::INTEGER:
+      out += value.string;
+      return true;
+    case plist::Value::REAL:
+      return writeReal(value.string);
+    case plist::Value::BOOLEAN:
+      out += value.boolean ? "true" : "false";
+      return true;
+    case plist::Value::ARRAY:
+    case plist::Value::DICT:
+      return writeContainer(value, level);
+    case plist::Value::NONE:
+      out += "null";
+      return true;
+    default:
+      out += "null";
+      return !options.strict;
+    }
+  }
+
+  bool writeReal(const std::string &text) {
+    if (!options.strict) {
+      out += text;
+      return true;
     }
 
-    out += "[\n";
+    const double real = strtod(text.c_str(), nullptr);
 
-    for (size_t i = 0; i < value.size(); ++i) {
-      out += indent;
-      writeValue(value.values[i], level + 1, out);
-      out += i + 1 < value.size() ? ",\n" : "\n";
-    }
+    if (!std::isfinite(real))
+      return false;
 
-    out += closeIndent + "]";
-    break;
-  case plist::Value::DICT: {
-    if (value.values.empty()) {
-      out += "{\n\n" + closeIndent + "}";
-      break;
-    }
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), "%.17g", real);
+    out += buffer;
+    return true;
+  }
+
+  bool writeContainer(const plist::Value &value, size_t level) {
+    const bool dict = value.isDict();
+    out += dict ? '{' : '[';
+
+    // The readable layout has an empty line in an empty container.
+    if (options.readable && !value.size())
+      out += "\n";
 
     std::vector<size_t> order;
 
     for (size_t i = 0; i < value.size(); ++i)
       order.push_back(i);
 
-    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-      return compareKeys(value.keys[a], value.keys[b]);
-    });
-
-    out += "{\n";
-
-    for (size_t i = 0; i < order.size(); ++i) {
-      out += indent + escape(value.keys[order[i]]) + " : ";
-      writeValue(value.values[order[i]], level + 1, out);
-      out += i + 1 < order.size() ? ",\n" : "\n";
+    if (dict && options.readable) {
+      std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        return options.lessKey(value.keys[a], value.keys[b]);
+      });
     }
 
-    out += closeIndent + "}";
-    break;
+    for (size_t i = 0; i < order.size(); ++i) {
+      if (i)
+        out += ',';
+
+      newLine(level + 1);
+
+      if (dict) {
+        out += escape(value.keys[order[i]], options.escapeSlash) +
+               (options.readable ? " : " : ":");
+      }
+
+      if (!writeValue(value.values[order[i]], level + 1))
+        return false;
+    }
+
+    newLine(level);
+    out += dict ? '}' : ']';
+    return true;
   }
-  default:
-    out += "null";
-  }
-}
-
-void writeCompactValue(const plist::Value &value, std::string &out) {
-  const bool dict = value.isDict();
-
-  if (!dict && !value.isArray()) {
-    writeValue(value, 0, out);
-    return;
-  }
-
-  out += dict ? '{' : '[';
-
-  for (size_t i = 0; i < value.size(); ++i) {
-    if (i)
-      out += ',';
-
-    if (dict)
-      out += escape(value.keys[i]) + ":";
-
-    writeCompactValue(value.values[i], out);
-  }
-
-  out += dict ? '}' : ']';
-}
+};
 
 void formatValue(const Value &value, size_t level, std::string &out) {
   switch (value.type) {
@@ -522,15 +532,28 @@ bool compareKeys(const std::string &a, const std::string &b) {
   return a < b;
 }
 
+bool write(const plist::Value &value, const WriteOptions &options,
+           std::string &text) {
+  Writer writer = {options, std::string()};
+
+  if (!writer.writeValue(value, 0))
+    return false;
+
+  text = std::move(writer.out);
+  return true;
+}
+
 std::string write(const plist::Value &value) {
   std::string out;
-  writeValue(value, 0, out);
+  write(value, WriteOptions(), out);
   return out + "\n";
 }
 
 std::string writeCompact(const plist::Value &value) {
+  WriteOptions options;
+  options.readable = false;
   std::string out;
-  writeCompactValue(value, out);
+  write(value, options, out);
   return out;
 }
 

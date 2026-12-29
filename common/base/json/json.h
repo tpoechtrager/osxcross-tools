@@ -16,8 +16,8 @@
 
 // A JSON reader (RFC 8259) for files such as SDKSettings.json, which comes
 // from the OSXCross compiler wrapper (wrapper/src/tools/json.h), and JSON
-// output in the layout of Apple's xcodebuild (-list -json,
-// -showBuildSettings -json):
+// output of property lists. write() without options has the layout of Apple's
+// xcodebuild (-list -json, -showBuildSettings -json):
 //
 //   {
 //     "project" : {
@@ -31,6 +31,7 @@
 //
 // Two spaces per level, " : " between a key and its value, keys sorted by
 // compareKeys(), "/" not escaped, and a line break at the end.
+// WriteOptions selects what other output needs, such as that of plutil.
 
 #include <cstddef>
 #include <cstdint>
@@ -95,9 +96,29 @@ bool parse(const std::string &text, Value &value,
 // this order are sorted by their bytes.
 bool compareKeys(const std::string &a, const std::string &b);
 
-// Writes dictionaries, arrays, strings, booleans and numbers (INTEGER and
-// REAL as their text). Other values are written as null. Strings must be
-// UTF-8; control characters are written as escapes.
+struct WriteOptions {
+  WriteOptions()
+      : readable(true), escapeSlash(false), strict(false),
+        lessKey(compareKeys) {}
+
+  bool readable;    // false: no white space, members in their own order
+  bool escapeSlash; // "/" as "\/"
+  // Fails for data, dates, UIDs, infinity and NaN, which are otherwise
+  // written as null or as their text, and writes REAL with "%.17g".
+  bool strict;
+  // The order of the keys in the readable layout.
+  bool (*lessKey)(const std::string &, const std::string &);
+};
+
+// Writes dictionaries, arrays, strings, booleans and numbers, without a line
+// break at the end. NONE is null. Strings must be UTF-8; control characters
+// are written as escapes. Returns false and leaves text unchanged only with
+// options.strict.
+bool write(const plist::Value &value, const WriteOptions &options,
+           std::string &text);
+
+// The readable layout with a line break at the end. INTEGER and REAL are
+// written as their text, data, dates and UIDs as null.
 std::string write(const plist::Value &value);
 
 // The same without any white space, and with the members of dictionaries in

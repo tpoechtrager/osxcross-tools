@@ -453,6 +453,79 @@ TEST("compact output keeps the order of the members") {
            "{\"z\":\"a \\\"b\\\"\\n\",\"a\":[-1,true,{}],\"e\":[]}");
 }
 
+namespace {
+
+// Keys in descending byte order.
+bool greaterKey(const std::string &a, const std::string &b) { return b < a; }
+
+std::string writeWith(const plist::Value &value,
+                      const json::WriteOptions &options) {
+  std::string text;
+  REQUIRE(json::write(value, options, text));
+  return text;
+}
+
+} // unnamed namespace
+
+TEST("options of write()") {
+  plist::Value inner = plist::makeDict();
+  inner.set("a/", plist::makeString("/b"));
+  inner.set("c", plist::Value());
+  plist::Value root = plist::makeArray();
+  root.append(inner);
+  root.append(plist::makeArray());
+
+  json::WriteOptions options;
+  options.escapeSlash = true;
+  options.lessKey = greaterKey;
+  CHECK_EQ(writeWith(root, options), "[\n"
+                                     "  {\n"
+                                     "    \"c\" : null,\n"
+                                     "    \"a\\/\" : \"\\/b\"\n"
+                                     "  },\n"
+                                     "  [\n\n  ]\n"
+                                     "]");
+
+  // Without the readable layout, the members keep their order.
+  options.readable = false;
+  CHECK_EQ(writeWith(root, options),
+           "[{\"a\\/\":\"\\/b\",\"c\":null},[]]");
+}
+
+TEST("strict output takes only what JSON can hold") {
+  plist::Value real;
+  real.type = plist::Value::REAL;
+  real.string = "0.1";
+  json::WriteOptions options;
+  CHECK_EQ(writeWith(real, options), "0.1");
+  options.strict = true;
+  // "%.17g" % 0.1 in Python.
+  CHECK_EQ(writeWith(real, options), "0.10000000000000001");
+  CHECK_EQ(writeWith(plist::Value(), options), "null");
+
+  std::vector<plist::Value> refused;
+  for (const char *text : {"inf", "-inf", "nan"}) {
+    real.string = text;
+    refused.push_back(real);
+  }
+
+  for (const plist::Value::Type type :
+       {plist::Value::DATA, plist::Value::DATE, plist::Value::UID}) {
+    plist::Value value;
+    value.type = type;
+    value.string = "1";
+    refused.push_back(value);
+  }
+
+  for (const plist::Value &value : refused) {
+    plist::Value root = plist::makeArray();
+    root.append(value);
+    std::string text = "kept";
+    CHECK(!json::write(root, options, text));
+    CHECK_EQ(text, "kept");
+  }
+}
+
 TEST("format() keeps what the reader found") {
   json::Value value;
   REQUIRE(json::parse("{\"z\":[1e3,null,{\"b\":\"\\u00e9/\"}],\"a\":{},"
