@@ -1,0 +1,10 @@
+# Shared by Makefile and tests/Makefile: the sources of ditto without
+# main.cpp, relative to src/.
+LIB_SRCS = \
+  program/options.cpp \
+  program/program.cpp \
+  program/console.cpp \
+  copy/policy.cpp \
+  copy/walker.cpp \
+  copy/directory-output.cpp \
+  copy/copy.cpp
