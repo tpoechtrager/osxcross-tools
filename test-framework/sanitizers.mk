@@ -2,8 +2,9 @@
 #
 # If SANITIZE is not set, it is address,undefined if a program that is built
 # with them runs, else empty (empty on OpenBSD). A SANITIZE of the user that
-# does not work is an error. The result is kept in $(OBJ)/.sanitizers until
-# the compiler changes.
+# does not work is an error. A check that succeeds is kept in $(OBJ)/.sanitizers
+# until the compiler changes. A failed one runs again, so that a runtime that
+# is installed later is used.
 #
 # $(SANITIZER_WARNING) is a recipe line for the end of the build.
 
@@ -30,17 +31,12 @@ SANITIZE_WORKS := $(shell \
   file='$(OBJ)/.sanitizers'; \
   probe='$(OBJ)/.sanitizers-probe'; \
   key="$(SANITIZE_WANTED) $(CXX) $$(LC_ALL=C $(CXX) --version 2>&1)"; \
-  old=$$(cat "$$file" 2>/dev/null); \
-  if [ "$$old" = "yes $$key" ]; then echo yes; \
-  elif [ "$$old" = "no $$key" ]; then echo no; \
+  if [ "$$(cat "$$file" 2>/dev/null)" = "$$key" ]; then echo yes; \
   else \
-    result=no; \
     echo 'int main() { return 0; }' > "$$probe.cpp"; \
     $(CXX) -fsanitize=$(SANITIZE_WANTED) -o "$$probe" "$$probe.cpp" \
       $(LDFLAGS) >/dev/null 2>&1 && { "$$probe"; } >/dev/null 2>&1 && \
-      result=yes; \
-    printf '%s %s\n' "$$result" "$$key" > "$$file"; \
-    echo "$$result"; \
+      printf '%s\n' "$$key" > "$$file" && echo yes; \
   fi)
 
 ifeq ($(SANITIZE_WORKS),yes)
@@ -50,8 +46,7 @@ SANITIZE :=
 SANITIZER_WARNING = @printf '%s\n' '' \
   'WARNING: built without sanitizers. Memory errors and undefined behavior' \
   'are NOT detected in this run: the sanitizer runtime of the compiler is' \
-  'missing or does not work ($(CXX)).' \
-  'After installing it, delete $(OBJ)/.sanitizers.' >&2
+  'missing or does not work ($(CXX)).' >&2
 else
 $(error SANITIZE=$(SANITIZE): $(CXX) cannot build and run a program with -fsanitize=$(SANITIZE))
 endif
