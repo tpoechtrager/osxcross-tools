@@ -3,6 +3,8 @@
 LIB_SRCS = \
   program/options.cpp \
   program/program.cpp \
+  edit/keypath.cpp \
+  edit/edit.cpp \
   output/order.cpp \
   output/print.cpp \
   output/raw.cpp \

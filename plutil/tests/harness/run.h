@@ -11,8 +11,8 @@
  *  exception for OpenSSL; see plutil/COPYING.                          *
  ***********************************************************************/
 
-#ifndef CSREQ_TESTS_HARNESS_RUN_H
-#define CSREQ_TESTS_HARNESS_RUN_H
+#ifndef PLUTIL_TESTS_HARNESS_RUN_H
+#define PLUTIL_TESTS_HARNESS_RUN_H
 
 // Running plutil in the test process.
 
@@ -32,6 +32,26 @@ struct Result {
 Result runTool(const std::vector<std::string> &args,
                const std::string &input = std::string());
 
+// A property list document around 'body'.
+std::string wrap(const std::string &body);
+
+// Files in the temporary directory of the test.
+std::string path(const std::string &name);
+std::string write(const std::string &name, const std::string &content);
+std::string read(const std::string &file);
+
+Result run(const std::vector<std::string> &args,
+           const std::string &input = std::string());
+
+// The output of a run that succeeds without messages.
+std::string output(const std::vector<std::string> &args,
+                   const std::string &input = std::string());
+
+// A run that fails with 'message' and no output.
+void checkFailure(const std::vector<std::string> &args,
+                  const std::string &message,
+                  const std::string &input = std::string());
+
 } // namespace harness
 
-#endif // CSREQ_TESTS_HARNESS_RUN_H
+#endif // PLUTIL_TESTS_HARNESS_RUN_H

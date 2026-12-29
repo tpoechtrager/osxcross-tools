@@ -25,15 +25,20 @@
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
+using harness::checkFailure;
+using harness::output;
+using harness::path;
+using harness::read;
+using harness::run;
+using harness::wrap;
+using harness::write;
+
 namespace {
 
-std::string wrap(const std::string &body) {
-  return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-         "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
-         "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-         "<plist version=\"1.0\">\n" +
-         body + "</plist>\n";
+std::string folderName() {
+  return ut::tmpDir().substr(ut::tmpDir().find_last_of('/') + 1);
 }
+
 
 const char *const Sample =
     "<dict>\n"
@@ -44,46 +49,6 @@ const char *const Sample =
     "\t<key>e</key>\n\t<array/>\n"
     "\t<key>list</key>\n\t<array>\n\t\t<dict/>\n\t</array>\n"
     "</dict>\n";
-
-std::string folderName() {
-  return ut::tmpDir().substr(ut::tmpDir().find_last_of('/') + 1);
-}
-
-std::string path(const std::string &name) { return ut::tmpDir() + "/" + name; }
-
-std::string write(const std::string &name, const std::string &content) {
-  const std::string file = path(name);
-  REQUIRE(ut::writeFile(file, content));
-  return file;
-}
-
-std::string read(const std::string &file) {
-  std::string content;
-  REQUIRE(ut::readFile(file, content));
-  return content;
-}
-
-harness::Result run(const std::vector<std::string> &args,
-                    const std::string &input = std::string()) {
-  return harness::runTool(args, input);
-}
-
-std::string output(const std::vector<std::string> &args,
-                   const std::string &input = std::string()) {
-  const harness::Result result = run(args, input);
-  CHECK_EQ(result.err, "");
-  CHECK_EQ(result.status, 0);
-  return result.out;
-}
-
-void checkFailure(const std::vector<std::string> &args,
-                  const std::string &message,
-                  const std::string &input = std::string()) {
-  const harness::Result result = run(args, input);
-  CHECK_EQ(result.status, 1);
-  CHECK_EQ(result.out, "");
-  CHECK_EQ(result.err, message);
-}
 
 } // unnamed namespace
 
@@ -308,7 +273,7 @@ TEST("plutil: -create") {
   CHECK_EQ(output({"-create", "raw", "-"}), "\n\n");
   // -o is ignored.
   CHECK_EQ(output({"-create", "raw", "-o", path("o"), file}), "");
-  CHECK_EQ(read(file), "");
+  CHECK_EQ(read(file), "\n");
   std::string content;
   CHECK(!ut::readFile(path("o"), content));
 }

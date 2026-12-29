@@ -13,6 +13,8 @@
 
 #include "program/options.h"
 
+#include "edit/edit.h"
+
 namespace program {
 
 namespace {
@@ -43,6 +45,12 @@ bool parseInsert(const std::vector<std::string> &args, size_t &pos,
 
   options.keyPath = values[0];
   options.type = values[1];
+
+  // Before the value and the files.
+  if (!edit::isValueType(options.type)) {
+    error = "Unknown insert or replace type " + options.type;
+    return false;
+  }
 
   // -array and -dictionary take no value.
   if (options.type == "-array" || options.type == "-dictionary")
@@ -171,7 +179,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       if (!takeArgument(args, pos, options.extension, options.hasExtension,
                         error))
         return false;
-    } else if (arg == "-expect" && options.command == EXTRACT) {
+    } else if (arg == "-expect" && (options.command == EXTRACT ||
+                                    options.command == TYPE)) {
       if (!takeArgument(args, pos, options.expect, options.hasExpect, error))
         return false;
     } else {
