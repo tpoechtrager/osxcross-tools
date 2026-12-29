@@ -433,6 +433,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   }
 
   util::Bytes written;
+  // The input can give an entry the text of the file outside of the tree.
+  bool quoted = false;
+
+  for (const Tree::value_type &entry : tree)
+    quoted = quoted || entry.first.find(Secret) != std::string::npos ||
+             entry.second.content.find(Secret) != std::string::npos;
 
   if (inside) {
     if (status != 1 ||
@@ -445,7 +451,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
       __builtin_trap();
   } else {
     if (!allowed || !util::readFile(package, written) ||
-        util::toString(written).find(Secret) != std::string::npos)
+        (!quoted && util::toString(written).find(Secret) != std::string::npos))
       __builtin_trap();
 
     checkPackage(written, tree);
