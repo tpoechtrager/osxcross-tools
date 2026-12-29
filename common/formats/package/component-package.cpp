@@ -31,27 +31,6 @@ namespace {
 // Each thread of the pbzx writer needs about 130 MiB.
 const unsigned MaxPbzxThreads = 4;
 
-// The payload in the compression of the settings.
-bool packPayload(const ComponentSettings &settings, compress::Sink &output,
-                 PayloadContents &contents, std::string &error) {
-  if (settings.compression == PAYLOAD_PBZX) {
-    archive::PbzxWriter pbzx(
-        output, std::min(platform::getCpuCount(), MaxPbzxThreads));
-    return writePayload(*settings.payload, settings.payloadSettings, pbzx,
-                        contents, error) &&
-           pbzx.finish(error);
-  }
-
-  if (settings.compression == PAYLOAD_NONE)
-    return writePayload(*settings.payload, settings.payloadSettings, output,
-                        contents, error);
-
-  compress::GzipStream gzip(compress::GzipDefaultLevel, output);
-  return writePayload(*settings.payload, settings.payloadSettings, gzip,
-                      contents, error) &&
-         gzip.finish(error);
-}
-
 bool hasScript(const Tree &tree, const std::string &name) {
   for (size_t i = 1; i < tree.entries.size(); ++i)
     if (tree.entries[i].parent == 0 && tree.entries[i].name == name)
@@ -84,6 +63,24 @@ bool checkScripts(const std::vector<PackageScript> &list, const Tree *tree,
 }
 
 } // unnamed namespace
+
+bool packPayload(const Tree &tree, const PayloadSettings &settings,
+                 PayloadCompression compression, compress::Sink &output,
+                 PayloadContents &contents, std::string &error) {
+  if (compression == PAYLOAD_PBZX) {
+    archive::PbzxWriter pbzx(
+        output, std::min(platform::getCpuCount(), MaxPbzxThreads));
+    return writePayload(tree, settings, pbzx, contents, error) &&
+           pbzx.finish(error);
+  }
+
+  if (compression == PAYLOAD_NONE)
+    return writePayload(tree, settings, output, contents, error);
+
+  compress::GzipStream gzip(compress::GzipDefaultLevel, output);
+  return writePayload(tree, settings, gzip, contents, error) &&
+         gzip.finish(error);
+}
 
 bool ComponentPackage::prepare(const ComponentSettings &settings,
                                const std::string &stagingDirectory,
@@ -125,7 +122,8 @@ bool ComponentPackage::addPayload(const ComponentSettings &settings,
 
   PayloadContents contents;
 
-  if (!packPayload(settings, *staged, contents, error) ||
+  if (!packPayload(*settings.payload, settings.payloadSettings,
+                   settings.compression, *staged, contents, error) ||
       !staged->finish(error))
     return false;
 

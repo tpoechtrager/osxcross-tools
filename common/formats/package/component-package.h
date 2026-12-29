@@ -50,6 +50,11 @@ struct ComponentSettings {
   const Tree *scripts; // null: none
 };
 
+// writePayload() through 'compression' into 'output'.
+bool packPayload(const Tree &tree, const PayloadSettings &settings,
+                 PayloadCompression compression, compress::Sink &output,
+                 PayloadContents &contents, std::string &error);
+
 class ComponentPackage : public Component {
 public:
   // Writes the compressed payload into a temporary file in
