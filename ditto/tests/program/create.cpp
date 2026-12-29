@@ -88,9 +88,21 @@ TEST("a ZIP archive of one file") {
   harness::makeLink("f", "dir/link");
   harness::succeed({"-ck", "dir/f", "o.zip"});
   CHECK_EQ(harness::zipNames("o.zip"), "f");
+  // A link is stored under the name of its file.
   harness::succeed({"-ck", "--keepParent", "dir/link", "p.zip"});
-  CHECK_EQ(harness::zipNames("p.zip"), "dir/link");
-  CHECK_EQ(harness::zipData("p.zip", "dir/link"), "f");
+  CHECK_EQ(harness::zipNames("p.zip"), "dir/f");
+  CHECK_EQ(harness::zipData("p.zip", "dir/f"), "f");
+  harness::succeed({"-ck", "dir/f/", "q.zip"});
+  CHECK_EQ(harness::zipNames("q.zip"), "f");
+}
+
+TEST("an archive that is replaced keeps its mode") {
+  Sandbox sandbox;
+  harness::write("f", "f");
+  harness::write("o.zip", "old", 0600);
+  harness::succeed({"-ck", "f", "o.zip"});
+  CHECK_EQ(harness::modeOf("o.zip"), 0600u);
+  CHECK_EQ(harness::zipNames("o.zip"), "f");
 }
 
 TEST("a CPIO archive") {

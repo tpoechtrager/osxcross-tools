@@ -18,6 +18,7 @@ has no fixed order or content, (O) others read its result wrongly.
 | Destination is the source or inside of it | ℹ️ | Error. Apple's tool recurses and exits with 0 (C) |
 | A file of a source that was not copied yet would be replaced | ℹ️ | Error (L) |
 | FIFO in a source | ℹ️ | Skipped with a message (C) |
+| `._` files without a partner in a source | ℹ️ | Copied and archived; Apple's tool leaves them out (L) |
 | A file that cannot be copied | ℹ️ | The old file at the destination stays |
 | `-X` | ⚠️ | Not tested with a second file system |
 

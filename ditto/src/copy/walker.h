@@ -57,6 +57,8 @@ public:
   virtual Outcome file(const Item &item, const archive::Source &data,
                        const Attributes &attributes) = 0;
   virtual bool symlink(const Item &item) = 0;
+  // A directory that cannot be read, in place of enterDirectory().
+  virtual void unreadableDirectory(const Item &) {}
 };
 
 class Walker {

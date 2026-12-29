@@ -253,7 +253,20 @@ TEST("unreadable sources") {
                 "ditto: ./src/./noread: Permission denied\n");
   REQUIRE(chmod("src/nodir", 0755) == 0);
   CHECK_EQ(harness::read("out/noread"), "old");
-  CHECK_EQ(harness::tree("out"), "noread z");
+  // A directory that cannot be read is created empty.
+  CHECK_EQ(harness::tree("out"), "nodir/ noread z");
+  CHECK_EQ(harness::modeOf("out/nodir"), 0700u);
+}
+
+TEST("a slash behind a file and a link to a file as the source") {
+  Sandbox sandbox;
+  harness::write("dir/f", "f");
+  harness::makeLink("dir/f", "link");
+  harness::makeDirectory("into");
+  harness::succeed({"dir/f/", "out"});
+  CHECK_EQ(harness::read("out"), "f");
+  harness::succeed({"link", "into"});
+  CHECK_EQ(harness::tree("into"), "f");
 }
 
 TEST("-v and -V") {

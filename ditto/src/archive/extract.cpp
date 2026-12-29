@@ -272,7 +272,8 @@ bool Extraction::extractZip(const Source &source,
                  : zip.type == ZIP_OTHER   ? unpack::Entry::OTHER
                                            : unpack::Entry::FILE;
     entry.hasMode = entry.hasMtime = true;
-    entry.mode = zip.hasMode && (zip.mode & 0777) != 0 ? zip.mode
+    // As Apple's tool, a mode without a file type counts as none.
+    entry.mode = zip.hasType && (zip.mode & 0777) != 0 ? zip.mode
                  : entry.type == unpack::Entry::DIRECTORY ? 0755
                                                           : 0644;
     entry.mtime = zip.mtime;
@@ -576,6 +577,7 @@ void Extraction::run(std::istream &in) {
                                 std::vector<std::string>());
     extractor.setReplace(true);
     extractor.setExactModes(true);
+    extractor.setImplicitDirectoryMode(0777);
     extractor.setInput(identities);
     std::string error;
 

@@ -302,6 +302,17 @@ TEST("modes: the special bits are dropped, mode 0 is the default") {
   REQUIRE(chmod("out/target/d", 0700) == 0);
 }
 
+TEST("modes without a file type and of directories without an entry") {
+  Sandbox sandbox;
+  makeSentinels();
+  const mode_t old = umask(022);
+  CHECK(extract(true, {{"a/b/f", "x", 0600}}));
+  umask(old);
+  CHECK_EQ(harness::modeOf("out/target/a"), 0755u);
+  CHECK_EQ(harness::modeOf("out/target/a/b"), 0755u);
+  CHECK_EQ(harness::modeOf("out/target/a/b/f"), 0644u);
+}
+
 TEST("damaged ZIP archives extract nothing") {
   Sandbox sandbox;
   const std::string good =

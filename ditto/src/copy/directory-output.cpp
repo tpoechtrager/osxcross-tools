@@ -112,6 +112,15 @@ bool DirectoryOutput::enterDirectory(const Item &item,
   return true;
 }
 
+void DirectoryOutput::unreadableDirectory(const Item &item) {
+  platform::FileInfo info;
+  platform::Directory child;
+
+  if (!current().getInfo(item.name, info) && errno == ENOENT &&
+      !current().makeChild(item.name, child))
+    console.systemError(show(item), errno);
+}
+
 void DirectoryOutput::leaveDirectory(const Item &item) {
   const bool root = item.relative.empty();
   platform::Directory &directory = current();

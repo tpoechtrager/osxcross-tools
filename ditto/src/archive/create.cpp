@@ -22,6 +22,7 @@
 #include "common/base/util/output-file.h"
 #include "common/formats/compress/bzip2.h"
 #include "common/formats/compress/gzip.h"
+#include "copy/copy.h"
 
 namespace archive {
 
@@ -57,7 +58,7 @@ private:
 
 void createArchive(const program::Options &options, program::Console &console,
                    std::ostream &out) {
-  const std::string &source = options.sources.front();
+  const std::string source = copy::getSourcePath(options.sources.front());
   const std::string &destination = options.destination;
   platform::FileInfo info;
 
@@ -101,13 +102,19 @@ void createArchive(const program::Options &options, program::Console &console,
       return;
     }
 
+    // An archive that is replaced keeps its mode.
+    if (platform::getFileInfo(destination, false, target) &&
+        target.type == platform::FILE_REGULAR &&
+        !util::setMode(file.getTemporaryPath(), target.mode & 0777)) {
+      console.systemError(destination, errno);
+      return;
+    }
+
     sink = &fileSink;
   }
 
-  std::string name = util::getBaseName(source);
-
-  if (name == "." || name == "..")
-    name = util::getBaseName(path);
+  // A file is stored under its own name, also if the source is a link to it.
+  const std::string name = util::getBaseName(path);
 
   std::string prefix;
 

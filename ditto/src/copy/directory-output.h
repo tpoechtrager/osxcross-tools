@@ -51,6 +51,8 @@ public:
   Outcome file(const Item &item, const archive::Source &data,
                const Attributes &attributes) override;
   bool symlink(const Item &item) override;
+  // Creates it empty and private, as Apple's tool does.
+  void unreadableDirectory(const Item &item) override;
 
 private:
   struct Level {

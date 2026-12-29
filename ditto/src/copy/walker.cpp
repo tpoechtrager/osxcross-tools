@@ -118,6 +118,7 @@ public:
           !readAttributes(directory.handle, walker.options.policy,
                           walker.filter, attributes)) {
         walker.console.systemError(item.display, errno);
+        walker.output.unreadableDirectory(item);
         return SKIP;
       }
 

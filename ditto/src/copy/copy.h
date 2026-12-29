@@ -21,6 +21,10 @@
 
 namespace copy {
 
+// 'source' without the slashes behind the name of a file, which Apple's tool
+// takes too; unchanged for anything else.
+std::string getSourcePath(const std::string &source);
+
 void copySources(const program::Options &options, program::Console &console);
 
 } // namespace copy

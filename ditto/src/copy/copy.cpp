@@ -109,7 +109,8 @@ private:
 void Copier::collectSources() {
   const std::string destination = resolve(options.destination);
 
-  for (const std::string &source : options.sources) {
+  for (const std::string &argument : options.sources) {
+    const std::string source = getSourcePath(argument);
     platform::FileInfo info;
 
     if (!platform::getFileInfo(source, true, info))
@@ -134,7 +135,8 @@ void Copier::collectSources() {
 void Copier::run() {
   collectSources();
 
-  for (const std::string &source : options.sources) {
+  for (const std::string &argument : options.sources) {
+    const std::string source = getSourcePath(argument);
     platform::FileInfo info;
 
     if (!platform::getFileInfo(source, true, info)) {
@@ -221,11 +223,9 @@ void Copier::copyFile(const std::string &source, const std::string &path) {
   const bool into = (exists && target.type == platform::FILE_DIRECTORY) ||
                     (!exists && slash);
   std::string directory = destination;
-  std::string name = util::getBaseName(source);
+  // A link given as the source is copied under the name of the file.
+  std::string name = util::getBaseName(path);
   std::string shown = program::showPath(destination);
-
-  if (name == "." || name == "..")
-    name = util::getBaseName(path);
 
   if (!into) {
     name = util::getBaseName(destination);
@@ -265,6 +265,20 @@ void Copier::copyFile(const std::string &source, const std::string &path) {
 }
 
 } // unnamed namespace
+
+std::string getSourcePath(const std::string &source) {
+  platform::FileInfo info;
+
+  if (platform::getFileInfo(source, true, info) || errno != ENOTDIR)
+    return source;
+
+  std::string stripped = source;
+
+  while (stripped.size() > 1 && stripped.back() == '/')
+    stripped.pop_back();
+
+  return platform::getFileInfo(stripped, true, info) ? stripped : source;
+}
 
 void copySources(const program::Options &options, program::Console &console) {
   Copier(options, console).run();
