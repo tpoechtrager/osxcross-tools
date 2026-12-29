@@ -25,6 +25,10 @@ Compared with the actool of Xcode 27.3. See the [status page](status.md) for the
 - The notice that Apple's actool prints about a missing 76x76 icon at 1x is not printed.
 - With another `--app-icon`, the `.icns` file of an earlier run stays in the output directory, as  
   with Apple's actool. A notice names it.
+- Where two files of the icon of an iMessage app fit one output, such as the two 29 point files that  
+  the other sizes are scaled from, the choice is fixed. Apple's actool picks a different one from  
+  run to run.
+- Alternate icons of iMessage apps are not supported.
 
 ## Images
 

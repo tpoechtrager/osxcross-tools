@@ -29,6 +29,7 @@
 #include "compile/images.h"
 #include "compile/problems.h"
 #include "compile/selection.h"
+#include "compile/stickers-icons.h"
 
 namespace compile {
 namespace {
@@ -136,6 +137,19 @@ struct Compiler {
       renditions += added;
       if (alternate && added)
         alternates.push_back(set.name);
+      return;
+    }
+    if (set.type == resources::SET_STICKERS_ICON) {
+      if (set.name != context.options.appIcon) {
+        context.unsupported(set, "The stickers icon set \"" +
+                                     util::escape(set.name) +
+                                     "\" is an alternate icon, which is not "
+                                     "supported.");
+        return;
+      }
+      hasAppIcon = true;
+      renditions += addStickersIcon(context, writer, set, state.omittedEntries,
+                                    state.unassignedFiles, loose, partialPlist);
       return;
     }
     if (set.type == resources::SET_ICONSET) {
@@ -246,6 +260,8 @@ void compileCatalogs(const program::Options &options,
   const std::vector<SetState> states = handleProblems(context, contents);
 
   compilation.iconNames = getAppIconFileNames(context, options.appIcon);
+  for (std::string &name : getStickersIconFileNames(context, options.appIcon))
+    compilation.iconNames.push_back(std::move(name));
   for (const resources::CatalogSet &set : contents.sets) {
     if (set.suffix != "appiconset" || set.name == options.appIcon)
       continue;

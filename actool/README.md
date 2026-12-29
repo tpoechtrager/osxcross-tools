@@ -43,6 +43,7 @@ This writes `Assets.car` and `AppIcon.icns` into `out`, and the keys for the app
 | `--target-device <device>` | Device to compile for, such as `iphone` or `ipad` |
 | `--app-icon <name>` | App icon set to compile. Other app icon sets are left out. |
 | `--accent-color <name>` | Color set of the accent color |
+| `--stickers-icon-role <role>`, `--product-type <type>` | Whether the icon of an iMessage app is written for the app (`host-app`) or its extension (`extension`) |
 | `--standalone-icon-behavior none` | Write no PNG files of the icon of an iOS app; `default` and `all` write them |
 | `--output-partial-info-plist <file>` | Write the `Info.plist` keys for the icon and the accent color |
 | `--export-dependency-info <file>` | Write the files that were read and written, for build systems |
@@ -50,8 +51,8 @@ This writes `Assets.car` and `AppIcon.icns` into `out`, and the keys for the app
 | `--skip-unsupported` (extension) | Leave out content that is not supported, with a message, instead of failing |
 | `--version` | Version of Apple's actool that is followed, and of this build |
 
-`--product-type`, `--compress-pngs`, `--development-region`, `--enable-on-demand-resources`,  
-`--include-sticker-content`, `--stickers-icon-role`, `--errors` and `--notices` are accepted and have no effect. Any other option is an error.
+`--compress-pngs`, `--development-region`, `--enable-on-demand-resources`,  
+`--include-sticker-content`, `--errors` and `--notices` are accepted and have no effect. Any other option is an error.
 
 ### Asset symbols
 

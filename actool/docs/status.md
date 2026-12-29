@@ -8,6 +8,7 @@
 | Images (`.imageset`) | ⚠️ | PNG and JPEG work, with scales, devices, slices and Display P3. Not supported: PDF, SVG and HEIC. |
 | Data files (`.dataset`) | ✅ | Stored unchanged. A data set must not have the same name as a color or image set. |
 | App icons (`--app-icon`) | ⚠️ | PNG files work. Alternate icons, CarPlay icons and Display P3 work. Not supported: entries for a language direction. |
+| Icons of iMessage apps (`.stickersiconset`) | ⚠️ | PNG files work. Not supported: alternate icons and entries for a language direction. |
 | Symbol sets, stickers, image stacks, Icon Composer files (`.icon`) | ❌ | |
 | Localized colors, images and data | ✅ | For data sets a locale is ignored, as by Apple's `actool`. |
 | Accent color, `Info.plist` keys, dependency file | ✅ | |

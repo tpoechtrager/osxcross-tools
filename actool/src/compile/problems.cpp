@@ -245,6 +245,15 @@ struct Handler {
 } // unnamed namespace
 
 bool isCompiledSet(const Context &context, const CatalogSet &set) {
+  // A stickers icon set is compiled only as the app icon. As an alternate
+  // icon, which addStickersIcon() refuses, too.
+  if (set.type == resources::SET_STICKERS_ICON)
+    return set.name == context.options.appIcon ||
+           context.options.includeAllAppIcons ||
+           std::find(context.options.alternateAppIcons.begin(),
+                     context.options.alternateAppIcons.end(),
+                     set.name) != context.options.alternateAppIcons.end();
+
   if (set.type != resources::SET_APP_ICON ||
       set.name == context.options.appIcon ||
       context.options.includeAllAppIcons)

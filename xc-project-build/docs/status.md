@@ -73,7 +73,7 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | App Clip | ✅ | iOS only<br>The entitlements that pair it with the app must be in the project, see [App Clips](exporting.md#app-clips) |
 | Watch app (an app target of watchOS) | ✅ | Also inside an iOS app. A library that both apps use must be one target for each platform, Xcode needs only one. |
 | watchOS 2 watch app and its extension, iOS container of a watch-only app | ✅ | They need programs of Apple's from Xcode, see [Programs of Apple's](platforms.md#programs-of-apples). Watch apps of this kind end with a deployment target of watchOS 9.2. |
-| iMessage app and iMessage extension | ✅ | iOS only. The app needs a program of Apple's from Xcode, see [Programs of Apple's](platforms.md#programs-of-apples).<br>The iMessage app icon of Xcode's template is a stickers icon set, which `actool` does not compile. |
+| iMessage app and iMessage extension | ✅ | iOS only. The app needs a program of Apple's from Xcode, see [Programs of Apple's](platforms.md#programs-of-apples). |
 | Sticker pack | ❌ | The build stops with an error |
 | Unit test bundle | ⚠️ | Built, not run. Needs `XCTest.framework`, which is not in the SDK; give it with `FRAMEWORK_SEARCH_PATHS`. |
 | UI test bundle | ❌ | The build stops with an error |

@@ -38,6 +38,8 @@ enum Option {
   IGNORED,       // without a value
   IGNORED_VALUE, // with one
   BUNDLE_IDENTIFIER,
+  STICKERS_ROLE,
+  PRODUCT_TYPE,
   SWIFT_SYMBOLS,
   OBJC_SYMBOLS,
   SYMBOL_INDEX,
@@ -74,13 +76,14 @@ const Definition Definitions[] = {
     {"--include-partial-info-plist-localizations", PLIST_LOCALIZATIONS, true},
     {"--compress-pngs", IGNORED, false},
     // Stickers are not compiled: a catalog with them has an unsupported type.
+    // Of the icons of iMessage apps the option changes nothing.
     {"--include-sticker-content", IGNORED, false},
-    {"--stickers-icon-role", IGNORED_VALUE, true},
+    {"--stickers-icon-role", STICKERS_ROLE, true},
     {"--development-region", IGNORED_VALUE, true},
     {"--enable-on-demand-resources", IGNORED_VALUE, true},
     {"--bundle-identifier", BUNDLE_IDENTIFIER, true},
     // Xcode passes it in every call.
-    {"--product-type", IGNORED_VALUE, true},
+    {"--product-type", PRODUCT_TYPE, true},
     {"--generate-swift-asset-symbols", SWIFT_SYMBOLS, true},
     {"--generate-objc-asset-symbols", OBJC_SYMBOLS, true},
     {"--generate-asset-symbol-index", SYMBOL_INDEX, true},
@@ -204,6 +207,14 @@ void apply(Option option, const std::string &name, const std::string &value,
   case SYMBOL_FRAMEWORK:
     if (value == "AppKit" || value == "UIKit" || value == "SwiftUI")
       options.symbolFrameworks.push_back(value);
+    break;
+  case STICKERS_ROLE:
+    options.stickersRole = value;
+    if (value != "extension" && value != "host-app")
+      invalid();
+    break;
+  case PRODUCT_TYPE:
+    options.productType = value;
     break;
   case IGNORED:
   case IGNORED_VALUE:

@@ -34,6 +34,10 @@ struct Options {
   std::string appIcon;
   std::vector<std::string> alternateAppIcons;
   bool includeAllAppIcons = false;
+  // "extension", "host-app" or empty: which app of an iMessage app the
+  // stickers icon is for. The product type says it, too.
+  std::string stickersRole;
+  std::string productType;
   // CFBundleLocalizations in the partial Info.plist.
   bool plistLocalizations = true;
   // False leaves out the PNG files of the icon of an iOS app.

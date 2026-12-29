@@ -3051,7 +3051,10 @@ struct Planner {
 
     std::string appIcon;
 
-    if (build::isApplication(table.get("PRODUCT_TYPE")))
+    // The extension of an iMessage app has an icon of its own.
+    if (build::isApplication(table.get("PRODUCT_TYPE")) ||
+        table.get("PRODUCT_TYPE") ==
+            "com.apple.product-type.app-extension.messages")
       appIcon = table.get("ASSETCATALOG_COMPILER_APPICON_NAME");
 
     // The default icon of a stub is in the catalog next to its program.
