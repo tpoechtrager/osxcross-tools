@@ -27,7 +27,10 @@ TEST("quote escapes a newline") {
 The full name contains the path of the file, for example `base/util/text: UTF-8 of each length`.
 
 Put helpers for one tool into `<tool>/tests/harness/`.  
-To set up the tests of a new tool, use the [Makefile of the codesign tests](../codesign/tests/Makefile) as an example.
+To set up the tests of a new tool, use [`plutil/tests/Makefile`](../plutil/tests/Makefile) and  
+[`plutil/tests/run.sh`](../plutil/tests/run.sh) as examples.  
+[tests.mk](tests.mk) has the make rules of the tests and [run-tests.sh](run-tests.sh) does the work of  
+`run.sh`. The comments at the start of each file list what a program sets.
 
 ## Checks
 

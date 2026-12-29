@@ -27,7 +27,7 @@ Helpers are in `tests/harness/`. Scripts in `tests/scripts/` create the test dat
 | Variable | Effect |
 |---|---|
 | `CXX=<compiler>` | Use this compiler. |
-| `SANITIZE=<list>` | Use these sanitizers. The default is `address,undefined`. An empty value turns them off. |
+| `SANITIZE=<list>` | Use these sanitizers. The default is `address,undefined` if they work, else none. An empty value turns them off. |
 | `OPTIMIZE=<level>` | Compile with this `-O` level. The default is 1. |
 | `PYTHON=<path>` | Use this Python 3. The tests need it for their data. |
 | `V=1` | Print the complete commands. |

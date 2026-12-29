@@ -8,7 +8,8 @@
 #   make clean
 #
 #   CXX=...           the C++ compiler (default: clang++, else g++)
-#   SANITIZE=...      sanitizers (default: address,undefined; none on OpenBSD)
+#   SANITIZE=...      sanitizers (default: address,undefined if they work,
+#                     none on OpenBSD)
 #   OPTIMIZE=...      the -O level (default: 1)
 #   COVERAGE=1        build with Clang's source-based coverage; needs a Clang
 #                     as CXX
@@ -39,11 +40,7 @@ endif
 # the objects of the first. The programs and the data are in OBJ_ROOT.
 OBJ_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
 OBJ := $(OBJ_ROOT)/$(OBJ_TARGET)
-ifeq ($(HOST_OS),OpenBSD)
-SANITIZE ?=
-else
-SANITIZE ?= address,undefined
-endif
+include $(FRAMEWORK)/sanitizers.mk
 OPTIMIZE ?= 1
 PYTHON ?= python3
 COVERAGE ?=
@@ -99,6 +96,7 @@ include $(ROOT)/library.mk
 
 .PHONY: all check clean FORCE
 all: $(TEST_BIN) $(DATA)/.generated
+	$(SANITIZER_WARNING)
 
 # The test data is written by a script and its modules. It is written again
 # if one of them changes, and it is not part of the repository.
