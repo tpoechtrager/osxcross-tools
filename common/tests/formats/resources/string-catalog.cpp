@@ -245,6 +245,11 @@ TEST("catalogs that are rejected") {
                                          "\"strings\": {}}",
                                          tables, warnings, error));
   CHECK_EQ(error, "Missing required key 'version'");
+  // "strings" without keys.
+  CHECK(!resources::compileStringCatalog(
+      "{\"sourceLanguage\": \"en\", \"strings\": [5], \"version\": 1}", tables,
+      warnings, error));
+  CHECK_CONTAINS(error, "in the correct format");
   // The language names folders.
   CHECK_CONTAINS(compile("{\"k\": {\"localizations\": {\"../x\": " +
                          unit("v") + "}}}"),

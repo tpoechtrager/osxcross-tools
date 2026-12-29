@@ -485,6 +485,14 @@ bool compileStringCatalog(const std::string &text,
 
   const std::string source = root["sourceLanguage"].string;
   const json::Value &strings = root["strings"];
+
+  // The loops below take the key of each member.
+  if (!strings.isObject()) {
+    error = "The data couldn\xE2\x80\x99t be read because it isn\xE2\x80\x99t "
+            "in the correct format.";
+    return false;
+  }
+
   std::set<std::string> languages = {source};
 
   for (size_t i = 0; i < strings.size(); ++i) {
