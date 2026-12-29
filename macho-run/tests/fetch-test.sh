@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests src/macho-runtime/fetch.sh: downloads and unpacked directories of builds that run at the same time or were
-# interrupted. A curl in PATH stands in for the real one, so no network is used. Run: tests/fetch-test.sh
+# interrupted, and the checksum tools. A curl in PATH stands in for the real one, so no network is used. The shasum of
+# common/ is built once, into a temporary directory. Run: tests/fetch-test.sh
 B=$(cd "$(dirname "$0")/.." && pwd)
 . "$B/src/macho-runtime/fetch.sh"
 T=$(mktemp -d "${TMPDIR:-/tmp}/fetch-test.XXXXXX") || exit 1
@@ -102,6 +103,125 @@ check "a destination that appears meanwhile succeeds" install_dir "$T/new" "$T/d
 unset -f mv
 check "and is kept" [ "$(cat "$T/dest/marker")" = other ]
 check "without the new directory in it" absent "$T/dest/new"
+
+# Checksum tools. $T/nosha has the programs of the system without sha256sum, shasum and sha256. $T/alone is a macho-run
+# without common/ next to it. $T/repo has common/ as links, but no obj/, so the tool is built and obj/ stays in $T.
+mkdir -p "$T/nosha" "$T/alone/macho-run/src/macho-runtime" "$T/repo/macho-run/src/macho-runtime" "$T/repo/common"
+programs=()
+for f in /usr/bin/* /bin/* /usr/local/bin/*; do
+  case ${f##*/} in
+    sha256sum | shasum | sha256) ;;
+    *) programs+=("$f") ;;
+  esac
+done
+ln -s "${programs[@]}" "$T/nosha/" 2>/dev/null # a name that is in two directories: ln complains about the second
+cp "$B/src/macho-runtime/fetch.sh" "$T/alone/macho-run/src/macho-runtime/"
+cp "$B/src/macho-runtime/fetch.sh" "$T/repo/macho-run/src/macho-runtime/"
+for f in "$B"/../common/*; do
+  [ "${f##*/}" = obj ] || ln -s "$(cd "$B/.." && pwd)/common/${f##*/}" "$T/repo/common/"
+done
+
+# One directory per checksum program with a fake of it, which takes only the arguments that fetch.sh should pass.
+cat >"$T/real-sha256" <<EOF
+#!/usr/bin/env bash
+PATH='$PATH'
+. '$B/src/macho-runtime/fetch.sh'
+sha256_of "\$1"
+EOF
+chmod +x "$T/real-sha256"
+fake() { # NAME ARGUMENTS SUFFIX
+  mkdir "$T/only-$1"
+  cat >"$T/only-$1/$1" <<EOF
+#!/bin/sh
+args=
+while [ \$# -gt 1 ]; do args="\$args\$1 "; shift; done
+[ "\$args" = "$2" ] || exit 2
+echo "\$('$T/real-sha256' "\$1")$3"
+EOF
+  chmod +x "$T/only-$1/$1"
+}
+fake sha256sum "" "  -"
+fake shasum "-a 256 " "  -"
+fake sha256 "-q " ""
+
+# fetch_in <PATH after the fake curl> <macho-run> <file> <sha256> <url>...: fetch_archive in a new shell; its messages
+# are added to $T/log.
+fetch_in() {
+  local path=$1 dir=$2
+  shift 2
+  env PATH="$T/bin:$path" MACHO_RUN_TMP="$T/tmp" bash -c 'set -e; . "$0/src/macho-runtime/fetch.sh"; fetch_archive "$@"' \
+    "$dir" "$@" 2>>"$T/log"
+}
+says() { grep -qF -- "$1" "$T/log"; }
+silent_on() { ! says "$1"; }
+fails() { ! "$@"; }
+out=$T/sums
+mkdir "$out"
+
+for tool in sha256sum shasum sha256; do
+  p=$T/only-$tool:$T/nosha
+  check "$tool alone, without common/" fetch_in "$p" "$T/alone/macho-run" "$out/$tool" "$sum" data
+  check "$tool: a wrong checksum fails" fails fetch_in "$p" "$T/alone/macho-run" "$out/$tool-bad" "$sum" other
+  check "$tool: and leaves no file" absent "$out/$tool-bad"
+done
+
+: >"$T/log"
+: >"$T/targets"
+check "no tool, no common/: fails" fails fetch_in "$T/nosha" "$T/alone/macho-run" "$out/none" "$sum" data gate-data
+check "and says why" says "which builds one, is missing"
+check "not a wrong checksum" silent_on "wrong checksum"
+check "the other URL is not tried" [ "$(wc -l <"$T/targets")" -eq 1 ]
+check "nothing is accepted" absent "$out/none"
+check "a file that is there is not accepted" fails fetch_in "$T/nosha" "$T/alone/macho-run" "$out/sha256" "$sum" data
+check "but it is kept" same "$out/sha256" "$T/data"
+
+# A sha256sum that prints nothing and succeeds.
+mkdir "$T/silent"
+printf '#!/bin/sh\n' >"$T/silent/sha256sum"
+chmod +x "$T/silent/sha256sum"
+: >"$T/log"
+: >"$T/targets"
+check "an empty computed checksum fails" fails fetch_in "$T/silent:$T/nosha" "$T/alone/macho-run" "$out/sha256" "$sum" data
+check "as one that cannot be computed" says "cannot compute the SHA-256"
+: >"$T/log"
+check "an empty expected checksum fails" fails fetch_in "$T/only-sha256sum:$T/nosha" "$T/alone/macho-run" \
+  "$out/sha256" "" data
+check "and says why" says "no SHA-256 to check"
+check "neither downloads anything" [ ! -s "$T/targets" ]
+
+: >"$T/log"
+: >"$T/targets"
+caller_cxx=${HOST_CXX-}
+export HOST_CXX=no-such-compiler
+check "no compiler: fails" fails fetch_in "$T/nosha" "$T/repo/macho-run" "$out/cxx" "$sum" data gate-data
+export HOST_CXX="$caller_cxx"
+check "and says why" says "cannot build the checksum tool"
+check "not a wrong checksum" silent_on "wrong checksum"
+check "the other URL is not tried" [ "$(wc -l <"$T/targets")" -eq 1 ]
+check "nothing is accepted" absent "$out/cxx"
+
+# Two downloads need the tool at the same time. The MAKEFLAGS are those of a make with CXX=false.
+: >"$T/log"
+export MAKEFLAGS=' -- CXX=false'
+fetch_in "$T/nosha" "$T/repo/macho-run" "$out/one" "$sum" data &
+one=$!
+fetch_in "$T/nosha" "$T/repo/macho-run" "$out/two" "$sum" data &
+two=$!
+check "no tool: the first download succeeds" wait $one
+check "and the second" wait $two
+unset MAKEFLAGS
+check "the tool is built once" [ "$(grep -c "building the checksum tool" "$T/log")" -eq 1 ]
+check "below MACHO_RUN_TMP" [ -x "$T/tmp/shasum/shasum" ]
+: >"$T/log"
+check "the built tool: a wrong checksum fails" fails fetch_in "$T/nosha" "$T/repo/macho-run" "$out/bad" "$sum" other
+check "with that message" says "wrong checksum"
+check "and leaves no file" absent "$out/bad"
+# As in the recipes of src/loader/Makefile: sh and a relative path in FETCH_SH_DIR. eval instead of "." leaves BASH_SOURCE unset, as in
+# dash, also where sh is bash.
+recipe='cd "$1" && FETCH_SH_DIR=src/macho-runtime && eval "$(cat $FETCH_SH_DIR/fetch.sh)" && cd / &&
+  fetch_archive "$2" "$3" data'
+check "sh with FETCH_SH_DIR finds common/" env PATH="$T/bin:$T/nosha" MACHO_RUN_TMP="$T/tmp" \
+  sh -c "$recipe" sh "$T/repo/macho-run" "$out/sh" "$sum" 2>/dev/null
 
 echo "fetch-test: $fail failed"
 [ $fail = 0 ]
