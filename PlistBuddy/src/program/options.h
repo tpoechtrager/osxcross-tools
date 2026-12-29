@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see PlistBuddy/COPYING.               *
+ *  exception for OpenSSL; see PlistBuddy/COPYING.                     *
  ***********************************************************************/
 
 #ifndef OSXCROSS_PLISTBUDDY_PROGRAM_OPTIONS_H
@@ -20,11 +20,12 @@
 namespace program {
 
 struct Options {
-  Options() : help(false), version(false), xml(false) {}
+  Options() : help(false), version(false), xml(false), noLinks(false) {}
 
   bool help;    // -h
   bool version; // --version
   bool xml;     // -x
+  bool noLinks; // -l
   std::vector<std::string> commands; // -c
   // The arguments that are no options: one file, or too many.
   std::vector<std::string> files;

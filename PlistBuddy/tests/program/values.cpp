@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see PlistBuddy/COPYING.               *
+ *  exception for OpenSSL; see PlistBuddy/COPYING.                     *
  ***********************************************************************/
 
 // The values of Add and Set and the dates of Print. Expected values are those
@@ -61,6 +61,7 @@ TEST("PlistBuddy: integers and reals") {
                {"\"7\"", "7"}, {"9223372036854775808", "9223372036854775807"},
                {"-9223372036854775809", "-9223372036854775808"}});
   CHECK_EQ(add("integer", "abc"), "Unrecognized Integer Format\n");
+  CHECK_EQ(runCommands({"Add :n integer abc"}, wrap("<dict/>\n")).status, 0);
 
   // A real is kept with the precision of a float.
   checkValues("REAL", "real",

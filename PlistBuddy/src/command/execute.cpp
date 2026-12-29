@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see PlistBuddy/COPYING.               *
+ *  exception for OpenSSL; see PlistBuddy/COPYING.                     *
  ***********************************************************************/
 
 #include "command/execute.h"
@@ -79,6 +79,28 @@ bool writeFile(const std::string &path, const util::Bytes &data) {
          output.write(data.data(), data.size()) && output.commit(error);
 }
 
+// Whether a component of 'path' is a symbolic link. This is a check before the
+// file is opened, not a protection against other processes.
+bool hasLink(const std::string &name) {
+  const std::string path = platform::normalizePath(name);
+
+  for (size_t end = 1; end <= path.size(); ++end) {
+    if (end < path.size() && path[end] != '/')
+      continue;
+
+    platform::FileInfo info;
+
+    if (platform::getFileInfo(path.substr(0, end), /*followLinks=*/false,
+                              info) &&
+        info.type == platform::FILE_SYMLINK)
+      return true;
+  }
+
+  return false;
+}
+
+const char *const LinkError = "Too many levels of symbolic links";
+
 } // unnamed namespace
 
 bool Session::readList(const std::string &name, plist::Value &value) {
@@ -105,6 +127,12 @@ bool Session::load() {
   root = plist::makeDict();
   modified = false;
 
+  if (noLinks && hasLink(file)) {
+    err << "Error Opening File: " << file << " [" << LinkError << "]\n";
+    out << "Error Reading File: " << file << "\n";
+    return false;
+  }
+
   // A file that cannot be read is not taken for a missing one, whose content
   // would be lost.
   if (!platform::getFileInfo(file, /*followLinks=*/true, info) &&
@@ -125,6 +153,11 @@ bool Session::save() {
 
   if (!plist::check(root, plist::XML_FORMAT, error)) {
     err << "Error Converting Property List: " << file << " [(null)]\n";
+    return false;
+  }
+
+  if (noLinks && hasLink(file)) {
+    err << "Error Opening Destination: " << file << " [" << LinkError << "]\n";
     return false;
   }
 
@@ -263,16 +296,18 @@ Status Session::add(const std::string &line, size_t pos) {
 
   std::string text, error;
 
+  // Here and for a value of the wrong form, nothing is added and the exit
+  // status stays 0.
   if (!readValue(line, pos, text)) {
     out << "Parse Error: Unclosed Quotes\n";
-    return FAILED;
+    return DONE;
   }
 
   plist::Value value;
 
   if (!makeValue(type, text, value, error)) {
     out << error << "\n";
-    return FAILED;
+    return DONE;
   }
 
   if (root.type == plist::Value::NONE) {
@@ -471,17 +506,9 @@ Status Session::run(const std::string &line) {
   case SAVE:
     out << "Saving...\n";
     return save() ? DONE : FAILED;
-  case REVERT: {
+  case REVERT:
     out << "Reverting to last saved state...\n";
-    platform::FileInfo info;
-
-    if (platform::getFileInfo(file, /*followLinks=*/true, info))
-      return load() ? DONE : FAILED;
-
-    root = plist::makeDict();
-    modified = false;
-    return DONE;
-  }
+    return load() ? DONE : FAILED;
   case CLEAR:
     return clear(line, pos);
   case PRINT:

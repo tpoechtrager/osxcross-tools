@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see PlistBuddy/COPYING.               *
+ *  exception for OpenSSL; see PlistBuddy/COPYING.                     *
  ***********************************************************************/
 
 #include "program/options.h"
@@ -28,6 +28,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options) {
       options.version = true;
     } else if (arg == "-x") {
       options.xml = true;
+    } else if (arg == "-l") {
+      options.noLinks = true;
     } else if (arg == "-c") {
       if (++i == args.size())
         return false;

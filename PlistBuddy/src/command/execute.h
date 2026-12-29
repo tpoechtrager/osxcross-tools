@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see PlistBuddy/COPYING.               *
+ *  exception for OpenSSL; see PlistBuddy/COPYING.                     *
  ***********************************************************************/
 
 #ifndef OSXCROSS_PLISTBUDDY_COMMAND_EXECUTE_H
@@ -34,9 +34,10 @@ enum Status {
 
 class Session {
 public:
-  Session(const std::string &file, bool xml, std::ostream &out,
+  // noLinks: fail if the path of the file has a symbolic link.
+  Session(const std::string &file, bool xml, bool noLinks, std::ostream &out,
           std::ostream &err)
-      : file(file), xml(xml), out(out), err(err),
+      : file(file), xml(xml), noLinks(noLinks), out(out), err(err),
         root(plist::makeDict()), modified(false) {}
 
   // Reads the file, or starts an empty dictionary for a missing one. False
@@ -74,7 +75,8 @@ private:
                   const char *command);
 
   const std::string file;
-  const bool xml; // -x
+  const bool xml;     // -x
+  const bool noLinks; // -l
   std::ostream &out;
   std::ostream &err;
   plist::Value root;
