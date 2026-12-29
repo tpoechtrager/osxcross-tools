@@ -60,6 +60,43 @@ void addPlatform(std::vector<std::string> &command,
                                 : "IPHONEOS_DEPLOYMENT_TARGET")});
 }
 
+// The settings that only the compilation of the catalogs takes, with the
+// options that Xcode passes for them.
+void addCatalogSettings(std::vector<std::string> &command,
+                        const settings::Table &table) {
+  if (table.isYes("ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS"))
+    command.push_back("--include-all-app-icons");
+
+  for (const std::string &name :
+       table.getList("ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES"))
+    command.insert(command.end(), {"--alternate-app-icon", name});
+
+  const std::string compress =
+      table.get("ASSETCATALOG_COMPILER_COMPRESS_PNGS").empty()
+          ? "COMPRESS_PNG_FILES"
+          : "ASSETCATALOG_COMPILER_COMPRESS_PNGS";
+
+  if (table.get(compress).empty()
+          ? table.get("PLATFORM_NAME") != "macosx"
+          : table.isYes(compress))
+    command.push_back("--compress-pngs");
+
+  const std::string localizations =
+      "ASSETCATALOG_COMPILER_INCLUDE_INFOPLIST_LOCALIZATIONS";
+
+  if (!table.get(localizations).empty() && !table.isYes(localizations))
+    command.insert(command.end(),
+                   {"--include-partial-info-plist-localizations", "NO"});
+
+  const std::string language = table.get("DEVELOPMENT_LANGUAGE");
+
+  if (!language.empty())
+    command.insert(command.end(), {"--development-region", language});
+
+  for (const std::string &flag : table.getList("ASSETCATALOG_OTHER_FLAGS"))
+    command.push_back(flag);
+}
+
 } // unnamed namespace
 
 bool hasAssetCompiler(const settings::Table &table) {
@@ -98,6 +135,8 @@ Step planAssetCatalogs(const std::vector<std::string> &catalogs,
 
   if (!appIcon.empty())
     step.command.insert(step.command.end(), {"--app-icon", appIcon});
+
+  addCatalogSettings(step.command, table);
 
   const std::string accent =
       table.get("ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME");

@@ -452,6 +452,28 @@ TEST("a build rule without a script and actool") {
   CHECK_CONTAINS(result.out, "CompileAssetCatalog ");
 }
 
+TEST("actool gets the settings of the asset catalog compiler") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  const std::string actool =
+      writeAssetCompiler("<key>osxcross-version</key>");
+  const ut::RunResult result = buildWithActool(
+      dir, actool,
+      {"-alltargets",
+       "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES=\"Night Mode\" Day",
+       "ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS=YES",
+       "ASSETCATALOG_COMPILER_INCLUDE_INFOPLIST_LOCALIZATIONS=NO",
+       "ASSETCATALOG_COMPILER_COMPRESS_PNGS=YES",
+       "ASSETCATALOG_OTHER_FLAGS=--errors"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "--include-all-app-icons --alternate-app-icon ");
+  CHECK_CONTAINS(result.out, "Night\\ Mode --alternate-app-icon Day");
+  CHECK_CONTAINS(result.out, "--compress-pngs");
+  CHECK_CONTAINS(result.out,
+                 "--include-partial-info-plist-localizations NO");
+  CHECK_CONTAINS(result.out, "--development-region en");
+  CHECK_CONTAINS(result.out, "--errors");
+}
+
 TEST("actool gets the devices and the deployment target of iOS") {
   const std::string dir = copyAppWithResources(Strings, Image);
   const ut::RunResult result = buildWithActool(
