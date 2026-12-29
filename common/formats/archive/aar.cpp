@@ -252,6 +252,16 @@ bool AarReader::parseRecord(const uint8_t *p, size_t size,
     skipBefore = 0;
   }
 
+  // Offsets behind the record, such as dataOffset, must not wrap around.
+  uint64_t end = current.headerOffset + size;
+
+  for (uint64_t length : {skipBefore, current.size, skipAfter}) {
+    if (length > std::numeric_limits<uint64_t>::max() - end)
+      return fail("a blob is too large in the record" + where, error);
+
+    end += length;
+  }
+
   current.dataOffset = current.headerOffset + size + skipBefore;
   return true;
 }

@@ -518,3 +518,39 @@ TEST("the Apple Archive reader says that a record is too short") {
                                                             : "length");
   }
 }
+
+TEST("the Apple Archive reader refuses blobs that end behind 2^64") {
+  // TYP1 'F', PATP "a", then blobs with sizes of 8 bytes before and after
+  // the data.
+  for (const char *place : {"before", "data", "after"}) {
+    ut::Context context(place);
+    const std::string name = place;
+    const auto blob = [](const char *key, uint64_t length) {
+      std::string field = std::string(key) + "C";
+
+      for (int i = 0; i < 8; i++)
+        field += static_cast<char>(length >> (i * 8));
+
+      return field;
+    };
+    const uint64_t huge = ~uint64_t(0) - 4;
+    std::string fields = std::string("TYP1F") + "PATP" +
+                         std::string("\x01\x00", 2) + "a";
+    fields += blob("XAT", name == "before" ? huge : 0);
+    fields += blob("DAT", name == "data" ? huge : 0);
+    fields += blob("ACL", name == "after" ? huge : 0);
+    std::string record = "AA01";
+    record += static_cast<char>(fields.size() + 6);
+    record += '\0';
+    record += fields;
+
+    Recorder recorder(Recorder::READ_ALL);
+    archive::AarReader reader(recorder);
+    std::string error;
+    reader.start(0);
+    CHECK(!reader.feed(reinterpret_cast<const uint8_t *>(record.data()),
+                       record.size(), error));
+    CHECK_CONTAINS(error, "too large");
+    CHECK(recorder.entries.empty());
+  }
+}
