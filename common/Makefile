@@ -160,6 +160,7 @@ $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ_ROOT)/.objects
 check:
 	PYTHON='$(PYTHON)' sh $(ROOT)/formats/known-archives/check-known-archives.sh
 	CXX='$(CXX)' sh $(ROOT)/tests/scripts/check-build-info.sh
+	CXX='$(CXX)' sh $(ROOT)/tests/scripts/check-shasum.sh
 	CXX='$(CXX)' sh $(ROOT)/tests/scripts/check-openssl.sh
 	CXX='$(CXX)' sh $(ROOT)/tests/scripts/check-tls.sh
 	$(TESTS)run.sh
