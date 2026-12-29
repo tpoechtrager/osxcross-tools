@@ -11,4 +11,6 @@ LIB_SRCS = \
   archive/create.cpp \
   archive/archive-output.cpp \
   archive/extract.cpp \
-  archive/apple-doubles.cpp
+  archive/apple-doubles.cpp \
+  filter/arch.cpp \
+  filter/bom.cpp

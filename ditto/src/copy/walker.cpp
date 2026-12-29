@@ -15,10 +15,13 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <ctime>
+#include <memory>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "filter/arch.h"
 
 namespace copy {
 
@@ -99,7 +102,7 @@ public:
   Action entry(const platform::TreeEntry &entry) override {
     const Item item = makeItem(entry);
 
-    if (isLeftover(entry.name) ||
+    if (isLeftover(entry.name) || !walker.isListed(entry.path) ||
         walker.excluded.count(std::make_pair(entry.device, entry.file)))
       return SKIP;
 
@@ -167,6 +170,10 @@ private:
   bool entered;
 };
 
+bool Walker::isListed(const std::string &relative) const {
+  return options.bom.empty() || options.bomPaths.count(relative);
+}
+
 void Walker::announceSource(const std::string &source) {
   if (options.verbosity > 1)
     console.progress(2, ">>> Copying " + source + " ");
@@ -204,7 +211,8 @@ void Walker::walkFile(const std::string &path, const std::string &source,
   item.info.directory = &directory;
   item.info.name = base;
 
-  if (excluded.count(std::make_pair(item.info.device, item.info.file)))
+  if (!isListed(name) ||
+      excluded.count(std::make_pair(item.info.device, item.info.file)))
     return;
 
   if (item.info.type == platform::FILE_REGULAR)
@@ -226,12 +234,38 @@ void Walker::visitFile(platform::Directory &directory, const std::string &name,
   }
 
   const ReaderSource data(reader);
-  const Output::Outcome outcome = output.file(item, data, attributes);
+  std::unique_ptr<archive::Source> thinned;
+  Item written = item;
+
+  if (!options.cpus.empty()) {
+    std::string error;
+
+    switch (filter::thin(data, options.cpus, thinned, error)) {
+    case filter::UNCHANGED:
+      break;
+    case filter::THINNED:
+      // As a new file.
+      written.info.modificationTime = time(nullptr);
+      written.info.nanoseconds = 0;
+      break;
+    case filter::EXCLUDED:
+      console.warning(item.display + ": left out, it has none of the wanted "
+                                     "architectures");
+      return;
+    case filter::FAILED:
+      console.error(item.display, error);
+      return;
+    }
+  }
+
+  const archive::Source &content =
+      thinned ? *thinned : static_cast<const archive::Source &>(data);
+  const Output::Outcome outcome = output.file(written, content, attributes);
 
   if (outcome == Output::HARDLINKED)
     console.progress(2, "hardlinked ./" + item.relative);
   else if (outcome == Output::COPIED)
-    console.progress(2, std::to_string(data.size()) + " bytes for ./" +
+    console.progress(2, std::to_string(content.size()) + " bytes for ./" +
                             item.relative);
 }
 

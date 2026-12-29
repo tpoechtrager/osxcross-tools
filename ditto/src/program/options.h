@@ -17,10 +17,12 @@
 // The command line of ditto, read as getopt_long() does it: options may
 // follow the operands, long ones may be abbreviated.
 
+#include <set>
 #include <string>
 #include <vector>
 
 #include "copy/policy.h"
+#include "filter/arch.h"
 
 namespace program {
 
@@ -38,6 +40,9 @@ struct Options {
   int level = 6; // of deflate
   std::vector<std::string> archs;
   std::string bom; // empty without --bom
+  // What --arch and --bom name, filled before the work starts.
+  std::vector<filter::Cpu> cpus;
+  std::set<std::string> bomPaths;
   copy::Policy policy;
   std::vector<std::string> sources;
   std::string destination;

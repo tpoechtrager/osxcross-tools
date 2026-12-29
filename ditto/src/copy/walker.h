@@ -88,6 +88,8 @@ private:
   void visitFile(platform::Directory &directory, const std::string &name,
                  const Item &item);
   void visitSpecial(const Item &item);
+  // Whether --bom lets this path through.
+  bool isListed(const std::string &relative) const;
 
   const program::Options &options;
   Filter filter;
