@@ -79,8 +79,7 @@ void setUpEnvironment();
 // extension.
 std::string suiteOfFile(const std::string &file);
 
-// A path for a message: relative to the root of the repository if it is
-// below it.
+// A path for a message: relative to UT_SOURCE_DIR if it is below it.
 std::string displayPath(const std::string &path);
 
 // True if the name is selected by one of the filters, or if there is none. A

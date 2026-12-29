@@ -26,16 +26,14 @@ namespace ut {
 // used and deleted if the test did not fail.
 const std::string &tmpDir();
 
-// The test data directory (tests/obj/data), written by
-// tests/scripts/gen-fixtures.py.
+// The directory of the generated test data (UT_DATA_DIR).
 std::string dataDir();
 
-// The root of the repository. Tests use it to reach other files of the
-// repository, such as tests/scripts.
+// UT_SOURCE_DIR, the directory that holds tests/. Tests use it to reach other
+// files of the sources.
 std::string sourceDir();
 
-// The directory of the test program (tests/obj), which also holds the
-// binary of the tool that the program tests run.
+// The directory of the test program, for programs that are built next to it.
 std::string executableDir();
 // Path to this test executable, for tests that spawn the runner again.
 const std::string &executablePath();

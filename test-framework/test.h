@@ -18,10 +18,8 @@
 // print both values. The helpers for files, environment and output are in
 // files.h, the process runner and EXPECT_EXIT in process.h.
 //
-// The framework is a copy of the one of the OSXCross compiler wrapper
-// (wrapper/unit-tests/framework/ in OSXCross 70e0f27d) without its driver
-// harness. It knows nothing of the tools that use it; their own parts are in
-// <tool>/tests/harness/.
+// It comes from the tests of the OSXCross compiler wrapper (70e0f27d). Each
+// program builds it into its tests; it knows nothing of them.
 
 #include <cstddef>
 #include <sstream>
