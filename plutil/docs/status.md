@@ -20,7 +20,8 @@ fixed order or content.
 | `-p` | ✅ | A set is printed as an array |
 | `-p` of a UID | ℹ️ | Without the memory address (R) |
 | Order of keys with `-p`, `-r`, raw, Swift and Objective-C | ⚠️ | Other scripts than Latin are sorted by code point |
-| `-convert swift` and `objc` | ⚠️ | Output not checked with a Swift or Objective-C compiler; which symbols are dropped from variable names is approximated |
+| `-convert swift` and `objc` | ⚠️ | Which symbols are dropped from variable names is approximated |
+| Swift and Objective-C output in a compiler | ⚠️ | Tried with Swift 6.4 and Apple clang 21. Swift rejects tabs and other control characters in strings and an empty root collection, written as Apple's tool does; dates and data need `import Foundation` |
 | Escapes in Swift and Objective-C strings | ℹ️ | Line breaks and backslashes are escaped (L) |
 | Real numbers in Swift and Objective-C | ℹ️ | Written exactly where six decimals would change the value (L) |
 | `-convert objc -header` | ℹ️ | Error if the header would replace the source (L) |
@@ -34,7 +35,7 @@ fixed order or content.
 | Host | | Notes |
 |---|---|---|
 | Linux | ✅ | |
-| macOS | ⚠️ | Not built or tested |
-| FreeBSD | ⚠️ | Cross build, not tested |
-| OpenBSD | ⚠️ | Cross build, not tested |
-| Windows | ⚠️ | MinGW build, not tested |
+| macOS | ✅ | Cross build, tried on macOS 27 (arm64); test suite not run |
+| FreeBSD | ✅ | Cross build, tried on FreeBSD 15.1; test suite not run |
+| OpenBSD | ✅ | Cross build, tried on OpenBSD 8.0; test suite not run |
+| Windows | ⚠️ | MinGW build, tried on Windows 11; `TZ=Europe/Vienna` gives the time of UTC; test suite not run |
