@@ -53,6 +53,31 @@ bool encodeBzip2(int blockSize, const uint8_t *in, size_t inSize,
 // and for an input or output that fails.
 bool decodeBzip2Stream(StreamInput &input, Sink &output, std::string &error);
 
+// One bzip2 stream, written as a stream with a memory that does not depend on
+// the size of the data.
+class Bzip2Stream : public Sink {
+public:
+  // 'blockSize' as for encodeBzip2().
+  Bzip2Stream(int blockSize, Sink &output);
+  ~Bzip2Stream() override;
+  Bzip2Stream(const Bzip2Stream &) = delete;
+  Bzip2Stream &operator=(const Bzip2Stream &) = delete;
+
+  bool write(const uint8_t *data, size_t size) override;
+
+  // Writes the end of the stream. Fails, with a reason, also if a write()
+  // failed.
+  bool finish(std::string &error);
+
+private:
+  bool run(const uint8_t *data, size_t size, bool last);
+
+  Sink &output;
+  void *stream; // bz_stream, null if not started
+  std::vector<uint8_t> buffer;
+  std::string failure;
+};
+
 } // namespace compress
 
 #endif // OSXCROSS_COMMON_FORMATS_COMPRESS_BZIP2_H

@@ -59,6 +59,39 @@ uint64_t gzipEncoderMemory(int level);
 bool encodeGzipBlock(int level, const uint8_t *data, size_t size,
                      std::vector<uint8_t> &member, std::string &error);
 
+// A raw deflate stream (RFC 1951), written as a stream with a memory that
+// does not depend on the size of the data. The data is compressed in blocks
+// of GzipBlockSize, so that no match reaches into the block before. Level 0
+// stores the data. The CRC-32 and the sizes are for ZIP entries.
+class DeflateStream : public Sink {
+public:
+  DeflateStream(int level, Sink &output);
+  ~DeflateStream() override;
+  DeflateStream(const DeflateStream &) = delete;
+  DeflateStream &operator=(const DeflateStream &) = delete;
+
+  bool write(const uint8_t *data, size_t size) override;
+
+  // Writes the last block. Fails, with a reason, also if a write() failed.
+  bool finish(std::string &error);
+
+  // Of the data that was written, complete after finish().
+  uint32_t getCrc() const { return crc; }
+  uint64_t getSize() const { return total; }
+  uint64_t getCompressedSize() const { return compressed; }
+
+private:
+  bool compressBlock(bool last);
+
+  Sink &output;
+  void *compressor; // libdeflate_compressor
+  std::vector<uint8_t> input;
+  uint32_t crc;
+  uint64_t total;
+  uint64_t compressed;
+  std::string failure;
+};
+
 // One gzip member, written as a stream with a memory that does not depend on
 // the size of the data, for readers that read only one member (Apple's
 // installer). The data is compressed in blocks of GzipBlockSize, whose
@@ -67,7 +100,6 @@ bool encodeGzipBlock(int level, const uint8_t *data, size_t size,
 class GzipStream : public Sink {
 public:
   GzipStream(int level, Sink &output);
-  ~GzipStream() override;
   GzipStream(const GzipStream &) = delete;
   GzipStream &operator=(const GzipStream &) = delete;
 
@@ -78,15 +110,18 @@ public:
   bool finish(std::string &error);
 
 private:
-  bool compressBlock(bool last);
+  // Writes the header before the first bytes of the deflate stream.
+  class Framing : public Sink {
+  public:
+    explicit Framing(Sink &output) : output(output), started(false) {}
+    bool write(const uint8_t *data, size_t size) override;
 
-  Sink &output;
-  void *compressor; // libdeflate_compressor
-  std::vector<uint8_t> input;
-  uint32_t crc;
-  uint64_t total;
-  bool started;
-  std::string failure;
+    Sink &output;
+    bool started;
+  };
+
+  Framing framing;
+  DeflateStream deflate;
 };
 
 // Where decodeGzipStream() gets the compressed bytes from.
@@ -111,6 +146,11 @@ typedef StreamInput GzipInput;
 // distance codes (RFC 1951 allows them if the last two are unused), which no
 // encoder writes.
 bool decodeGzipStream(GzipInput &input, Sink &output, std::string &error);
+
+// Like decodeGzipStream() for one raw deflate stream (RFC 1951), such as the
+// data of a ZIP entry. The input must end where the stream ends; nothing is
+// checked but the form of the stream.
+bool decodeDeflateStream(StreamInput &input, Sink &output, std::string &error);
 
 // Like decodeGzipStream(), but the input must be exactly one member: another
 // one and any other bytes after it are an error.

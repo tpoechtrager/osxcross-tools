@@ -15,6 +15,7 @@
 
 #include <bzlib.h>
 
+#include <algorithm>
 #include <climits>
 #include <cstring>
 #include <vector>
@@ -132,6 +133,85 @@ bool encodeBzip2(int blockSize, const uint8_t *in, size_t inSize,
 
   out.resize(outSize);
   return true;
+}
+
+Bzip2Stream::Bzip2Stream(int blockSize, Sink &output)
+    : output(output), stream(nullptr), buffer(OutputSize) {
+  if (blockSize < 1 || blockSize > 9) {
+    failure = "invalid bzip2 block size";
+    return;
+  }
+
+  bz_stream *state = new bz_stream;
+  memset(state, 0, sizeof(*state));
+
+  if (BZ2_bzCompressInit(state, blockSize, 0, 0) != BZ_OK) {
+    delete state;
+    failure = "out of memory";
+    return;
+  }
+
+  stream = state;
+}
+
+Bzip2Stream::~Bzip2Stream() {
+  if (stream != nullptr) {
+    bz_stream *state = static_cast<bz_stream *>(stream);
+    BZ2_bzCompressEnd(state);
+    delete state;
+  }
+}
+
+bool Bzip2Stream::run(const uint8_t *data, size_t size, bool last) {
+  bz_stream *state = static_cast<bz_stream *>(stream);
+  // libbz2 does not write to the input.
+  state->next_in = reinterpret_cast<char *>(const_cast<uint8_t *>(data));
+  state->avail_in = static_cast<unsigned>(size);
+
+  for (;;) {
+    state->next_out = reinterpret_cast<char *>(buffer.data());
+    state->avail_out = static_cast<unsigned>(buffer.size());
+    const int result = BZ2_bzCompress(state, last ? BZ_FINISH : BZ_RUN);
+
+    if (result != BZ_RUN_OK && result != BZ_FINISH_OK &&
+        result != BZ_STREAM_END) {
+      failure = "cannot compress with bzip2";
+      return false;
+    }
+
+    const size_t produced = buffer.size() - state->avail_out;
+
+    if (produced != 0 && !output.write(buffer.data(), produced)) {
+      failure = "cannot write the output";
+      return false;
+    }
+
+    if (result == BZ_STREAM_END || (!last && state->avail_in == 0))
+      return true;
+  }
+}
+
+bool Bzip2Stream::write(const uint8_t *data, size_t size) {
+  // In pieces that fit avail_in.
+  while (failure.empty() && size != 0) {
+    const size_t take = std::min<size_t>(size, 1u << 20);
+
+    if (!run(data, take, /*last=*/false))
+      return false;
+
+    data += take;
+    size -= take;
+  }
+
+  return failure.empty();
+}
+
+bool Bzip2Stream::finish(std::string &error) {
+  if (failure.empty() && run(nullptr, 0, /*last=*/true))
+    return true;
+
+  error = failure;
+  return false;
 }
 
 namespace {

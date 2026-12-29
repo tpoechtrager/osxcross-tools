@@ -280,3 +280,36 @@ TEST("bzip2 encoding is read by Python and gives the same output twice") {
   CHECK_EQ(error, "invalid bzip2 block size");
   CHECK(!compress::encodeBzip2(10, noise.data(), noise.size(), out, error));
 }
+
+TEST("Bzip2Stream writes a stream of any size") {
+  std::vector<uint8_t> data(3u << 20);
+
+  for (size_t i = 0; i < data.size(); ++i)
+    data[i] = static_cast<uint8_t>(i * 31 + i / 100000);
+
+  for (const size_t size : {size_t(0), size_t(1), data.size()}) {
+    ut::Context context(std::to_string(size));
+    compress::MemorySink packed;
+    compress::Bzip2Stream stream(9, packed);
+    std::string error;
+
+    for (size_t done = 0; done < size;) {
+      const size_t piece = std::min<size_t>(size - done, 1500001);
+      REQUIRE(stream.write(data.data() + done, piece));
+      done += piece;
+    }
+
+    REQUIRE(stream.finish(error));
+    std::vector<uint8_t> output(size + 1);
+    size_t used = 0;
+    REQUIRE(compress::decodeBzip2(packed.bytes.data(), packed.bytes.size(),
+                                  output.data(), output.size(), used, error));
+    CHECK_EQ(used, size);
+    CHECK(std::equal(data.begin(), data.begin() + size, output.begin()));
+  }
+
+  compress::MemorySink sink;
+  compress::Bzip2Stream bad(10, sink);
+  std::string error;
+  CHECK(!bad.finish(error));
+}

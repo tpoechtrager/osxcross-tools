@@ -618,3 +618,81 @@ TEST("GzipStream reports a level and an output that do not work") {
   CHECK(!stream.finish(error));
   CHECK_EQ(error, "cannot write the output");
 }
+
+TEST("DeflateStream writes a raw stream that decodes again") {
+  std::vector<uint8_t> data(compress::GzipBlockSize + 4321);
+
+  for (size_t i = 0; i < data.size(); ++i)
+    data[i] = static_cast<uint8_t>(i * 7 + i / 1000);
+
+  const size_t block = compress::GzipBlockSize;
+
+  for (const int level : {0, 1, 6, 9}) {
+    for (const size_t size : {size_t(0), size_t(1), block, data.size()}) {
+      ut::Context context(std::to_string(level) + "/" + std::to_string(size));
+      compress::MemorySink packed;
+      compress::DeflateStream stream(level, packed);
+      std::string error;
+      REQUIRE(stream.write(data.data(), size));
+      REQUIRE(stream.finish(error));
+      CHECK_EQ(stream.getSize(), static_cast<uint64_t>(size));
+      CHECK_EQ(stream.getCompressedSize(),
+               static_cast<uint64_t>(packed.bytes.size()));
+      const std::string path = ut::tmpDir() + "/raw.deflate";
+      const std::string expected = ut::tmpDir() + "/raw.data";
+      REQUIRE(ut::writeFile(path, util::toString(packed.bytes)));
+      REQUIRE(ut::writeFile(
+          expected, std::string(data.begin(), data.begin() + size)));
+      harness::runPython(R"(
+import sys, zlib
+z = zlib.decompressobj(-15)
+data = open(sys.argv[2], 'rb').read()
+assert z.decompress(open(sys.argv[1], 'rb').read()) == data
+assert z.eof and not z.unused_data
+assert zlib.crc32(data) == int(sys.argv[3])
+)",
+                         {path, expected, std::to_string(stream.getCrc())});
+    }
+  }
+}
+
+TEST("decodeDeflateStream reads a stream that the input ends with") {
+  // zlib.compressobj(9, zlib.DEFLATED, -15) of "hello hello hello\n".
+  const std::vector<uint8_t> packed = {0xcb, 0x48, 0xcd, 0xc9, 0xc9, 0x57,
+                                       0xc8, 0x40, 0x90, 0x5c, 0x00};
+  const std::string path = ut::tmpDir() + "/deflate.bin";
+
+  struct Memory : compress::StreamInput {
+    std::vector<uint8_t> bytes;
+    size_t at = 0;
+    bool read(uint8_t *buffer, size_t capacity, size_t &count,
+              std::string &) override {
+      count = std::min<size_t>(std::min<size_t>(capacity, 3),
+                               bytes.size() - at);
+      std::copy(bytes.begin() + at, bytes.begin() + at + count, buffer);
+      at += count;
+      return true;
+    }
+  };
+
+  std::string error;
+  Memory good;
+  good.bytes = packed;
+  compress::MemorySink sink;
+  REQUIRE(compress::decodeDeflateStream(good, sink, error));
+  CHECK_EQ(util::toString(sink.bytes), "hello hello hello\n");
+
+  Memory trailing;
+  trailing.bytes = packed;
+  trailing.bytes.push_back(0);
+  compress::MemorySink other;
+  CHECK(!compress::decodeDeflateStream(trailing, other, error));
+  CHECK_CONTAINS(error, "after the deflate stream");
+
+  for (size_t cut = 0; cut < packed.size(); cut++) {
+    Memory shorter;
+    shorter.bytes.assign(packed.begin(), packed.begin() + cut);
+    compress::MemorySink ignored;
+    CHECK(!compress::decodeDeflateStream(shorter, ignored, error));
+  }
+}
