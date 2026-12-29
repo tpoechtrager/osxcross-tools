@@ -314,6 +314,15 @@ int runExport(const ExportCommand &command) {
   for (const std::string &warning : result.warnings)
     std::cerr << "warning: " << warning << "\n";
 
+  // The App Store wants the program of a watch app of watchOS 2 next to
+  // Payload/.
+  const std::string support = util::joinPath(source, "WatchKitSupport2");
+
+  if (isAppStore(options.method) && !archive.info.macOS &&
+      util::isDirectory(support) &&
+      !copyApp(support, util::joinPath(content, "WatchKitSupport2"), error))
+    return fail("exportArchive " + error, ArchiveError);
+
   if (!writeOutput(command, archive, options, result, work, output, error) ||
       !publishOutput(output, target, backup, staging, error))
     return fail("exportArchive " + error, ArchiveError);

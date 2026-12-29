@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>WKWatchOnly</key><true/><key>NSExtension</key><dict><key>NSExtensionAttributes</key><dict><key>WKAppBundleIdentifier</key><string>org.example.Only.watchkitapp</string></dict><key>NSExtensionPointIdentifier</key><string>com.apple.watchkit</string></dict></dict></plist>

@@ -1,0 +1,418 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		193D1C0259108B366ED77CC0 = {
+			isa = PBXBuildFile;
+			fileRef = 6BD3328EE26DC8C4C78EDF92;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		71D8B8C5B0BB39AB807E7F84 = {
+			isa = PBXBuildFile;
+			fileRef = 869DBC4300BF0620DDC273F3;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		76BFAA24E98D6BFA126F93FB = {
+			isa = PBXBuildFile;
+			fileRef = 203F3780D9383B26BCB7F544;
+		};
+		521524D4248FC6339488BF04 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F72A6F0FF96D120D111DC9B4;
+			proxyType = 1;
+			remoteGlobalIDString = 513F325DFE6D0E1C63296DF2;
+			remoteInfo = Ext;
+		};
+		FE19BCB01727395792EDF8D7 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F72A6F0FF96D120D111DC9B4;
+			proxyType = 1;
+			remoteGlobalIDString = 73673547B56236EF5D6E5B00;
+			remoteInfo = WatchApp;
+		};
+		B8D386492A344F33D872001D = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				71D8B8C5B0BB39AB807E7F84,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			name = "Embed Watch Content";
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+		};
+		BFDBB74122046500A750FF67 = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				193D1C0259108B366ED77CC0,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			name = "Embed Foundation Extensions";
+			dstPath = "";
+			dstSubfolderSpec = 13;
+		};
+		0F5B5C243AE2F7F194455A56 = {
+			isa = PBXFileReference;
+			includeInIndex = 0;
+			path = Only.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		203F3780D9383B26BCB7F544 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = ext.m;
+			sourceTree = "<group>";
+		};
+		6BD3328EE26DC8C4C78EDF92 = {
+			isa = PBXFileReference;
+			includeInIndex = 0;
+			path = Ext.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		869DBC4300BF0620DDC273F3 = {
+			isa = PBXFileReference;
+			includeInIndex = 0;
+			path = WatchApp.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		6A619A927F0E4F2B5A27F922 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8C88AD3F203CF9E518BB720B = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FD9D7202B9B9439DFC4D027F = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0500089CBF0A8CDDA7483BA4 = {
+			isa = PBXGroup;
+			children = (
+				0F5B5C243AE2F7F194455A56,
+				869DBC4300BF0620DDC273F3,
+				6BD3328EE26DC8C4C78EDF92,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		66ADC382DA4DC6DC7D4A96AB = {
+			isa = PBXGroup;
+			children = (
+				203F3780D9383B26BCB7F544,
+				0500089CBF0A8CDDA7483BA4,
+			);
+			sourceTree = "<group>";
+		};
+		513F325DFE6D0E1C63296DF2 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 754647F87FE743C55DA9ADF9;
+			buildPhases = (
+				18BFBFB451A060407B972A8E,
+				8C88AD3F203CF9E518BB720B,
+				52E53F423FA3DC729B3B4260,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Ext;
+			productName = Ext;
+			productReference = 6BD3328EE26DC8C4C78EDF92;
+			productType = "com.apple.product-type.watchkit2-extension";
+		};
+		73673547B56236EF5D6E5B00 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5B83C7F16B6B6E6154B595A1;
+			buildPhases = (
+				18267C77B4A63F4D7334F80C,
+				6A619A927F0E4F2B5A27F922,
+				34318B7EBF7974953F017E3A,
+				BFDBB74122046500A750FF67,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4372C94333502FFA4D0CF75E,
+			);
+			name = WatchApp;
+			productName = WatchApp;
+			productReference = 869DBC4300BF0620DDC273F3;
+			productType = "com.apple.product-type.application.watchapp2";
+		};
+		963341B98F13A6620CA69FB9 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4E2FACEC08DC43E449EEF9E6;
+			buildPhases = (
+				62B1556CE3D4FD750515CC95,
+				FD9D7202B9B9439DFC4D027F,
+				5BA6085B86346D5662734818,
+				B8D386492A344F33D872001D,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C13D4EE5B7FFD941C525300C,
+			);
+			name = Only;
+			productName = Only;
+			productReference = 0F5B5C243AE2F7F194455A56;
+			productType = "com.apple.product-type.application.watchapp2-container";
+		};
+		F72A6F0FF96D120D111DC9B4 = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = BFEC26E428B1CE6CDD0DDA4F;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 66ADC382DA4DC6DC7D4A96AB;
+			productRefGroup = 0500089CBF0A8CDDA7483BA4;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				963341B98F13A6620CA69FB9,
+				73673547B56236EF5D6E5B00,
+				513F325DFE6D0E1C63296DF2,
+			);
+		};
+		34318B7EBF7974953F017E3A = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		52E53F423FA3DC729B3B4260 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5BA6085B86346D5662734818 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		18267C77B4A63F4D7334F80C = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		18BFBFB451A060407B972A8E = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				76BFAA24E98D6BFA126F93FB,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		62B1556CE3D4FD750515CC95 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4372C94333502FFA4D0CF75E = {
+			isa = PBXTargetDependency;
+			target = 513F325DFE6D0E1C63296DF2;
+			targetProxy = 521524D4248FC6339488BF04;
+		};
+		C13D4EE5B7FFD941C525300C = {
+			isa = PBXTargetDependency;
+			target = 73673547B56236EF5D6E5B00;
+			targetProxy = FE19BCB01727395792EDF8D7;
+		};
+		3BAF1779DC6FC2B1A0CCBCAB = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Only;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BINARY_SOURCE_PATH = "$(SRCROOT)/Messages/MessagesApplicationStub";
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.Only;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		41A9488E65C3795B9D5D9685 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Only;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BINARY_SOURCE_PATH = "$(SRCROOT)/Messages/MessagesApplicationStub";
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.Only;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		577B2E971B047CFEA9E155AD = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		5874485E4B9B75B5BE7A1077 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Ext-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks @executable_path/../../../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.Only.watchkitapp.watchkitextension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				ARCHS = arm64_32;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 9.0;
+			};
+			name = Release;
+		};
+		6E02751F28A095BE5126A4C2 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+			};
+			name = Release;
+		};
+		B0F06D75DEAF2399E7439ADD = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "App-Info.plist";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.Only.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				ARCHS = arm64_32;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 9.0;
+			};
+			name = Release;
+		};
+		C6468BD7863F421DB72CDAE1 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "App-Info.plist";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.Only.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				ARCHS = arm64_32;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 9.0;
+			};
+			name = Debug;
+		};
+		CFCD30C440D1CF84758A4F68 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Ext-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks @executable_path/../../../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.Only.watchkitapp.watchkitextension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				ARCHS = arm64_32;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 9.0;
+			};
+			name = Debug;
+		};
+		4E2FACEC08DC43E449EEF9E6 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				41A9488E65C3795B9D5D9685,
+				3BAF1779DC6FC2B1A0CCBCAB,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5B83C7F16B6B6E6154B595A1 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C6468BD7863F421DB72CDAE1,
+				B0F06D75DEAF2399E7439ADD,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		754647F87FE743C55DA9ADF9 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CFCD30C440D1CF84758A4F68,
+				5874485E4B9B75B5BE7A1077,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BFEC26E428B1CE6CDD0DDA4F = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				577B2E971B047CFEA9E155AD,
+				6E02751F28A095BE5126A4C2,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = F72A6F0FF96D120D111DC9B4;
+}

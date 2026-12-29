@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 
+#include "build/defaults.h"
 #include "exec/archive.h"
 
 #include <cerrno>
@@ -200,6 +201,28 @@ bool writeArchive(const std::vector<Target> &targets, const std::string &scheme,
     if (!util::copyTree(dsym, util::joinPath(dsyms, name),
                         std::vector<std::string>())) {
       error = "unable to copy '" + dsym + "'";
+      return false;
+    }
+  }
+
+  // The App Store needs the programs that watch apps of watchOS 2 have from
+  // the SDK.
+  for (const Target &target : targets) {
+    const build::ProductExtras *extras =
+        build::getProductExtras(target.table.get("PRODUCT_TYPE"));
+
+    if (!extras || !extras->archiveFolder)
+      continue;
+
+    const std::string folder = util::joinPath(
+        util::joinPath(target.table.get("TARGET_BUILD_DIR"),
+                       target.table.get("WRAPPER_NAME")),
+        extras->stubFolder);
+    const std::string copy = util::joinPath(path, extras->archiveFolder);
+
+    if (util::isDirectory(folder) &&
+        !util::copyTree(folder, copy, std::vector<std::string>())) {
+      error = "unable to copy '" + folder + "'";
       return false;
     }
   }

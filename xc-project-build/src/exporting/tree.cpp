@@ -301,6 +301,13 @@ struct Finder {
     if (!util::listDirectory(dir, names))
       return fail(dir, "unable to read the directory");
 
+    // The program that a watch app of watchOS 2 keeps for the App Store has
+    // Apple's signature, which stays.
+    const bool keepsSignatures =
+        name == "_WatchKitStub" &&
+        util::endsWith(util::getDirName(dir), ".app") &&
+        util::getBaseName(util::getDirName(util::getDirName(dir))) == "Watch";
+
     for (const std::string &entry : names) {
       const std::string path = util::joinPath(dir, entry);
       platform::FileType type;
@@ -315,7 +322,7 @@ struct Finder {
         } else if (!walk(path)) {
           return false;
         }
-      } else if (type == platform::FILE_REGULAR &&
+      } else if (type == platform::FILE_REGULAR && !keepsSignatures &&
                  !executables.count(util::getRealPath(path))) {
         bool isCode = false;
 

@@ -274,6 +274,21 @@ TEST("a dynamic product in an Embed Frameworks phase is embedded") {
   CHECK_CONTAINS(result.out, "App.app/Contents/Frameworks/Dyn.framework");
 }
 
+TEST("the resources of packages are copied into a WatchKit extension") {
+  const std::string dir = harness::copyProject("packages");
+  edit(dir + "/App.xcodeproj/project.pbxproj",
+       "com.apple.product-type.application",
+       "com.apple.product-type.watchkit2-extension");
+  const ut::RunResult result = run(
+      dir, scheme({"SDKROOT=watchos", "WATCHOS_DEPLOYMENT_TARGET=9.0",
+                   "ARCHS=arm64_32", "CODE_SIGNING_ALLOWED=NO", "build"}));
+
+  if (result.exitCode != 0)
+    FAIL(result.out + result.err);
+
+  CHECK_CONTAINS(result.out, "/App.appex/Pkg_Lib.bundle");
+}
+
 TEST("configurations with debug in their name build packages for debugging") {
   const std::string dir = harness::copyProject("packages");
   const std::string project = dir + "/App.xcodeproj/project.pbxproj";

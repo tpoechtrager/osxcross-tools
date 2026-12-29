@@ -20,6 +20,7 @@
 
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
+#include "common/tests/harness/macho-fixtures.h"
 #include "common/tests/harness/python.h"
 #include "harness/archive.h"
 #include "harness/program.h"
@@ -478,4 +479,46 @@ TEST("-exportArchive signs an app with a watch app") {
       "p = 'Payload/A.app/Watch/W.app/'\n"
       "assert p + 'embedded.mobileprovision' in n, n\n"
       "assert p + '_CodeSignature/CodeResources' in n, n\n");
+}
+
+TEST("-exportArchive keeps the program in _WatchKitStub and, for the App "
+     "Store, writes WatchKitSupport2") {
+  harness::requirePython();
+  Fixture f;
+  const std::string watch = f.app() + "/Watch/W.app";
+  const char *const id = "org.example.a.watchkitapp";
+  harness::writeBundle(watch, id, "arm64_32-exe");
+  const std::string program =
+      util::toString(harness::readMachO("arm64_32-exe"));
+  REQUIRE(ut::writeFile(watch + "/_WatchKitStub/WK", program, 0755));
+  REQUIRE(ut::writeFile(f.path + "/WatchKitSupport2/WK", program, 0755));
+  f.sign(watch, f.writeEntitlements(id));
+  f.sign(f.app(), f.writeEntitlements("org.example.a"));
+  f.addProfile("app", "org.example.a", "distribution", {});
+  f.addProfile("watch", id, "distribution", {});
+  f.addProfile("extension", "org.example.a.s", "distribution", {});
+
+  const std::string file = f.work + "/options.plist";
+  REQUIRE(ut::writeFile(
+      file, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist "
+            "version=\"1.0\"><dict><key>method</key><string>app-store-connect"
+            "</string><key>provisioningProfiles</key><dict>"
+            "<key>org.example.a</key><string>app</string>"
+            "<key>org.example.a.s</key><string>extension</string>"
+            "<key>org.example.a.watchkitapp</key><string>watch</string>"
+            "</dict></dict></plist>\n"));
+  const ut::RunResult result =
+      f.run({"-exportPath", ut::tmpDir() + "/out", "-exportOptionsPlist",
+             file});
+
+  if (result.exitCode != 0)
+    FAIL(result.out + result.err);
+
+  harness::runPython(
+      "import zipfile\n"
+      "z = zipfile.ZipFile('out/A.ipa')\n"
+      "p = 'Payload/A.app/Watch/W.app/'\n"
+      "s = open('A.xcarchive/WatchKitSupport2/WK', 'rb').read()\n"
+      "assert z.read(p + '_WatchKitStub/WK') == s\n"
+      "assert z.read('WatchKitSupport2/WK') == s\n");
 }

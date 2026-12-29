@@ -241,6 +241,7 @@ enum ProductTrait {
   DYLIB = 4,        // DylibDefaults
   APPLICATION = 8,  // an app
   NO_CATALYST = 16, // no Mac Catalyst unless the project asks for it
+  EXTENSION = 32,   // AppExtensionDefaults
 };
 
 // One product type: the settings of its own, after those of the layout
@@ -374,6 +375,56 @@ const Default AppExtensionDefaults[] = {
     {"STRIP_STYLE", "non-global"},
 };
 
+// Watch apps of watchOS 2: a program of the SDK, which runs the code of the
+// extension in PlugIns.
+const Default WatchStubDefaults[] = {
+    {"PRODUCT_BINARY_SOURCE_PATH",
+     "$(SDKROOT)/Library/Application Support/WatchKit/WK"},
+    {"ENABLE_ON_DEMAND_RESOURCES", "NO"},
+    {"ENABLE_DEBUG_DYLIB", "NO"},
+};
+
+// The iOS app without code that carries a watch app for the App Store. Xcode
+// takes its program from the Messages application stub.
+const Default WatchContainerDefaults[] = {
+    {"PRODUCT_BINARY_SOURCE_PATH",
+     "$(PLATFORM_DIR)/Library/Application Support/MessagesApplicationStub/"
+     "MessagesApplicationStub"},
+    {"ASSETCATALOG_COMPILER_APPICON_NAME", "MessagesApplicationStub"},
+    {"EXCLUDED_ARCHS", "arm64e"},
+    {"GENERATE_INFOPLIST_FILE", "YES"},
+    {"ENABLE_DEBUG_DYLIB", "NO"},
+};
+
+// The code of a watch app of watchOS 2. Up to watchOS 5, arm64_32 and armv7k
+// also need the main function of libWKExtensionMainLegacy.
+const Default WatchExtensionDefaults[] = {
+    {"LD_ENTRY_POINT", "_WKExtensionMain"},
+    {"PRODUCT_SPECIFIC_LDFLAGS",
+     "$(__WKMAIN_$(__WKMAIN$(__WKMAIN_VERSION:identifier))) "
+     "-framework WatchKit"},
+    // An identifier cannot start with a digit.
+    {"__WKMAIN_VERSION", "_$(WATCHOS_DEPLOYMENT_TARGET)"},
+    {"ENABLE_ON_DEMAND_RESOURCES", "NO"},
+    {"__WKMAIN_legacy", "-lWKExtensionMainLegacy"},
+    {"__WKMAIN_2_0", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_2_1", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_2_2", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_3_0", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_3_1", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_3_2", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_4_0", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_4_1", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_4_2", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_4_3", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_5_0", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_5_1", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_5_2", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_5_3", "$(__WKMAIN_ARCH_$(CURRENT_ARCH))"},
+    {"__WKMAIN_ARCH_armv7k", "legacy"},
+    {"__WKMAIN_ARCH_arm64_32", "legacy"},
+};
+
 const Default ExtensionKitDefaults[] = {
     {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_execute"},
@@ -453,8 +504,17 @@ const ProductType ProductTypes[] = {
      "com.apple.developer.on-demand-install-capable"},
     {"com.apple.product-type.bundle", WRAPPER, DEFAULTS(BundleDefaults),
      nullptr},
-    {"com.apple.product-type.app-extension", WRAPPER | NO_CATALYST,
-     DEFAULTS(AppExtensionDefaults), nullptr},
+    {"com.apple.product-type.app-extension",
+     WRAPPER | NO_CATALYST | EXTENSION, NO_DEFAULTS, nullptr},
+    {"com.apple.product-type.application.watchapp2",
+     WRAPPER | APPLICATION | NO_CATALYST, DEFAULTS(WatchStubDefaults),
+     nullptr},
+    {"com.apple.product-type.application.watchapp2-container",
+     WRAPPER | APPLICATION | NO_CATALYST, DEFAULTS(WatchContainerDefaults),
+     nullptr},
+    {"com.apple.product-type.watchkit2-extension",
+     WRAPPER | NO_CATALYST | EXTENSION, DEFAULTS(WatchExtensionDefaults),
+     nullptr},
     {"com.apple.product-type.extensionkit-extension", WRAPPER | NO_CATALYST,
      DEFAULTS(ExtensionKitDefaults), nullptr},
     {"com.apple.product-type.xpc-service", WRAPPER,
@@ -464,6 +524,21 @@ const ProductType ProductTypes[] = {
 
 #undef DEFAULTS
 #undef NO_DEFAULTS
+
+const ProductExtras Extras[] = {
+    {"com.apple.product-type.application.watchapp2",
+     "PRODUCT_BINARY_SOURCE_PATH", "_WatchKitStub", "WatchKitSupport2",
+     nullptr, nullptr, {"WKWatchKitApp", nullptr}, nullptr, nullptr},
+    {"com.apple.product-type.application.watchapp2-container",
+     "PRODUCT_BINARY_SOURCE_PATH", nullptr, nullptr,
+     "MessagesApplicationStub.xcassets", "MessagesApplicationStub",
+     {"ITSWatchOnlyContainer", "LSApplicationLaunchProhibited"}, nullptr,
+     nullptr},
+    {"com.apple.product-type.watchkit2-extension", nullptr, nullptr, nullptr,
+     nullptr, nullptr, {nullptr, nullptr}, "9.2",
+     "WatchKit extensions are no longer supported. Migrate your WatchKit "
+     "extension to a single-target watchOS app."},
+};
 
 template <size_t count>
 void pushAll(const Default (&defaults)[count], settings::Table &table) {
@@ -543,6 +618,15 @@ bool isApplication(const std::string &productType) {
   return type && (type->traits & APPLICATION);
 }
 
+const ProductExtras *getProductExtras(const std::string &productType) {
+  for (const ProductExtras &extras : Extras) {
+    if (productType == extras.identifier)
+      return &extras;
+  }
+
+  return nullptr;
+}
+
 const char *getDefaultEntitlement(const std::string &productType) {
   const ProductType *type = findProductType(productType);
   return type ? type->entitlement : nullptr;
@@ -590,6 +674,9 @@ void pushProductTypeDefaults(const std::string &productType,
 
     if (type->traits & APPLICATION)
       pushAll(ApplicationDefaults, table);
+
+    if (type->traits & EXTENSION)
+      pushAll(AppExtensionDefaults, table);
 
     if (type->traits & DYLIB)
       pushAll(DylibDefaults, table);

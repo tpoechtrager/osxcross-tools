@@ -521,7 +521,7 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
   // Also in Info.plist of Xcode 27.3 for watch apps, whatever the deployment
   // target is.
   if (util::startsWith(platform, "watch") &&
-      dict["CFBundlePackageType"].string == "APPL" &&
+      table.get("PRODUCT_TYPE") == "com.apple.product-type.application" &&
       !hasKey(dict, "MinimumOSVersion~ipad"))
     dict.set("MinimumOSVersion~ipad", plist::makeString("9.0"));
 
@@ -585,8 +585,16 @@ bool addGeneratedInfoPlistKeys(plist::Value &dict,
       !addKeysOfSettings(dict, table, error))
     return false;
 
+  static const char *const NoKeys[2] = {nullptr, nullptr};
   // Measured for an app on iphoneos and iphonesimulator.
   const std::string platform = table.get("PLATFORM_NAME");
+
+  const build::ProductExtras *extras = build::getProductExtras(productType);
+
+  for (const char *key : extras ? extras->infoKeys : NoKeys) {
+    if (key && !mergeKey(dict, key, plist::makeBoolean(true), error))
+      return false;
+  }
 
   if (build::isApplication(productType) &&
       (platform == "iphoneos" || platform == "iphonesimulator"))

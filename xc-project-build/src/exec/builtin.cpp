@@ -33,6 +33,7 @@
 #include "exec/info-plist.h"
 #include "exec/resources.h"
 #include "exec/swift.h"
+#include "exec/watch.h"
 #include "plan/paths.h"
 #include "xcframework/xcframework.h"
 #include "signing/provider.h"
@@ -599,6 +600,20 @@ bool runConcatenate(const std::vector<std::string> &args, std::string &error) {
 
 } // unnamed namespace
 
+// builtin-copyProgram <source> <destination>
+bool runCopyProgram(const std::vector<std::string> &args, std::string &error) {
+  util::Bytes data;
+
+  if (args.size() == 3 && util::readFile(args[1], data) &&
+      util::makeDirectories(util::getDirName(args[2])) &&
+      util::writeFile(args[2], data) && util::setMode(args[2], 0755))
+    return true;
+
+  error = "unable to copy the program to '" +
+          (args.size() == 3 ? args[2] : std::string()) + "'";
+  return false;
+}
+
 bool isBuiltin(const plan::Step &step) {
   return step.command.empty() ||
          util::startsWith(step.command[0], "builtin-") ||
@@ -703,6 +718,12 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
 
   if (name == "builtin-copy")
     return runCopy(c, error);
+
+  if (name == "builtin-copyProgram")
+    return runCopyProgram(c, error);
+
+  if (name == "builtin-validateEmbeddedBinary")
+    return runValidateEmbeddedBinary(c, error);
 
   if (name == "builtin-checkProductIdentifier")
     return runCheckIdentifier(c, error);

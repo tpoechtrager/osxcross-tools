@@ -67,6 +67,32 @@ bool isSupportedProductType(const std::string &productType);
 // True for the product types of apps.
 bool isApplication(const std::string &productType);
 
+// What a product type has beyond its settings. The fields that do not apply
+// are nullptr.
+struct ProductExtras {
+  const char *identifier;
+  // The setting with the path of the program that the product gets instead of
+  // one that is linked from sources, a program of Apple's from Xcode or the
+  // SDK.
+  const char *stubSetting;
+  // A folder of the product that gets the same program, and one of an archive.
+  const char *stubFolder;
+  const char *archiveFolder;
+  // An asset catalog next to the program, which the product compiles with its
+  // own, and the app icon in it.
+  const char *stubCatalog;
+  const char *stubIcon;
+  // Keys of Info.plist that are true.
+  const char *infoKeys[2];
+  // The first deployment target with which Xcode does not build the type, and
+  // why.
+  const char *removedIn;
+  const char *removedReason;
+};
+
+// nullptr for a product type without them.
+const ProductExtras *getProductExtras(const std::string &productType);
+
 // The entitlement that every program of the product type has, with the
 // value true, or nullptr.
 const char *getDefaultEntitlement(const std::string &productType);

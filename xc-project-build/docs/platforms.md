@@ -67,6 +67,23 @@ A dependency that does not support Mac Catalyst is built for iOS, with a warning
 As with Xcode, the products have the hardened runtime. A program that is signed ad hoc then cannot  
 load the frameworks of the project. Add `ENABLE_HARDENED_RUNTIME=NO` to run it.
 
+## Programs of Apple's
+
+Some products have no code of their own. Xcode gives them a program of Apple's, which  
+`xc-project-build` copies from the place that the setting names. It does not come with a  
+replacement and downloads nothing. If the file is missing, the build stops and names the setting  
+and the path.
+
+| Product type | Setting | Default | Where Xcode has the file |
+|---|---|---|---|
+| watchOS 2 watch app | `PRODUCT_BINARY_SOURCE_PATH` | `$(SDKROOT)/Library/Application Support/WatchKit/WK` | in the watchOS SDK |
+| iOS container of a watch-only app | `PRODUCT_BINARY_SOURCE_PATH` | `$(PLATFORM_DIR)/Library/Application Support/MessagesApplicationStub/MessagesApplicationStub` | in `iPhoneOS.platform` |
+
+`PLATFORM_DIR` is only set for an SDK that lies in the folder layout of Xcode. With another SDK,  
+set `PRODUCT_BINARY_SOURCE_PATH` to the copy of the file. The container also takes the icons in  
+`MessagesApplicationStub.xcassets` next to its program. Without them they are left out with a  
+warning.
+
 ## Signing
 
 | Platform | Default |

@@ -59,10 +59,11 @@ bool isRunnable(const Target &target) {
   static const char *const Types[] = {
       "com.apple.product-type.application",
       "com.apple.product-type.application.on-demand-install-capable",
+      "com.apple.product-type.application.watchapp2",
       "com.apple.product-type.tool"};
 
   return !target.productReference.empty() &&
-         std::find(Types, Types + 3, target.productType) != Types + 3;
+         std::find(Types, Types + 4, target.productType) != Types + 4;
 }
 
 // Whether a scheme file has the target: a scheme that runs or profiles it,
@@ -277,14 +278,32 @@ const Scheme *Container::findScheme(const std::string &name,
   return found;
 }
 
-Scheme makeTargetScheme(const Project &project, const Target &target) {
-  Scheme scheme;
-  scheme.name = target.name;
-  scheme.containerPath = project.path;
-  scheme.shared = false;
-  scheme.parallelizeBuildables = true;
-  scheme.buildImplicitDependencies = true;
+// Whether a Copy Files phase of the target embeds the product of the other
+// as a watch app.
+bool embedsWatchApp(const Project &project, const Target &target,
+                    const Target &watch) {
+  for (const std::string &id : target.buildPhases) {
+    const auto phase = project.buildPhases.find(id);
 
+    if (phase == project.buildPhases.end() ||
+        phase->second.type != COPY_FILES ||
+        !util::endsWith(phase->second.dstPath, "/Watch"))
+      continue;
+
+    for (const std::string &fileID : phase->second.files) {
+      const auto file = project.buildFiles.find(fileID);
+
+      if (file != project.buildFiles.end() &&
+          file->second.fileRef == watch.productReference)
+        return true;
+    }
+  }
+
+  return false;
+}
+
+BuildActionEntry makeTargetEntry(const Project &project,
+                                 const Target &target) {
   BuildActionEntry entry;
 
   for (bool &flag : entry.buildFor)
@@ -295,7 +314,27 @@ Scheme makeTargetScheme(const Project &project, const Target &target) {
   entry.buildable.blueprintName = target.name;
   entry.buildable.referencedContainer =
       "container:" + util::getBaseName(project.path);
+  return entry;
+}
+
+Scheme makeTargetScheme(const Project &project, const Target &target) {
+  Scheme scheme;
+  scheme.name = target.name;
+  scheme.containerPath = project.path;
+  scheme.shared = false;
+  scheme.parallelizeBuildables = true;
+  scheme.buildImplicitDependencies = true;
+
+  const BuildActionEntry entry = makeTargetEntry(project, target);
   scheme.buildActionEntries.push_back(entry);
+
+  // The scheme of a watch app also builds the iOS app that carries it, as in
+  // Xcode 27.3.
+  for (const Target *other : project.getTargets()) {
+    if (!target.productReference.empty() &&
+        embedsWatchApp(project, *other, target))
+      scheme.buildActionEntries.push_back(makeTargetEntry(project, *other));
+  }
 
   // A test bundle tests itself, an app the unit tests that it hosts. -list
   // leaves out the schemes of test bundles that belong to another target.

@@ -29,6 +29,7 @@ LIB_SRCS = \
   plan/lex-yacc.cpp \
   plan/link-libraries.cpp \
   plan/plan.cpp \
+  plan/stub.cpp \
   plan/program.cpp \
   plan/swift.cpp \
   plan/swift-compiler.cpp \
@@ -53,6 +54,7 @@ LIB_SRCS = \
   exec/script-tools.cpp \
   exec/state.cpp \
   exec/swift.cpp \
+  exec/watch.cpp \
   exec/executor.cpp \
   exporting/archive.cpp \
   exporting/codesign.cpp \

@@ -1065,6 +1065,8 @@ private:
                          target.productType.find("app-extension") !=
                              std::string::npos ||
                          target.productType.find("extensionkit") !=
+                             std::string::npos ||
+                         target.productType.find("watchkit2-extension") !=
                              std::string::npos;
     bool cxx = false;
 

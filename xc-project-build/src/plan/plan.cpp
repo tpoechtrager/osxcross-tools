@@ -44,6 +44,7 @@
 #include "plan/link-libraries.h"
 #include "plan/program.h"
 #include "plan/resources.h"
+#include "plan/stub.h"
 #include "plan/swift-flags.h"
 #include "plan/swift-module-map.h"
 #include "plan/swift.h"
@@ -424,6 +425,9 @@ struct Planner {
   signing::TargetProfile provisioning;
   // A Copy Files phase copies code that can have a profile of its own.
   bool checksDevices = false;
+  // The copies of watch apps and their extensions, which have to fit the
+  // product.
+  std::vector<std::string> watchContent;
   // The prefix of $(AppIdentifierPrefix), if a profile gives one.
   std::string appPrefix;
   // The source of lex or yacc for each file that is written from one.
@@ -1938,6 +1942,102 @@ struct Planner {
     step.afterChanges = true;
   }
 
+  // The program of a product such as a watch app of watchOS 2 is one of
+  // Apple's and is not linked.
+  bool addStubProgram(const build::ProductExtras &extras) {
+    const std::vector<std::string> archs = getArchs(table);
+
+    // As for a target with sources, there is no program then.
+    if (archs.empty())
+      return false;
+
+    std::string source;
+    std::string error;
+    bool extract = false;
+
+    if (!readStubProgram(table, extras.stubSetting, archs, source, extract,
+                         error)) {
+      addError(target.name, error);
+      return false;
+    }
+
+    const std::string product = util::joinPath(
+        table.get("TARGET_BUILD_DIR"), table.get("EXECUTABLE_PATH"));
+    makeLayoutDir(util::getDirName(product));
+    copyStubProgram(source, product, extract, archs);
+
+    if (extras.stubFolder) {
+      const std::string dir =
+          util::joinPath(getWrapperDir(), extras.stubFolder);
+      makeLayoutDir(dir);
+      copyStubProgram(source,
+                      util::joinPath(dir, util::getBaseName(source)), extract,
+                      archs);
+    }
+
+    return true;
+  }
+
+  void copyStubProgram(const std::string &source,
+                       const std::string &destination, bool extract,
+                       const std::vector<std::string> &archs) {
+    Step &step =
+        addStep("CopyAndPreserveArchs", getTitlePath(destination));
+
+    if (extract) {
+      step.command = {"xcrun", "lipo", source, "-output", destination};
+
+      for (const std::string &arch : archs)
+        append(step.command, {"-extract", arch});
+    } else {
+      step.command = {"builtin-copyProgram", source, destination};
+    }
+
+    step.inputs = {source};
+    step.outputs = {destination};
+  }
+
+  // The icons next to the program of a stub, which Xcode compiles with those
+  // of the project.
+  void addStubCatalog(const build::ProductExtras &extras) {
+    const std::string catalog = util::joinPath(
+        util::getDirName(table.get(extras.stubSetting)), extras.stubCatalog);
+
+    if (!util::isDirectory(catalog)) {
+      warn(std::string("warning: the icons '") + catalog +
+           "' of the program are missing and are left out" + getWhere());
+      return;
+    }
+
+    if (!compilesAssetCatalogs())
+      return;
+
+    if (assetCatalogs.empty()) {
+      const std::string folder = util::joinPath(
+          table.get("TARGET_BUILD_DIR"),
+          table.get("UNLOCALIZED_RESOURCES_FOLDER_PATH"));
+      makeLayoutDir(folder);
+      assetCatalogPosition = steps.size();
+      takeAssetCatalog(catalog, folder);
+      return;
+    }
+
+    assetCatalogs.insert(assetCatalogs.begin(), catalog);
+  }
+
+  // Xcode checks that the watch app and its extension that a product embeds
+  // fit it.
+  void validateWatchContent() {
+    const std::string infoPlist = util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                                 table.get("INFOPLIST_PATH"));
+
+    for (const std::string &copied : watchContent) {
+      Step &step = addStep("ValidateEmbeddedBinary", getTitlePath(copied));
+      step.command = {"builtin-validateEmbeddedBinary", copied, infoPlist};
+      step.inputs = {copied, infoPlist};
+    }
+  }
+
   void generateDSYM(const std::string &binary) {
     if (table.get("DEBUG_INFORMATION_FORMAT") != "dwarf-with-dsym" ||
         !isYesByDefault(table, "GCC_GENERATE_DEBUGGING_SYMBOLS") ||
@@ -2177,6 +2277,13 @@ struct Planner {
     if ((getSuffix(source) == "appex" || getSuffix(source) == "xpc") &&
         build::isApplication(table.get("PRODUCT_TYPE")))
       embeddedFrameworks.push_back(copied);
+
+    if ((getSuffix(source) == "app" &&
+         util::getBaseName(dir) == "Watch") ||
+        (getSuffix(source) == "appex" &&
+         table.get("PRODUCT_TYPE") ==
+             "com.apple.product-type.application.watchapp2"))
+      watchContent.push_back(copied);
 
     if (getSuffix(source) != "framework") {
       const auto dependency = context.provisioned.find(source);
@@ -2940,6 +3047,16 @@ struct Planner {
 
     if (build::isApplication(table.get("PRODUCT_TYPE")))
       appIcon = table.get("ASSETCATALOG_COMPILER_APPICON_NAME");
+
+    // The default icon of a stub is in the catalog next to its program.
+    const build::ProductExtras *extras =
+        build::getProductExtras(table.get("PRODUCT_TYPE"));
+
+    if (extras && extras->stubIcon && appIcon == extras->stubIcon &&
+        !util::isDirectory(util::joinPath(
+            util::getDirName(table.get(extras->stubSetting)),
+            extras->stubCatalog)))
+      appIcon.clear();
 
     appIconPlist = util::joinPath(table.get("TARGET_TEMP_DIR"),
                                   "external/assets/partial.plist");
@@ -4917,6 +5034,18 @@ struct Planner {
              !build::isSupportedProductType(target.productType))
       addError(target.name, "the product type '" + target.productType +
                                 "' is not supported");
+
+    const build::ProductExtras *extras =
+        build::getProductExtras(target.productType);
+
+    if (extras && extras->removedIn &&
+        sdk::isVersionAtLeast(
+            table.get(table.get("DEPLOYMENT_TARGET_SETTING_NAME")),
+            extras->removedIn))
+      addError(target.name, "deprecated product type '" + target.productType +
+                                "' for platform '" +
+                                table.get("PLATFORM_FAMILY_NAME") + "'. " +
+                                extras->removedReason);
   }
 
   std::string getWhere() const {
@@ -5235,17 +5364,32 @@ struct Planner {
       }
     }
 
+    const build::ProductExtras *extras =
+        build::getProductExtras(table.get("PRODUCT_TYPE"));
+    bool stub = false;
+
+    if (extras && extras->stubSetting && !linked) {
+      stub = addStubProgram(*extras);
+      linked = stub;
+
+      if (stub && extras->stubCatalog)
+        addStubCatalog(*extras);
+    }
+
     linkStoryboards(phases);
     compileAssetCatalogs(!storyboards.empty());
     warnOfExternalProgram();
     copyModuleMaps();
     processInfoPlist();
+    validateWatchContent();
     copySanitizerLibraries();
 
     if (linked) {
       linkProduct();
       linkFramework();
-      strip();
+      if (!stub)
+        strip();
+
       setPermissions();
       codeSign();
       touchWrapper();
