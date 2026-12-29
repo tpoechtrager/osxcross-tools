@@ -327,9 +327,10 @@ extern volatile int heap_closed;
 extern long (*mrun_direct_barrier)(long);
 
 /* A thread that calls malloc while fork has the caches uses the heap, where it waits until the fork is over. */
-static int trying, allocated;
+static int ready, trying, allocated;
 static void* try_to_allocate(void* arg) {
   release(alloc(100));
+  SET(ready, 1);
   while (!GET(heap_closed))
     ;
   SET(trying, 1);
@@ -350,7 +351,10 @@ static void nobody_has_a_cache(void) {
 
 static void closed_caches(void) {
   CHECK(pthread_create(&holder, NULL, try_to_allocate, NULL) == 0);
-  usleep(1000);
+  /* The first allocation of the thread can wait for heap_lock, which fork holds while nobody_has_a_cache waits for the
+     thread. */
+  while (!GET(ready))
+    sched_yield();
   heap_test_closed = nobody_has_a_cache;
   pid_t pid = noisy_fork();
   heap_test_closed = NULL;
