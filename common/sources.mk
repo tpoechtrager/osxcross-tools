@@ -248,6 +248,7 @@ endif
 LARGEFILE_FLAGS = -D_FILE_OFFSET_BITS=64
 
 MODULE_SRCS_base += \
+  base/platform/overwrite.cpp \
   base/platform/windows-error.cpp \
   base/platform/windows-path.cpp \
   base/util/glob.cpp \

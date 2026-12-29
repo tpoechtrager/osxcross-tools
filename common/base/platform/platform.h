@@ -237,8 +237,15 @@ public:
   // setuid or setgid, belongs to another user (and the caller is not root) or
   // has com.apple.cs.* attributes.
   bool open(const std::string &path);
+  // Opens any existing regular file for reading and writing, links followed,
+  // also one that open() refuses.
+  bool openExisting(const std::string &path);
   void close();
+  // close() that reports whether it worked.
+  bool finish();
 
+  // As FileReader::read().
+  bool read(uint64_t offset, void *buffer, size_t size, size_t &count);
   bool write(uint64_t offset, const void *data, size_t size);
   // Cuts the file or extends it with zeros.
   bool resize(uint64_t size);
@@ -247,6 +254,19 @@ public:
 
   intptr_t handle; // the descriptor or HANDLE; -1 if not open
 };
+
+// Replaces the content of an existing file in place, so that its inode, mode,
+// owner, hard links and symbolic links stay (links are followed). The new data
+// is complete in memory and the old content is read first: a longer file is
+// first extended by the part behind the old end, then the rest is written and
+// the file is cut to the new size, and every step including the close is
+// checked. If one fails, the old content is written back and error says whether
+// that worked. A power failure or SIGKILL during the write can leave a damaged
+// file. A file that is not regular (such as a pipe) is written like
+// writeFile(). Fails if the file does not exist or cannot be read and written;
+// errno is that of the first failure.
+bool overwriteFile(const std::string &path, const std::vector<uint8_t> &data,
+                   std::string &error);
 
 // Reads an extended attribute; links are followed. errno is ENOENT if the file
 // has none of this name, and ENOTSUP if the system or the file system has no

@@ -395,11 +395,61 @@ bool FileUpdater::open(const std::string &path) {
   return true;
 }
 
-void FileUpdater::close() {
-  if (handle != -1)
-    ::close(static_cast<int>(handle));
+bool FileUpdater::openExisting(const std::string &path) {
+  close();
+  const int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_NOCTTY |
+                                          O_CLOEXEC);
 
+  if (fd < 0)
+    return false;
+
+  struct stat info;
+
+  if (fstat(fd, &info) || !S_ISREG(info.st_mode)) {
+    ::close(fd);
+    errno = ENOTSUP;
+    return false;
+  }
+
+  handle = fd;
+  return true;
+}
+
+void FileUpdater::close() { finish(); }
+
+bool FileUpdater::finish() {
+  if (handle == -1)
+    return true;
+
+  const int fd = static_cast<int>(handle);
   handle = -1;
+  return !::close(fd);
+}
+
+bool FileUpdater::read(uint64_t offset, void *buffer, size_t size,
+                       size_t &count) {
+  uint8_t *out = static_cast<uint8_t *>(buffer);
+  count = 0;
+
+  while (count < size) {
+    const ssize_t got = pread(static_cast<int>(handle), out + count,
+                              size - count,
+                              static_cast<off_t>(offset + count));
+
+    if (got < 0) {
+      if (errno == EINTR)
+        continue;
+
+      return false;
+    }
+
+    if (!got)
+      break;
+
+    count += static_cast<size_t>(got);
+  }
+
+  return true;
 }
 
 bool FileUpdater::write(uint64_t offset, const void *data, size_t size) {

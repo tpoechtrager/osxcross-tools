@@ -117,6 +117,21 @@ bool FileUpdater::open(const std::string &path) {
     return false;
   }
 
+  return openExisting(path);
+}
+
+bool FileUpdater::openExisting(const std::string &path) {
+  close();
+  FileInfo info;
+
+  if (!getFileInfo(path, /*followLinks=*/true, info))
+    return false;
+
+  if (info.type != FILE_REGULAR) {
+    errno = ENOTSUP;
+    return false;
+  }
+
   const HANDLE file = CreateFileW(
       win32::toLinkedPath(path, /*followLast=*/true).c_str(),
       GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
@@ -129,11 +144,51 @@ bool FileUpdater::open(const std::string &path) {
   return true;
 }
 
-void FileUpdater::close() {
-  if (handle != -1)
-    CloseHandle(reinterpret_cast<HANDLE>(handle));
+void FileUpdater::close() { finish(); }
 
+bool FileUpdater::finish() {
+  if (handle == -1)
+    return true;
+
+  const HANDLE file = reinterpret_cast<HANDLE>(handle);
   handle = -1;
+
+  if (!CloseHandle(file))
+    return win32::fail(GetLastError());
+
+  return true;
+}
+
+bool FileUpdater::read(uint64_t offset, void *buffer, size_t size,
+                       size_t &count) {
+  uint8_t *out = static_cast<uint8_t *>(buffer);
+  count = 0;
+
+  while (count < size) {
+    const uint64_t position = offset + count;
+    OVERLAPPED overlapped = {};
+    overlapped.Offset = static_cast<DWORD>(position);
+    overlapped.OffsetHigh = static_cast<DWORD>(position >> 32);
+    const size_t room = size - count;
+    const DWORD request =
+        room > 0x40000000 ? 0x40000000 : static_cast<DWORD>(room);
+    DWORD got = 0;
+
+    if (!ReadFile(reinterpret_cast<HANDLE>(handle), out + count, request, &got,
+                  &overlapped)) {
+      if (GetLastError() == ERROR_HANDLE_EOF)
+        break;
+
+      return win32::fail(GetLastError());
+    }
+
+    if (!got)
+      break;
+
+    count += got;
+  }
+
+  return true;
 }
 
 bool FileUpdater::write(uint64_t offset, const void *data, size_t size) {
