@@ -48,8 +48,9 @@ bool SwiftPM::find(const std::string &swiftExec) {
     return false;
 
   // The SDK of xcrun and of script phases is the one of the target;
-  // manifests are compiled for the host.
-  environment = {"SDKROOT=", "GIT_TERMINAL_PROMPT=0"};
+  // manifests are compiled for the host. SwiftPM of macOS refuses an empty
+  // SDKROOT, so the variable is removed.
+  environment = {"SDKROOT", "GIT_TERMINAL_PROMPT=0"};
 
   // A toolchain of OSXCross may need libraries that the host lacks; xcrun
   // sets this for the tools that it runs, but it also sets SDKROOT.

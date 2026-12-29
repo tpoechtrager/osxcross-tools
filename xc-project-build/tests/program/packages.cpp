@@ -51,8 +51,15 @@ void makeFakeSwift(const std::string &bin) {
       bin + "/swift",
       "#!/bin/sh\n"
       "echo \"swift $*\" >> '" + harness::toolLog() + "'\n"
-      "[ \"$2\" = dump-package ] && { cat dump.json; exit 0; }\n"
-      "scratch=$3\n"
+      // As SwiftPM of macOS, which refuses an empty SDKROOT.
+      "[ \"${SDKROOT-unset}\" != '' ] || "
+      "{ echo \"error: invalid absolute path ''\" >&2; exit 1; }\n"
+      // On macOS, --disable-sandbox may come before the other arguments.
+      "for arg; do\n"
+      "  [ \"$arg\" = dump-package ] && { cat dump.json; exit 0; }\n"
+      "done\n"
+      "while [ $# -gt 0 ] && [ \"$1\" != --scratch-path ]; do shift; done\n"
+      "scratch=$2\n"
       "if [ -n \"$FAKE_RESOLVE_ERROR\" ]; then\n"
       "  echo \"error: $FAKE_RESOLVE_ERROR\" >&2; exit 1\n"
       "fi\n"
