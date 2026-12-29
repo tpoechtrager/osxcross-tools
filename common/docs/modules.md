@@ -142,7 +142,9 @@ The signing process and the options are in the tool `codesign`.
 
 **`image/`** reads disk images, partition tables, HFS+, HFSX  
 and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).  
-`volume.h` is the common interface of the file systems.
+`volume.h` is the common interface of the file systems.  
+`sparse.h` gives the disk of a sparse image or sparse bundle as a source. Apple does not document  
+these formats, and the reader was not tested with an image of Apple's `hdiutil`.
 
 For writing disk images:
 

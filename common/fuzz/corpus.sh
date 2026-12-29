@@ -269,6 +269,27 @@ if "partitions" in targets:
         with open(os.path.join(out, "partitions", name), "wb") as f:
             f.write(raw[:70000])
 
+if "sparse" in targets:
+    # One sector per band; the second seed has an index of two parts.
+    def node(table, entries, fields):
+        data = bytearray(4096)
+        data[0:4] = b"sprs"
+        for offset, fmt, value in fields:
+            struct.pack_into(fmt, data, offset, value)
+        for i, entry in enumerate(entries):
+            struct.pack_into(">I", data, table + 4 * i, entry)
+        return bytes(data)
+
+    header = [(4, ">I", 3), (8, ">I", 1), (12, ">I", 1), (16, ">I", 8)]
+    seeds = {
+        "one": node(64, [3, 1], header) + b"a" * 1024,
+        "chain": node(64, [2], header + [(20, ">Q", 4608)]) + b"b" * 512
+        + node(56, [5], [(4, ">I", 1)]) + b"c" * 512,
+    }
+    for name, seed in seeds.items():
+        with open(os.path.join(out, "sparse", name), "wb") as f:
+            f.write(seed)
+
 if "apfs" in targets:
     # Changes of a container that fuzz-apfs.cpp makes: none, and one in each
     # block that has a structure, and in the values of the leaves.

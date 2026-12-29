@@ -42,6 +42,7 @@ the others have a file `fuzz-<target>.cpp` with a comment at the start that desc
 | `pkg` | an installer package: the members of the components, the cpio archives of the payloads, the signatures with the policies of the installer signers |
 | `udif` | a UDIF image or a raw disk: the blocks, the partition table and the files of the HFS volume |
 | `hfsplus`, `partitions` | an HFS+ or HFSX volume; a disk with a partition table |
+| `sparse` | a `.sparseimage` |
 | `apfs` | changes of a small APFS container whose checksums and hashes are computed again: the checkpoints, the trees, the files, their content and resource forks; a mode byte first |
 | `png`, `icc`, `jpeg` | a PNG, a mode byte first, through the color conversion and scaling; an ICC profile; the markers of a JPEG file |
 | `car` | changes of a small compiled asset catalog, or a whole one: its structure and the data of its renditions; a mode byte first |

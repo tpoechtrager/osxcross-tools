@@ -108,6 +108,7 @@ MODULE_SRCS_formats = \
   formats/image/partitions.cpp \
   formats/image/png.cpp \
   formats/image/raw-writer.cpp \
+  formats/image/sparse.cpp \
   formats/image/udif.cpp \
   formats/image/udif-checksum.cpp \
   formats/image/udif-writer.cpp \
