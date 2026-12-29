@@ -378,6 +378,7 @@ struct CpioExtraction::Impl {
   Impl(Extractor &extractor, const CpioFeed &feed, const std::string &prefix,
        uint64_t mtime)
       : extractor(extractor), feed(feed), prefix(prefix), mtime(mtime),
+        preflight(!prefix.empty()),
         links(MaxCpioLinkGroups, MaxCpioLinkGroups) {}
 
   // Feeds the archive to the handler, below the prefix if there is one.
@@ -410,6 +411,7 @@ struct CpioExtraction::Impl {
   CpioFeed feed;
   std::string prefix;
   uint64_t mtime;
+  bool preflight;
   archive::CpioLinks links;
 };
 
@@ -419,9 +421,11 @@ CpioExtraction::CpioExtraction(Extractor &extractor, const CpioFeed &feed,
 
 CpioExtraction::~CpioExtraction() {}
 
+void CpioExtraction::setPreflight() { impl->preflight = true; }
+
 bool CpioExtraction::scan(std::string &error) {
-  const bool package = !impl->prefix.empty();
-  ExtractScanner scanner(impl->extractor, impl->links, package);
+  ExtractScanner scanner(impl->extractor, impl->links,
+                         impl->preflight);
   std::string reason;
 
   if (!impl->run(scanner, reason) || scanner.failed) {
@@ -432,7 +436,7 @@ bool CpioExtraction::scan(std::string &error) {
   if (!impl->links.finish(error))
     return false;
 
-  if (package) {
+  if (impl->preflight) {
     for (const archive::CpioLinkGroup &group : impl->links.groups()) {
       if (!scanner.countGroup(group)) {
         error = scanner.error;

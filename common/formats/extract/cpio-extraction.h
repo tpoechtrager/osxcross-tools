@@ -25,7 +25,7 @@
 // are written below that path, the entry "." of the archive is the
 // directory itself, a directory is made up (mode 0755 and 'mtime') if there
 // is none, and the package preflight of the extractor (conflicts, links, byte
-// limits) runs in scan().
+// limits) runs in scan(). setPreflight() runs it for a whole tree too.
 //
 // Paths that are links of one file (the same device and inode, and more than
 // one link) become hard links if they have no data of their own or the same
@@ -153,6 +153,9 @@ public:
 
   CpioExtraction(const CpioExtraction &) = delete;
   CpioExtraction &operator=(const CpioExtraction &) = delete;
+
+  // Runs the package preflight in scan() also without a prefix.
+  void setPreflight();
 
   bool scan(std::string &error);
   bool write(std::string &error);

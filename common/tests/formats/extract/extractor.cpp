@@ -12,10 +12,12 @@
  ***********************************************************************/
 
 #include "common/formats/extract/extractor.h"
+#include "common/formats/extract/cpio-extraction.h"
 
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "common/formats/archive/cpio-writer.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -87,6 +89,49 @@ struct Target {
 };
 
 } // unnamed namespace
+
+// With setPreflight() a conflict in a whole tree stops scan(), before
+// anything is written.
+TEST("a cpio tree with a conflict is refused before writing") {
+  for (const bool link : {false, true}) {
+    ut::Context context(link ? "below a link" : "below a file");
+    compress::MemorySink sink;
+    archive::CpioWriter writer(sink);
+    std::string error;
+    const auto add = [&](const std::string &name, uint32_t mode, uint64_t ino,
+                         const std::string &data) {
+      archive::CpioEntry entry;
+      entry.name = name;
+      entry.mode = mode;
+      entry.ino = ino;
+      entry.nlink = 1;
+      entry.size = data.size();
+      REQUIRE(writer.addEntry(entry, error));
+      REQUIRE(writer.writeData(
+          reinterpret_cast<const uint8_t *>(data.data()), data.size(), error));
+    };
+    add(".", 040755, 0, "");
+    add("./first", 0100644, 1, "1");
+    add("./a", link ? 0120755 : 0100644, 2, "first");
+    add("./a/x", 0100644, 3, "x");
+    REQUIRE(writer.finish(error));
+
+    Target target("cpio-preflight");
+    unpack::Extractor extractor(target.root, unpack::Limits(),
+                                std::vector<std::string>());
+    REQUIRE(extractor.rootReady(error));
+    unpack::CpioExtraction extraction(
+        extractor,
+        [&sink](archive::CpioHandler &handler, std::string &reason) {
+          archive::CpioReader reader(handler);
+          return reader.feed(sink.bytes.data(), sink.bytes.size(), reason);
+        },
+        "", 0);
+    extraction.setPreflight();
+    CHECK(!extraction.scan(error));
+    CHECK(!ut::pathExists(target.path + "/first"));
+  }
+}
 
 TEST("a tree is written with its modes and links") {
   Target target("extract-tree");
