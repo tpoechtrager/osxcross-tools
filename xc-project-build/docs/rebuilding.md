@@ -39,14 +39,16 @@ The options are not translated if the script:
 - calls the program by its path, such as `/bin/ln -sfh`,
 - puts other directories in front of `PATH`, such as `PATH=/usr/bin:$PATH`, or clears it with `env -i`.
 
-Linux and BSD have no `plutil` or `PlistBuddy` of macOS. Scripts find [plutil](../../plutil/README.md) and  
-[PlistBuddy](../../PlistBuddy/README.md) of these tools by their names in the same way, if they are next to  
+Linux and BSD have no `plutil`, `PlistBuddy` or `ditto` of macOS. Scripts find  
+[plutil](../../plutil/README.md), [PlistBuddy](../../PlistBuddy/README.md) and  
+[ditto](../../ditto/README.md) of these tools by their names in the same way, if they are next to  
 `xc-project-build` or in `PATH`. Next to it wins, so that another program named `plutil`, such as the one of  
 a Swift toolchain, is not used.
 
-Projects often name these two by their paths of macOS. If your system has no file there, `/usr/bin/plutil`  
-and `/usr/libexec/PlistBuddy` in the text of a script are replaced by the paths of the links. This applies to  
-scripts of sh, bash, dash, ksh and zsh, and the log says so. Only whole paths are replaced, not  
+Projects often name these three by their paths of macOS. If your system has no file there,  
+`/usr/bin/plutil`, `/usr/libexec/PlistBuddy` and `/usr/bin/ditto` in the text of a script are replaced  
+by the paths of the links. This applies to scripts of sh, bash, dash, ksh and zsh, and the log  
+says so. Only whole paths are replaced, not  
 `$DEVELOPER_DIR/usr/bin/plutil` or `"$DEVELOPER_DIR"/usr/bin/plutil`. There is no parser for the script,  
 so a path in a comment, a here document or an `echo` is replaced too.
 
@@ -56,6 +58,7 @@ at these paths, for example
 ```sh
 sudo ln -s "$(command -v plutil)" /usr/bin/plutil
 sudo ln -s "$(command -v PlistBuddy)" /usr/libexec/PlistBuddy
+sudo ln -s "$(command -v ditto)" /usr/bin/ditto
 ```
 
 Other differences remain, for example `mktemp -t`. Also `sed -i .bak` with a space keeps the meaning  

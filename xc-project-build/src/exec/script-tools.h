@@ -22,8 +22,8 @@
 //   sed -i '' ...   -> sed -i ...    (Linux with GNU or busybox sed, OpenBSD)
 //   ln -h ...       -> ln -n ...     (Linux)
 //
-// Scripts also find the plutil and PlistBuddy of these tools there, as links.
-// macOS has its own.
+// Scripts also find the plutil, PlistBuddy and ditto of these tools there, as
+// links. macOS has its own.
 
 #include <string>
 #include <vector>

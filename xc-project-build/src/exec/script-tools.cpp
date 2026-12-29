@@ -271,8 +271,8 @@ plan::ScriptTools findScriptTools(const std::string &programPath) {
   if (!platform::isAbsolutePath(programPath))
     return result;
 
-  const char *const fixedPaths[] = {"/usr/bin/plutil",
-                                    "/usr/libexec/PlistBuddy"};
+  const char *const fixedPaths[] = {
+      "/usr/bin/plutil", "/usr/libexec/PlistBuddy", "/usr/bin/ditto"};
 
   for (const char *fixedPath : fixedPaths) {
     plan::ScriptTool tool;

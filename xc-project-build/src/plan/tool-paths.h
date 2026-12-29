@@ -14,7 +14,7 @@
 #ifndef OSXCROSS_XC_PROJECT_BUILD_PLAN_TOOL_PATHS_H
 #define OSXCROSS_XC_PROJECT_BUILD_PLAN_TOOL_PATHS_H
 
-// Scripts that call plutil and PlistBuddy by their paths of macOS.
+// Scripts that call plutil, PlistBuddy and ditto by their paths of macOS.
 
 #include <string>
 

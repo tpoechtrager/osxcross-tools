@@ -126,15 +126,15 @@ TEST("a script runs again when the programs for it change") {
 #endif
 
 #ifndef __APPLE__
-TEST("a script finds plutil and PlistBuddy of these tools") {
+TEST("a script finds plutil, PlistBuddy and ditto of these tools") {
   const std::string dir = harness::copyProject("names");
   const std::string bin = ut::tmpDir() + "/tools";
 
-  for (const char *name : {"/plutil", "/PlistBuddy"})
+  for (const char *name : {"/plutil", "/PlistBuddy", "/ditto"})
     REQUIRE(ut::writeFile(bin + name, "#!/bin/sh\necho ours\n", 0755));
 
   edit(dir + "/names.xcodeproj/project.pbxproj", "shellScript = \"echo",
-       "shellScript = \"{ plutil; PlistBuddy; } > "
+       "shellScript = \"{ plutil; PlistBuddy; ditto; } > "
        "\\\"$SRCROOT/used\\\"\\necho");
   const std::string fake = harness::makeFakeToolchain();
   const ut::RunResult r = harness::runProgram(
@@ -143,27 +143,29 @@ TEST("a script finds plutil and PlistBuddy of these tools") {
   CHECK_EQ(r.exitCode, 0);
   std::string content;
   CHECK(ut::readFile(dir + "/used", content));
-  CHECK_EQ(content, "ours\nours\n");
+  CHECK_EQ(content, "ours\nours\nours\n");
 }
 #endif
 
 #ifndef __APPLE__
 // Only on hosts without the programs at their paths of macOS.
-TEST("scripts may call plutil and PlistBuddy by their paths of macOS") {
+TEST("scripts may call the tools by their paths of macOS") {
   if (ut::pathExists("/usr/bin/plutil") ||
-      ut::pathExists("/usr/libexec/PlistBuddy"))
+      ut::pathExists("/usr/libexec/PlistBuddy") ||
+      ut::pathExists("/usr/bin/ditto"))
     SKIP("the host has the programs");
 
   const std::string dir = harness::copyProject("rules");
   const std::string bin = harness::makeFakeToolchain();
   const std::string tools = ut::tmpDir() + "/tools";
 
-  for (const char *name : {"/plutil", "/PlistBuddy"})
+  for (const char *name : {"/plutil", "/PlistBuddy", "/ditto"})
     REQUIRE(ut::writeFile(tools + name, "#!/bin/sh\necho ours\n", 0755));
 
   edit(dir + "/rules.xcodeproj/project.pbxproj", "script = \"env |",
        "script = \"BUDDY=/usr/libexec/PlistBuddy; { [ -x /usr/bin/plutil ] "
-       "&& /usr/bin/plutil && $BUDDY; } > \\\"$SRCROOT/used\\\"\\nenv |");
+       "&& /usr/bin/plutil && $BUDDY && /usr/bin/ditto; } > "
+       "\\\"$SRCROOT/used\\\"\\nenv |");
   const auto run = [&] {
     return harness::runProgram(
         {"-target", "App", "CODE_SIGNING_ALLOWED=NO"}, dir,
@@ -173,10 +175,10 @@ TEST("scripts may call plutil and PlistBuddy by their paths of macOS") {
   ut::RunResult r = run();
   CHECK_EQ(r.exitCode, 0);
   CHECK_CONTAINS(r.out, "note: /usr/bin/plutil and /usr/libexec/PlistBuddy "
-                        "replaced in the script");
+                        "and /usr/bin/ditto replaced in the script");
   std::string content;
   CHECK(ut::readFile(dir + "/used", content));
-  CHECK_EQ(content, "ours\nours\n");
+  CHECK_EQ(content, "ours\nours\nours\n");
 
   CHECK_NOT_CONTAINS(run().out, "RuleScriptExecution");
 
@@ -185,7 +187,7 @@ TEST("scripts may call plutil and PlistBuddy by their paths of macOS") {
   r = run();
   CHECK_CONTAINS(r.out, "RuleScriptExecution");
   CHECK(ut::readFile(dir + "/used", content));
-  CHECK_EQ(content, "newer\nours\n");
+  CHECK_EQ(content, "newer\nours\nours\n");
 }
 
 TEST("a script phase and a scheme action with a path of macOS") {
