@@ -24,8 +24,9 @@ namespace plan {
 // A program of macOS that the host has under another path.
 struct ScriptTool {
   std::string name;
-  std::string path;     // the program that was found
-  std::string identity; // changes when the file is replaced
+  std::string fixedPath; // where macOS has it
+  std::string path;      // the program that was found
+  std::string identity;  // changes when the file is replaced
 };
 
 struct ScriptTools {

@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "graph/header-maps.h"
+#include "plan/script-tools.h"
 #include "project/project.h"
 #include "settings/table.h"
 
@@ -210,6 +211,8 @@ struct BuildContext {
   // The programs for the files that this one does not compile itself;
   // without it, none are used.
   ExternalTools *external = nullptr;
+  // The tools that scripts get, for their fixed paths.
+  ScriptTools scriptTools;
   // Who signed a product with a profile.
   struct Provisioned {
     std::string team;        // may be empty

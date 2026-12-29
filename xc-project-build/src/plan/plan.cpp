@@ -47,6 +47,7 @@
 #include "plan/stub.h"
 #include "plan/swift-flags.h"
 #include "plan/swift-module-map.h"
+#include "plan/tool-paths.h"
 #include "plan/swift.h"
 #include "project/sync-folders.h"
 #include "settings/assignment.h"
@@ -985,7 +986,10 @@ struct Planner {
   void addRuleSteps(const project::BuildRule &rule, const std::string &path,
                     const std::string &flags,
                     const std::vector<std::string> &archs) {
-    for (RuleRun &run : planRuleScript(rule, path, flags, archs, table)) {
+    for (RuleRun &run : planRuleScript(rule, path, flags, archs, table,
+                                       context.scriptTools)) {
+      noteToolPaths(run.note, "a build rule");
+
       for (const RuleOutput &output : run.outputs)
         run.step.title += getTitlePath(output.path) + " ";
 
@@ -4026,7 +4030,10 @@ struct Planner {
     // The script file of Xcode ends with one more newline (measured: 179
     // bytes for a script of 168 bytes with /bin/sh).
     Step &file = addStep("WriteAuxiliaryFile", getTitlePath(script));
-    file.content = "#!" + shell + "\n" + phase.shellScript + "\n";
+    const ToolPaths text =
+        replaceToolPaths(phase.shellScript, shell, context.scriptTools);
+    file.content = "#!" + shell + "\n" + text.script + "\n";
+    noteToolPaths(text.note, "script phase '" + name + "'");
     file.outputs = {script};
 
     // Added at the end, after the steps of the file lists.
@@ -5272,6 +5279,13 @@ struct Planner {
       warn("warning: TOOLCHAINS has no effect, the build runs the tools that "
            "xcrun finds" +
            getWhere());
+  }
+
+  // What replaceToolPaths() did to 'script', once for each script.
+  void noteToolPaths(const std::string &note, const std::string &script) {
+    if (!note.empty())
+      warn(note + " (" + script + " in target '" + target.name +
+           "' from project '" + project.name + "')");
   }
 
   void warn(const std::string &warning) {

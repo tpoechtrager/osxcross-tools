@@ -778,7 +778,8 @@ signing::Provider makeProvider(const Options &options, bool identities) {
 bool makeTargets(const project::Container &container,
                  const Selection &selection, int jobs,
                  signing::Provider &provider,
-                 plan::ExternalTools &external, bool queryTools,
+                 plan::ExternalTools &external,
+                 const plan::ScriptTools &scriptTools, bool queryTools,
                  std::vector<exec::Target> &targets) {
   std::vector<graph::Root> roots;
 
@@ -872,6 +873,7 @@ bool makeTargets(const project::Container &container,
   context.jobs = jobs;
   context.signing = &provider;
   context.external = &external;
+  context.scriptTools = scriptTools;
   context.queryTools = queryTools;
   context.moduleInBuild = std::any_of(
       nodeSettings.begin(), nodeSettings.end(),
@@ -1222,7 +1224,7 @@ int dryRun(const Options &options, const project::Container &container,
   plan::ExternalTools external(/*enabled=*/true);
 
   if (!makeTargets(container, selection, getJobs(options), provider, external,
-                   /*queryTools=*/false, targets) ||
+                   options.scriptTools, /*queryTools=*/false, targets) ||
       !writeCompileCommands(options, targets, commands))
     return FAILED;
 
@@ -1466,7 +1468,7 @@ int runActions(const Options &options, const project::Container &container,
     // lists.
     if (targets.empty() &&
         !makeTargets(container, selection, execOptions.jobs, provider,
-                     external, builds, targets))
+                     external, options.scriptTools, builds, targets))
       return FAILED;
 
     if (action == "clean") {

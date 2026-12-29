@@ -40,16 +40,19 @@ struct RuleRun {
   // Without the kind of title, which is the caller's.
   Step step;
   std::vector<RuleOutput> outputs;
+  std::string note; // of replaceToolPaths()
 };
 
 // The runs of the script for the file 'input': one for each of 'archs' if
 // the rule runs once per architecture, otherwise one. 'archs' is empty for
-// a file that is not compiled. 'flags' are those of the file.
+// a file that is not compiled. 'flags' are those of the file. 'tools' are
+// those that the script gets.
 std::vector<RuleRun> planRuleScript(const project::BuildRule &rule,
                                     const std::string &input,
                                     const std::string &flags,
                                     const std::vector<std::string> &archs,
-                                    const settings::Table &table);
+                                    const settings::Table &table,
+                                    const ScriptTools &tools = ScriptTools());
 
 } // namespace plan
 

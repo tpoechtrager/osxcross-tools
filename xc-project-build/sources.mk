@@ -32,6 +32,7 @@ LIB_SRCS = \
   plan/stub.cpp \
   plan/program.cpp \
   plan/swift.cpp \
+  plan/tool-paths.cpp \
   plan/swift-compiler.cpp \
   plan/swift-flags.cpp \
   plan/swift-module-map.cpp \

@@ -16,6 +16,7 @@
 
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "plan/tool-paths.h"
 
 namespace plan {
 namespace {
@@ -51,13 +52,15 @@ getInputVariables(const std::string &input, const std::string &arch) {
 
 RuleRun planRun(const project::BuildRule &rule, const std::string &input,
                 const std::string &flags, const std::string &arch,
-                const settings::Table &table) {
+                const settings::Table &table, const ScriptTools &tools) {
   RuleRun run;
   run.arch = arch;
   Step &step = run.step;
   step.kind = "RuleScriptExecution";
   step.dir = table.get("SRCROOT");
-  step.command = {"/bin/sh", "-c", rule.script};
+  const ToolPaths script = replaceToolPaths(rule.script, "/bin/sh", tools);
+  step.command = {"/bin/sh", "-c", script.script};
+  run.note = script.note;
   step.settingsInEnvironment = true;
   step.inputs = {input};
   settings::Table variables = arch.empty() ? table
@@ -113,16 +116,17 @@ std::vector<RuleRun> planRuleScript(const project::BuildRule &rule,
                                     const std::string &input,
                                     const std::string &flags,
                                     const std::vector<std::string> &archs,
-                                    const settings::Table &table) {
+                                    const settings::Table &table,
+                                    const ScriptTools &tools) {
   std::vector<RuleRun> runs;
 
   if (rule.runOncePerArchitecture) {
     for (const std::string &arch : archs)
-      runs.push_back(planRun(rule, input, flags, arch, table));
+      runs.push_back(planRun(rule, input, flags, arch, table, tools));
   }
 
   if (runs.empty())
-    runs.push_back(planRun(rule, input, flags, std::string(), table));
+    runs.push_back(planRun(rule, input, flags, std::string(), table, tools));
 
   return runs;
 }

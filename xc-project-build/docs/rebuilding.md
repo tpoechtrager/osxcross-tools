@@ -44,6 +44,20 @@ Linux and BSD have no `plutil` or `PlistBuddy` of macOS. Scripts find [plutil](.
 `xc-project-build` or in `PATH`. Next to it wins, so that another program named `plutil`, such as the one of  
 a Swift toolchain, is not used.
 
+Projects often name these two by their paths of macOS. If your system has no file there, `/usr/bin/plutil`  
+and `/usr/libexec/PlistBuddy` in the text of a script are replaced by the paths of the links. This applies to  
+scripts of sh, bash, dash, ksh and zsh, and the log says so. Only whole paths are replaced, not  
+`$DEVELOPER_DIR/usr/bin/plutil`. There is no parser for the script, so a path in a comment, a here document  
+or an `echo` is replaced too.
+
+Files of the project are never changed. A `.sh` file that a script calls keeps its paths. For it, make links  
+at these paths, for example
+
+```sh
+sudo ln -s "$(command -v plutil)" /usr/bin/plutil
+sudo ln -s "$(command -v PlistBuddy)" /usr/libexec/PlistBuddy
+```
+
 Other differences remain, for example `mktemp -t`. Also `sed -i .bak` with a space keeps the meaning  
 of your `sed`. Change the script, or put a program with the behavior of macOS into `PATH`.
 

@@ -25,6 +25,7 @@
 #include "common/base/util/text.h"
 #include "exec/script-tools.h"
 #include "plan/plan.h"
+#include "plan/tool-paths.h"
 
 namespace program {
 namespace {
@@ -87,6 +88,8 @@ bool runScript(const project::ExecutionAction &action,
   const std::string script = util::joinPath(dir, "script.sh");
   const std::string shell =
       action.shellToInvoke.empty() ? "/bin/sh" : action.shellToInvoke;
+  const plan::ToolPaths text =
+      plan::replaceToolPaths(action.scriptText, shell, options.scriptTools);
 
   if (!options.quiet)
     out << "SchemeAction " << plan::quotePlanArgument(title) << " "
@@ -102,8 +105,11 @@ bool runScript(const project::ExecutionAction &action,
   std::string error;
   platform::Process process;
 
+  if (!text.note.empty() && !options.quiet)
+    out << text.note << " (scheme action '" << title << "')\n";
+
   if (util::writeFile(script, util::toBytes("#!" + shell + "\n" +
-                                            action.scriptText + "\n")) &&
+                                            text.script + "\n")) &&
       util::setMode(script, 0755) &&
       platform::startProcess({"/bin/sh", "-c",
                               plan::quotePlanArgument(script)},

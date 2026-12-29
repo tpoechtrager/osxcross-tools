@@ -146,3 +146,76 @@ TEST("a script finds plutil and PlistBuddy of these tools") {
   CHECK_EQ(content, "ours\nours\n");
 }
 #endif
+
+#ifndef __APPLE__
+// Only on hosts without the programs at their paths of macOS.
+TEST("scripts may call plutil and PlistBuddy by their paths of macOS") {
+  if (ut::pathExists("/usr/bin/plutil") ||
+      ut::pathExists("/usr/libexec/PlistBuddy"))
+    SKIP("the host has the programs");
+
+  const std::string dir = harness::copyProject("rules");
+  const std::string bin = harness::makeFakeToolchain();
+  const std::string tools = ut::tmpDir() + "/tools";
+
+  for (const char *name : {"/plutil", "/PlistBuddy"})
+    REQUIRE(ut::writeFile(tools + name, "#!/bin/sh\necho ours\n", 0755));
+
+  edit(dir + "/rules.xcodeproj/project.pbxproj", "script = \"env |",
+       "script = \"BUDDY=/usr/libexec/PlistBuddy; { [ -x /usr/bin/plutil ] "
+       "&& /usr/bin/plutil && $BUDDY; } > \\\"$SRCROOT/used\\\"\\nenv |");
+  const auto run = [&] {
+    return harness::runProgram(
+        {"-target", "App", "CODE_SIGNING_ALLOWED=NO"}, dir,
+        {"PATH=" + bin + ":" + tools + ":/usr/bin:/bin"});
+  };
+
+  ut::RunResult r = run();
+  CHECK_EQ(r.exitCode, 0);
+  CHECK_CONTAINS(r.out, "note: /usr/bin/plutil and /usr/libexec/PlistBuddy "
+                        "replaced in the script");
+  std::string content;
+  CHECK(ut::readFile(dir + "/used", content));
+  CHECK_EQ(content, "ours\nours\n");
+
+  CHECK_NOT_CONTAINS(run().out, "RuleScriptExecution");
+
+  // The tool is replaced at its path.
+  REQUIRE(ut::writeFile(tools + "/plutil", "#!/bin/sh\necho newer\n", 0755));
+  r = run();
+  CHECK_CONTAINS(r.out, "RuleScriptExecution");
+  CHECK(ut::readFile(dir + "/used", content));
+  CHECK_EQ(content, "newer\nours\n");
+}
+
+TEST("a script phase and a scheme action with a path of macOS") {
+  if (ut::pathExists("/usr/bin/plutil"))
+    SKIP("the host has the program");
+
+  const std::string tools = ut::tmpDir() + "/tools";
+  REQUIRE(ut::writeFile(tools + "/plutil", "#!/bin/sh\necho ours\n", 0755));
+  std::string dir = harness::copyProject("names");
+  edit(dir + "/names.xcodeproj/project.pbxproj", "shellScript = \"echo",
+       "shellScript = \"/usr/bin/plutil > \\\"$SRCROOT/used\\\"\\necho");
+  const std::string bin = harness::makeFakeToolchain();
+  const std::vector<std::string> env = {"PATH=" + bin + ":" + tools +
+                                        ":/usr/bin:/bin"};
+  CHECK_EQ(harness::runProgram({"-alltargets", "CODE_SIGNING_ALLOWED=NO"},
+                               dir, env)
+               .exitCode,
+           0);
+  std::string content;
+  CHECK(ut::readFile(dir + "/used", content));
+  CHECK_EQ(content, "ours\n");
+
+  dir = harness::copyProject("legacy");
+  edit(dir + "/legacy.xcodeproj/xcshareddata/xcschemes/Actions.xcscheme",
+       "echo ran pre", "/usr/bin/plutil");
+  const ut::RunResult r = harness::runProgram(
+      {"-scheme", "Actions", "-derivedDataPath", ut::tmpDir() + "/dd",
+       "CODE_SIGNING_ALLOWED=NO"},
+      dir, env);
+  CHECK_EQ(r.exitCode, 0);
+  CHECK_CONTAINS(r.out, "\nours\n");
+}
+#endif
