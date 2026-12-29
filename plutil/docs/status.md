@@ -35,7 +35,7 @@ fixed order or content.
 | Host | | Notes |
 |---|---|---|
 | Linux | ✅ | |
-| macOS | ✅ | Cross build, tried on macOS 27 (arm64); test suite not run |
-| FreeBSD | ✅ | Cross build, tried on FreeBSD 15.1; test suite not run |
-| OpenBSD | ✅ | Cross build, tried on OpenBSD 8.0; test suite not run |
-| Windows | ⚠️ | MinGW build, tried on Windows 11; `TZ=Europe/Vienna` gives the time of UTC; test suite not run |
+| macOS | ✅ | |
+| FreeBSD | ✅ | |
+| OpenBSD | ✅ | |
+| Windows | ⚠️ | `TZ=Europe/Vienna` gives the time of UTC |
