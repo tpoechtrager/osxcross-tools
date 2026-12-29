@@ -17,6 +17,7 @@
 #include <cerrno>
 #include <iterator>
 
+#include "common/base/json/json.h"
 #include "common/base/plist/load.h"
 #include "common/base/plist/plist.h"
 #include "common/base/platform/platform.h"
@@ -26,7 +27,7 @@
 #include "common/base/util/output-file.h"
 #include "edit/edit.h"
 #include "edit/keypath.h"
-#include "output/json.h"
+#include "output/order.h"
 #include "output/print.h"
 #include "output/raw.h"
 #include "output/source.h"
@@ -164,6 +165,19 @@ bool writeOutput(Context &context, const std::string &file,
   return false;
 }
 
+// JSON as plutil writes it: "/" as "\/", no line break at the end and, with
+// -r, the keys in the order of lessKey(). False if JSON cannot hold the value,
+// which includes a root that is not a dictionary or array.
+bool writeJSON(const plist::Value &value, bool readable, std::string &content) {
+  json::WriteOptions options;
+  options.readable = readable;
+  options.escapeSlash = true;
+  options.strict = true;
+  options.lessKey = output::lessKey;
+  return (value.isDict() || value.isArray()) &&
+         json::write(value, options, content);
+}
+
 // The text of 'value' in a format of -convert, -create or -extract. False with
 // the message.
 bool encode(const Options &options, const std::string &format,
@@ -171,7 +185,7 @@ bool encode(const Options &options, const std::string &format,
             std::string &error) {
   if (format == "json") {
     error = "Invalid object in plist for JSON format";
-    return output::writeJSON(value, options.readable, content);
+    return writeJSON(value, options.readable, content);
   }
 
   if (format == "raw") {

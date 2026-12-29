@@ -8,5 +8,4 @@ LIB_SRCS = \
   output/order.cpp \
   output/print.cpp \
   output/raw.cpp \
-  output/json.cpp \
   output/source.cpp
