@@ -44,10 +44,13 @@ namespace files {
 // deeper than archive::MaxXarDepth, with a table larger than
 // archive::MaxXarTocSize or more than archive::MaxXarPathBytes of paths; or
 // with more file data than "pkgutil --expand" writes (unpack::Limits).
+// With 'full' ("pkgutil --flatten-full") the Payload directories of the
+// components are packed again, see planComponents(). Their names and depth
+// are not limited by the table.
 // Other failures: "Could not open directory: <directory>" and "Could not open
 // package for creation: <package>". The status of every failure is 1.
 int flattenDirectory(const std::string &directory, const std::string &package,
-                     std::ostream &out, std::ostream &err);
+                     bool full, std::ostream &out, std::ostream &err);
 
 // Whether 'path' is the directory 'root' or below it. Both are absolute, with
 // symbolic links resolved and '/' as the separator.

@@ -81,7 +81,8 @@
 |---|---|---|
 | `--flatten` after `--expand` | ✅ | The new package is not signed |
 | Scripts | ✅ | Packed again, at most 1 GiB of files |
-| `--flatten` after `--expand-full` | ❌ | Refused |
+| `--flatten-full` after `--expand-full` | ✅ | The new package is not signed. Files of the current user are owned by root on the installed system, see [the owners and modes](commands.md#owners-modes-and-compression). |
+| `--flatten` after `--expand-full` | ❌ | Refused. Apple's tool writes a package that it cannot expand. |
 | Extended attributes of the files | ✅ | Stored for files and symbolic links, not for directories and `Scripts`, as with Apple's tool |
 | Hard links | ✅ | Stored as copies, except in `Scripts`. Apple's tool cannot unpack its own packages with links. |
 | Devices, FIFOs and sockets | ❌ | Refused with the name of the file. Apple's tool stores an entry. |
@@ -104,8 +105,7 @@
 |---|---|---|
 | `--help`, `-h` | ✅ | |
 | `--verbose`, `-v`, `--force`, `-f` | ⚠️ | Accepted without an effect |
-| `--expand`, `--expand-full`, `--flatten`, `--bom`, `--payload-files`, `--check-signature` | ✅ | See above |
-| `--flatten-full` | ❌ | Ends with *unrecognized option* |
+| `--expand`, `--expand-full`, `--flatten`, `--flatten-full`, `--bom`, `--payload-files`, `--check-signature` | ✅ | See above |
 | `--pkgs`, `--files`, `--pkg-info`, `--forget`, `--learn` and the other [commands for installed packages](commands.md#commands-for-installed-packages) | ❌ | End with status 2, also on macOS |
 | `--volume`, `--only-files`, `--only-dirs`, `--regexp`, `--edit-pkg` | ❌ | They belong to those commands. Next to other commands they are ignored. |
 
@@ -117,4 +117,4 @@
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
 | OpenBSD | ✅ | Files have no extended attributes there |
-| Windows | ⚠️ | `--expand`, `--expand-full` and `--flatten` do not work. |
+| Windows | ⚠️ | `--expand`, `--expand-full`, `--flatten` and `--flatten-full` do not work. |

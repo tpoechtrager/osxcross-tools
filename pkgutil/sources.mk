@@ -3,6 +3,7 @@
 LIB_SRCS = \
   files/attributes.cpp \
   files/bom.cpp \
+  files/components.cpp \
   files/expand.cpp \
   files/flatten.cpp \
   files/payload.cpp \

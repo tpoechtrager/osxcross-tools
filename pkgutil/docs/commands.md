@@ -4,6 +4,7 @@
 - [Unpacking](#unpacking)
 - [Extended attributes](#extended-attributes)
 - [Building a package from a directory](#building-a-package-from-a-directory)
+- [Building a package from a full expansion](#building-a-package-from-a-full-expansion)
 - [Extracting the bill of materials](#extracting-the-bill-of-materials)
 - [Commands for installed packages](#commands-for-installed-packages)
 - [Exit statuses](#exit-statuses)
@@ -14,6 +15,7 @@
 | `--expand <package> <directory>` | [Unpack](#unpacking) a package, but keep the installed files packed. |
 | `--expand-full <package> <directory>` | [Unpack](#unpacking) a package completely. |
 | `--flatten <directory> <package>` | [Build a package](#building-a-package-from-a-directory) from a directory. |
+| `--flatten-full <directory> <package>` | [Build a package](#building-a-package-from-a-full-expansion) from the result of `--expand-full`. |
 | `--check-signature <package>` | [Check the signature](signatures.md). |
 | `--bom <package>` | [Extract the bill of materials](#extracting-the-bill-of-materials). |
 
@@ -71,7 +73,7 @@ for the attributes of a symbolic link. A `._` file whose attributes could not be
 ```
 
 The package must be outside of the directory. An existing package is replaced.  
-A `Payload` directory, as `--expand-full` writes it, is refused.
+A `Payload` directory, as `--expand-full` writes it, is refused. Use `--flatten-full` for that.
 
 - **Size:** the files are stored without compression, so the package can be larger than the original.  
   `Payload` stays compressed as `--expand` leaves it.
@@ -83,6 +85,34 @@ A `Payload` directory, as `--expand-full` writes it, is refused.
 - **Hard links** become copies, except in a `Scripts` directory. Apple's `pkgutil` cannot unpack a package with links.
 
 Set `SOURCE_DATE_EPOCH=<seconds>` (extension) to use a fixed creation time.
+
+## Building a package from a full expansion
+
+```sh
+./pkgutil --expand-full Example.pkg contents
+# Change a file below contents/Payload/.
+./pkgutil --flatten-full contents Changed.pkg
+```
+
+A component is the directory itself if it has a `PackageInfo`. Otherwise, each directory whose name  
+ends with `.pkg` is a component. For each component, `--flatten-full` packs the `Payload` directory  
+again, makes a new `Bom` and writes the number and size of the files into `PackageInfo`. The  
+`Distribution` of a product archive stays as it is. The other rules of `--flatten` apply.
+
+Only `PackageInfo`, `Payload`, `Bom` and `Scripts` of a component go into the package, as with  
+Apple's tool. A warning names each file that is left out.
+
+### Owners, modes and compression
+
+The files get the owners and modes that they have in the directory. `--expand-full` does not set  
+setuid, setgid and sticky bits, so a new package has none unless you set them again. Files of the  
+user who runs `--flatten-full` are owned by root on the installed system. Apple's `pkgutil` keeps  
+the user there instead. Files of other users keep their owner.
+
+`--expand-full` records the compression of each payload in an extended attribute of the component  
+directory. `--flatten-full` uses it for a plain cpio archive, gzip and pbzx. It uses gzip for other  
+compressions, with a warning, and if the attribute is missing. A `LargeSegmentedPayload` is written  
+with gzip. A single file of 8 GiB or more cannot be packed.
 
 ## Extracting the bill of materials
 

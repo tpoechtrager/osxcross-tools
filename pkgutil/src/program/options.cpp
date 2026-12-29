@@ -60,6 +60,8 @@ const char *const Usage =
     "  --expand-full PKG DIR  Expand the flat package PKG to DIR, including "
     "Payloads\n"
     "  --flatten DIR PKG      Flatten the files at DIR as PKG\n"
+    "  --flatten-full DIR PKG Flatten the files at DIR as PKG, including "
+    "Payloads\n"
     "  --bom PATH             Extract any Bom files from the pkg at PATH into "
     "/tmp\n"
     "  --payload-files PATH   List the paths archived within the (m)pkg at "
@@ -109,6 +111,7 @@ const Option Known[] = {
     {"expand", 2, true, false},
     {"expand-full", 2, true, false},
     {"flatten", 2, true, false},
+    {"flatten-full", 2, true, false},
     {"bom", 1, true, false},
     {"payload-files", 1, true, false},
     {"check-signature", 1, true, false},

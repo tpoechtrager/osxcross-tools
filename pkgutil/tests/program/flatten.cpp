@@ -341,8 +341,8 @@ TEST("a Payload directory, as --expand-full writes it, is refused") {
     CHECK_EQ(result.status, 1);
     CHECK_EQ(result.err,
              "pkgutil: '" + std::string(path) +
-                 "' is a directory, as --expand-full writes it; use --expand "
-                 "to get a payload that --flatten can pack\n");
+                 "' is a directory, as --expand-full writes it; use "
+                 "--flatten-full to pack it\n");
     CHECK(!ut::pathExists(pkg));
   }
 

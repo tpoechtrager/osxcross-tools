@@ -86,6 +86,11 @@ These things differ:
   and it writes uninitialized memory into some `FinderCreateTime` elements.
 - **Hard links:** `--flatten` writes copies. Apple's tool stores links,  
   and its own `--expand` then fails with "Problem extracting file from package".
+- **`--flatten-full`** (measured on macOS 27): Apple's tool takes every file of a `Payload` directory,  
+  also `.DS_Store` and `._` files, and records the owners of the files. This tool takes the same  
+  files and writes 0:0 for those of the current user. Apple's tool leaves other files of a component  
+  out without a message, and fails for a `Payload` that is a file, as this tool does.  
+  Both give a package without `Bom` when there is no `Payload` directory.
 - **Symbolic links** without a target are stored. Apple's `--flatten` fails.
 - **FIFOs, sockets, devices:** `--flatten` refuses them. Apple's tool stores an entry for them,  
   and hangs on a FIFO in a `Scripts` directory.

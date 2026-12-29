@@ -34,6 +34,7 @@
 #include "common/formats/package/scripts.h"
 #include "common/formats/package/tree.h"
 #include "files/attributes.h"
+#include "files/components.h"
 
 namespace files {
 
@@ -55,11 +56,15 @@ struct StoredAttribute {
 // What --flatten adds to an entry of the tree.
 struct Item {
   Item()
-      : packed(false), inPacked(false), hasData(false), size(0), offset(0) {}
+      : packed(false), inPacked(false), leftOut(false), prepared(false),
+        hasData(false), size(0), offset(0) {}
 
   std::vector<StoredAttribute> attributes;
   bool packed;   // a Scripts directory, written as one cpio.gz member
   bool inPacked; // below such a directory, not a member of its own
+  bool leftOut;  // not in the package, with --flatten-full
+  bool prepared; // the data is set already
+  std::string name; // if it differs from that of the entry
   bool hasData;
   uint64_t size; // of the member
   uint64_t offset;
@@ -89,15 +94,32 @@ bool isInScripts(const std::string &path) {
   return start.find("/Scripts/") != std::string::npos;
 }
 
-// The refusals of --flatten, checked while the tree is collected.
-package::Decision acceptEntry(const package::Tree &,
-                              const package::Entry &entry,
+// Whether 'path' is inside a payload directory, which --flatten-full packs
+// into a cpio archive.
+bool isInPayload(const std::string &path) {
+  const std::string start = "/" + path;
+  return start.find("/Payload/") != std::string::npos ||
+         start.find("/LargeSegmentedPayload/") != std::string::npos;
+}
+
+// The refusals of --flatten and --flatten-full, checked while the tree is
+// collected.
+package::Decision acceptEntry(const package::Entry &entry, bool full,
                               std::string &refusal) {
   const platform::TreeEntry &info = entry.info;
   const std::string name = "'" + package::printablePath(info.path) + "'";
   const size_t level =
       static_cast<size_t>(std::count(info.path.begin(), info.path.end(), '/')) +
       1;
+
+  if (info.type == platform::FILE_OTHER) {
+    refusal = name +
+              " is a FIFO, socket or device, which --flatten does not store";
+    return package::REFUSE;
+  }
+
+  if (full && isInPayload(info.path))
+    return package::TAKE;
 
   if (level > archive::MaxXarDepth) {
     refusal = name + " is nested more than " +
@@ -114,10 +136,10 @@ package::Decision acceptEntry(const package::Tree &,
 
   // A Payload is a member of the package or of one of its components. Its
   // files would be in the package, but not in a payload.
-  if (entry.name == "Payload" && info.type == platform::FILE_DIRECTORY &&
-      !inScripts && level <= 2) {
+  if (!full && entry.name == "Payload" &&
+      info.type == platform::FILE_DIRECTORY && !inScripts && level <= 2) {
     refusal = name + " is a directory, as --expand-full writes it; use "
-                     "--expand to get a payload that --flatten can pack";
+                     "--flatten-full to pack it";
     return package::REFUSE;
   }
 
@@ -135,12 +157,6 @@ package::Decision acceptEntry(const package::Tree &,
     return package::REFUSE;
   }
 
-  if (info.type == platform::FILE_OTHER) {
-    refusal = name +
-              " is a FIFO, socket or device, which --flatten does not store";
-    return package::REFUSE;
-  }
-
   return package::TAKE;
 }
 
@@ -153,6 +169,9 @@ bool isInLimits(const package::Tree &tree, const std::vector<Item> &items,
 
   for (size_t i = 1; i < items.size(); ++i) {
     const platform::TreeEntry &info = tree.entries[i].info;
+
+    if (items[i].leftOut)
+      continue;
 
     if (!items[i].inPacked)
       pathBytes += info.path.size() + 1;
@@ -363,13 +382,84 @@ xml::Element makeFileEntry(const package::Tree &tree, const Item &item,
     file.children.push_back(makeXarElement("type", "file"));
   }
 
-  file.children.push_back(makeXarElement("name", tree.entries[index].name));
+  file.children.push_back(makeXarElement(
+      "name", item.name.empty() ? tree.entries[index].name : item.name));
 
   // The entries come last to first, as in Apple's packages.
   for (size_t k = item.packed ? 0 : item.children.size(); k-- > 0;)
     file.children.push_back(std::move(built[item.children[k]]));
 
   return file;
+}
+
+// Puts the members of 'plan' into the items and takes out what it leaves out
+// and the files of the payloads.
+void applyPlan(const ComponentPlan &plan, int64_t time, package::Tree &tree,
+               std::vector<Item> &items, archive::XarWriter &writer) {
+  std::vector<bool> gone(items.size(), false), below(items.size(), false);
+
+  for (size_t index : plan.leftOut)
+    gone[index] = true;
+
+  for (const ComponentMember &member : plan.members)
+    if (member.index != package::NoParent)
+      below[member.index] = true;
+
+  for (size_t i = 1; i < items.size(); ++i) {
+    const size_t parent = tree.entries[i].parent;
+
+    if (gone[parent] || below[parent])
+      gone[i] = true;
+
+    if (gone[i]) {
+      items[i].leftOut = items[i].inPacked = true;
+      items[i].packed = false;
+    }
+  }
+
+  for (size_t index : plan.leftOut) {
+    std::vector<size_t> &siblings = items[tree.entries[index].parent].children;
+    siblings.erase(std::remove(siblings.begin(), siblings.end(), index),
+                   siblings.end());
+  }
+
+  for (const ComponentMember &member : plan.members) {
+    size_t index = member.index;
+
+    if (index == package::NoParent) {
+      package::Entry entry;
+      entry.parent = member.component;
+      entry.name = member.name;
+      entry.info.path = member.name;
+      entry.info.type = platform::FILE_REGULAR;
+      entry.info.mode = 0644;
+      entry.info.modificationTime = time;
+      index = items.size();
+      tree.entries.push_back(entry);
+      items.push_back(Item());
+      std::vector<size_t> &siblings = items[member.component].children;
+      siblings.insert(siblings.begin(), index);
+    }
+
+    Item &item = items[index];
+    item.packed = item.prepared = item.hasData = true;
+    item.inPacked = false;
+    item.name = member.name;
+
+    if (member.staged) {
+      const std::shared_ptr<const package::StagedFile> staged = member.staged;
+      item.size = staged->size();
+      item.sha1 = staged->sha1();
+      item.offset = writer.addData(
+          item.size, [staged](compress::Sink &output, std::string &error) {
+            return staged->copyTo(output, error);
+          });
+    } else {
+      item.size = member.bytes->size();
+      item.sha1 = sha1Of(*member.bytes);
+      item.offset = writer.addData(*member.bytes);
+    }
+  }
 }
 
 } // unnamed namespace
@@ -382,7 +472,7 @@ bool isInTree(const std::string &path, const std::string &root) {
 }
 
 int flattenDirectory(const std::string &directory, const std::string &package,
-                     std::ostream &, std::ostream &err) {
+                     bool full, std::ostream &, std::ostream &err) {
   const std::string fail = "Could not open package for creation: " + package;
   const std::string root = platform::normalizePath(directory);
   platform::FileInfo info;
@@ -415,9 +505,15 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     return 1;
   }
 
+  // Declared first: the temporary files of the payloads are gone before the
+  // signals that were held back end the program.
+  std::unique_ptr<platform::SignalBlock> block;
   package::Tree tree;
   package::TreeRules rules;
-  rules.accept = acceptEntry;
+  rules.accept = [full](const package::Tree &, const package::Entry &entry,
+                        std::string &reason) {
+    return acceptEntry(entry, full, reason);
+  };
   std::string refusal, error;
   std::vector<Item> items;
 
@@ -442,8 +538,26 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     return 1;
   }
 
-  // The first pass: the checksums and sizes of the file data.
   archive::XarWriter writer;
+
+  if (full) {
+    block.reset(new platform::SignalBlock());
+    ComponentPlan plan;
+
+    if (!planComponents(tree, creationTime,
+                        util::getDirName(platform::normalizePath(package)),
+                        *block, plan, error)) {
+      err << "pkgutil: " << error << "\n";
+      return 1;
+    }
+
+    applyPlan(plan, creationTime, tree, items, writer);
+
+    for (const std::string &warning : plan.warnings)
+      err << "pkgutil: warning: " << warning << "\n";
+  }
+
+  // The first pass: the checksums and sizes of the file data.
   uint64_t attributeBytes = 0;
   AttributeFailures failures;
 
@@ -451,7 +565,7 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     Item &item = items[index];
     const platform::TreeEntry &entry = tree.entries[index].info;
 
-    if (item.inPacked)
+    if (item.inPacked || item.prepared)
       continue;
 
     // Apple's pkgutil stores none for a directory, nor inside of a Scripts
@@ -507,7 +621,7 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   xml::Element toc = makeXarElement("toc");
 
   for (size_t i = items.size(); i-- > 1;) {
-    if (tree.entries[i].parent == 0)
+    if (tree.entries[i].parent == 0 && !items[i].leftOut)
       toc.children.push_back(std::move(built[i]));
   }
 

@@ -42,8 +42,9 @@ int runCommand(const Command &command, std::ostream &out, std::ostream &err) {
     return files::expandPackage(operands[0], operands[1],
                                 command.name == "expand-full", out, err);
 
-  if (command.name == "flatten")
-    return files::flattenDirectory(operands[0], operands[1], out, err);
+  if (command.name == "flatten" || command.name == "flatten-full")
+    return files::flattenDirectory(operands[0], operands[1],
+                                   command.name == "flatten-full", out, err);
 
   if (command.name == "bom")
     return files::extractBoms(operands[0], out, err);

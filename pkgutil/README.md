@@ -61,7 +61,14 @@ A package can consist of several others. Each of them gets its own directory, su
 If `Changed.pkg` exists, it is replaced. The new package has no signature.  
 Use [productsign](../productsign/README.md) to sign it.
 
-A directory from `--expand-full` does not work, because `Payload` has to be a packed file. `--flatten` refuses it.
+`--flatten` refuses a directory from `--expand-full`, because `Payload` has to be a packed file there.  
+`--flatten-full` packs such a directory, so that you can change the installed files:
+
+```sh
+./pkgutil --expand-full Example.pkg contents
+# Change a file below contents/Payload/.
+./pkgutil --flatten-full contents Changed.pkg
+```
 
 ## Checking a signature
 
