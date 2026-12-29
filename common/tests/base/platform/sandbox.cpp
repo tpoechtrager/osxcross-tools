@@ -97,8 +97,10 @@ Result runConfined(const std::string &script,
 bool havePerl() { return util::isExecutable("/usr/bin/perl"); }
 
 int listenOn(const sockaddr *address, socklen_t size) {
-  const int fd = socket(address->sa_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  const int fd = socket(address->sa_family, SOCK_STREAM, 0);
   REQUIRE(fd >= 0);
+  // macOS has no SOCK_CLOEXEC.
+  REQUIRE(fcntl(fd, F_SETFD, FD_CLOEXEC) == 0);
   REQUIRE(bind(fd, address, size) == 0);
   REQUIRE(listen(fd, 4) == 0);
   return fd;

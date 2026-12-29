@@ -191,6 +191,8 @@ bool startProcess(const std::vector<std::string> &args, const std::string &dir,
       if (equals != std::string::npos)
         setenv(entry.substr(0, equals).c_str(),
                entry.c_str() + equals + 1, 1);
+      else
+        unsetenv(entry.c_str());
     }
 
     if (!dir.empty() && chdir(dir.c_str()) != 0) {

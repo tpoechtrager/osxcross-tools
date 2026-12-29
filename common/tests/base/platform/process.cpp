@@ -13,6 +13,7 @@
 
 // Running other programs (base/platform/process.h).
 
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -74,6 +75,19 @@ TEST("a started program writes both outputs into one") {
   CHECK_EQ(process.output, "out a v=1\n/\nerr\n");
   CHECK_EQ(process.exitCode, 4);
   CHECK_EQ(process.outputFD, -1);
+}
+
+TEST("an entry without '=' removes a variable of the environment") {
+  const std::string script =
+      ut::writeScript("removed", "echo \"${XB_VALUE-unset}\"");
+  REQUIRE(!setenv("XB_VALUE", "set", 1));
+  platform::Process process;
+  std::string error;
+  REQUIRE(platform::startProcess({script}, "", {"XB_VALUE"}, process, error));
+  std::vector<platform::Process *> running = {&process};
+  CHECK_EQ(platform::waitForAny(running), 0u);
+  CHECK_EQ(process.output, "unset\n");
+  REQUIRE(!unsetenv("XB_VALUE"));
 }
 
 TEST("the first program that ends is reported first") {

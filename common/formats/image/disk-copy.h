@@ -56,10 +56,11 @@ bool getUdifDisk(const archive::Source &file, const UdifImage &image,
 // is cut into parts at the ends of its partitions, as the images of Apple's
 // tools are; another is one part. The file has to be a whole number of sectors
 // with an intact partition map (only zeros may follow the disk of an MBR or an
-// Apple partition map, nothing the copy of a GPT), an HFS+ volume or an APFS container that fits into it. 'force'
-// takes any file of whole sectors. Neither takes a file that shows what is
-// left of a damaged UDIF image; one that was cut before its property list
-// cannot be told from other data. For those, 'damagedImage' is set.
+// Apple partition map, nothing the copy of a GPT), an HFS+ volume or an APFS
+// container that fits into it. 'force' takes any file of whole sectors. Neither
+// takes a file that shows what is left of a damaged UDIF image; one that was
+// cut before its property list cannot be told from other data. For those,
+// 'damagedImage' is set.
 bool getRawDisk(const archive::Source &file, bool force, Disk &disk,
                 std::string &error, bool *damagedImage = nullptr);
 

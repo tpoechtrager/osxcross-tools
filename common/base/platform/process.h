@@ -56,7 +56,8 @@ struct Process {
 
 // Starts args[0], found in PATH if it has no '/', in the directory dir.
 // The environment is that of this process with the NAME=value entries of
-// env added or replaced; PATH in env also applies to finding the program.
+// env added or replaced; an entry NAME without '=' removes the variable.
+// PATH in env also applies to finding the program.
 // Standard input is /dev/null. False with a message if the program cannot
 // be started.
 bool startProcess(const std::vector<std::string> &args, const std::string &dir,
