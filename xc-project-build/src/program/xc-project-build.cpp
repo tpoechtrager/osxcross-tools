@@ -47,6 +47,7 @@
 #include "program/compile-commands.h"
 #include "program/info.h"
 #include "program/list.h"
+#include "program/xctestrun.h"
 #include "program/options.h"
 #include "program/scheme-actions.h"
 #include "program/selection.h"
@@ -114,8 +115,8 @@ void printUsage(std::ostream &out, const std::string &name) {
 // The full help: the usage and the options.
 void printHelp(std::ostream &out, const std::string &name) {
   printUsage(out, name);
-  out << "\nBuild actions: build (default), analyze, clean, install, "
-         "installhdrs, archive\n"
+  out << "\nBuild actions: build (default), build-for-testing, analyze,\n"
+         "clean, install, installhdrs, archive\n"
          "\nOptions:\n"
          "  -configuration <name>      build this configuration\n"
          "  -sdk <sdkname>|<sdkpath>   build with this SDK\n"
@@ -554,7 +555,7 @@ void addHostSigning(const std::vector<exec::Target> &targets,
 // -showBuildSettings shows the action itself.
 std::string getScriptAction(const std::string &action) {
   return action == "archive"   ? "install"
-         : action == "analyze" ? "build"
+         : action == "analyze" || action == "build-for-testing" ? "build"
                                : action;
 }
 
@@ -1255,8 +1256,8 @@ getReferencedFiles(const project::Container &container,
 
 // The actions that build the targets.
 bool isBuildAction(const std::string &action) {
-  return action == "build" || action == "analyze" ||
-         build::isInstallAction(action);
+  return action == "build" || action == "build-for-testing" ||
+         action == "analyze" || build::isInstallAction(action);
 }
 
 // The name of an action in the line with its result.
@@ -1271,6 +1272,8 @@ std::string getResultName(const std::string &action) {
     return "ANALYZE";
   if (action == "clean")
     return "CLEAN";
+  if (action == "build-for-testing")
+    return "TEST BUILD";
   return "BUILD";
 }
 
@@ -1437,6 +1440,19 @@ int runActions(const Options &options, const project::Container &container,
         printError(error);
         std::cerr << "** ARCHIVE FAILED **\n\n" << std::flush;
         return FAILED;
+      }
+
+      if (action == "build-for-testing") {
+        std::vector<std::string> warnings;
+
+        if (!writeXCTestRunFiles(selection, targets, warnings, error)) {
+          printError(error);
+          std::cerr << "** " << result << " FAILED **\n\n" << std::flush;
+          return FAILED;
+        }
+
+        for (const std::string &warning : warnings)
+          std::cerr << warning << std::endl;
       }
 
       if (!options.quiet)
@@ -1700,8 +1716,8 @@ int run(int argc, char **argv) {
     for (const std::string &action : options.actions) {
       if (!isBuildAction(action) && action != "clean") {
         std::cerr << getOwnName(argv[0]) << ": error: the action '" << action
-                  << "' is not supported; only build, analyze, clean, "
-                     "install, installhdrs and archive are"
+                  << "' is not supported; only build, build-for-testing, "
+                     "analyze, clean, install, installhdrs and archive are"
                   << std::endl;
         return USAGE_ERROR;
       }

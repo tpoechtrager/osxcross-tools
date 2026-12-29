@@ -55,6 +55,13 @@ struct BuildableReference {
   std::string referencedContainer;
 };
 
+// A test target of the test action, with what of it is tested.
+struct Testable : BuildableReference {
+  bool skipped = false;
+  std::vector<std::string> skippedTests;
+  std::vector<std::string> selectedTests; // only these, if not empty
+};
+
 // The actions of a scheme, in the order of the BuildActionEntry
 // attributes.
 enum SchemeAction { TEST, RUN, PROFILE, ARCHIVE, ANALYZE };
@@ -99,13 +106,21 @@ struct Scheme {
   // The names of the test plans of the test action, in the order of the
   // scheme. Without any, Xcode may create one that has the scheme's name.
   std::vector<std::string> testPlans;
+  std::vector<std::string> testPlanReferences; // "container:A.xctestplan"
   bool autocreatesTestPlan = true; // also without a test action
   std::string launchConfiguration;
   std::string profileConfiguration;
   std::string analyzeConfiguration;
   std::string archiveConfiguration;
 
-  std::vector<BuildableReference> testables; // the test targets
+  std::vector<Testable> testables; // the test targets
+  // The enabled arguments and variables of the test action, or those of the
+  // launch action if the test action uses them.
+  std::vector<std::string> testArguments;
+  std::vector<std::pair<std::string, std::string>> testEnvironment;
+  // The attributes of the test action that build-for-testing does not
+  // follow.
+  std::vector<std::string> unusedTestAttributes;
   BuildableReference runnable;               // what the launch action runs
   BuildableReference profileRunnable;        // what the profile action runs
 

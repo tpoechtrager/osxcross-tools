@@ -72,6 +72,32 @@ bool resolveBuildable(const project::Container &container,
   return false;
 }
 
+// Adds the targets of the test plans that the build entries do not name.
+// False if the plans have none.
+bool addTestTargets(const project::Container &container,
+                    Selection &selection) {
+  bool any = false;
+
+  for (const TestPlan &plan : selection.testPlans) {
+    for (const project::Testable &testable : plan.targets) {
+      SelectedTarget selected;
+
+      if (!resolveBuildable(container, *selection.scheme, testable, selected))
+        continue;
+
+      any = true;
+
+      if (std::none_of(selection.targets.begin(), selection.targets.end(),
+                       [&selected](const SelectedTarget &other) {
+                         return other.target == selected.target;
+                       }))
+        selection.targets.push_back(selected);
+    }
+  }
+
+  return any;
+}
+
 // Falls back to the default configuration of the project if it does not
 // have the requested one. With a scheme, Apple's xcodebuild does not warn
 // and also takes the default of the project, not that of the scheme
@@ -249,6 +275,19 @@ bool selectTargets(const Options &options,
   if (!options.actions.empty())
     request.action = options.actions.back();
 
+  // build-for-testing is a build of what the test action needs; scripts see
+  // ACTION=build.
+  if (std::find(options.actions.begin(), options.actions.end(),
+                "build-for-testing") != options.actions.end()) {
+    if (options.scheme.empty()) {
+      error = "the action 'build-for-testing' needs -scheme";
+      return false;
+    }
+
+    selection.forTesting = true;
+    request.action = "build";
+  }
+
   if (!options.xcconfig.empty() && util::isRegularFile(options.xcconfig))
     request.xcconfig = util::getRealPath(options.xcconfig);
 
@@ -344,7 +383,9 @@ bool selectTargets(const Options &options,
     const bool installs = build::isInstallAction(request.action);
 
     if (request.configuration.empty())
-      request.configuration = installs
+      request.configuration = selection.forTesting
+                                  ? selection.scheme->testConfiguration
+                              : installs
                                   ? selection.scheme->archiveConfiguration
                               : analyzes
                                   ? selection.scheme->analyzeConfiguration
@@ -378,7 +419,8 @@ bool selectTargets(const Options &options,
 
     for (const project::BuildableReference *buildable :
          selection.scheme->getBuildables(
-             installs   ? project::ARCHIVE
+             selection.forTesting ? project::TEST
+             : installs ? project::ARCHIVE
              : analyzes ? project::ANALYZE
                         : project::RUN)) {
       SelectedTarget selected;
@@ -388,6 +430,18 @@ bool selectTargets(const Options &options,
       if (resolveBuildable(container, *selection.scheme, *buildable,
                            selected))
         selection.targets.push_back(selected);
+    }
+
+    if (selection.forTesting) {
+      if (!readTestPlans(*selection.scheme, selection.testPlans,
+                         selection.warnings, error))
+        return false;
+
+      if (!addTestTargets(container, selection) &&
+          selection.testPlans.front().targets.empty())
+        selection.warnings.push_back("warning: the scheme '" +
+                                     options.scheme +
+                                     "' has no test targets");
     }
 
     const project::BuildableReference &runnable = selection.scheme->runnable;

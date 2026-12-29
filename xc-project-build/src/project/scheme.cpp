@@ -98,6 +98,66 @@ void listSchemes(const std::string &dir, std::vector<std::string> &names) {
   }
 }
 
+std::vector<std::string> readTestIdentifiers(const xml::Element *list) {
+  std::vector<std::string> identifiers;
+
+  if (list) {
+    for (const xml::Element *element : list->findChildren("Test")) {
+      std::string identifier;
+
+      if (element->attribute("Identifier", identifier))
+        identifiers.push_back(identifier);
+    }
+  }
+
+  return identifiers;
+}
+
+Testable readTestable(const xml::Element &element) {
+  Testable testable;
+  static_cast<BuildableReference &>(testable) =
+      readBuildable(element.findChild("BuildableReference"));
+  testable.skipped = getBool(element, "skipped", false);
+
+  if (getBool(element, "useTestSelectionWhitelist", false))
+    testable.selectedTests =
+        readTestIdentifiers(element.findChild("SelectedTests"));
+  else
+    testable.skippedTests =
+        readTestIdentifiers(element.findChild("SkippedTests"));
+
+  return testable;
+}
+
+// The enabled <CommandLineArgument> and <EnvironmentVariable> entries of an
+// action.
+void readArguments(const xml::Element &action, Scheme &scheme) {
+  if (const xml::Element *list = action.findChild("CommandLineArguments")) {
+    for (const xml::Element *element :
+         list->findChildren("CommandLineArgument")) {
+      std::string argument;
+
+      if (getBool(*element, "isEnabled", false) &&
+          element->attribute("argument", argument))
+        scheme.testArguments.push_back(argument);
+    }
+  }
+
+  if (const xml::Element *list = action.findChild("EnvironmentVariables")) {
+    for (const xml::Element *element :
+         list->findChildren("EnvironmentVariable")) {
+      std::string key;
+      std::string value;
+
+      if (getBool(*element, "isEnabled", false) &&
+          element->attribute("key", key)) {
+        element->attribute("value", value);
+        scheme.testEnvironment.push_back({key, value});
+      }
+    }
+  }
+}
+
 } // unnamed namespace
 
 std::vector<const BuildableReference *>
@@ -186,15 +246,34 @@ bool parseScheme(const std::string &text, const std::string &path,
           name.erase(name.size() - 11);
 
         scheme.testPlans.push_back(name);
+        scheme.testPlanReferences.push_back(reference);
       }
     }
 
     if (const xml::Element *testables = test->findChild("Testables")) {
       for (const xml::Element *element :
            testables->findChildren("TestableReference"))
-        scheme.testables.push_back(
-            readBuildable(element->findChild("BuildableReference")));
+        scheme.testables.push_back(readTestable(*element));
     }
+
+    for (const char *name : {"language", "region", "enableAddressSanitizer",
+                             "enableThreadSanitizer", "enableUBSanitizer"}) {
+      std::string value;
+
+      if (test->attribute(name, value) && !value.empty() && value != "NO")
+        scheme.unusedTestAttributes.push_back(name);
+    }
+
+    // Xcode shares them unless the attribute says otherwise.
+    const xml::Element *shared = test;
+    std::string share;
+
+    if (!test->attribute("shouldUseLaunchSchemeArgsEnv", share) ||
+        share == "YES")
+      shared = root.findChild("LaunchAction");
+
+    if (shared)
+      readArguments(*shared, scheme);
 
     // Xcode 27.3 collects coverage in the test plan that it creates for a
     // test action with testables, whatever codeCoverageEnabled says.

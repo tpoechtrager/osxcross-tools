@@ -70,6 +70,8 @@ LIB_SRCS = \
   program/info.cpp \
   program/compile-commands.cpp \
   program/selection.cpp \
+  program/test-plan.cpp \
+  program/xctestrun.cpp \
   program/scheme-actions.cpp \
   program/show-settings.cpp \
   program/swift-check.cpp \

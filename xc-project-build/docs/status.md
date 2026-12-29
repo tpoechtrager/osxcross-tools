@@ -120,7 +120,8 @@ Each platform needs its SDK, which `xcrun` must find.
 |---|---|---|
 | `build` | ✅ | |
 | `clean` | ✅ | [Deletes only directories that a build has created](rebuilding.md#cleaning) |
-| `test`, `build-for-testing`, `test-without-building` | ❌ | Error |
+| `build-for-testing` | ⚠️ | Needs `-scheme`. Unit test bundles only. Writes the `.xctestrun` file for macOS, without code coverage information.<br>Options of a test plan that it does not write give a warning. |
+| `test`, `test-without-building` | ❌ | Error |
 | `analyze` | ✅ | Builds, and prints the warnings of the static analyzer |
 | `install`, `installhdrs` | ✅ | [Products in `DSTROOT`](installing.md), with [differences from Xcode](installing.md#differences-from-xcode) |
 | `archive` | ✅ | [Needs `-scheme` and `-archivePath`](installing.md#archive) |

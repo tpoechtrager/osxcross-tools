@@ -18,7 +18,11 @@
 #include <vector>
 
 #include "harness/program.h"
+#include "common/base/plist/plist.h"
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "harness/sdk.h"
+#include "harness/toolchain.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -108,4 +112,143 @@ TEST("-showBuildSettings of a test bundle") {
         "    TEST_HOST = " + build + "/Host.app/Contents/MacOS/Host\n",
         "    TARGET_BUILD_DIR = " + build + "/Host.app/Contents/PlugIns\n"})
     CHECK_CONTAINS(result.out, line);
+}
+
+namespace {
+
+struct TestBuild {
+  ut::RunResult result;
+  std::string products; // where the .xctestrun file is
+};
+
+std::string makeReference(const char *id, const char *name) {
+  return std::string("<BuildableReference BlueprintIdentifier=\"") + id +
+         "\" BlueprintName=\"" + name +
+         "\" ReferencedContainer=\"container:unit-tests.xcodeproj\"/>";
+}
+
+// build-for-testing of the unit-tests project with a scheme S whose test
+// action has the given content, and a test plan P.xctestplan.
+TestBuild buildForTesting(const std::string &testAction) {
+  const std::string bin = harness::makeFakeToolchain();
+  const std::string dir = harness::copyProject("unit-tests");
+  const std::string schemes =
+      dir + "/unit-tests.xcodeproj/xcshareddata/xcschemes";
+  REQUIRE(ut::makeDirs(schemes));
+  REQUIRE(ut::writeFile(
+      schemes + "/S.xcscheme",
+      "<Scheme version=\"1.7\"><BuildAction><BuildActionEntries>"
+      "<BuildActionEntry buildForTesting=\"YES\" buildForRunning=\"YES\">" +
+          makeReference("7E8D673DE1E312596085C653", "Host") +
+          "</BuildActionEntry></BuildActionEntries></BuildAction>" +
+          testAction + "</Scheme>"));
+  REQUIRE(ut::writeFile(
+      dir + "/P.xctestplan",
+      "{\"configurations\":[{\"name\":\"One\",\"options\":{}},"
+      "{\"name\":\"Two\",\"options\":{\"language\":\"de\","
+      "\"environmentVariableEntries\":[{\"key\":\"CONF\","
+      "\"value\":\"2\"}]}}],"
+      "\"defaultOptions\":{\"commandLineArgumentEntries\":["
+      "{\"argument\":\"-p\"},{\"argument\":\"-off\",\"enabled\":false}]},"
+      "\"testTargets\":[{\"selectedTests\":[\"LogicTests/testC\"],"
+      "\"target\":{\"containerPath\":\"container:unit-tests.xcodeproj\","
+      "\"identifier\":\"917B9F7F8F79FF95B770C040\","
+      "\"name\":\"LogicTests\"}}],\"version\":1}"));
+  TestBuild build;
+  build.products = ut::tmpDir() + "/dd/Build/Products";
+  build.result = harness::runProgram(
+      {"-scheme", "S", "-derivedDataPath", ut::tmpDir() + "/dd",
+       "build-for-testing", "ARCHS=arm64",
+       "FRAMEWORK_SEARCH_PATHS=" + makeFramework()},
+      dir, {"PATH=" + bin + ":/usr/bin:/bin"});
+  return build;
+}
+
+std::string makeTestable(const char *id, const char *name,
+                         const std::string &content) {
+  return "<TestableReference skipped=\"NO\">" + makeReference(id, name) +
+         content + "</TestableReference>";
+}
+
+// The .xctestrun file, whose name ends with the version of the fake SDK.
+plist::Value readTestRun(const std::string &products,
+                         const std::string &prefix) {
+  std::vector<std::string> names;
+  REQUIRE(util::listDirectory(products, names));
+
+  for (const std::string &name : names) {
+    if (util::startsWith(name, prefix) && util::endsWith(name, ".xctestrun")) {
+      util::Bytes data;
+      plist::Value file;
+      REQUIRE(util::readFile(products + "/" + name, data));
+      REQUIRE(plist::parse(util::toString(data), file));
+      return file;
+    }
+  }
+
+  FAIL("no .xctestrun file " + prefix);
+  return plist::Value();
+}
+
+} // unnamed namespace
+
+TEST("build-for-testing writes the .xctestrun file of the testables") {
+  const TestBuild build = buildForTesting(
+      "<TestAction buildConfiguration=\"Debug\" "
+      "shouldUseLaunchSchemeArgsEnv=\"NO\" region=\"DE\">"
+      "<CommandLineArguments><CommandLineArgument argument=\"-a\" "
+      "isEnabled=\"YES\"/></CommandLineArguments><Testables>" +
+      makeTestable("2E773A7FCA26F54154F34593", "HostTests",
+                   "<SkippedTests><Test Identifier=\"HostTests/testA\"/>"
+                   "</SkippedTests>") +
+      makeTestable("917B9F7F8F79FF95B770C040", "LogicTests", "") +
+      "</Testables></TestAction>");
+  REQUIRE(build.result.exitCode == 0);
+  CHECK_CONTAINS(build.result.out, "** TEST BUILD SUCCEEDED **");
+  CHECK_CONTAINS(build.result.err, "warning: scheme 'S': 'region' of the "
+                                   "test action is not followed\n");
+
+  const plist::Value file = readTestRun(build.products, "S_macosx");
+  CHECK_EQ(file["__xctestrun_metadata__"]["FormatVersion"].string, "1");
+  const plist::Value &host = file["HostTests"];
+  CHECK_EQ(host["TestHostPath"].string, "__TESTROOT__/Debug/Host.app");
+  CHECK_EQ(host["TestBundlePath"].string,
+           "__TESTHOST__/Contents/PlugIns/HostTests.xctest");
+  CHECK_EQ(host["TestHostBundleIdentifier"].string, "org.example.Host");
+  CHECK_EQ(host["CommandLineArguments"][0].string, "-a");
+  CHECK_EQ(host["SkipTestIdentifiers"][0].string, "HostTests/testA");
+  const plist::Value &logic = file["LogicTests"];
+  CHECK_EQ(logic["TestBundlePath"].string,
+           "__TESTROOT__/Debug/LogicTests.xctest");
+  CHECK_EQ(logic["RunOrder"].string, "1");
+  CHECK_CONTAINS(logic["TestHostPath"].string, "/Agents/xctest");
+  CHECK(ut::pathExists(build.products +
+                       "/Debug/LogicTests.xctest/Contents/MacOS/LogicTests"));
+}
+
+TEST("build-for-testing with a test plan") {
+  const TestBuild build = buildForTesting(
+      "<TestAction buildConfiguration=\"Debug\"><TestPlans><TestPlanReference "
+      "reference=\"container:P.xctestplan\"/></TestPlans></TestAction>");
+  REQUIRE(build.result.exitCode == 0);
+  CHECK_CONTAINS(build.result.err,
+                 "warning: test plan 'P': the option 'language' is not "
+                 "written to the .xctestrun file\n");
+
+  const plist::Value file = readTestRun(build.products, "S_P_macosx");
+  CHECK_EQ(file["__xctestrun_metadata__"]["FormatVersion"].string, "2");
+  const plist::Value &one = file["TestConfigurations"][0]["TestTargets"][0];
+  CHECK_EQ(one["BlueprintName"].string, "LogicTests");
+  CHECK_EQ(one["CommandLineArguments"].size(), 1u);
+  CHECK_EQ(one["OnlyTestIdentifiers"][0].string, "LogicTests/testC");
+  CHECK(one["EnvironmentVariables"]["CONF"].string.empty());
+  const plist::Value &two = file["TestConfigurations"][1]["TestTargets"][0];
+  CHECK_EQ(two["EnvironmentVariables"]["CONF"].string, "2");
+}
+
+TEST("build-for-testing needs a scheme, and test stays an error") {
+  const ut::RunResult result = runIn({"build-for-testing"});
+  CHECK(result.exitCode != 0);
+  CHECK_CONTAINS(result.err, "the action 'build-for-testing' needs -scheme");
+  CHECK_CONTAINS(runIn({"test"}).err, "the action 'test' is not supported");
 }

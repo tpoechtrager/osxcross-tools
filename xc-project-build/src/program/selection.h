@@ -22,6 +22,7 @@
 
 #include "build/settings.h"
 #include "program/options.h"
+#include "program/test-plan.h"
 #include "project/container.h"
 
 namespace program {
@@ -37,6 +38,9 @@ struct Selection {
   std::vector<SelectedTarget> targets;
   const project::Scheme *scheme; // with -scheme
   SelectedTarget runnable;       // what the scheme runs; else null pointers
+  // The action build-for-testing, with the test plans of the scheme.
+  bool forTesting = false;
+  std::vector<TestPlan> testPlans;
   build::Request request;
   // The settings of the command line, as "Build settings from command
   // line:" shows them: -sdk with the canonical name of the SDK.
