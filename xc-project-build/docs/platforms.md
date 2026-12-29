@@ -76,11 +76,12 @@ and the path.
 
 | Product type | Setting | Default | Where Xcode has the file |
 |---|---|---|---|
+| iMessage app | `MESSAGES_APPLICATION_PRODUCT_BINARY_SOURCE_PATH` | `$(PLATFORM_DIR)/Library/Application Support/MessagesApplicationStub/MessagesApplicationStub` | in `iPhoneOS.platform` |
 | watchOS 2 watch app | `PRODUCT_BINARY_SOURCE_PATH` | `$(SDKROOT)/Library/Application Support/WatchKit/WK` | in the watchOS SDK |
 | iOS container of a watch-only app | `PRODUCT_BINARY_SOURCE_PATH` | `$(PLATFORM_DIR)/Library/Application Support/MessagesApplicationStub/MessagesApplicationStub` | in `iPhoneOS.platform` |
 
 `PLATFORM_DIR` is only set for an SDK that lies in the folder layout of Xcode. With another SDK,  
-set `PRODUCT_BINARY_SOURCE_PATH` to the copy of the file. The container also takes the icons in  
+set the setting to a copy of the file. The container also takes the icons in  
 `MessagesApplicationStub.xcassets` next to its program. Without them they are left out with a  
 warning.
 

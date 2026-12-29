@@ -482,7 +482,7 @@ TEST("-exportArchive signs an app with a watch app") {
 }
 
 TEST("-exportArchive keeps the program in _WatchKitStub and, for the App "
-     "Store, writes WatchKitSupport2") {
+     "Store, writes WatchKitSupport2 and MessagesApplicationSupport") {
   harness::requirePython();
   Fixture f;
   const std::string watch = f.app() + "/Watch/W.app";
@@ -492,6 +492,9 @@ TEST("-exportArchive keeps the program in _WatchKitStub and, for the App "
       util::toString(harness::readMachO("arm64_32-exe"));
   REQUIRE(ut::writeFile(watch + "/_WatchKitStub/WK", program, 0755));
   REQUIRE(ut::writeFile(f.path + "/WatchKitSupport2/WK", program, 0755));
+  REQUIRE(ut::writeFile(f.path + "/MessagesApplicationSupport/"
+                                 "MessagesApplicationStub",
+                        program, 0755));
   f.sign(watch, f.writeEntitlements(id));
   f.sign(f.app(), f.writeEntitlements("org.example.a"));
   f.addProfile("app", "org.example.a", "distribution", {});
@@ -517,6 +520,7 @@ TEST("-exportArchive keeps the program in _WatchKitStub and, for the App "
   harness::runPython(
       "import zipfile\n"
       "z = zipfile.ZipFile('out/A.ipa')\n"
+      "assert z.read('MessagesApplicationSupport/MessagesApplicationStub')\n"
       "p = 'Payload/A.app/Watch/W.app/'\n"
       "s = open('A.xcarchive/WatchKitSupport2/WK', 'rb').read()\n"
       "assert z.read(p + '_WatchKitStub/WK') == s\n"

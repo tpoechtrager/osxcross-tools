@@ -85,12 +85,13 @@ Put both into the entitlements files of the targets. Xcode may add the second on
 which `xc-project-build` does not do. These rules follow Apple's documentation and were not tried  
 with profiles from Apple.
 
-### Watch apps of watchOS 2
+### iMessage apps and watch apps of watchOS 2
 
-The folder `_WatchKitStub` of such a watch app keeps a copy of Apple's program, which is not signed  
-again. For `app-store-connect` and `validation`, the `.ipa` also gets the folder  
-`WatchKitSupport2/` of the archive. Both follow what is known about Xcode. They were not compared  
-with an export of Xcode and nothing was sent to the App Store.
+For `app-store-connect` and `validation`, the `.ipa` also gets the folders  
+`MessagesApplicationSupport/` and `WatchKitSupport2/` of the archive, which hold programs of  
+Apple's. The folder `_WatchKitStub` of a watch app of watchOS 2 keeps such a program too, which is  
+not signed again. All this follows what is known about Xcode. It was not compared with an export  
+of Xcode and nothing was sent to the App Store.
 
 ## Export options
 

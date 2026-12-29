@@ -51,7 +51,7 @@ This writes `Assets.car` and `AppIcon.icns` into `out`, and the keys for the app
 | `--version` | Version of Apple's actool that is followed, and of this build |
 
 `--product-type`, `--compress-pngs`, `--development-region`, `--enable-on-demand-resources`,  
-`--errors` and `--notices` are accepted and have no effect. Any other option is an error.
+`--include-sticker-content`, `--stickers-icon-role`, `--errors` and `--notices` are accepted and have no effect. Any other option is an error.
 
 ### Asset symbols
 

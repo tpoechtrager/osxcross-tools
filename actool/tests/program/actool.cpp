@@ -294,6 +294,13 @@ TEST("a link in a catalog is refused") {
   CHECK_CONTAINS(result.out, "is a symbolic link, which is not read.");
 }
 
+TEST("the sticker options of Xcode are accepted") {
+  makeCatalog("A.xcassets");
+  const harness::Result result = compile(
+      {"--include-sticker-content", "--stickers-icon-role", "extension"});
+  CHECK_EQ(result.status, 0);
+}
+
 TEST("unsupported content is an error or, on request, named and left out") {
   makeCatalog("A.xcassets");
   write("A.xcassets/Stars.symbolset/Contents.json", "{}");

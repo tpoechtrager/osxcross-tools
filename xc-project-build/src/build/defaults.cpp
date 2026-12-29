@@ -396,6 +396,23 @@ const Default WatchContainerDefaults[] = {
     {"ENABLE_DEBUG_DYLIB", "NO"},
 };
 
+// iMessage apps have no code either, their extension in PlugIns has it.
+// Measured with -showBuildSettings and the build log.
+const Default MessagesAppDefaults[] = {
+    {"MESSAGES_APPLICATION_PRODUCT_BINARY_SOURCE_PATH",
+     "$(PLATFORM_DIR)/Library/Application Support/MessagesApplicationStub/"
+     "MessagesApplicationStub"},
+    {"ASSETCATALOG_COMPILER_TARGET_STICKERS_ICON_ROLE", "host-app"},
+    {"EXCLUDED_ARCHS", "arm64e"},
+    {"ENABLE_DEBUG_DYLIB", "NO"},
+};
+
+const Default MessagesExtensionDefaults[] = {
+    {"ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR", "default"},
+    {"ASSETCATALOG_COMPILER_INCLUDE_STICKER_CONTENT", "YES"},
+    {"ASSETCATALOG_COMPILER_TARGET_STICKERS_ICON_ROLE", "extension"},
+};
+
 // The code of a watch app of watchOS 2. Up to watchOS 5, arm64_32 and armv7k
 // also need the main function of libWKExtensionMainLegacy.
 const Default WatchExtensionDefaults[] = {
@@ -506,6 +523,12 @@ const ProductType ProductTypes[] = {
      nullptr},
     {"com.apple.product-type.app-extension",
      WRAPPER | NO_CATALYST | EXTENSION, NO_DEFAULTS, nullptr},
+    {"com.apple.product-type.application.messages",
+     WRAPPER | APPLICATION | NO_CATALYST, DEFAULTS(MessagesAppDefaults),
+     nullptr},
+    {"com.apple.product-type.app-extension.messages",
+     WRAPPER | NO_CATALYST | EXTENSION, DEFAULTS(MessagesExtensionDefaults),
+     nullptr},
     {"com.apple.product-type.application.watchapp2",
      WRAPPER | APPLICATION | NO_CATALYST, DEFAULTS(WatchStubDefaults),
      nullptr},
@@ -526,15 +549,21 @@ const ProductType ProductTypes[] = {
 #undef NO_DEFAULTS
 
 const ProductExtras Extras[] = {
+    {"com.apple.product-type.application.messages",
+     "MESSAGES_APPLICATION_PRODUCT_BINARY_SOURCE_PATH",
+     "MessagesApplicationStub", nullptr, "MessagesApplicationSupport",
+     nullptr, nullptr,
+     {"LSApplicationLaunchProhibited", nullptr}, nullptr, nullptr},
     {"com.apple.product-type.application.watchapp2",
-     "PRODUCT_BINARY_SOURCE_PATH", "_WatchKitStub", "WatchKitSupport2",
+     "PRODUCT_BINARY_SOURCE_PATH", "WK", "_WatchKitStub", "WatchKitSupport2",
      nullptr, nullptr, {"WKWatchKitApp", nullptr}, nullptr, nullptr},
     {"com.apple.product-type.application.watchapp2-container",
-     "PRODUCT_BINARY_SOURCE_PATH", nullptr, nullptr,
+     "PRODUCT_BINARY_SOURCE_PATH", nullptr, nullptr, nullptr,
      "MessagesApplicationStub.xcassets", "MessagesApplicationStub",
      {"ITSWatchOnlyContainer", "LSApplicationLaunchProhibited"}, nullptr,
      nullptr},
     {"com.apple.product-type.watchkit2-extension", nullptr, nullptr, nullptr,
+     nullptr,
      nullptr, nullptr, {nullptr, nullptr}, "9.2",
      "WatchKit extensions are no longer supported. Migrate your WatchKit "
      "extension to a single-target watchOS app."},

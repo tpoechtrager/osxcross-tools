@@ -1966,12 +1966,18 @@ struct Planner {
     makeLayoutDir(util::getDirName(product));
     copyStubProgram(source, product, extract, archs);
 
-    if (extras.stubFolder) {
-      const std::string dir =
-          util::joinPath(getWrapperDir(), extras.stubFolder);
+    // What the archive gets: a folder of the product, or a copy next to the
+    // intermediates.
+    const char *folder =
+        extras.stubFolder ? extras.stubFolder : extras.archiveFolder;
+
+    if (folder) {
+      const std::string dir = util::joinPath(
+          extras.stubFolder ? getWrapperDir() : table.get("TARGET_TEMP_DIR"),
+          folder);
       makeLayoutDir(dir);
       copyStubProgram(source,
-                      util::joinPath(dir, util::getBaseName(source)), extract,
+                      util::joinPath(dir, extras.stubName), extract,
                       archs);
     }
 

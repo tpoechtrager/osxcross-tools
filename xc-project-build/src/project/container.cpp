@@ -218,7 +218,12 @@ void addTargetSchemes(Container &container) {
     const Project &project = container.projects[i];
 
     for (const Target *target : project.getTargets()) {
-      if (!isInScheme(files, project, *target))
+      // Xcode 27.3 makes no scheme for these apps without code.
+      if (!isInScheme(files, project, *target) &&
+          target->productType !=
+              "com.apple.product-type.application.messages" &&
+          target->productType !=
+              "com.apple.product-type.application.watchapp2-container")
         container.schemes.push_back(makeTargetScheme(project, *target));
     }
   }
@@ -279,22 +284,27 @@ const Scheme *Container::findScheme(const std::string &name,
 }
 
 // Whether a Copy Files phase of the target embeds the product of the other
-// as a watch app.
-bool embedsWatchApp(const Project &project, const Target &target,
-                    const Target &watch) {
+// as a watch app or as the extension of an iMessage app.
+bool carries(const Project &project, const Target &target,
+             const Target &content) {
+  const bool messages =
+      target.productType ==
+          "com.apple.product-type.application.messages" &&
+      content.productType == "com.apple.product-type.app-extension.messages";
+
   for (const std::string &id : target.buildPhases) {
     const auto phase = project.buildPhases.find(id);
 
     if (phase == project.buildPhases.end() ||
         phase->second.type != COPY_FILES ||
-        !util::endsWith(phase->second.dstPath, "/Watch"))
+        !(messages || util::endsWith(phase->second.dstPath, "/Watch")))
       continue;
 
     for (const std::string &fileID : phase->second.files) {
       const auto file = project.buildFiles.find(fileID);
 
       if (file != project.buildFiles.end() &&
-          file->second.fileRef == watch.productReference)
+          file->second.fileRef == content.productReference)
         return true;
     }
   }
@@ -328,11 +338,11 @@ Scheme makeTargetScheme(const Project &project, const Target &target) {
   const BuildActionEntry entry = makeTargetEntry(project, target);
   scheme.buildActionEntries.push_back(entry);
 
-  // The scheme of a watch app also builds the iOS app that carries it, as in
-  // Xcode 27.3.
+  // The scheme of a watch app also builds the iOS app that carries it, and
+  // that of an iMessage extension its app, as in Xcode 27.3.
   for (const Target *other : project.getTargets()) {
     if (!target.productReference.empty() &&
-        embedsWatchApp(project, *other, target))
+        carries(project, *other, target))
       scheme.buildActionEntries.push_back(makeTargetEntry(project, *other));
   }
 

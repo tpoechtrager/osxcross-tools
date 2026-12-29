@@ -75,6 +75,8 @@ struct ProductExtras {
   // one that is linked from sources, a program of Apple's from Xcode or the
   // SDK.
   const char *stubSetting;
+  // The name of the program in the folders, whatever the setting names.
+  const char *stubName;
   // A folder of the product that gets the same program, and one of an archive.
   const char *stubFolder;
   const char *archiveFolder;

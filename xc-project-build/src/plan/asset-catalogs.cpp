@@ -141,9 +141,18 @@ Step planAssetCatalogs(const std::vector<std::string> &catalogs,
   const std::string standalone =
       table.get("ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR");
 
-  if (!standalone.empty())
+  if (!standalone.empty() && standalone != "default")
     step.command.insert(step.command.end(),
                         {"--standalone-icon-behavior", standalone});
+
+  if (table.isYes("ASSETCATALOG_COMPILER_INCLUDE_STICKER_CONTENT"))
+    step.command.push_back("--include-sticker-content");
+
+  const std::string role =
+      table.get("ASSETCATALOG_COMPILER_TARGET_STICKERS_ICON_ROLE");
+
+  if (!role.empty())
+    step.command.insert(step.command.end(), {"--stickers-icon-role", role});
 
   const std::string accent =
       table.get("ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME");

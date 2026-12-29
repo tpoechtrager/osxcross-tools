@@ -73,6 +73,9 @@ const Definition Definitions[] = {
     {"--skip-unsupported", SKIP_UNSUPPORTED, false},
     {"--include-partial-info-plist-localizations", PLIST_LOCALIZATIONS, true},
     {"--compress-pngs", IGNORED, false},
+    // Stickers are not compiled: a catalog with them has an unsupported type.
+    {"--include-sticker-content", IGNORED, false},
+    {"--stickers-icon-role", IGNORED_VALUE, true},
     {"--development-region", IGNORED_VALUE, true},
     {"--enable-on-demand-resources", IGNORED_VALUE, true},
     {"--bundle-identifier", BUNDLE_IDENTIFIER, true},

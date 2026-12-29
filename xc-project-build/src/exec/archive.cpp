@@ -205,8 +205,8 @@ bool writeArchive(const std::vector<Target> &targets, const std::string &scheme,
     }
   }
 
-  // The App Store needs the programs that watch apps of watchOS 2 have from
-  // the SDK.
+  // The App Store needs the programs of Apple's that watch apps of watchOS 2
+  // and iMessage apps have.
   for (const Target &target : targets) {
     const build::ProductExtras *extras =
         build::getProductExtras(target.table.get("PRODUCT_TYPE"));
@@ -214,10 +214,14 @@ bool writeArchive(const std::vector<Target> &targets, const std::string &scheme,
     if (!extras || !extras->archiveFolder)
       continue;
 
-    const std::string folder = util::joinPath(
-        util::joinPath(target.table.get("TARGET_BUILD_DIR"),
-                       target.table.get("WRAPPER_NAME")),
-        extras->stubFolder);
+    const std::string folder =
+        extras->stubFolder
+            ? util::joinPath(
+                  util::joinPath(target.table.get("TARGET_BUILD_DIR"),
+                                 target.table.get("WRAPPER_NAME")),
+                  extras->stubFolder)
+            : util::joinPath(target.table.get("TARGET_TEMP_DIR"),
+                             extras->archiveFolder);
     const std::string copy = util::joinPath(path, extras->archiveFolder);
 
     if (util::isDirectory(folder) &&
