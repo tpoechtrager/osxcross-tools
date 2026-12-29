@@ -171,6 +171,23 @@ bool parseScheme(const std::string &text, const std::string &path,
 
   if (const xml::Element *test = root.findChild("TestAction")) {
     scheme.testCoverage = getBool(*test, "codeCoverageEnabled", false);
+    scheme.autocreatesTestPlan =
+        getBool(*test, "shouldAutocreateTestPlan", false);
+
+    if (const xml::Element *plans = test->findChild("TestPlans")) {
+      for (const xml::Element *element :
+           plans->findChildren("TestPlanReference")) {
+        std::string reference;
+        element->attribute("reference", reference);
+        std::string name = util::getBaseName(
+            reference.substr(reference.find(':') + 1));
+
+        if (util::endsWith(name, ".xctestplan"))
+          name.erase(name.size() - 11);
+
+        scheme.testPlans.push_back(name);
+      }
+    }
 
     if (const xml::Element *testables = test->findChild("Testables")) {
       for (const xml::Element *element :

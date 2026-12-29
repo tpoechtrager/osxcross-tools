@@ -28,6 +28,10 @@ std::string formatList(const project::Container &container);
 
 std::string formatListJSON(const project::Container &container);
 
+// The answer of -showTestPlans, as text and with -json.
+std::string formatTestPlans(const project::Scheme &scheme);
+std::string formatTestPlansJSON(const project::Scheme &scheme);
+
 } // namespace program
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_PROGRAM_LIST_H

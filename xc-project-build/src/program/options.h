@@ -95,6 +95,7 @@ struct Options {
   bool sdkVersions;
   bool showSDKs;
   bool showDestinations;
+  bool showTestPlans = false;
   bool help;
   bool usage;
   bool license;

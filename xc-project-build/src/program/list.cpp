@@ -58,6 +58,14 @@ void appendSection(std::string &out, const char *title,
   out += "\n";
 }
 
+// Empty for a scheme that does not use test plans.
+std::vector<std::string> getTestPlanNames(const project::Scheme &scheme) {
+  if (scheme.testPlans.empty() && scheme.autocreatesTestPlan)
+    return {scheme.name};
+
+  return scheme.testPlans;
+}
+
 plist::Value toArray(const std::vector<std::string> &names) {
   plist::Value array = plist::makeArray();
 
@@ -113,6 +121,40 @@ std::string formatListJSON(const project::Container &container) {
   info.set("schemes", toArray(getSchemeNames(container)));
   info.set("targets", toArray(getTargetNames(project)));
   root.set("project", info);
+  return json::write(root);
+}
+
+std::string formatTestPlans(const project::Scheme &scheme) {
+  const std::vector<std::string> names = getTestPlanNames(scheme);
+
+  if (names.empty())
+    return "The scheme \"" + scheme.name +
+           "\" is not configured to use test plans.\n";
+
+  std::string out =
+      "Test plans associated with the scheme \"" + scheme.name + "\":\n";
+
+  for (const std::string &name : names)
+    out += "        " + name + "\n";
+
+  return out;
+}
+
+std::string formatTestPlansJSON(const project::Scheme &scheme) {
+  plist::Value plans = plist::makeArray();
+
+  for (const std::string &name : getTestPlanNames(scheme)) {
+    plist::Value plan = plist::makeDict();
+    plan.set("name", plist::makeString(name));
+    plans.append(plan);
+  }
+
+  // A property list has no null.
+  if (getTestPlanNames(scheme).empty())
+    return "{\n  \"testPlans\" : null\n}\n";
+
+  plist::Value root = plist::makeDict();
+  root.set("testPlans", plans);
   return json::write(root);
 }
 

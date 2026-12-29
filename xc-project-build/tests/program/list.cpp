@@ -17,6 +17,7 @@
 // the program in the invocation line replaced.
 
 #include <string>
+#include <vector>
 
 #include "harness/program.h"
 #include "test-framework/files.h"
@@ -168,4 +169,69 @@ TEST("errors of the program") {
   CHECK_EQ(result.err, "xcodebuild: error: " + ut::tmpDir() +
                            "/a.xcodeproj/project.pbxproj: line 1: expected "
                            "'}' before the end\n");
+}
+
+namespace {
+
+// The unit-tests project with a scheme of the given test action.
+ut::RunResult testPlans(const std::string &testAction,
+                        const std::vector<std::string> &args) {
+  const std::string dir = harness::copyProject("unit-tests");
+  const std::string schemes =
+      dir + "/unit-tests.xcodeproj/xcshareddata/xcschemes";
+  REQUIRE(ut::makeDirs(schemes));
+  REQUIRE(ut::writeFile(schemes + "/S.xcscheme",
+                        "<Scheme version=\"1.7\"><BuildAction>"
+                        "<BuildActionEntries><BuildActionEntry "
+                        "buildForRunning=\"YES\"><BuildableReference "
+                        "BlueprintIdentifier=\"7E8D673DE1E312596085C653\" "
+                        "BlueprintName=\"Host\" ReferencedContainer="
+                        "\"container:unit-tests.xcodeproj\"/>"
+                        "</BuildActionEntry></BuildActionEntries>"
+                        "</BuildAction>" + testAction + "</Scheme>"));
+  std::vector<std::string> all = {"-scheme", "S", "-showTestPlans", "-quiet"};
+  all.insert(all.end(), args.begin(), args.end());
+  return harness::runProgram(all, dir);
+}
+
+} // unnamed namespace
+
+TEST("-showTestPlans of a scheme with test plans") {
+  const std::string action =
+      "<TestAction buildConfiguration=\"Debug\"><TestPlans>"
+      "<TestPlanReference reference=\"container:Second.xctestplan\"/>"
+      "<TestPlanReference default=\"YES\" "
+      "reference=\"container:Plans/First.xctestplan\"/>"
+      "</TestPlans></TestAction>";
+  const ut::RunResult text = testPlans(action, {});
+  CHECK_EQ(text.exitCode, 0);
+  CHECK_EQ(text.out, "Test plans associated with the scheme \"S\":\n"
+                     "        Second\n"
+                     "        First\n");
+  CHECK_EQ(testPlans(action, {"-json"}).out,
+           "{\n  \"testPlans\" : [\n    {\n      \"name\" : \"Second\"\n"
+           "    },\n    {\n      \"name\" : \"First\"\n    }\n  ]\n}\n");
+}
+
+TEST("-showTestPlans of a scheme without test plans") {
+  // Xcode creates a test plan of the scheme's name without a test action
+  // and where the test action asks for it.
+  for (const char *action :
+       {"", "<TestAction shouldAutocreateTestPlan=\"YES\"/>"})
+    CHECK_EQ(testPlans(action, {}).out,
+             "Test plans associated with the scheme \"S\":\n        S\n");
+
+  const std::string action = "<TestAction buildConfiguration=\"Debug\"/>";
+  CHECK_EQ(testPlans(action, {}).out,
+           "The scheme \"S\" is not configured to use test plans.\n");
+  CHECK_EQ(testPlans(action, {"-json"}).out,
+           "{\n  \"testPlans\" : null\n}\n");
+}
+
+TEST("-showTestPlans needs a scheme") {
+  const ut::RunResult result = harness::runProgram(
+      {"-project", "tool.xcodeproj", "-showTestPlans"},
+      harness::projectDir("tool"));
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_CONTAINS(result.err, "-showTestPlans requires a workspace and scheme.");
 }

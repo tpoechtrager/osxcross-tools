@@ -96,6 +96,10 @@ struct Scheme {
   // action.
   std::string testConfiguration;
   bool testCoverage = false; // whether the test action collects code coverage
+  // The names of the test plans of the test action, in the order of the
+  // scheme. Without any, Xcode may create one that has the scheme's name.
+  std::vector<std::string> testPlans;
+  bool autocreatesTestPlan = true; // also without a test action
   std::string launchConfiguration;
   std::string profileConfiguration;
   std::string analyzeConfiguration;

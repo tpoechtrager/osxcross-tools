@@ -180,7 +180,7 @@ The options that work are in [Options](options.md). Any other option ends with `
 | `-verbose`, `-parallelizeTargets`, `-hideShellScriptEnvironment` | ⚠️ | Accepted without an effect |
 | `-showdestinations` | ⚠️ | Generic destinations only, no devices |
 | `-showBuildTimingSummary` | ✅ | With `-scheme`, as with Xcode |
-| `-showTestPlans` | ❌ | |
+| `-showTestPlans` | ✅ | |
 | `-version`, `-showsdks`, `-help`, `-usage` | ✅ | |
 | `-license check`, `-license accept` | ✅ | There is nothing to accept |
 | `-archivePath` | ✅ | |

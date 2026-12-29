@@ -156,6 +156,7 @@ void printHelp(std::ostream &out, const std::string &name) {
          "them\n"
          "  -showBuildSettings [-json] print the build settings\n"
          "  -showdestinations          list the destinations of a scheme\n"
+         "  -showTestPlans [-json]     list the test plans of a scheme\n"
          "  -showsdks [-json]          list the SDKs\n"
          "  -version [-sdk ...]        print the Xcode or SDK versions\n"
          "  -license check|accept      succeed; there is no license here\n"
@@ -1600,9 +1601,14 @@ int run(int argc, char **argv) {
     return USAGE_ERROR;
   }
 
+  if (options.showTestPlans && options.scheme.empty()) {
+    printError("-showTestPlans requires a workspace and scheme.");
+    return USAGE_ERROR;
+  }
+
   const bool builds =
       options.dryRun || (!options.showBuildSettings &&
-                         !options.showDestinations &&
+                         !options.showDestinations && !options.showTestPlans &&
                          (options.actions.empty() ||
                           std::any_of(options.actions.begin(),
                                       options.actions.end(), isBuildAction)));
@@ -1614,7 +1620,7 @@ int run(int argc, char **argv) {
   // checkouts, no build made anything of them.
   const bool cleansPackages =
       !builds && !options.scheme.empty() && !options.showBuildSettings &&
-      !options.showDestinations &&
+      !options.showDestinations && !options.showTestPlans &&
       std::find(options.actions.begin(), options.actions.end(), "clean") !=
           options.actions.end() &&
       util::pathExists(getSourcePackagesDir(options, container));
@@ -1637,6 +1643,12 @@ int run(int argc, char **argv) {
     std::cerr << warning << "\n" << std::endl;
 
   selection.warnings.clear();
+
+  if (options.showTestPlans) {
+    std::cout << (options.json ? formatTestPlansJSON(*selection.scheme)
+                               : formatTestPlans(*selection.scheme));
+    return SUCCEEDED;
+  }
 
   if (options.showDestinations) {
     std::string text;
