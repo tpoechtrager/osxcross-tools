@@ -27,18 +27,19 @@ static int cmp(const void* a, const void* b) {
 }
 
 int main(void) {
-  char dir[64], file[96], sub[96];
+  char parent[] = "/tmp/mrun-attrlist.XXXXXX", dir[64], file[96], sub[96];
   struct attrlist al;
   struct stat st;
   int fd;
 
-  snprintf(dir, sizeof dir, "/tmp/mrun-attrlist-test");
+  /* The length of a record depends on the name of the directory: only its parent differs between runs. */
+  if (!mkdtemp(parent)) {
+    perror(parent);
+    return 1;
+  }
+  snprintf(dir, sizeof dir, "%s/mrun-attrlist-test", parent);
   snprintf(file, sizeof file, "%s/file", dir);
   snprintf(sub, sizeof sub, "%s/sub", dir);
-  snprintf(file, sizeof file, "%s/file", dir);
-  unlink(file);
-  rmdir(sub);
-  rmdir(dir);
   mkdir(dir, 0755);
   mkdir(sub, 0755);
   fd = open(file, O_RDWR | O_CREAT, 0640);
@@ -179,6 +180,7 @@ int main(void) {
   unlink(file);
   rmdir(sub);
   rmdir(dir);
+  rmdir(parent);
   return 0;
 }
 //--- attrlist.expected
