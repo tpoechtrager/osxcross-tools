@@ -41,7 +41,8 @@ bool Policy::archives(const std::string &name) const {
   if (name == "com.apple.FinderInfo" || name == "com.apple.ResourceFork")
     return rsrc;
 
-  return !reduced && (acl || name != "com.apple.acl.text");
+  // With --rsrc and DITTONORSRC, Apple's tool archives them all.
+  return (rsrc || !reduced) && (acl || name != "com.apple.acl.text");
 }
 
 bool readAttributes(intptr_t handle, const Policy &policy, Filter filter,

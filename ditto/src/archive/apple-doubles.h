@@ -31,6 +31,11 @@
 
 namespace archive {
 
+// In an AppleDouble file, macOS stores com.apple.quarantine as "q/", the
+// value and a NUL. These change the attribute between the two forms.
+void encodeQuarantine(std::vector<platform::Attribute> &attributes);
+void decodeQuarantine(std::vector<platform::Attribute> &attributes);
+
 class AppleDoubles {
 public:
   // The largest AppleDouble file, and the most that all of them of one

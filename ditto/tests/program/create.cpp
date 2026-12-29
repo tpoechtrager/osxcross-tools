@@ -172,6 +172,26 @@ TEST("extended attributes become AppleDouble files") {
   CHECK(harness::read("e.zip") == harness::read("o.zip"));
 }
 
+TEST("the quarantine attribute has its AppleDouble form in archives") {
+  Sandbox sandbox;
+  harness::write("src/f", "f");
+
+  if (!harness::setAttribute("src/f", "com.apple.quarantine", "0081;1;t;"))
+    SKIP("no extended attributes here");
+
+  harness::succeed({"-ck", "src", "o.zip"});
+  const std::string data = harness::zipData("o.zip", "._f");
+  std::vector<platform::Attribute> attributes;
+  REQUIRE(archive::parseAppleDouble(
+      std::vector<uint8_t>(data.begin(), data.end()), attributes));
+  REQUIRE(attributes.size() == 1u);
+  CHECK_EQ(std::string(attributes[0].data.begin(), attributes[0].data.end()),
+           std::string("q/0081;1;t;\0", 12));
+
+  harness::succeed({"-xk", "o.zip", "out"});
+  CHECK_EQ(harness::attributes("out/f"), "com.apple.quarantine=0081;1;t;");
+}
+
 TEST("a real ._ file is kept instead of the attributes") {
   Sandbox sandbox;
   harness::write("src/f", "f");

@@ -13,6 +13,7 @@
 
 #include "archive/apple-doubles.h"
 
+#include <algorithm>
 #include <cerrno>
 
 #include "common/base/platform/attributes.h"
@@ -72,7 +73,40 @@ bool openBelow(platform::Directory &root, const std::string &path,
   return true;
 }
 
+const char QuarantineName[] = "com.apple.quarantine";
+const uint8_t QuarantinePrefix[] = {'q', '/'};
+
+bool hasPrefix(const std::vector<uint8_t> &data) {
+  return data.size() >= sizeof(QuarantinePrefix) &&
+         std::equal(QuarantinePrefix,
+                    QuarantinePrefix + sizeof(QuarantinePrefix), data.begin());
+}
+
 } // unnamed namespace
+
+void encodeQuarantine(std::vector<platform::Attribute> &attributes) {
+  for (platform::Attribute &attribute : attributes) {
+    if (attribute.name != QuarantineName || hasPrefix(attribute.data))
+      continue;
+
+    attribute.data.insert(attribute.data.begin(), QuarantinePrefix,
+                          QuarantinePrefix + sizeof(QuarantinePrefix));
+    attribute.data.push_back(0);
+  }
+}
+
+void decodeQuarantine(std::vector<platform::Attribute> &attributes) {
+  for (platform::Attribute &attribute : attributes) {
+    if (attribute.name != QuarantineName || !hasPrefix(attribute.data))
+      continue;
+
+    attribute.data.erase(attribute.data.begin(),
+                         attribute.data.begin() + sizeof(QuarantinePrefix));
+
+    while (!attribute.data.empty() && attribute.data.back() == 0)
+      attribute.data.pop_back();
+  }
+}
 
 bool AppleDoubles::isCandidate(const std::string &name) {
   const std::vector<std::string> components = split(name);
@@ -176,6 +210,7 @@ int AppleDoubles::set(platform::Directory &root, const Double &item) const {
 
   std::vector<platform::Attribute> attributes;
   parseAppleDouble(item.data, attributes);
+  decodeQuarantine(attributes);
   int failure = 0;
   // Writing a resource fork changes the time of a file on macOS.
   platform::FileInfo before;

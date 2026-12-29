@@ -15,6 +15,7 @@
 
 #include <algorithm>
 
+#include "archive/apple-doubles.h"
 #include "common/base/platform/directory.h"
 #include "common/formats/archive/apple-double.h"
 
@@ -123,7 +124,10 @@ void ArchiveOutput::addAttributes(const copy::Item &item,
   std::vector<uint8_t> bytes;
   std::string error;
 
-  if (!writeAppleDouble(attributes, bytes, error)) {
+  copy::Attributes stored = attributes;
+  encodeQuarantine(stored);
+
+  if (!writeAppleDouble(stored, bytes, error)) {
     console.error(item.display, error);
     return;
   }
