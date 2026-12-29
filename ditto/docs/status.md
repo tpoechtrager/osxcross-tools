@@ -47,6 +47,8 @@ has no fixed order or content, (O) others read its result wrongly.
 | `..` and absolute names | ℹ️ | Refused; Apple's tool removes the components (L) |
 | Entries below a file or a link, two types under one name | ℹ️ | Error before anything is written |
 | AppleDouble files of an entry of the archive | ✅ | Other `._` files are ordinary files |
+| ACLs in archives of Apple's tool | ❌ | Not applied; the file gets an attribute `com.apple.acl.text` with the text of the ACL |
+| Times in PKZip archives of Info-ZIP | ℹ️ | The time of the extended timestamp field, exact and in UTC. Apple's tool takes the DOS time, which has steps of 2 seconds and no time zone |
 | Encrypted archives, other compression methods | ❌ | |
 
 ## Options
