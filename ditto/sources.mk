@@ -9,4 +9,6 @@ LIB_SRCS = \
   copy/directory-output.cpp \
   copy/copy.cpp \
   archive/create.cpp \
-  archive/archive-output.cpp
+  archive/archive-output.cpp \
+  archive/extract.cpp \
+  archive/apple-doubles.cpp

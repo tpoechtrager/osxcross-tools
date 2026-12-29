@@ -14,6 +14,7 @@
 #include "program/program.h"
 
 #include "archive/create.h"
+#include "archive/extract.h"
 #include "common/base/platform/platform.h"
 #include "copy/copy.h"
 #include "program/console.h"
@@ -21,8 +22,8 @@
 
 namespace program {
 
-int run(const std::vector<std::string> &args, std::ostream &out,
-        std::ostream &err) {
+int run(const std::vector<std::string> &args, std::istream &in,
+        std::ostream &out, std::ostream &err) {
   Options options;
   std::string error, value;
   const bool noRsrc = platform::getEnvironment("DITTONORSRC", value);
@@ -42,7 +43,7 @@ int run(const std::vector<std::string> &args, std::ostream &out,
   if (options.mode == CREATE) {
     archive::createArchive(options, console, out);
   } else if (options.mode == EXTRACT) {
-    console.error("not implemented");
+    archive::extractArchives(options, console, in);
   } else {
     copy::copySources(options, console);
   }

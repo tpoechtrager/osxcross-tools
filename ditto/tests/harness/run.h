@@ -44,8 +44,9 @@ private:
   std::string previous;
 };
 
-// Runs ditto with the arguments.
-Result run(const std::vector<std::string> &args);
+// Runs ditto with the arguments and the standard input.
+Result run(const std::vector<std::string> &args,
+           const std::string &input = std::string());
 
 // Runs it, and fails the test unless it succeeds without a message.
 void succeed(const std::vector<std::string> &args);

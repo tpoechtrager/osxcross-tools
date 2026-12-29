@@ -14,16 +14,17 @@
 #ifndef OSXCROSS_DITTO_PROGRAM_PROGRAM_H
 #define OSXCROSS_DITTO_PROGRAM_PROGRAM_H
 
+#include <istream>
 #include <ostream>
 #include <string>
 #include <vector>
 
 namespace program {
 
-// Runs ditto with the arguments after the program name; 'out' is the standard
-// output, for an archive that goes there. Returns the exit status.
-int run(const std::vector<std::string> &args, std::ostream &out,
-        std::ostream &err);
+// Runs ditto with the arguments after the program name; 'in' and 'out' are
+// the standard input and output, for the archive "-". Returns the exit status.
+int run(const std::vector<std::string> &args, std::istream &in,
+        std::ostream &out, std::ostream &err);
 
 } // namespace program
 

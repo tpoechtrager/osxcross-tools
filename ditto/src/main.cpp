@@ -23,5 +23,5 @@ int main(int argc, char **argv) {
   platform::initialize(argc, argv);
   return util::finishStandardOutput(
       "ditto", program::run(std::vector<std::string>(argv + 1, argv + argc),
-                            std::cout, std::cerr));
+                            std::cin, std::cout, std::cerr));
 }
