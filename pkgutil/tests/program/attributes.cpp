@@ -19,6 +19,7 @@
 
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
+#include "common/formats/archive/apple-double.h"
 #include "common/formats/archive/cpio-writer.h"
 #include "common/formats/compress/output-sink.h"
 #include "common/tests/harness/xar-fixtures.h"
@@ -232,6 +233,28 @@ TEST("--expand-full merges the ._ files of a payload, --expand keeps those "
   CHECK_EQ(result.status, 0);
   CHECK(ut::pathExists(out + "/Scripts/._r"));
   CHECK_EQ(get(out + "/Scripts/r", "com.apple.ResourceFork"), "(none)");
+}
+
+TEST("merging a ._ file gives com.apple.quarantine its own form") {
+  const std::string probe = ut::tmpDir() + "/probe";
+  REQUIRE(ut::writeFile(probe, ""));
+  set(probe, "com.example.p", "p");
+
+  std::vector<platform::Attribute> attributes(1);
+  attributes[0].name = "com.apple.quarantine";
+  attributes[0].data = toBytes(std::string("q/0081;x;\0", 10));
+  std::vector<uint8_t> sidecar;
+  std::string error;
+  REQUIRE(archive::writeAppleDouble(attributes, sidecar, error));
+  const std::string cpio = makeCpio(
+      {{"./._f", std::string(sidecar.begin(), sidecar.end())}, {"./f", "d"}});
+  const std::string package = writePackage(
+      "quarantine.pkg", harness::makeFileElement("1", "Payload", 0, cpio),
+      cpio);
+  const std::string out = ut::tmpDir() + "/quarantine.out";
+  ut::removeAll(out);
+  CHECK_EQ(harness::runTool({"--expand-full", package, out}).status, 0);
+  CHECK_EQ(get(out + "/Payload/f", "com.apple.quarantine"), "0081;x;");
 }
 
 TEST("merging a ._ file keeps the mode of its directory under any umask") {

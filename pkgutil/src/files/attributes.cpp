@@ -91,6 +91,7 @@ bool mergeFile(platform::Directory &dir, const std::string &path,
   }
 
   bool all = true;
+  archive::decodeQuarantine(attributes);
 
   for (const platform::Attribute &attribute : attributes) {
     if (!setAttribute(path + "/" + owner, attribute.name, attribute.data,
