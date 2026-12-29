@@ -80,8 +80,9 @@ The exit status is 0 on success and 1 otherwise.
 - **Order of keys:** compact JSON and binary files have the keys in the order of the input, new keys last.  
   Apple's tool writes them in an order of its own.
 - **Invalid dates:** `-date` with a value that is not a date is an error. Apple's tool crashes.
-- **Swift and Objective-C:** strings with line breaks or backslashes are escaped, and a real number keeps  
-  its value. Apple's tool can write source that does not compile, or a changed number.
+- **Swift and Objective-C:** line breaks and backslashes in strings are escaped, and a real number keeps  
+  its value. In Swift, tabs and other ASCII control characters are escaped too.  
+  Apple's tool can write source that does not compile, or a changed number.
 - **Header files:** `-header` fails if the header would replace the source file that was just written.
 - **Lost changes:** `-insert` into an empty array under a name is an error. Apple's tool does nothing and  
   exits with 0.

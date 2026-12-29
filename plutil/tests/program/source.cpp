@@ -69,7 +69,25 @@ TEST("plutil: Swift literals") {
   CHECK_EQ(literal("swift", "<date>2001-01-02T00:00:00Z</date>"),
            "Date(timeIntervalSinceReferenceDate: 86400.0)");
   CHECK_EQ(literal("swift", "<string>a\t\"\\&#13;\n</string>"),
-           "\"a\t\\\"\\\\\\r\\n\"");
+           "\"a\\t\\\"\\\\\\r\\n\"");
+}
+
+TEST("plutil: control characters in Swift and Objective-C strings") {
+  // A tab, U+0001, U+001F and U+007F, then the C1 controls U+0080 and U+009F.
+  const std::string text = "&#9;&#1;&#31;&#127;&#128;&#159;";
+  const std::string string = "<string>" + text + "</string>";
+  const std::string dict = "<dict><key>" + text + "</key>" + string + "</dict>";
+  const std::string array = "<array>" + string + "</array>";
+  const std::string swift =
+      "\"\\t\\u{1}\\u{1f}\\u{7f}\xc2\x80\xc2\x9f\"";
+  const std::string objc = "@\"\t\x01\x1f\x7f\xc2\x80\xc2\x9f\"";
+
+  CHECK_EQ(literal("swift", string), swift);
+  CHECK_EQ(literal("swift", dict),
+           "[\n    " + swift + " : " + swift + ",\n]");
+  CHECK_EQ(literal("swift", array), "[\n    " + swift + ",\n]");
+  CHECK_EQ(literal("objc", string), objc);
+  CHECK_EQ(literal("objc", dict), "@{\n    " + objc + " : " + objc + ",\n}");
 }
 
 TEST("plutil: the type of a Swift collection") {

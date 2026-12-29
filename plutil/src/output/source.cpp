@@ -73,6 +73,18 @@ std::string getVariableName(const std::string &input) {
   return out;
 }
 
+// swiftc rejects these in a string literal. It accepts the C1 controls.
+bool isASCIIControl(char c) {
+  return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+}
+
+std::string escapeSwift(char c) {
+  char escape[8];
+  snprintf(escape, sizeof(escape), "\\u{%x}",
+           static_cast<unsigned>(static_cast<unsigned char>(c)));
+  return escape;
+}
+
 std::string quote(const std::string &text, Language language) {
   std::string out = "\"";
 
@@ -85,6 +97,10 @@ std::string quote(const std::string &text, Language language) {
       out += "\\r";
     else if (!c)
       out += language == SWIFT ? "\\0" : "\\000";
+    else if (language == SWIFT && c == '\t')
+      out += "\\t";
+    else if (language == SWIFT && isASCIIControl(c))
+      out += escapeSwift(c);
     else
       out += c;
   }

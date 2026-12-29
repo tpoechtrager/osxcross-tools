@@ -21,8 +21,8 @@ fixed order or content.
 | `-p` of a UID | ℹ️ | Without the memory address (R) |
 | Order of keys with `-p`, `-r`, raw, Swift and Objective-C | ⚠️ | Other scripts than Latin are sorted by code point |
 | `-convert swift` and `objc` | ⚠️ | Which symbols are dropped from variable names is approximated |
-| Swift and Objective-C output in a compiler | ⚠️ | Tried with Swift 6.4 and Apple clang 21. Swift rejects tabs and other control characters in strings and an empty root collection, written as Apple's tool does; dates and data need `import Foundation` |
-| Escapes in Swift and Objective-C strings | ℹ️ | Line breaks and backslashes are escaped (L) |
+| Swift and Objective-C output in a compiler | ⚠️ | Tried with Swift 6.4 and Apple clang 21. Swift rejects an empty root collection, written as Apple's tool does; dates and data need `import Foundation` |
+| Escapes in Swift and Objective-C strings | ℹ️ | Line breaks and backslashes are escaped, in Swift also tabs and the other ASCII control characters (L) |
 | Real numbers in Swift and Objective-C | ℹ️ | Written exactly where six decimals would change the value (L) |
 | `-convert objc -header` | ℹ️ | Error if the header would replace the source (L) |
 | Text of parse errors | ⚠️ | Own text |
