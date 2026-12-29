@@ -116,5 +116,8 @@ bool setFileMode(FileWriter &, unsigned, bool) { return unsupported(); }
 bool setFileModificationTime(FileWriter &, int64_t, uint32_t) {
   return unsupported();
 }
+bool setFileModificationTime(FileReader &, int64_t, uint32_t) {
+  return unsupported();
+}
 
 } // namespace platform

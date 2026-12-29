@@ -175,6 +175,9 @@ public:
 bool setFileMode(FileWriter &writer, unsigned mode, bool applyUmask = true);
 bool setFileModificationTime(FileWriter &writer, int64_t seconds,
                              uint32_t nanoseconds = 0);
+// Also for a file that is open for reading, if the caller owns it.
+bool setFileModificationTime(FileReader &reader, int64_t seconds,
+                             uint32_t nanoseconds = 0);
 // As Directory::setOwner().
 bool setFileOwner(FileWriter &writer, uint32_t user, uint32_t group);
 

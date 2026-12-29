@@ -290,6 +290,9 @@ TEST("Directory sets the metadata of a file through its descriptor") {
   CHECK(platform::setFileMode(writer, 0640));
   CHECK(platform::setFileModificationTime(writer, 1000000000, 0));
   CHECK(writer.close());
+  platform::FileReader reader;
+  REQUIRE(directory.openFile("moved", reader));
+  CHECK(platform::setFileModificationTime(reader, 1000000000, 0));
   const mode_t mask = platform::getUmask();
   CHECK_EQ(statOf(root + "/moved").st_mode & 07777,
            static_cast<unsigned>(0640 & ~mask));

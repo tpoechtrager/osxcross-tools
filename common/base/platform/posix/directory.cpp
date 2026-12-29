@@ -661,9 +661,10 @@ bool setFileMode(FileWriter &writer, unsigned mode, bool applyUmask) {
                 static_cast<mode_t>(mode & 0777 & ~mask)) == 0;
 }
 
-bool setFileModificationTime(FileWriter &writer, int64_t seconds,
-                             uint32_t nanoseconds) {
-  if (!writer.isOpen()) {
+namespace {
+
+bool setOpenTime(intptr_t handle, int64_t seconds, uint32_t nanoseconds) {
+  if (handle == -1) {
     errno = EBADF;
     return false;
   }
@@ -675,7 +676,19 @@ bool setFileModificationTime(FileWriter &writer, int64_t seconds,
   times[0].tv_sec = 0;
   times[0].tv_nsec = UTIME_OMIT;
   times[1] = makeTime(seconds, nanoseconds);
-  return futimens(static_cast<int>(writer.handle), times) == 0;
+  return futimens(static_cast<int>(handle), times) == 0;
+}
+
+} // unnamed namespace
+
+bool setFileModificationTime(FileWriter &writer, int64_t seconds,
+                             uint32_t nanoseconds) {
+  return setOpenTime(writer.handle, seconds, nanoseconds);
+}
+
+bool setFileModificationTime(FileReader &reader, int64_t seconds,
+                             uint32_t nanoseconds) {
+  return setOpenTime(reader.handle, seconds, nanoseconds);
 }
 
 } // namespace platform
