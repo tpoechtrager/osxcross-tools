@@ -509,6 +509,12 @@ int run(const std::vector<std::string> &args, std::istream &in,
     return 1;
   }
 
+  // Windows: the names of output files are made from these.
+  for (std::string &file : options.files)
+    file = platform::normalizePath(file);
+
+  options.output = platform::normalizePath(options.output);
+
   if (options.command == HELP) {
     out << Help;
     return 0;
