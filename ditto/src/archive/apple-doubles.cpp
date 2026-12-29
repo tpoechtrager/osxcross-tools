@@ -177,10 +177,28 @@ int AppleDoubles::set(platform::Directory &root, const Double &item) const {
   std::vector<platform::Attribute> attributes;
   parseAppleDouble(item.data, attributes);
   int failure = 0;
+  // Writing a resource fork changes the time of a file on macOS.
+  platform::FileInfo before;
+  const bool timed = !directory && reader.getInfo(before);
 
   for (const platform::Attribute &attribute : attributes) {
     if (!platform::writeHandleAttribute(handle, attribute.name,
                                         attribute.data))
+      failure = errno;
+  }
+
+  if (timed) {
+    const int64_t second = 1000000000;
+    int64_t seconds = before.modificationTime / second;
+    int64_t rest = before.modificationTime % second;
+
+    if (rest < 0) {
+      seconds--;
+      rest += second;
+    }
+
+    if (!platform::setFileModificationTime(reader, seconds,
+                                           static_cast<uint32_t>(rest)))
       failure = errno;
   }
 
