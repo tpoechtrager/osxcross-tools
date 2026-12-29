@@ -60,7 +60,7 @@ has no fixed order or content, (O) others read its result wrongly.
 | Host | | Notes |
 |---|---|---|
 | Linux | ✅ | |
-| macOS | ⚠️ | Cross build; test suite not run. `make install` in the root leaves it out |
+| macOS | ⚠️ | Cross build; archives exchanged with Apple's tool, test suite not run. `make install` in the root leaves it out |
 | FreeBSD | ⚠️ | Cross build, not run |
 | OpenBSD | ⚠️ | Cross build, not run. No extended attributes |
 | Windows | ❌ | |
