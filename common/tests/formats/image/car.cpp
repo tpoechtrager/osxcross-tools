@@ -358,6 +358,9 @@ TEST("colors for locales and the tree that names them") {
   REQUIRE(catalog.writer.addLocalization("fr", unused, error));
   CHECK_EQ(german, 4651);
   CHECK(!catalog.writer.addLocalization("", unused, error));
+  REQUIRE(catalog.writer.addLocalization("\u00e9", unused, error));
+  CHECK(!catalog.writer.addLocalization("e\u0301", unused, error));
+  CHECK_EQ(error, "the locale e\u0301 is written in two forms");
   CHECK(!catalog.writer.addColor("C", {{CAR_LOCALIZATION, 1}}, makeColor(1),
                                  error));
   catalog.color("C", {}, 1);

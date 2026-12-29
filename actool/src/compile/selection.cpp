@@ -158,7 +158,7 @@ Outcome classify(Context &context, const CatalogSet &catalogSet,
       return DROP;
     }
     set(candidate.key, image::CAR_LOCALIZATION,
-        image::hashCarName(image::composeCarName(entry.locale)));
+        image::hashCarLocale(entry.locale));
   }
 
   if (image) {

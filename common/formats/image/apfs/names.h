@@ -35,6 +35,9 @@ const size_t MaxNameUnits = 255; // UTF-16 code units, of the name as given
 const size_t MaxAttributeNameBytes = 127;
 const size_t MaxVolumeNameBytes = 255;
 
+// The code points of valid UTF-8, without normalization.
+std::u32string decodeName(const std::string &text);
+
 // Valid UTF-8 without '/' and NUL, not "", "." or "..", only assigned code
 // points and at most MaxNameUnits.
 bool checkName(const std::string &name, std::string &error);

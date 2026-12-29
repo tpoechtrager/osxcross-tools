@@ -162,11 +162,13 @@ std::string decomposeCarName(const std::string &name) {
   return encode(apfs::getNameKey(name, /*caseSensitive=*/true));
 }
 
-uint16_t hashCarName(const std::string &name) {
+namespace {
+
+// The hash of the UTF-16 code units of 'text'.
+uint16_t hashText(const std::u32string &text) {
   uint64_t value = 0x189d7;
   const auto add = [&](uint32_t unit) { value = value * 33 + unit; };
-  for (uint32_t code :
-       compose(apfs::getNameKey(name, /*caseSensitive=*/true))) {
+  for (uint32_t code : text) {
     if (code < 0x10000) {
       add(code);
     } else {
@@ -180,6 +182,16 @@ uint16_t hashCarName(const std::string &name) {
     hash = hash * 33 + ((value >> shift) & 0xffff);
   hash &= 0xffff;
   return static_cast<uint16_t>(hash ? hash : 1);
+}
+
+} // unnamed namespace
+
+uint16_t hashCarName(const std::string &name) {
+  return hashText(compose(apfs::getNameKey(name, /*caseSensitive=*/true)));
+}
+
+uint16_t hashCarLocale(const std::string &locale) {
+  return hashText(apfs::decodeName(locale));
 }
 
 bool assignCarIdentifiers(const std::vector<std::string> &names,

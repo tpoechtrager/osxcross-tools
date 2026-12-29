@@ -247,7 +247,7 @@ private:
   CarOptions options;
   std::map<std::string, unsigned> assets; // a bit for each Kind
   std::vector<Rendition> renditions;
-  std::map<uint16_t, std::string> localizations; // by their numbers
+  std::map<uint16_t, std::string> localizations; // in NFD, by their numbers
 };
 
 } // namespace image

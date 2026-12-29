@@ -36,34 +36,6 @@ const uint32_t TailCount = 28;
 const uint32_t HashMask = 0x3fffff;
 
 // The code points of UTF-8 that util::isUTF8() accepts.
-std::u32string decode(const std::string &text) {
-  std::u32string out;
-
-  for (size_t i = 0; i < text.size();) {
-    const unsigned char first = static_cast<unsigned char>(text[i++]);
-    uint32_t code = first;
-    unsigned more = 0;
-
-    if (first >= 0xf0) {
-      code = first & 0x07;
-      more = 3;
-    } else if (first >= 0xe0) {
-      code = first & 0x0f;
-      more = 2;
-    } else if (first >= 0xc0) {
-      code = first & 0x1f;
-      more = 1;
-    }
-
-    while (more-- != 0)
-      code = code << 6 | (static_cast<unsigned char>(text[i++]) & 0x3f);
-
-    out += static_cast<char32_t>(code);
-  }
-
-  return out;
-}
-
 const ApfsMapping *findMapping(const ApfsMapping *table, size_t count,
                                uint32_t code) {
   const ApfsMapping *end = table + count;
@@ -206,7 +178,7 @@ struct Crc32cTable {
 };
 
 bool checkAssigned(const std::string &name, std::string &error) {
-  for (char32_t code : decode(name)) {
+  for (char32_t code : decodeName(name)) {
     if (!isAssigned(code)) {
       error = "the name has " + formatCodePoint(code) +
               ", which Unicode 17 does not assign";
@@ -218,6 +190,34 @@ bool checkAssigned(const std::string &name, std::string &error) {
 }
 
 } // unnamed namespace
+
+std::u32string decodeName(const std::string &text) {
+  std::u32string out;
+
+  for (size_t i = 0; i < text.size();) {
+    const unsigned char first = static_cast<unsigned char>(text[i++]);
+    uint32_t code = first;
+    unsigned more = 0;
+
+    if (first >= 0xf0) {
+      code = first & 0x07;
+      more = 3;
+    } else if (first >= 0xe0) {
+      code = first & 0x0f;
+      more = 2;
+    } else if (first >= 0xc0) {
+      code = first & 0x1f;
+      more = 1;
+    }
+
+    while (more-- != 0)
+      code = code << 6 | (static_cast<unsigned char>(text[i++]) & 0x3f);
+
+    out += static_cast<char32_t>(code);
+  }
+
+  return out;
+}
 
 bool checkName(const std::string &name, std::string &error) {
   if (!checkText(name, error))
@@ -238,7 +238,7 @@ bool checkName(const std::string &name, std::string &error) {
 
   size_t units = 0;
 
-  for (char32_t code : decode(name))
+  for (char32_t code : decodeName(name))
     units += code >= 0x10000 ? 2 : 1;
 
   if (units > MaxNameUnits) {
@@ -281,7 +281,7 @@ bool checkVolumeName(const std::string &name, std::string &error) {
 }
 
 std::u32string getNameKey(const std::string &name, bool caseSensitive) {
-  std::u32string key = decompose(decode(name));
+  std::u32string key = decompose(decodeName(name));
 
   if (!caseSensitive)
     key = decompose(foldCase(key));

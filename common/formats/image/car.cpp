@@ -322,10 +322,17 @@ bool CarWriter::addLocalization(const std::string &locale, uint16_t &value,
                                 std::string &error) {
   if (!checkCarName(locale, error))
     return false;
-  value = hashCarName(composeCarName(locale));
-  const auto added = localizations.insert(std::make_pair(value, locale));
-  if (!added.second && added.first->second != locale) {
-    error = "the locales " + added.first->second + " and " + locale +
+  value = hashCarLocale(locale);
+  // The file names the locale in NFD.
+  const std::string name = decomposeCarName(locale);
+  for (const auto &other : localizations)
+    if (other.second == name && other.first != value) {
+      error = "the locale " + name + " is written in two forms";
+      return false;
+    }
+  const auto added = localizations.insert(std::make_pair(value, name));
+  if (!added.second && added.first->second != name) {
+    error = "the locales " + added.first->second + " and " + name +
             " have the same number";
     return false;
   }

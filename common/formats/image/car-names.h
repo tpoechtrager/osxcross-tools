@@ -39,6 +39,10 @@ std::string decomposeCarName(const std::string &name);
 // The identifier of a name that shares it with no other one, never 0.
 uint16_t hashCarName(const std::string &name);
 
+// The number of a locale. actool hashes it as it is written, so the composed
+// and the decomposed form of a name have different numbers.
+uint16_t hashCarLocale(const std::string &locale);
+
 // Gives each name its identifier; the keys of the map are the names in NFC.
 // Of the names with the same hash, the first one in the order of their bytes
 // gets it. The other names then get, in the same order, the next number that

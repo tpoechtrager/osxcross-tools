@@ -27,6 +27,7 @@
 using image::assignCarIdentifiers;
 using image::composeCarName;
 using image::decomposeCarName;
+using image::hashCarLocale;
 using image::hashCarName;
 
 namespace {
@@ -53,6 +54,9 @@ TEST("the hash of an asset name") {
   CHECK_EQ(hashCarName("Gru\u0308n"), 4238);
   // Two UTF-16 units.
   CHECK_EQ(hashCarName("\U0001f600"), 26012);
+  CHECK_EQ(hashCarLocale("\u00e9"), 13906);
+  CHECK_EQ(hashCarLocale("e\u0301"), 30664);
+  CHECK_EQ(hashCarLocale("\u212b"), 34644);
   // The sum is 0.
   CHECK_EQ(hashCarName("n21297"), 1);
   CHECK_EQ(hashCarName("n143235"), 1);
