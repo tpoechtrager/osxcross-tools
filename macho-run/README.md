@@ -147,8 +147,7 @@ After `make`, compile and run it with
 
 ```sh
 export MACHO_RUN_ARCH=arm64
-tests/clang-ref -O2 -c tests/selftest/print.c -o tmp/print.o
-tests/link-static -o tmp/print tmp/print.o
+tests/clang-ref -O2 tests/selftest/print.c -o tmp/print
 ./macho-run --clean-env --env TEST=1 tmp/print hello
 ```
 

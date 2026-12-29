@@ -69,13 +69,12 @@ x86_64-apple-darwinXX-clang hello.c -o hello
 ./macho-run ./hello
 ```
 
-Without OSXCross, you can use the compiler and linker scripts in `tests/`.  
-They create static programs. This example needs an iPhoneOS SDK with `arm64`:
+Without OSXCross, you can use `tests/clang-ref`, which runs Clang with an SDK from `sdks/`.  
+This example needs an iPhoneOS SDK with `arm64`:
 
 ```sh
 export MACHO_RUN_ARCH=arm64
-tests/clang-ref -O2 -c tests/selftest/print.c -o tmp/print.o
-tests/link-static -o tmp/print tmp/print.o
+tests/clang-ref -O2 tests/selftest/print.c -o tmp/print
 ./macho-run --clean-env --env TEST=1 tmp/print hello
 ```
 
