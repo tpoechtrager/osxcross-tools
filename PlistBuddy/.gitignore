@@ -1,0 +1,6 @@
+/obj/
+/PlistBuddy
+/PlistBuddy.exe
+/tests/obj/
+__pycache__/
+/obj-coverage/
