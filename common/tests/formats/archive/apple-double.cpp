@@ -170,3 +170,24 @@ TEST("AppleDouble: the writer refuses what the format cannot hold") {
   attributes[0].name += 'n';
   CHECK(!archive::writeAppleDouble(attributes, written, error));
 }
+
+TEST("AppleDouble: the form of com.apple.quarantine") {
+  std::vector<platform::Attribute> attributes(2);
+  attributes[0].name = "com.apple.quarantine";
+  attributes[0].data = {'0', '0', '8', '1', ';'};
+  attributes[1].name = "com.example.a";
+  attributes[1].data = {'v'};
+
+  // Twice does no harm.
+  for (int i = 0; i < 2; i++) {
+    archive::encodeQuarantine(attributes);
+    CHECK_EQ(text(attributes[0]), std::string("q/0081;\0", 8));
+    CHECK_EQ(text(attributes[1]), "v");
+  }
+
+  for (int i = 0; i < 2; i++) {
+    archive::decodeQuarantine(attributes);
+    CHECK_EQ(text(attributes[0]), "0081;");
+    CHECK_EQ(text(attributes[1]), "v");
+  }
+}

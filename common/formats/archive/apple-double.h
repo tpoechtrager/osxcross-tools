@@ -44,6 +44,12 @@ bool parseAppleDouble(const std::vector<uint8_t> &data,
 bool writeAppleDouble(const std::vector<platform::Attribute> &attributes,
                       std::vector<uint8_t> &data, std::string &error);
 
+// In an AppleDouble file, macOS stores com.apple.quarantine as "q/", the
+// value and a NUL. These change the attribute between the two forms: encode
+// before writeAppleDouble(), decode after parseAppleDouble().
+void encodeQuarantine(std::vector<platform::Attribute> &attributes);
+void decodeQuarantine(std::vector<platform::Attribute> &attributes);
+
 } // namespace archive
 
 #endif // OSXCROSS_COMMON_FORMATS_ARCHIVE_APPLE_DOUBLE_H

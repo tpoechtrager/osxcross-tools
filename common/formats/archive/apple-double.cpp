@@ -105,6 +105,16 @@ bool parseAttributes(const std::vector<uint8_t> &data, size_t header,
   return true;
 }
 
+
+const char QuarantineName[] = "com.apple.quarantine";
+const uint8_t QuarantinePrefix[] = {'q', '/'};
+
+bool hasPrefix(const std::vector<uint8_t> &data) {
+  return data.size() >= sizeof(QuarantinePrefix) &&
+         std::equal(QuarantinePrefix,
+                    QuarantinePrefix + sizeof(QuarantinePrefix), data.begin());
+}
+
 } // unnamed namespace
 
 bool parseAppleDouble(const std::vector<uint8_t> &data,
@@ -250,6 +260,30 @@ bool writeAppleDouble(const std::vector<platform::Attribute> &attributes,
 
   data.swap(out);
   return true;
+}
+
+void encodeQuarantine(std::vector<platform::Attribute> &attributes) {
+  for (platform::Attribute &attribute : attributes) {
+    if (attribute.name != QuarantineName || hasPrefix(attribute.data))
+      continue;
+
+    attribute.data.insert(attribute.data.begin(), QuarantinePrefix,
+                          QuarantinePrefix + sizeof(QuarantinePrefix));
+    attribute.data.push_back(0);
+  }
+}
+
+void decodeQuarantine(std::vector<platform::Attribute> &attributes) {
+  for (platform::Attribute &attribute : attributes) {
+    if (attribute.name != QuarantineName || !hasPrefix(attribute.data))
+      continue;
+
+    attribute.data.erase(attribute.data.begin(),
+                         attribute.data.begin() + sizeof(QuarantinePrefix));
+
+    while (!attribute.data.empty() && attribute.data.back() == 0)
+      attribute.data.pop_back();
+  }
 }
 
 } // namespace archive

@@ -428,6 +428,7 @@ private:
     }
 
     std::vector<uint8_t> data;
+    archive::encodeQuarantine(attributes);
 
     if (!archive::writeAppleDouble(attributes, data, error)) {
       error = shown + ": " + error;

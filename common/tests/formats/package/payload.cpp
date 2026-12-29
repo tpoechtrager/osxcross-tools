@@ -383,6 +383,38 @@ TEST("extended attributes become \"._\" entries of a payload") {
 }
 #endif
 
+// The bytes of pkgbuild.
+TEST("a payload has com.apple.quarantine in the form of AppleDouble files") {
+  const std::string root = ut::tmpDir() + "/payload-quarantine";
+  ut::removeAll(root);
+  REQUIRE(ut::makeDirs(root));
+  REQUIRE(ut::writeFile(root + "/a", "x"));
+  const std::string value = "0081;3b9aca00;Tool;";
+
+  if (!platform::writeEntryAttribute(
+          root + "/a", "com.apple.quarantine",
+          std::vector<uint8_t>(value.begin(), value.end())))
+    return; // a file system without attributes
+
+  compress::MemorySink sink;
+  package::PayloadContents contents;
+  std::string error;
+  REQUIRE(package::writePayload(collect(root), package::PayloadSettings(), sink,
+                                contents, error));
+  Collector cpio;
+  archive::CpioReader reader(cpio);
+  REQUIRE(reader.feed(sink.bytes.data(), sink.bytes.size(), error));
+  REQUIRE(cpio.entries.size() == 3);
+  CHECK_EQ(cpio.entries[2].name, "./._a");
+  const std::string &sidecar = cpio.contents[2];
+  std::vector<platform::Attribute> attributes;
+  REQUIRE(archive::parseAppleDouble(
+      std::vector<uint8_t>(sidecar.begin(), sidecar.end()), attributes));
+  REQUIRE(attributes.size() == 1);
+  CHECK_EQ(std::string(attributes[0].data.begin(), attributes[0].data.end()),
+           "q/" + value + std::string(1, '\0'));
+}
+
 TEST("a payload leaves out \"._\" files with a warning") {
   const std::string root = ut::tmpDir() + "/payload-left-out";
   ut::removeAll(root);
