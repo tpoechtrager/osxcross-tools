@@ -60,9 +60,9 @@ endif
 # the objects of the first. The programs and the data are in OBJ_ROOT.
 OBJ_ROOT := $(HERE)obj
 ifeq ($(origin OBJ_SUBDIR),undefined)
-OBJ_SUBDIR := /$(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+OBJ_SUBDIR := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
 endif
-OBJ := $(OBJ_ROOT)$(OBJ_SUBDIR)
+OBJ := $(OBJ_ROOT)$(if $(strip $(OBJ_SUBDIR)),/$(strip $(OBJ_SUBDIR)))
 DATA ?= $(OBJ_ROOT)/data
 
 include $(FRAMEWORK)/sanitizers.mk
@@ -123,7 +123,7 @@ $(DATA)/.generated: $(FIXTURES) $(wildcard $(HERE)scripts/fixtures/*.py) \
 endif
 
 # Objects are rebuilt if the compiler or its flags change.
-CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)|$(CONFIG_EXTRA)
+CONFIG = $(CXX)|$(shell LC_ALL=C $(CXX) --version 2>/dev/null)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)|$(CONFIG_EXTRA)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)
