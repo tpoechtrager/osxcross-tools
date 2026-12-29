@@ -157,3 +157,39 @@ TEST("--bom copies what the bill of materials lists") {
   CHECK(result.err.find("ditto: ERROR: Can't open bom bad.bom: ") == 0);
   CHECK(!harness::exists("no"));
 }
+
+TEST("--bom goes by the name of a source that is a file") {
+  Sandbox sandbox;
+  harness::write("src/a", "a");
+  harness::write("src/b", "b");
+  harness::makeLink("a", "src/la");
+  harness::makeLink("b", "src/lb");
+
+  std::vector<archive::BomEntry> entries(2);
+  entries[0].name = ".";
+  entries[0].type = archive::BOM_DIRECTORY;
+  entries[0].mode = 040755;
+  entries[1].parent = 0;
+  entries[1].name = "a";
+  entries[1].mode = 0100644;
+  std::vector<uint8_t> bom;
+  std::string error;
+  REQUIRE(archive::writeBom(entries, archive::sumBomTotals(entries), bom,
+                            error));
+  harness::write("list.bom", text(bom));
+
+  harness::succeed({"--bom", "list.bom", "src/a", "out"});
+  CHECK_EQ(harness::read("out"), "a");
+  harness::succeed({"--bom", "list.bom", "src/la", "linked"});
+  CHECK_EQ(harness::read("linked"), "a");
+  harness::succeed({"-ck", "--bom", "list.bom", "src/a", "o.zip"});
+  CHECK_EQ(harness::zipNames("o.zip"), "a");
+
+  // As Apple's tool: the run fails without a message.
+  harness::fail({"--bom", "list.bom", "src/b", "a"}, "");
+  harness::fail({"--bom", "list.bom", "src/lb", "no"}, "");
+  harness::fail({"-ck", "--bom", "list.bom", "src/b", "no.zip"}, "");
+  CHECK(!harness::exists("a"));
+  CHECK(!harness::exists("no"));
+  CHECK(!harness::exists("no.zip"));
+}

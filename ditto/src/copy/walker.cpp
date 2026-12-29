@@ -184,9 +184,15 @@ void Walker::walkFile(const std::string &path, const std::string &source,
   item.info.directory = &directory;
   item.info.name = base;
 
-  if (!isListed(name) ||
-      excluded.count(std::make_pair(item.info.device, item.info.file)))
+  if (excluded.count(std::make_pair(item.info.device, item.info.file)))
     return;
+
+  // --bom goes by the name of the source, not by the one that is written.
+  // Apple's tool fails without a message.
+  if (!isListed(base)) {
+    console.failed = true;
+    return;
+  }
 
   if (item.info.type == platform::FILE_REGULAR)
     visitFile(directory, base, item);
