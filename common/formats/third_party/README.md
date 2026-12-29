@@ -76,4 +76,7 @@ it. `OWN_SHASUM=1` uses that tool even if the system has one.
 `check-third-party.sh` tests the download script (right and wrong hash, with a system
 tool and with ours, with a given file, no download tool), the scripts for Apple's certificates,
 the checksum tool, and each failure mode of the probe. It needs the network and is not part of
-`make check`. `common/tests/scripts/check-shasum.sh` tests our checksum tool there, without network.
+`make check`.  
+A [weekly GitHub Actions workflow](../../../.github/workflows/weekly.yml) runs it,  
+and also checks every pinned URL with `check-urls.sh`.  
+`common/tests/scripts/check-shasum.sh` tests our checksum tool there, without network.
