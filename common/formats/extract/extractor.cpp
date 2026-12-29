@@ -92,6 +92,7 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
       plannedBytes(0), plannedMemory(0), retained(0), bytes(0), files(0),
       directories(0), links(0), stripped(0),
       written(0), progress(nullptr), replace(false), exactModes(false),
+      implicitMode(0),
       linked(0), linkCopies(0),
       rootNames(nullptr), maxLevels(openLevels()), deepDepth(0),
       missing(false), lastParent(&root),
@@ -628,6 +629,14 @@ bool Extractor::openDirectory(const std::vector<std::string> &components,
 
       if (!above.makeChild(name, next))
         return collision(prefix, errno, error);
+
+      if (implicitMode != 0 &&
+          !next.setMode((implicitMode & ~platform::getUmask()) | 0700,
+                        false)) {
+        error = "cannot set the mode of " + quote(prefix) + ": " +
+                systemError();
+        return false;
+      }
 
       created[prefix] = DirectoryInfo();
       directories++;

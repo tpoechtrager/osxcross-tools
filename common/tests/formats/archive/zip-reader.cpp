@@ -190,6 +190,7 @@ TEST("ZipReader lists and reads the entries that Python wrote") {
     CHECK_EQ(find(zip, "link").type, archive::ZIP_SYMLINK);
     CHECK_EQ(find(zip, "fifo").type, archive::ZIP_OTHER);
     CHECK(!find(zip, "dos").hasMode);
+    CHECK(find(zip, "dir/deflated").hasType);
     // A DOS time is local time.
     std::string expected;
     REQUIRE(ut::readFile(ut::tmpDir() + "/dostime", expected));

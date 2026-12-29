@@ -177,6 +177,11 @@ public:
   // Without threads: startThreads() does nothing then.
   void setExactModes(bool value) { exactModes = value; }
 
+  // The mode, before the umask, of a directory that is created because an
+  // entry is below it, instead of 0700. Its owner keeps all access. Without
+  // threads.
+  void setImplicitDirectoryMode(unsigned mode) { implicitMode = mode; }
+
   // The identities of the input: a file that has one of them is never
   // replaced. The program gives that of the file it has open and, if the
   // input was named through a symbolic link, that of the link.
@@ -439,6 +444,7 @@ private:
 
   bool replace;
   bool exactModes;
+  unsigned implicitMode;
   std::vector<FileKey> input;
 
   // The directories that this run created, by path.

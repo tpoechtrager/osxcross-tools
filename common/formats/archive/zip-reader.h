@@ -37,12 +37,13 @@ enum ZipType { ZIP_FILE, ZIP_DIRECTORY, ZIP_SYMLINK, ZIP_OTHER };
 
 struct ZipEntry {
   ZipEntry()
-      : type(ZIP_FILE), hasMode(false), mode(0), mtime(0), size(0),
-        compressedSize(0), dataOffset(0), crc(0), method(0) {}
+      : type(ZIP_FILE), hasMode(false), hasType(false), mode(0), mtime(0),
+        size(0), compressedSize(0), dataOffset(0), crc(0), method(0) {}
 
   std::string name; // as stored; a directory ends with '/'
   ZipType type;
   bool hasMode;
+  bool hasType;   // the UNIX mode came with a file type
   uint32_t mode;  // the permission bits (07777) of a UNIX mode
   int64_t mtime;  // seconds since 1970; a DOS time is local time
   uint64_t size;  // of the data after decompression

@@ -190,6 +190,22 @@ TEST("exact modes leave out the umask and the special bits") {
   CHECK_EQ(modeOf(target.path + "/c/f"), 0444u);
   CHECK(chmod((target.path + "/c").c_str(), 0755) == 0);
 }
+TEST("the mode of directories that have no entry can be chosen") {
+  Target target("implicit");
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  extractor.setExactModes(true);
+  extractor.setImplicitDirectoryMode(0751);
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  REQUIRE(put(extractor, makeEntry("a/b/f", unpack::Entry::FILE, 0644, 1),
+              "x", error));
+  REQUIRE(extractor.finish(error));
+  const unsigned mask = platform::getUmask();
+  CHECK_EQ(modeOf(target.path + "/a"), (0751u & ~mask) | 0700u);
+  CHECK_EQ(modeOf(target.path + "/a/b"), (0751u & ~mask) | 0700u);
+}
+
 TEST("hostile names and repeated names are errors") {
   Target target("extract-hostile");
   unpack::Extractor extractor(target.root, unpack::Limits(),

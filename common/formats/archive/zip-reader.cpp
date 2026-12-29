@@ -310,6 +310,7 @@ bool ZipReader::parseDirectory(const std::vector<uint8_t> &directory,
     if (mode != 0) {
       entry.hasMode = true;
       entry.mode = mode & 07777;
+      entry.hasType = (mode & TypeMask) != 0;
     }
 
     switch (mode & TypeMask) {
