@@ -976,3 +976,14 @@ TEST("removing a key removes all members with it") {
   dict.remove("missing");
   CHECK_EQ(dict.size(), 1u);
 }
+
+TEST("plist: the seconds of a date") {
+  plist::Value date;
+  date.type = plist::Value::DATE;
+  date.string = "2001-01-02T00:00:00Z";
+  CHECK_EQ(plist::getDateSeconds(date), 86400.0);
+  date.seconds = 86400.5;
+  CHECK_EQ(plist::getDateSeconds(date), 86400.5);
+  date.string = "x";
+  CHECK_EQ(plist::getDateSeconds(date), 0.0);
+}

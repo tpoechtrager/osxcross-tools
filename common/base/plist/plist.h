@@ -130,6 +130,10 @@ bool check(const Value &value, Format format, std::string &error);
 // carry over to the next month. False for text that is no date.
 bool normalizeDate(std::string &text);
 
+// The seconds since 2001-01-01 00:00:00 UTC of a DATE, with the fraction of a
+// binary property list. 0 for text that is no date.
+double getDateSeconds(const Value &value);
+
 // Writes the value as an XML property list in the layout of Apple's
 // CoreFoundation: a tab per level, dictionary keys sorted by their UTF-16
 // code units, data as base64 in lines of 76 characters less 8 per level (at

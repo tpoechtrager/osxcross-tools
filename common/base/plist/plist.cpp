@@ -1477,19 +1477,9 @@ struct BinaryWriter {
     case Value::REAL:
       writeDouble(out, 0x23, strtod(value.string.c_str(), nullptr));
       break;
-    case Value::DATE: {
-      // The text has no fraction of a second.
-      std::string text;
-      double seconds = value.seconds;
-
-      if (!formatDate(seconds, text) || text != value.string) {
-        seconds = 0;
-        parseDate(value.string, seconds);
-      }
-
-      writeDouble(out, 0x33, seconds);
+    case Value::DATE:
+      writeDouble(out, 0x33, getDateSeconds(value));
       break;
-    }
     case Value::BOOLEAN:
       out += value.boolean ? '\x09' : '\x08';
       break;
@@ -1548,6 +1538,19 @@ struct BinaryWriter {
 bool normalizeDate(std::string &text) {
   double seconds;
   return parseDate(text, seconds) && formatDate(seconds, text);
+}
+
+double getDateSeconds(const Value &value) {
+  // The text has no fraction of a second.
+  std::string text;
+  double seconds = value.seconds;
+
+  if (!formatDate(seconds, text) || text != value.string) {
+    seconds = 0;
+    parseDate(value.string, seconds);
+  }
+
+  return seconds;
 }
 
 bool check(const Value &value, Format format, std::string &error) {
