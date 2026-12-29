@@ -118,6 +118,11 @@ TEST("sparse images and bundles are read like the disk that they hold") {
     const std::string bundle = makeBundle(disk);
     const Result expected = runTool({"ls", "-s", raw});
     REQUIRE(expected.status == 0);
+    // Not always 0: a disk may hold names that differ only in case, which not
+    // every file system can take.
+    const std::string out = ut::tmpDir() + "/out";
+    ut::removeAll(out);
+    const Result extracted = runTool({"x", raw, "-C", out});
 
     for (const std::string &input : {image, bundle}) {
       ut::Context context(name + " " + input);
@@ -131,10 +136,9 @@ TEST("sparse images and bundles are read like the disk that they hold") {
                                            : "format: sparse bundle\n") !=
             std::string::npos);
 
-      const std::string out = ut::tmpDir() + "/out";
       ut::removeAll(out);
       result = runTool({"x", input, "-C", out});
-      CHECK_EQ(result.status, 0);
+      CHECK_EQ(result.status, extracted.status);
       CHECK(ut::pathExists(out));
     }
   }

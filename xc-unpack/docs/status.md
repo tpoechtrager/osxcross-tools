@@ -22,7 +22,7 @@
 | Compressed and read-only images: `UDRO`, `UDZO`, `UDBZ`, `ULMO` | ✅ | |
 | `ULFO` | ✅ | Needs a build with `LZFSE=1` |
 | Writable images (`UDRW`) and other raw disks | ✅ | Recognized by the partition table or volume header |
-| Sparse images (`.sparseimage`, `.sparsebundle`) | ⚠️ | Not tested with an image of Apple's `hdiutil` |
+| Sparse images (`.sparseimage`, `.sparsebundle`) | ✅ | A `.sparseimage` with more than 1008 stored bands was not tried with one of Apple's |
 | Encrypted images | ❌ | |
 | Old images in MacBinary (`.dmg.bin`) | ✅ | |
 | HFS+ | ⚠️ | Only the first volume can be read |

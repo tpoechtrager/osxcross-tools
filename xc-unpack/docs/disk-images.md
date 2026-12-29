@@ -48,9 +48,9 @@ store only the parts of a disk that are in use. `xc-unpack` reads them like othe
 
 Parts that are not stored are read as zeros. `x` does not extract into the bundle that it reads.
 
-Apple does not document these formats. The reader follows public descriptions and was not tested with
-an image of Apple's `hdiutil`. A sparse image with more than 1008 stored bands needs more than one
-index, and the layout of the further ones is the least certain part. `xc-unpack` stops with an error
+Apple does not document these formats. The reader follows public descriptions and reads images that
+Apple's `hdiutil` made. A sparse image with more than 1008 stored bands needs more than one index,
+and the layout of the further ones was not tried with such an image. `xc-unpack` stops with an error
 if an index does not look as expected.
 
 ## LZFSE compression
