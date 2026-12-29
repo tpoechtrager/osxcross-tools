@@ -29,10 +29,13 @@ has no fixed order or content, (O) others read its result wrongly.
 | PKZip and CPIO, `-z`, `-j`, `--keepParent`, `--sequesterRsrc` | ✅ | |
 | Order of entries | ℹ️ | By name, not in the order of the directory (R) |
 | Access time in PKZip archives | ℹ️ | The modification time (R) |
+| Owner and group ids above 65535 in PKZip archives | ⚠️ | Cut to 16 bits, the size of the field of Apple's format |
 | UTF-8 names in PKZip archives | ℹ️ | Flagged as UTF-8 if they are not ASCII (O) |
-| A real file `._f` beside `f` with attributes | ℹ️ | The file is kept and the attributes are left out, with a warning (L) |
+| A real file `._f` beside `f` with attributes | ℹ️ | If the archive gets the file, it is kept and the attributes are left out, with a warning (L) |
 | After an error | ℹ️ | No archive appears at the destination. To `-`, only the exit status tells (L) |
-| Files of 4 GiB or more and more than 65535 entries in PKZip | ⚠️ | Written with ZIP64; not compared with Apple's tool |
+| Files of 4 GiB or more in PKZip | ✅ | Written with ZIP64. Info-ZIP's unzip 6.00 of Debian refuses such an archive with `--zlibCompressionLevel 0` as a "zip bomb", also one of Apple's tool |
+| More than 65535 entries in PKZip | ⚠️ | Written with ZIP64; not compared with Apple's tool |
+| Times before 1970 in PKZip and CPIO | ℹ️ | Stored as by Apple's tool, which reads them back as 2096; unzip shows 1980 for PKZip |
 | `--password` | ℹ️ | Ignored, as by Apple's tool |
 
 ## Extracting archives
