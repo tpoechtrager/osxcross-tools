@@ -33,12 +33,30 @@ bool isPathCharacter(char c) {
          (c >= '0' && c <= '9') || (c && strchr("_./-", c));
 }
 
+// Whether the quote at 'pos' opens a string, judged by the character before
+// it. After another character, it may close one, as in "$X"/usr/bin/plutil.
+// A quote that closes a string after a space, as in "$A "/usr/bin/plutil,
+// cannot be told apart without a parser and counts as opening.
+bool isOpeningQuote(const std::string &script, size_t pos) {
+  return !pos ||
+         std::string(" \t\r\n=(;&|<>").find(script[pos - 1]) !=
+             std::string::npos;
+}
+
 // Whether the text at 'pos' is the whole path, not the end of one such as
-// "$(xcode-select -p)/usr/bin/plutil", and not the start of a longer one.
+// "$(xcode-select -p)/usr/bin/plutil" or "$X"/usr/bin/plutil, and not the
+// start of a longer one.
 bool isWholePath(const std::string &script, size_t pos, size_t size) {
-  if (pos && (isPathCharacter(script[pos - 1]) || script[pos - 1] == '}' ||
-              script[pos - 1] == ')'))
-    return false;
+  if (pos) {
+    const char before = script[pos - 1];
+
+    if (isPathCharacter(before) || before == '}' || before == ')')
+      return false;
+
+    if ((before == '"' || before == '\'') &&
+        !isOpeningQuote(script, pos - 1))
+      return false;
+  }
 
   return pos + size >= script.size() || !isPathCharacter(script[pos + size]);
 }

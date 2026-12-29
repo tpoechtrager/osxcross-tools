@@ -66,6 +66,32 @@ TEST("whole fixed paths of tools are replaced") {
   }
 }
 
+TEST("a quote before a fixed path must open a string") {
+  for (const char *before :
+       {"", "x ", "x\t", "x\n", "x\r\n", "X=", "$(", "(", "x;", "x&&",
+        "x|", "x<", "x>"}) {
+    for (const std::string quote : {"\"", "'"}) {
+      const std::string script = before + quote + "/nowhere/plutil" + quote;
+      CHECK_EQ(replace(script),
+               before + quote + "/links/plutil" + quote);
+    }
+  }
+
+  // A closing quote after a space looks like an opening one.
+  CHECK_EQ(replace("\"$A \"/nowhere/plutil"), "\"$A \"/links/plutil");
+
+  for (const char *script :
+       {"\"$X\"/nowhere/plutil", "\"${X}\"/nowhere/plutil",
+        "\"$(xcode-select -p)\"/nowhere/plutil", "'a'/nowhere/plutil",
+        "\"`pwd`\"/nowhere/plutil", "\"$X/\"'/nowhere/plutil'",
+        "$X\"/nowhere/plutil\""}) {
+    const plan::ToolPaths result =
+        plan::replaceToolPaths(script, "/bin/sh", getTools());
+    CHECK_EQ(result.script, script);
+    CHECK_EQ(result.note, "");
+  }
+}
+
 TEST("fixed paths are replaced for the shells of the sh family") {
   for (const char *shell : {"/bin/sh", "/bin/bash", "/usr/local/bin/zsh",
                             "dash", "/bin/ksh"})

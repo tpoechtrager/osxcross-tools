@@ -47,8 +47,8 @@ a Swift toolchain, is not used.
 Projects often name these two by their paths of macOS. If your system has no file there, `/usr/bin/plutil`  
 and `/usr/libexec/PlistBuddy` in the text of a script are replaced by the paths of the links. This applies to  
 scripts of sh, bash, dash, ksh and zsh, and the log says so. Only whole paths are replaced, not  
-`$DEVELOPER_DIR/usr/bin/plutil`. There is no parser for the script, so a path in a comment, a here document  
-or an `echo` is replaced too.
+`$DEVELOPER_DIR/usr/bin/plutil` or `"$DEVELOPER_DIR"/usr/bin/plutil`. There is no parser for the script,  
+so a path in a comment, a here document or an `echo` is replaced too.
 
 Files of the project are never changed. A `.sh` file that a script calls keeps its paths. For it, make links  
 at these paths, for example
