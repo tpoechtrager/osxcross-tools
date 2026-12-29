@@ -14,9 +14,9 @@
 #                the compiler flags and libraries for the system library
 #
 # It compiles the sources of the tool that call the library
-# (compress/xz.cpp, gzip.cpp, zlib.cpp and lzfse.cpp) with the flags of the build,
-# links them with third_party/<library>/probe.cpp and runs the program, so
-# that a library without its header, a library that does not link or does
+# (compress/xz.cpp, gzip.cpp, zlib.cpp, lzfse.cpp and lzvn.cpp) with the flags
+# of the build, links them with third_party/<library>/probe.cpp and runs the
+# program, so that a library without its header, a library that does not link or does
 # not run (such as one for another target), a header that does not match the
 # library, and a library that gives other answers than the pinned version
 # are all found before the real build starts. The probe decodes fixed data
@@ -58,7 +58,7 @@ $common/crypto/builtin/sha.cpp"
     ;;
   lzfse)
     header=lzfse.h
-    sources="$root/compress/lzfse.cpp"
+    sources="$root/compress/lzfse.cpp $root/compress/lzvn.cpp"
     ;;
   *)
     printf '0 unknown library %s\n' "$XG_LIB"
@@ -78,7 +78,7 @@ headerKey=$(printf '#include <%s>\n' "$header" |
 key="$XG_CXX|$XG_CXXFLAGS|$XG_LDFLAGS|$XG_CFLAGS|$XG_LIBS|$headerKey"
 watched="$probe $sources $third/probe-data.h $third/system-probe.sh
 $common/crypto/builtin/sha.h $root/compress/xz.h $root/compress/gzip.h
-$root/compress/zlib.h $root/compress/lzfse.h"
+$root/compress/zlib.h $root/compress/lzfse.h $root/compress/lzvn.h"
 
 if [ -f "$result" ] && [ "$(sed -n 1p "$result")" = "$key" ]; then
   fresh=1
