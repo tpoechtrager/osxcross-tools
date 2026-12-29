@@ -124,6 +124,7 @@ ZipWriter::Entry ZipWriter::makeEntry(const std::string &name, uint32_t mode,
 
   entry.dosTime = getLocalDosTime(time);
   entry.time = static_cast<uint32_t>(time);
+  entry.hasTime = time >= INT32_MIN && time <= static_cast<int64_t>(Max32);
   entry.userId = static_cast<uint16_t>(userId);
   entry.groupId = static_cast<uint16_t>(groupId);
   entry.flags = !isAscii(name) && util::isUTF8(name) ? FlagUTF8 : 0;
@@ -204,10 +205,12 @@ bool ZipWriter::put(const uint8_t *data, size_t size, std::string &error) {
 // CRC and the sizes are zero; with 'zip64' they are in an extra field.
 bool ZipWriter::putLocalHeader(Entry &entry, bool zip64, std::string &error) {
   entry.offset = offset;
+  entry.zip64Local = zip64;
   const bool descriptor = (entry.flags & FlagDescriptor) != 0;
   std::vector<uint8_t> extra;
 
-  if (options.dittoStyle && (entry.mode & TypeMask) != TypeSymlink) {
+  if (options.dittoStyle && entry.hasTime &&
+      (entry.mode & TypeMask) != TypeSymlink) {
     put16(extra, ExtraUnixOld);
     put16(extra, 12);
     put32(extra, entry.time); // accessed
@@ -466,7 +469,8 @@ bool ZipWriter::putCentral(const Entry &entry, std::string &error) {
   const uint32_t position = field(entry.offset);
   std::vector<uint8_t> extra;
 
-  if (options.dittoStyle && (entry.mode & TypeMask) != TypeSymlink) {
+  if (options.dittoStyle && entry.hasTime &&
+      (entry.mode & TypeMask) != TypeSymlink) {
     put16(extra, ExtraUnixOld);
     put16(extra, 8);
     put32(extra, entry.time); // accessed
@@ -479,6 +483,9 @@ bool ZipWriter::putCentral(const Entry &entry, std::string &error) {
     put16(extra, ExtraZip64);
     put16(extra, static_cast<uint32_t>(large.size()));
     extra.insert(extra.end(), large.begin(), large.end());
+    version = VersionZip64;
+  } else if (entry.zip64Local) {
+    // The sizes were not known to fit when the data began.
     version = VersionZip64;
   } else if (options.dittoStyle && entry.method == MethodStored) {
     version = VersionStored;

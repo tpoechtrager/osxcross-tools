@@ -333,16 +333,24 @@ bool ZipReader::parseDirectory(const std::vector<uint8_t> &directory,
     if (mode == 0 && (attributes & 0x10) != 0)
       entry.type = ZIP_DIRECTORY;
 
+    // The fields have 32 bits, which Apple's tool takes as unsigned. A DOS
+    // year of 2038 or later says that it is right for a value with the top
+    // bit; any other such value is a time before 1970.
+    const bool late = (util::readLE16(header + 14) >> 9) + 1980 >= 2038;
+    const auto unixTime = [late](const uint8_t *p) -> int64_t {
+      return late ? static_cast<int64_t>(util::readLE32(p)) : signed32(p);
+    };
+
     size_t fieldSize = 0;
     const uint8_t *field =
         findExtra(extra, extraSize, ExtraTimestamp, fieldSize);
 
     if (field != nullptr && fieldSize >= 5 && (field[0] & 1) != 0) {
-      entry.mtime = signed32(field + 1);
+      entry.mtime = unixTime(field + 1);
     } else if ((field = findExtra(extra, extraSize, ExtraUnixOld,
                                   fieldSize)) != nullptr &&
                fieldSize >= 8) {
-      entry.mtime = signed32(field + 4);
+      entry.mtime = unixTime(field + 4);
     } else {
       entry.mtime = fromDosTime(util::readLE16(header + 14),
                                 util::readLE16(header + 12));

@@ -29,6 +29,9 @@
 // names are any bytes and only flagged as UTF-8 when they are not ASCII;
 // times are local; each file and directory has its times and owner in an
 // Info-ZIP UNIX extra field (0x5855); ZIP64 is used where it is needed.
+// The field has 32 bits: a time before 1970 is stored signed and one after
+// 2038 unsigned, as by Apple's ditto. A time that fits neither has no field,
+// so that the DOS time counts.
 
 #include <cstddef>
 #include <cstdint>
@@ -88,6 +91,8 @@ private:
     uint32_t mode;    // with the file type
     uint32_t dosTime; // the date in the upper half
     uint32_t time;    // seconds since 1970, of the extra field
+    bool hasTime;     // 'time' can hold it
+    bool zip64Local;  // the local header has the ZIP64 field
     uint32_t crc;
     uint64_t compressedSize;
     uint64_t size;

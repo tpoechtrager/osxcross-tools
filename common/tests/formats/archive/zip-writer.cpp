@@ -196,3 +196,52 @@ TEST("names that a ZIP archive must not have") {
   CHECK(!zip.addDirectory("z", 0755, 0, error));
   CHECK(!zip.finish(error));
 }
+
+// The extra field has 32 bits: signed before 1970, unsigned after 2038.
+TEST("ZIP times before 1970 and after 2038") {
+  const int64_t times[] = {-315619200, 2214000000LL, 5000000000LL};
+  compress::MemorySink sink;
+  std::string error;
+  archive::ZipOptions options;
+  options.dittoStyle = true;
+  archive::ZipWriter zip(sink, options);
+  REQUIRE(zip.addFile("old", 0644, times[0], source("x"), error));
+  REQUIRE(zip.addFile("new", 0644, times[1], source("x"), error));
+  REQUIRE(zip.addFile("far", 0644, times[2], source("x"), error));
+  REQUIRE(zip.finish(error));
+
+  const archive::MemorySource bytes(sink.bytes);
+  archive::ZipReader reader;
+  REQUIRE(reader.open(bytes, archive::ZipLimits(), error));
+  REQUIRE(reader.entries().size() == 3);
+  CHECK_EQ(reader.entries()[0].mtime, times[0]);
+  CHECK_EQ(reader.entries()[1].mtime, times[1]);
+  // Without the field, the DOS time counts, here that of 1980.
+  CHECK(reader.entries()[2].mtime < 315532800 + 2 * 86400);
+  CHECK(reader.entries()[2].mtime > 315532800 - 2 * 86400);
+}
+
+TEST("a ZIP64 local header and the central one need the same version") {
+  harness::requirePython();
+  compress::MemorySink sink;
+  std::string error;
+  archive::ZipOptions options;
+  options.dittoStyle = true;
+  options.zip64Size = 5000;
+  archive::ZipWriter zip(sink, options);
+  // Below the limit, but too close to it to be sure before compression.
+  const std::string data(4500, '\0');
+  REQUIRE(zip.addFile("near", 0644, 0, source(data), error));
+  REQUIRE(zip.finish(error));
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/near.zip",
+                        std::string(sink.bytes.begin(), sink.bytes.end())));
+  harness::runPython(
+      "import struct, zipfile\n"
+      "z = zipfile.ZipFile('near.zip')\n"
+      "assert z.read('near') == b'\\0' * 4500\n"
+      "e = z.infolist()[0]\n"
+      "assert e.extract_version == 45, e.extract_version\n"
+      "assert struct.unpack_from('<H', open('near.zip', 'rb').read(), 4)[0] "
+      "== 45\n"
+      "assert e.file_size == 4500 and e.extra[:2] == b'UX'\n");
+}
