@@ -99,7 +99,8 @@ result stops the build.
   A script phase between two such phases is an error.
 - Two files with one result, such as `a/Main.xib` and `b/Main.xib`, are an error before anything runs.
 - A key that a partial `Info.plist` shares with the `Info.plist` of the project, or with another partial one, must have the same value.  
-  How Xcode merges different values has not been measured.
+  Xcode 27.3 does not stop there: it merges arrays and dictionaries, and a later string or number  
+  replaces an earlier one.
 
 A step runs again if the source, a strings file or the program (path, size or time) changed, or if a result is missing.  
 A wrapper script does not show that the program behind it changed.

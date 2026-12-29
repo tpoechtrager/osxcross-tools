@@ -24,5 +24,5 @@
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ⚠️ | Tests pass, but most of those for `check` were not run (they need OpenSSL 3) |
+| OpenBSD | ✅ | |
 | Windows | ⚠️ | Builds. Not tested. |
