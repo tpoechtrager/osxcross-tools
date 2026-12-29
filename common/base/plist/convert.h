@@ -22,9 +22,10 @@
 
 namespace plist {
 
-// The text of every number as CoreFoundation writes it: integers in decimal
-// without "+" and leading zeros, reals with "%.17g", "0.0" for zero,
-// "+infinity", "-infinity" and "nan". The texts must be valid ones.
+// The text of every number and date as CoreFoundation writes it: integers in
+// decimal without "+" and leading zeros, reals with "%.17g", "0.0" or "-0.0"
+// for zero, "+infinity", "-infinity" and "nan", dates normalized. The texts
+// must be valid ones.
 void canonicalize(Value &value);
 
 // JSON as plutil reads it: RFC 8259, also with comments and with a comma

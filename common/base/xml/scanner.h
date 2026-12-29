@@ -56,7 +56,7 @@ struct Settings {
 
   Settings()
       : opaqueAttributes(false), internalSubset(SKIP), maxReferenceDigits(0),
-        maxDepth(64), maxElements(0), doctype(PROLOG) {}
+        maxDepth(64), maxElements(0), doctype(PROLOG), acceptNul(false) {}
 
   // The attributes of a start tag are not read: the scanner skips quoted
   // strings up to the '>' and only reports whether there was anything besides
@@ -74,6 +74,8 @@ struct Settings {
   size_t maxElements;
   // Where parse() (xml/element.h) accepts a DOCTYPE.
   Doctype doctype;
+  // Accept "&#0;", which XML forbids, as CoreFoundation does.
+  bool acceptNul;
   // Further entities and the text that each stands for, for a reader that
   // has read the declarations itself. The scanner does not expand the
   // references within that text.

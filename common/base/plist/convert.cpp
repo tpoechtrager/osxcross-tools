@@ -43,8 +43,9 @@ std::string canonicalReal(const std::string &text) {
   if (std::isinf(real))
     return real < 0 ? "-infinity" : "+infinity";
 
+  // The sign stays for JSON and -p; writeXML() leaves it out.
   if (real == 0)
-    return "0.0";
+    return std::signbit(real) ? "-0.0" : "0.0";
 
   char buffer[32];
   snprintf(buffer, sizeof(buffer), "%.17g", real);
@@ -145,6 +146,8 @@ void canonicalize(Value &value) {
     value.string = canonicalInteger(value.string);
   else if (value.type == Value::REAL)
     value.string = canonicalReal(value.string);
+  else if (value.type == Value::DATE)
+    normalizeDate(value.string);
 
   for (Value &member : value.values)
     canonicalize(member);

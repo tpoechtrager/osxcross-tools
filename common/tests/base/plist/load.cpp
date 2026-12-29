@@ -234,7 +234,7 @@ TEST("load: JSON only where it is asked for") {
                       true, loaded));
   CHECK_EQ(loaded.value[0].type, plist::Value::INTEGER);
   CHECK_EQ(loaded.value[1].type, plist::Value::REAL);
-  CHECK_EQ(loaded.value[2].string, "0.0");
+  CHECK_EQ(loaded.value[2].string, "-0.0");
 }
 
 TEST("load: numbers have the text that CoreFoundation writes") {
@@ -246,8 +246,22 @@ TEST("load: numbers have the text that CoreFoundation writes") {
                       false, loaded));
   const char *const texts[] = {"31",  "-16", "5",
                                "7",   "0.10000000000000001",
-                               "0.0", "+infinity", "1000000000000000"};
+                               "-0.0", "+infinity", "1000000000000000"};
 
   for (size_t i = 0; i < 8; ++i)
     CHECK_EQ(loaded.value[static_cast<int>(i)].string, texts[i]);
+}
+
+TEST("load: a NUL reference and dates that carry over") {
+  plist::Loaded loaded;
+  REQUIRE(plist::load(wrap("<string>a&#0;b</string>"), false, loaded));
+  CHECK_EQ(loaded.value.string, std::string("a\0b", 3));
+  REQUIRE(plist::load(wrap("<date>2023-02-30T00:00:00Z</date>"), false,
+                      loaded));
+  CHECK_EQ(loaded.value.string, "2023-03-02T00:00:00Z");
+  plist::Value value;
+  CHECK(!plist::parse(wrap("<string>a&#0;b</string>"), value));
+  CHECK_CONTAINS(errorOf("<plist><dict/>\n"), "unexpected EOF");
+  CHECK_CONTAINS(errorOf(wrap("<dict><kee>a</kee></dict>")),
+                 "unknown tag kee");
 }

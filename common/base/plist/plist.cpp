@@ -200,6 +200,19 @@ bool isInteger(const std::string &text) {
   return !negative || magnitude <= (uint64_t(1) << 63);
 }
 
+bool isElement(const std::string &name) {
+  static const char *const Elements[] = {"plist",   "dict", "array", "string",
+                                         "integer", "real", "date",  "data",
+                                         "true",    "false"};
+
+  for (const char *element : Elements) {
+    if (name == element)
+      return true;
+  }
+
+  return false;
+}
+
 // The text of a <real> as CoreFoundation reads it: a decimal number, or
 // "inf", "infinity" or "nan" with any case and an optional sign.
 bool isReal(const std::string &text) {
@@ -304,11 +317,12 @@ struct Tag {
 // The rules of the XML scanner for property lists: the attributes of a tag are
 // not read, a reference has at most 8 digits, and the nesting is limited by
 // the container depth of the parser, not by the scanner.
-xml::Settings xmlSettings() {
+xml::Settings xmlSettings(bool lenient) {
   xml::Settings settings;
   settings.opaqueAttributes = true;
   settings.maxDepth = 0;
   settings.maxReferenceDigits = 8;
+  settings.acceptNul = lenient;
   return settings;
 }
 
@@ -317,7 +331,7 @@ xml::Settings xmlSettings() {
 struct XMLParser {
   // 'lenient' reads what CoreFoundation reads, see parseLenientXML().
   explicit XMLParser(const std::string &input, bool lenient = false)
-      : text(input), scanner(input.data(), input.size(), xmlSettings()),
+      : text(input), scanner(input.data(), input.size(), xmlSettings(lenient)),
         have(false), lenient(lenient) {}
 
   const std::string &text;
@@ -555,9 +569,13 @@ struct XMLParser {
       if (!readTag(keyTag))
         return false;
 
-      if (keyTag.closing || (keyTag.hasAttributes && !lenient) ||
-          keyTag.name != "key")
+      if (keyTag.closing || (keyTag.hasAttributes && !lenient))
         return failAt("Found non-key inside <dict>");
+
+      if (keyTag.name != "key")
+        return failAt(isElement(keyTag.name)
+                          ? "Found non-key inside <dict>"
+                          : "Encountered unknown tag " + keyTag.name);
 
       if (!keyTag.empty && !readText("key", key))
         return false;
@@ -608,8 +626,10 @@ struct XMLParser {
         return false;
 
       if (!atEndTag())
-        return failAt("Encountered unexpected element (a plist can only "
-                      "include one object)");
+        return token.kind == xml::Token::END
+                   ? fail("Encountered unexpected EOF")
+                   : failAt("Encountered unexpected element (a plist can only "
+                            "include one object)");
 
       if (!readEndTag("plist"))
         return false;
@@ -1204,7 +1224,10 @@ void writeValue(const Value &value, size_t level, std::string &out) {
            "</dict>\n";
     break;
   case Value::REAL:
-    out += indent + "<real>" + value.string + "</real>\n";
+    // CoreFoundation writes no sign for zero.
+    out += indent + "<real>" +
+           (value.string == "-0.0" ? std::string("0.0") : value.string) +
+           "</real>\n";
     break;
   case Value::BOOLEAN:
     out += indent + (value.boolean ? "<true/>\n" : "<false/>\n");
@@ -1521,6 +1544,11 @@ struct BinaryWriter {
 };
 
 } // unnamed namespace
+
+bool normalizeDate(std::string &text) {
+  double seconds;
+  return parseDate(text, seconds) && formatDate(seconds, text);
+}
 
 bool check(const Value &value, Format format, std::string &error) {
   switch (value.type) {

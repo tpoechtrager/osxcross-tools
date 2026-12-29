@@ -147,6 +147,10 @@ bool loadText(const std::string &text, bool json, Loaded &loaded) {
     }
 
     loaded.format = XML_FORMAT;
+
+    if (json && !parseJSON(text.substr(start), loaded.value, loaded.jsonError))
+      loaded.value = Value();
+
     return false;
   }
 

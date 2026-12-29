@@ -187,7 +187,8 @@ bool Scanner::readReference(std::string &out) {
 
     // NUL, the surrogates and the two non-characters at the end are not
     // characters of XML.
-    if (!valid || code == 0 || (code >= 0xd800 && code <= 0xdfff) ||
+    if (!valid || (code == 0 && !settings.acceptNul) ||
+        (code >= 0xd800 && code <= 0xdfff) ||
         code == 0xfffe || code == 0xffff) {
       failure.detail = name;
       return fail(Error::INVALID_CHAR_REFERENCE, start);

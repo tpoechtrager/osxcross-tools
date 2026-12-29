@@ -126,12 +126,16 @@ bool parseBinary(const std::string &data, Value &value, bool &hasSet);
 // text that the writers would have to replace. Call it before writing.
 bool check(const Value &value, Format format, std::string &error);
 
+// The text of a date as CoreFoundation writes it: February 30 and the like
+// carry over to the next month. False for text that is no date.
+bool normalizeDate(std::string &text);
+
 // Writes the value as an XML property list in the layout of Apple's
 // CoreFoundation: a tab per level, dictionary keys sorted by their UTF-16
 // code units, data as base64 in lines of 76 characters less 8 per level (at
 // least 12, with at most 8 tabs), a UID as a dictionary with the key CF$UID,
 // and "<dict/>", "<array/>" for empty containers. A NONE value is written as
-// an empty string. Strings must be UTF-8.
+// an empty string. The real "-0.0" is written as "0.0". Strings must be UTF-8.
 std::string writeXML(const Value &value);
 
 // Writes the value as a binary property list (bplist00). Equal keys and
