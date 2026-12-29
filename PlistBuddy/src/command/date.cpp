@@ -64,7 +64,7 @@ bool readFields(const std::string &text, char separator, int (&field)[3]) {
 
 // The time of a local date in seconds since 1970.
 bool toLocalSeconds(const util::CivilTime &date, int64_t &seconds) {
-  struct tm parts = {};
+  struct tm parts = tm();
   parts.tm_year = static_cast<int>(date.year) - 1900;
   parts.tm_mon = date.month - 1;
   parts.tm_mday = date.day;
@@ -177,7 +177,7 @@ std::string formatDate(const plist::Value &date) {
       static_cast<int64_t>(std::floor(plist::getDateSeconds(date))) +
       AppleEpoch;
   const time_t time = static_cast<time_t>(seconds);
-  struct tm parts = {};
+  struct tm parts = tm();
 #ifdef _WIN32
   // Fails for dates before 1970, which are shown in UTC then.
   const bool local = !localtime_s(&parts, &time);
