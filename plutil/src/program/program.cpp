@@ -29,6 +29,7 @@
 #include "output/json.h"
 #include "output/print.h"
 #include "output/raw.h"
+#include "output/source.h"
 #include "program/options.h"
 
 namespace program {
@@ -40,8 +41,8 @@ const char *const Help =
     "A file named '-' is the standard input. The default command is -lint.\n"
     "  -help                      show this text\n"
     "  -lint                      check the files for syntax errors\n"
-    "  -convert <fmt>             rewrite the files as xml1, binary1, json or\n"
-    "                             raw\n"
+    "  -convert <fmt>             rewrite the files as xml1, binary1, json,\n"
+    "                             raw, swift or objc\n"
     "  -create <fmt>              create an empty property list\n"
     "  -insert <path> <type>      add a value; arrays and dictionaries take\n"
     "                             no value, other types one\n"
@@ -56,6 +57,7 @@ const char *const Help =
     "  -o <path>                  write to path; '-' is the standard output\n"
     "  -e <extension>             replace the extension of the input\n"
     "  -r                         write JSON for people\n"
+    "  -header                    with objc, also write the header file\n"
     "  -append                    add to the array at the key path\n"
     "  -expect <type>             fail if -extract or -type find another\n"
     "                             type\n"
@@ -187,23 +189,32 @@ bool encode(const Options &options, const std::string &format,
   return true;
 }
 
+bool isSource(const std::string &format) {
+  return format == "swift" || format == "objc";
+}
+
 bool isFormat(const std::string &format) {
   return format == "xml1" || format == "binary1" || format == "json" ||
-         format == "raw";
+         format == "raw" || isSource(format);
+}
+
+bool hasExtension(const std::string &path) {
+  const size_t slash = path.find_last_of('/');
+  const size_t dot = path.find_last_of('.');
+  return dot != std::string::npos && dot &&
+         (slash == std::string::npos || dot > slash + 1);
 }
 
 // The path with 'extension' in place of its own.
 std::string replaceExtension(const std::string &path,
                              const std::string &extension) {
-  const size_t slash = path.find_last_of('/');
-  const size_t dot = path.find_last_of('.');
-  const bool hasExtension =
-      dot != std::string::npos && dot &&
-      (slash == std::string::npos || dot > slash + 1);
-  return path.substr(0, hasExtension ? dot : path.size()) + "." + extension;
+  return path.substr(0, hasExtension(path) ? path.find_last_of('.')
+                                           : path.size()) +
+         "." + extension;
 }
 
-std::string getDestination(const Options &options, const std::string &file) {
+std::string getDestination(const Options &options, const std::string &file,
+                           const std::string &format) {
   if (options.hasOutput)
     return options.output;
 
@@ -211,6 +222,12 @@ std::string getDestination(const Options &options, const std::string &file) {
   // -e.
   if (file == "-")
     return "./-";
+
+  // Source code gets its own extension, -e does not count.
+  if (isSource(format))
+    return hasExtension(file)
+               ? replaceExtension(file, format == "swift" ? "swift" : "m")
+               : file;
 
   if (options.hasExtension)
     return replaceExtension(file, options.extension);
@@ -263,9 +280,50 @@ bool loadInput(Context &context, const std::string &file,
 const char *const SetError =
     "Invalid object in plist for property list format";
 
+// Writes 'value' as Swift or Objective-C to 'path', and with -header the
+// header next to it.
+bool saveSource(Context &context, const std::string &file,
+                const std::string &path, const std::string &format,
+                const plist::Value &value) {
+  const bool objc = format == "objc";
+  output::Source source;
+  std::string error;
+
+  if (!(objc ? output::writeObjC : output::writeSwift)(value, file, source,
+                                                       error)) {
+    context.err << getName(file) << ": " << error << "\n";
+    return false;
+  }
+
+  if (path != "-" && objc) {
+    const std::string header = replaceExtension(path, "h");
+
+    if (context.options.header) {
+      // Apple's tool overwrites the source with the header then.
+      if (header == path || !hasExtension(path)) {
+        context.err << getName(file)
+                    << ": -header needs an output name with an extension "
+                       "other than .h\n";
+        return false;
+      }
+
+      if (!writeOutput(context, getName(file), header, source.header))
+        return false;
+    }
+
+    source.code =
+        "#import \"" + util::getBaseName(header) + "\"\n\n" + source.code;
+  }
+
+  return writeOutput(context, getName(file), path, source.code);
+}
+
 // Encodes 'value' and writes it to 'path'; false after a message.
 bool save(Context &context, const std::string &file, const std::string &path,
           const std::string &format, const plist::Value &value) {
+  if (isSource(format))
+    return saveSource(context, file, path, format, value);
+
   std::string content, error;
 
   if (encode(context.options, format, value, content, error)) {
@@ -323,8 +381,8 @@ bool query(Context &context, const std::string &file,
     return false;
   }
 
-  return save(context, file, getDestination(options, file), options.format,
-              *value);
+  return save(context, file, getDestination(options, file, options.format),
+              options.format, *value);
 }
 
 // -insert, -replace and -remove keep the format of the file.
@@ -352,7 +410,7 @@ bool change(Context &context, const std::string &file,
   const char *format = loaded.format == plist::BINARY_FORMAT ? "binary1"
                        : loaded.format == plist::JSON_FORMAT ? "json"
                                                              : "xml1";
-  return save(context, file, getDestination(options, file), format,
+  return save(context, file, getDestination(options, file, format), format,
               loaded.value);
 }
 
@@ -389,8 +447,8 @@ bool runFile(Context &context, const std::string &file) {
     return false;
   }
 
-  return save(context, file, getDestination(options, file), options.format,
-              loaded.value);
+  return save(context, file, getDestination(options, file, options.format),
+              options.format, loaded.value);
 }
 
 bool isType(const std::string &name) {
@@ -407,7 +465,7 @@ int create(Context &context) {
   const Options &options = context.options;
   std::string content, error;
 
-  if (options.format != "raw" &&
+  if (options.format != "raw" && !isSource(options.format) &&
       !encode(options, options.format, plist::makeDict(), content, error)) {
     context.err << error << "\n";
     return 1;
@@ -419,6 +477,13 @@ int create(Context &context) {
     // Apple's tool writes a line break for raw, two to the standard output.
     if (options.format == "raw")
       content = file == "-" ? "\n\n" : "\n";
+
+    // Apple's tool writes this for an empty dictionary from no file.
+    if (options.format == "swift")
+      content = "/// Generated from -\nlet - = [\n    ]";
+    else if (options.format == "objc")
+      content = "/// Generated from -\n__attribute__((visibility(\"hidden\")))"
+                "\nNSDictionary * const _ = @{\n};";
 
     if (!writeOutput(context, file, file, content))
       status = 1;

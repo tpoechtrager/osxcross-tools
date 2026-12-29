@@ -23,12 +23,16 @@
 // of other scripts are ordered by code point.
 
 #include <cstddef>
+#include <stdint.h>
 #include <string>
 #include <vector>
 
 #include "common/base/plist/plist.h"
 
 namespace output {
+
+// The code point at pos of UTF-8 text; pos moves behind it.
+uint32_t decodeUTF8(const std::string &text, size_t &pos);
 
 bool lessKey(const std::string &a, const std::string &b);
 

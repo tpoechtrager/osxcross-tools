@@ -32,29 +32,6 @@ struct Element {
   std::string digits; // of a digit run, without the leading zeros
 };
 
-// The code point at pos of UTF-8 text; pos moves behind it.
-uint32_t decode(const std::string &text, size_t &pos) {
-  const unsigned char lead = static_cast<unsigned char>(text[pos++]);
-  uint32_t code = lead;
-  int more = 0;
-
-  if (lead >= 0xf0) {
-    code = lead & 0x07;
-    more = 3;
-  } else if (lead >= 0xe0) {
-    code = lead & 0x0f;
-    more = 2;
-  } else if (lead >= 0xc0) {
-    code = lead & 0x1f;
-    more = 1;
-  }
-
-  for (; more && pos < text.size(); --more)
-    code = code << 6 | (static_cast<unsigned char>(text[pos++]) & 0x3f);
-
-  return code;
-}
-
 // The order of ASCII punctuation in the Unicode collation.
 const char Punctuation[] = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 
@@ -125,7 +102,7 @@ std::vector<Element> split(const std::string &text) {
   std::vector<Element> elements;
 
   for (size_t pos = 0; pos < text.size();) {
-    const uint32_t code = decode(text, pos);
+    const uint32_t code = decodeUTF8(text, pos);
 
     // A combining accent counts at the accent level of the letter before it.
     if (code >= 0x300 && code < 0x370 && !elements.empty()) {
@@ -174,6 +151,28 @@ int comparePrimary(const Element &a, const Element &b) {
 }
 
 } // unnamed namespace
+
+uint32_t decodeUTF8(const std::string &text, size_t &pos) {
+  const unsigned char lead = static_cast<unsigned char>(text[pos++]);
+  uint32_t code = lead;
+  int more = 0;
+
+  if (lead >= 0xf0) {
+    code = lead & 0x07;
+    more = 3;
+  } else if (lead >= 0xe0) {
+    code = lead & 0x0f;
+    more = 2;
+  } else if (lead >= 0xc0) {
+    code = lead & 0x1f;
+    more = 1;
+  }
+
+  for (; more && pos < text.size(); --more)
+    code = code << 6 | (static_cast<unsigned char>(text[pos++]) & 0x3f);
+
+  return code;
+}
 
 bool lessKey(const std::string &a, const std::string &b) {
   const std::vector<Element> x = split(a), y = split(b);
