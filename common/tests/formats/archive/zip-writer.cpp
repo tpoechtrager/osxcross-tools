@@ -15,6 +15,7 @@
 
 #include <string>
 
+#include "common/formats/archive/zip-reader.h"
 #include "common/tests/harness/python.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -83,6 +84,92 @@ TEST("Python reads a ZIP archive with files, directories and links") {
 
   // The first archive compresses the repeated data, and not the other.
   CHECK(sink.bytes.size() > 200000);
+}
+
+// The entries as Apple's ditto writes them, for Python and for ZipReader,
+// with and without ZIP64 records.
+TEST("a ZIP archive in the style of ditto") {
+  harness::requirePython();
+  std::string error;
+  std::string large(20000, 'l');
+
+  for (bool zip64 : {false, true}) {
+    ut::Context context(zip64 ? "ZIP64" : "no ZIP64");
+    compress::MemorySink sink;
+    archive::ZipOptions options;
+    options.dittoStyle = true;
+    options.level = 0;
+
+    if (zip64) {
+      options.zip64Size = 5000;
+      options.zip64Entries = 3;
+    }
+
+    archive::ZipWriter zip(sink, options);
+    zip.setOwner(501, 20);
+    const int64_t time = 1798329905; // odd
+    REQUIRE(zip.addDirectory("d", 0755, time, error));
+    REQUIRE(zip.addFile("d/large", 0644, time, source(large), error));
+    REQUIRE(zip.addFile("d/a\\b", 0600, 0, source("x"), error));
+    REQUIRE(zip.addFile("d/l\xc3\xa4", 04755, 5000000000LL, source(""),
+                        error));
+    REQUIRE(zip.addFile("d/l\xe4", 0644, time, source("y"), error));
+    REQUIRE(zip.addSymlink("d/link", "large", time, error));
+    REQUIRE(zip.finish(error));
+    REQUIRE(ut::writeFile(ut::tmpDir() + "/z.zip",
+                          std::string(sink.bytes.begin(), sink.bytes.end())));
+    harness::runPython(
+        "import struct, sys, time, zipfile\n"
+        "ZIP64 = sys.argv[1] == '1'\n"
+        "z = zipfile.ZipFile('z.zip')\n"
+        "assert z.testzip() is None\n"
+        "i = {e.filename: e for e in z.infolist()}\n"
+        "assert list(i) == ['d/', 'd/large', 'd/a\\\\b', 'd/l\\u00e4', "
+        "b'd/l\\xe4'.decode('cp437'), 'd/link'], list(i)\n"
+        "assert z.read('d/large') == b'l' * 20000\n"
+        "assert z.read('d/link') == b'large'\n"
+        "assert all(e.create_system == 3 and e.create_version == 21 and "
+        "e.internal_attr == 0 for e in i.values())\n"
+        "assert i['d/'].external_attr == 0x41ed4000\n"
+        "assert i['d/large'].external_attr == 0x81a44000\n"
+        "assert i['d/link'].external_attr == 0xa1ed4000\n"
+        "flags = [e.flag_bits for e in i.values()]\n"
+        "assert flags == [0, 8, 8, 0x800, 8, 0], flags\n"
+        "assert [e.compress_type for e in i.values()] == [0, 8, 8, 0, 8, 0]\n"
+        "t = time.localtime(1798329906)\n"
+        "assert i['d/large'].date_time == tuple(t[:6])\n"
+        "assert i['d/a\\\\b'].date_time == (1980, 1, 1, 0, 0, 0) or "
+        "time.timezone < 0\n"
+        "assert i['d/l\\u00e4'].date_time == (1980, 1, 1, 0, 0, 0)\n"
+        "data = open('z.zip', 'rb').read()\n"
+        "def local(e):\n"
+        "  h = struct.unpack_from('<IHHHHHIIIHH', data, e.header_offset)\n"
+        "  extra = data[e.header_offset + 30 + h[9]:][:h[10]]\n"
+        "  return h[1], h[6], h[7], h[8], extra\n"
+        "version, crc, packed, size, extra = local(i['d/large'])\n"
+        "assert extra[:16] == struct.pack('<HHIIHH', 0x5855, 12, "
+        "1798329905, 1798329905, 501, 20), extra\n"
+        "assert crc == 0\n"
+        "assert local(i['d/link'])[4] == b''\n"
+        "assert (b'PK\\x06\\x06' in data) == ZIP64\n"
+        "assert version == (45 if ZIP64 else 20), version\n"
+        "assert packed == (0xffffffff if ZIP64 else 0)\n"
+        "assert local(i['d/'])[0] == 10\n",
+        {zip64 ? "1" : "0"});
+
+    const archive::MemorySource bytes(sink.bytes);
+    archive::ZipReader reader;
+    REQUIRE(reader.open(bytes, archive::ZipLimits(), error));
+    CHECK(reader.gaps().empty());
+    REQUIRE(reader.entries().size() == 6);
+
+    for (const archive::ZipEntry &entry : reader.entries()) {
+      compress::MemorySink data;
+      CHECK(reader.read(entry, data, error));
+    }
+
+    CHECK(reader.entries()[1].mtime == 1798329905);
+  }
 }
 
 TEST("names that a ZIP archive must not have") {
