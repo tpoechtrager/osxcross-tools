@@ -24,6 +24,7 @@ The comments in the headers describe the functions.
 | `platform/net.h` | Network connections |
 | `plist/plist.h` | Reads and writes XML and binary property lists |
 | `plist/openstep.h` | Reads property lists in the OpenStep format |
+| `plist/load.h` | Reads any property list format as CoreFoundation does |
 | `json/json.h` | Reads and writes JSON |
 | `xml/scanner.h` | Splits XML into tokens. The property list reader uses it. |
 | `xml/element.h` | Reads XML into a tree, with limits and a few rules in `Settings` |

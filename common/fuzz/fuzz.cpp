@@ -28,6 +28,7 @@
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
 #include "common/base/plist/openstep.h"
+#include "common/base/plist/load.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/regex.h"
@@ -909,6 +910,8 @@ FUZZ_UNUSED void fuzzCatalog(const util::Bytes &data) {
 FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
   checkResourceSeals(data);
   plist::Value value;
+  plist::Loaded loaded;
+  plist::load(std::string(data.begin(), data.end()), loaded);
 
   if (plist::parse(std::string(data.begin(), data.end()), value)) {
     plist::Value copy;

@@ -103,6 +103,21 @@ Value makeDict();
 // versions and OpenStep text property lists are unsupported.
 bool parse(const std::string &data, Value &value);
 
+// The two readers of parse() for load() (plist/load.h), which needs more
+// than parse() tells.
+//
+// XML as CoreFoundation reads it: attributes on any element, <key> elements
+// outside of dictionaries as strings, anything after the root value, any
+// characters in <data>, and "inf" and "nan" spellings in <real>. <integer>,
+// <real> and <date> must have no white space around them. 'text' is UTF-8. On
+// an error, resets value to NONE and sets error to a text with a line number.
+bool parseLenientXML(const std::string &text, Value &value,
+                     std::string &error);
+
+// A binary property list; 'hasSet' tells that it holds a set, which the value
+// has as an array.
+bool parseBinary(const std::string &data, Value &value, bool &hasSet);
+
 // Writes the value as an XML property list in the layout of Apple's
 // CoreFoundation: a tab per level, dictionary keys sorted by their bytes,
 // data as base64 in lines of at most 76 characters, and "<dict/>",

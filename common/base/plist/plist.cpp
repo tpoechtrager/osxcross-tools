@@ -200,6 +200,97 @@ bool isInteger(const std::string &text) {
   return !negative || magnitude <= (uint64_t(1) << 63);
 }
 
+// The text of a <real> as CoreFoundation reads it: a decimal number, or
+// "inf", "infinity" or "nan" with any case and an optional sign.
+bool isReal(const std::string &text) {
+  size_t pos = !text.empty() && (text[0] == '+' || text[0] == '-');
+  std::string word;
+
+  for (size_t i = pos; i < text.size(); ++i)
+    word += static_cast<char>(text[i] | 0x20);
+
+  if (word == "inf" || word == "infinity" || word == "nan")
+    return true;
+
+  const size_t start = pos;
+  size_t digits = 0;
+
+  for (; pos < text.size() && text[pos] >= '0' && text[pos] <= '9'; ++pos)
+    ++digits;
+
+  if (pos < text.size() && text[pos] == '.') {
+    for (++pos; pos < text.size() && text[pos] >= '0' && text[pos] <= '9';
+         ++pos)
+      ++digits;
+  }
+
+  if (pos == start || !digits)
+    return false;
+
+  if (pos < text.size() && (text[pos] | 0x20) == 'e') {
+    ++pos;
+    pos += pos < text.size() && (text[pos] == '+' || text[pos] == '-');
+
+    if (pos == text.size())
+      return false;
+
+    for (; pos < text.size() && text[pos] >= '0' && text[pos] <= '9'; ++pos) {
+    }
+  }
+
+  return pos == text.size();
+}
+
+// The base64 of a <data> element as CoreFoundation decodes it: other
+// characters are skipped, '=' counts as a zero digit, and only whole groups
+// of four give bytes (measured with plutil of macOS 27).
+std::string decodeDataElement(const std::string &text) {
+  std::string out;
+  uint32_t buffer = 0;
+  unsigned count = 0, padding = 0;
+
+  for (char c : text) {
+    int sextet = -1;
+
+    if (c == '=') {
+      ++padding;
+      sextet = 0;
+    } else {
+      if (c != ' ' && c != '\t' && c != '\n' && c != '\r')
+        padding = 0;
+
+      if (c >= 'A' && c <= 'Z')
+        sextet = c - 'A';
+      else if (c >= 'a' && c <= 'z')
+        sextet = c - 'a' + 26;
+      else if (c >= '0' && c <= '9')
+        sextet = c - '0' + 52;
+      else if (c == '+')
+        sextet = 62;
+      else if (c == '/')
+        sextet = 63;
+    }
+
+    if (sextet < 0)
+      continue;
+
+    buffer = buffer << 6 | static_cast<uint32_t>(sextet);
+
+    if (++count % 4)
+      continue;
+
+    out += static_cast<char>(buffer >> 16 & 0xff);
+
+    if (padding < 2)
+      out += static_cast<char>(buffer >> 8 & 0xff);
+
+    if (padding < 1)
+      out += static_cast<char>(buffer & 0xff);
+  }
+
+  return out;
+}
+
 // A tag: <name ...>, <name .../> or </name>.
 struct Tag {
   Tag() : closing(false), empty(false), hasAttributes(false) {}
@@ -224,12 +315,39 @@ xml::Settings xmlSettings() {
 // Recursive descent over the tokens of the XML scanner. The current token is
 // read when it is needed and stays until it is used.
 struct XMLParser {
-  explicit XMLParser(const std::string &input)
-      : scanner(input.data(), input.size(), xmlSettings()), have(false) {}
+  // 'lenient' reads what CoreFoundation reads, see parseLenientXML().
+  explicit XMLParser(const std::string &input, bool lenient = false)
+      : text(input), scanner(input.data(), input.size(), xmlSettings()),
+        have(false), lenient(lenient) {}
 
+  const std::string &text;
   xml::Scanner scanner;
   xml::Token token;
-  bool have; // token has not been used yet
+  bool have;    // token has not been used yet
+  bool lenient;
+  std::string error; // the first thing that failed, for parseLenientXML()
+
+  // The line of a byte, counted from 1.
+  std::string line(size_t offset) const {
+    size_t count = 1;
+
+    for (size_t i = 0; i < offset && i < text.size(); ++i)
+      count += text[i] == '\n';
+
+    return std::to_string(count);
+  }
+
+  bool fail(const std::string &message) {
+    if (error.empty())
+      error = message;
+
+    return false;
+  }
+
+  // For a message about the last token that was read.
+  bool failAt(const std::string &message) {
+    return fail(message + " at line " + line(token.offset));
+  }
 
   // Reads the current token if there is none. False if the XML is not
   // well-formed.
@@ -237,7 +355,18 @@ struct XMLParser {
     if (!have)
       have = scanner.next(token);
 
-    return have;
+    if (!have) {
+      const xml::Error &failure = scanner.error();
+
+      if (failure.code == xml::Error::UNKNOWN_ENTITY ||
+          failure.code == xml::Error::INVALID_CHAR_REFERENCE)
+        return fail("Encountered unknown ampersand-escape sequence at line " +
+                    line(failure.offset));
+
+      return fail("Malformed XML at line " + line(failure.offset));
+    }
+
+    return true;
   }
 
   bool isBlank() const {
@@ -261,7 +390,7 @@ struct XMLParser {
       switch (token.kind) {
       case xml::Token::TEXT:
         if (!isBlank())
-          return false;
+          return failAt("Unexpected text");
 
         break;
       case xml::Token::COMMENT:
@@ -273,7 +402,7 @@ struct XMLParser {
       case xml::Token::END:
         return true;
       default:
-        return false;
+        return failAt("Unexpected markup");
       }
 
       have = false;
@@ -282,9 +411,12 @@ struct XMLParser {
 
   // The next tag after whitespace and comments.
   bool readTag(Tag &tag) {
-    if (!skipMisc() || (token.kind != xml::Token::START_TAG &&
-                        token.kind != xml::Token::END_TAG))
+    if (!skipMisc())
       return false;
+
+    if (token.kind != xml::Token::START_TAG &&
+        token.kind != xml::Token::END_TAG)
+      return fail("Encountered unexpected EOF");
 
     tag = Tag();
     tag.name.assign(token.data, token.size);
@@ -315,9 +447,12 @@ struct XMLParser {
       case xml::Token::COMMENT:
         break;
       case xml::Token::END_TAG:
-        return std::string(token.data, token.size) == name;
+        return std::string(token.data, token.size) == name ||
+               failAt("Close tag does not match open tag " + name);
+      case xml::Token::END:
+        return fail("Encountered unexpected EOF");
       default:
-        return false;
+        return failAt("Unexpected markup in <" + name + ">");
       }
     }
   }
@@ -325,7 +460,9 @@ struct XMLParser {
   // The end tag </name>, after whitespace and comments.
   bool readEndTag(const std::string &name) {
     Tag tag;
-    return readTag(tag) && tag.closing && tag.name == name;
+    return readTag(tag) &&
+           ((tag.closing && tag.name == name) ||
+            failAt("Close tag does not match open tag " + name));
   }
 
   // True if the next tag is an end tag; whitespace and comments before it
@@ -337,14 +474,16 @@ struct XMLParser {
   bool parseValue(const Tag &tag, Value &value, int depth) {
     const std::string &name = tag.name;
 
-    if (tag.closing || tag.hasAttributes)
-      return false;
+    if (tag.closing || (tag.hasAttributes && !lenient))
+      return failAt("Unexpected tag " + name);
 
-    if (name == "dict")
-      return depth < MaxDepth && parseDict(tag, value, depth);
+    if (name == "dict" || name == "array") {
+      if (depth >= MaxDepth)
+        return failAt("Values are nested too deeply");
 
-    if (name == "array")
-      return depth < MaxDepth && parseArray(tag, value, depth);
+      return name == "dict" ? parseDict(tag, value, depth)
+                            : parseArray(tag, value, depth);
+    }
 
     if (name == "true" || name == "false") {
       value.type = Value::BOOLEAN;
@@ -357,28 +496,41 @@ struct XMLParser {
     if (!tag.empty && !readText(name, content))
       return false;
 
-    if (name == "string") {
+    // CoreFoundation reads a <key> outside of a dictionary as a string.
+    if (name == "string" || (lenient && name == "key")) {
       value.type = Value::STRING;
       value.string = content;
     } else if (name == "integer") {
       value.type = Value::INTEGER;
-      value.string = util::trimSpace(content);
-      return isInteger(value.string);
+      value.string = lenient ? content : util::trimSpace(content);
+
+      if (!isInteger(value.string))
+        return failAt(content.empty() ? "Encountered empty <integer>"
+                                      : "Invalid <integer>");
     } else if (name == "real") {
       value.type = Value::REAL;
       value.string = util::trimSpace(content);
-      return !value.string.empty();
+
+      if (lenient ? !isReal(content) : value.string.empty())
+        return failAt("Encountered misformatted real");
     } else if (name == "date") {
-      // Unlike CoreFoundation, this accepts whitespace around the date.
+      // Unlike CoreFoundation, parse() accepts whitespace around the date.
       value.type = Value::DATE;
-      value.string = util::trimSpace(content);
+      value.string = lenient ? content : util::trimSpace(content);
       double seconds;
-      return parseDate(value.string, seconds);
+
+      if (!parseDate(value.string, seconds))
+        return failAt("Could not interpret <date>");
     } else if (name == "data") {
       value.type = Value::DATA;
-      return util::decodeBase64(content, value.string);
+
+      if (lenient)
+        value.string = decodeDataElement(content);
+      else if (!util::decodeBase64(content, value.string))
+        return failAt("Could not interpret <data>");
     } else {
-      return false; // an unknown element, or a <key> outside a dictionary
+      // An unknown element, or a <key> outside a dictionary.
+      return failAt("Encountered unknown tag " + name);
     }
 
     return true;
@@ -400,15 +552,21 @@ struct XMLParser {
       Tag keyTag;
       std::string key;
 
-      if (!readTag(keyTag) || keyTag.closing || keyTag.hasAttributes ||
-          keyTag.name != "key")
+      if (!readTag(keyTag))
         return false;
+
+      if (keyTag.closing || (keyTag.hasAttributes && !lenient) ||
+          keyTag.name != "key")
+        return failAt("Found non-key inside <dict>");
 
       if (!keyTag.empty && !readText("key", key))
         return false;
 
       value.keys.push_back(key);
       value.values.push_back(Value());
+
+      if (atEndTag())
+        return failAt("Value missing for key inside <dict>");
 
       if (!parseValue(value.values.back(), depth + 1))
         return false;
@@ -443,13 +601,24 @@ struct XMLParser {
       return false;
 
     if (tag.name == "plist" && !tag.closing) {
-      if (tag.empty || !parseValue(value, 0) || !readEndTag("plist"))
+      if (tag.empty || atEndTag())
+        return fail("Encountered empty plist tag");
+
+      if (!parseValue(value, 0))
+        return false;
+
+      if (!atEndTag())
+        return failAt("Encountered unexpected element (a plist can only "
+                      "include one object)");
+
+      if (!readEndTag("plist"))
         return false;
     } else if (!parseValue(tag, value, 0)) {
       return false;
     }
 
-    return skipMisc() && token.kind == xml::Token::END;
+    // CoreFoundation does not look at what follows the value.
+    return lenient || (skipMisc() && token.kind == xml::Token::END);
   }
 };
 
@@ -463,7 +632,7 @@ struct XMLParser {
 struct BinaryParser {
   explicit BinaryParser(const std::string &input)
       : data(input), offsetSize(), refSize(), numObjects(), topObject(),
-        offsetTable(), memoryUsed(), memoryLimit() {}
+        offsetTable(), memoryUsed(), memoryLimit(), hasSet(false) {}
 
   const std::string &data;
   size_t offsetSize;    // bytes per entry of the offset table
@@ -473,6 +642,7 @@ struct BinaryParser {
   uint64_t offsetTable; // where the offset table starts; the objects end here
   uint64_t memoryUsed;  // bytes of values, strings and data created so far
   uint64_t memoryLimit;
+  bool hasSet;          // a set became an array
 
   // Reserve n bytes of the memory budget; false if it is used up.
   bool reserveBytes(uint64_t n) {
@@ -658,6 +828,7 @@ struct BinaryParser {
           !reserveValues(count) || !readRefs(pos, count, refs))
         return false;
 
+      hasSet |= marker >> 4 != 0xA;
       value.type = Value::ARRAY;
       value.values.resize(count);
 
@@ -906,6 +1077,35 @@ bool parse(const std::string &data, Value &value) {
   if (!ok)
     result = Value();
 
+  std::swap(value, result);
+  return ok;
+}
+
+bool parseLenientXML(const std::string &text, Value &value,
+                     std::string &error) {
+  Value result;
+  XMLParser parser(text, /*lenient=*/true);
+  const bool ok = parser.parseDocument(result);
+
+  if (!ok) {
+    result = Value();
+    error = parser.error.empty() ? "Malformed XML" : parser.error;
+  }
+
+  std::swap(value, result);
+  return ok;
+}
+
+bool parseBinary(const std::string &data, Value &value, bool &hasSet) {
+  Value result;
+  BinaryParser parser(data);
+  const bool ok =
+      !data.compare(0, 8, "bplist00") && parser.parseDocument(result);
+
+  if (!ok)
+    result = Value();
+
+  hasSet = ok && parser.hasSet;
   std::swap(value, result);
   return ok;
 }
