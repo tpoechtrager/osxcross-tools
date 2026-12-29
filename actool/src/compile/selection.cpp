@@ -238,10 +238,12 @@ Outcome classify(Context &context, const CatalogSet &catalogSet,
     set(candidate.key, image::CAR_MEMORY, value);
   }
 
-  set(candidate.key, image::CAR_DIRECTION,
-      entry.languageDirection == "right-to-left"   ? 4
-      : entry.languageDirection == "left-to-right" ? 5
-                                                   : 0);
+  // actool drops the direction of a color and of data.
+  if (image)
+    set(candidate.key, image::CAR_DIRECTION,
+        entry.languageDirection == "right-to-left"   ? 4
+        : entry.languageDirection == "left-to-right" ? 5
+                                                     : 0);
 
   const bool p3 = entry.displayGamut == "display-P3";
   if (!entry.displayGamut.empty())

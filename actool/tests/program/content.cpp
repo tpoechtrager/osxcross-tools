@@ -227,8 +227,7 @@ TEST("macOS selects the mac entry and no classes") {
   CHECK_EQ(describe("Gamut"), "scale=1 " + stored(1));
   CHECK_CONTAINS(result.out, "\"Classes\" has entries for classes");
   CHECK_NOT_CONTAINS(result.out, "\"Mac\" has");
-  CHECK_CONTAINS(result.out,
-                 "\"Direction\" has entries that differ only in the language");
+  CHECK_CONTAINS(result.out, "\"Direction\" has an unassigned child");
   CHECK_CONTAINS(result.out,
                  "\"Gamut\" has entries that differ only in the gamut");
 
@@ -267,6 +266,17 @@ TEST("appearances have the numbers of the platform") {
            "scale=1 " + stored(1) + "scale=1 appearance=3 " + stored(2));
   CHECK_EQ(describe("Light"),
            "scale=1 " + stored(1) + "scale=1 appearance=5 " + stored(2));
+}
+
+TEST("the language direction of colors and data is dropped") {
+  makeGroup("A.xcassets");
+  const std::string right = "\"language-direction\":\"right-to-left\"";
+  // The first entry is used.
+  colors("First", {entry(shade(1, right)), entry(shade(2))});
+  colors("Alone", {entry(shade(3, right))});
+  CHECK_EQ(compile().status, 0);
+  CHECK_EQ(describe("First"), "scale=1 " + stored(1));
+  CHECK_EQ(describe("Alone"), "scale=1 " + stored(3));
 }
 
 TEST("iOS keeps every memory class") {
