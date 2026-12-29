@@ -73,11 +73,18 @@ void ArchiveOutput::leaveDirectory(const copy::Item &item) {
 copy::Output::Outcome
 ArchiveOutput::file(const copy::Item &item, const Source &data,
                     const copy::Attributes &attributes) {
-  std::string error;
+  if (broken)
+    return FAILED;
 
-  if (broken || !check(addFile(nameOf(item), item.info, item.info.mode,
-                               item.info.linkCount, data, error),
-                       item.display + ": " + error))
+  std::string error;
+  uint8_t none = 0;
+  // Without data there is no read that would notice a change.
+  const bool added =
+      (data.size() != 0 || data.read(0, &none, 0, error)) &&
+      addFile(nameOf(item), item.info, item.info.mode, item.info.linkCount,
+              data, error);
+
+  if (!check(added, item.display + ": " + error))
     return FAILED;
 
   addAttributes(item, attributes);

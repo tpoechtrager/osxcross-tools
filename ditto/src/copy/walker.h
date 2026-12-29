@@ -59,6 +59,8 @@ public:
   virtual bool symlink(const Item &item) = 0;
   // A directory that cannot be read, in place of enterDirectory().
   virtual void unreadableDirectory(const Item &) {}
+  // Whether a file that grows while it is read is taken as it then is.
+  virtual bool follows() const { return false; }
 };
 
 class Walker {

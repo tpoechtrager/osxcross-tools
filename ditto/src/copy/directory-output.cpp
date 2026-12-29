@@ -228,7 +228,10 @@ bool DirectoryOutput::writeFile(const Item &item, const archive::Source &data,
   std::string error;
   bool good = true;
 
-  for (uint64_t at = 0; good && at < data.size(); at += BlockSize) {
+  uint64_t at = 0;
+
+  // size() may grow with a read; an empty file is read once for that.
+  do {
     const size_t size = static_cast<size_t>(
         std::min<uint64_t>(BlockSize, data.size() - at));
 
@@ -239,7 +242,9 @@ bool DirectoryOutput::writeFile(const Item &item, const archive::Source &data,
       console.systemError(show(item), errno);
       good = false;
     }
-  }
+
+    at += size;
+  } while (good && at < data.size());
 
   good = good && setAttributes(writer.handle, attributes, show(item));
 

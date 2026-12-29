@@ -53,6 +53,7 @@ public:
   bool symlink(const Item &item) override;
   // Creates it empty and private, as Apple's tool does.
   void unreadableDirectory(const Item &item) override;
+  bool follows() const override { return true; }
 
 private:
   struct Level {

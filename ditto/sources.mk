@@ -5,6 +5,7 @@ LIB_SRCS = \
   program/program.cpp \
   program/console.cpp \
   copy/policy.cpp \
+  copy/file-source.cpp \
   copy/walker.cpp \
   copy/directory-output.cpp \
   copy/copy.cpp \

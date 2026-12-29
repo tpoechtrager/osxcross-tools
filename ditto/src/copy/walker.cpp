@@ -21,40 +21,12 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "copy/file-source.h"
 #include "filter/arch.h"
 
 namespace copy {
 
 namespace {
-
-// An open regular file as an archive::Source of the size that it had when it
-// was opened.
-class ReaderSource : public archive::Source {
-public:
-  explicit ReaderSource(const platform::FileReader &reader) : reader(reader) {}
-
-  uint64_t size() const override { return reader.getSize(); }
-
-  bool read(uint64_t offset, uint8_t *buffer, size_t size,
-            std::string &error) const override {
-    size_t count = 0;
-
-    if (!reader.read(offset, buffer, size, count)) {
-      error = platform::getErrorMessage(errno);
-      return false;
-    }
-
-    if (count != size) {
-      error = "the file changed while it was read";
-      return false;
-    }
-
-    return true;
-  }
-
-private:
-  const platform::FileReader &reader;
-};
 
 // Files that network file systems leave behind.
 bool isLeftover(const std::string &name) {
@@ -234,14 +206,16 @@ void Walker::visitFile(platform::Directory &directory, const std::string &name,
     return;
   }
 
-  const ReaderSource data(reader);
+  // --arch thins what the file holds when it is opened.
+  const FileSource whole(reader, false);
+  const FileSource data(reader, output.follows());
   std::unique_ptr<archive::Source> thinned;
   Item written = item;
 
   if (!options.cpus.empty()) {
     std::string error;
 
-    switch (filter::thin(data, options.cpus, thinned, error)) {
+    switch (filter::thin(whole, options.cpus, thinned, error)) {
     case filter::UNCHANGED:
       break;
     case filter::THINNED:
