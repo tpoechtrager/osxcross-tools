@@ -6,7 +6,8 @@
 #   make clean
 #
 #   CXX=...           the C++ compiler (default: clang++, else g++)
-#   SANITIZE=...      sanitizers (default: address,undefined; none on OpenBSD)
+#   SANITIZE=...      sanitizers (default: address,undefined if they work,
+#                     none on OpenBSD; see sanitizers.mk)
 #   OPTIMIZE=...      the -O level (default: 1)
 #   V=1               print the whole commands instead of "CXX <file>"
 
@@ -19,11 +20,7 @@ HOST_OS := $(shell uname -s)
 ifeq ($(origin CXX),default)
 CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
-ifeq ($(HOST_OS),OpenBSD)
-SANITIZE ?=
-else
-SANITIZE ?= address,undefined
-endif
+include $(HERE)sanitizers.mk
 OPTIMIZE ?= 1
 
 Q = $(if $(filter 1,$(V)),,@)
@@ -45,6 +42,7 @@ BIN = $(OBJ)/self-tests
 
 .PHONY: all check clean FORCE
 all: $(BIN)
+	$(SANITIZER_WARNING)
 
 # Objects are rebuilt if the compiler or its flags change.
 CONFIG = $(CXX)|$(shell LC_ALL=C $(CXX) --version 2>/dev/null)|$(SANITIZE)|$(OPTIMIZE)
