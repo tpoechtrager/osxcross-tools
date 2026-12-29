@@ -18,7 +18,9 @@
 // Output: a directory or an archive. The tree is read through open
 // directories, so that no link inside of it is followed.
 
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/base/platform/directory.h"
@@ -72,7 +74,12 @@ public:
   void walkFile(const std::string &path, const std::string &source,
                 const std::string &name);
 
-  // The bytes of the archive entry or the copy, for -V.
+  // Leaves out the file with this device and file number.
+  void exclude(uint64_t device, uint64_t file) {
+    excluded.insert(std::make_pair(device, file));
+  }
+
+  // The line of -v and -V for a source.
   void announceSource(const std::string &source);
 
 private:
@@ -87,6 +94,7 @@ private:
   program::Console &console;
   Output &output;
   uint64_t rootDevice;
+  std::set<std::pair<uint64_t, uint64_t> > excluded;
 };
 
 } // namespace copy

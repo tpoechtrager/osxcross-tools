@@ -25,6 +25,7 @@ namespace harness {
 
 struct Result {
   int status;
+  std::string out;
   std::string err;
 };
 

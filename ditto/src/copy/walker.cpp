@@ -99,7 +99,8 @@ public:
   Action entry(const platform::TreeEntry &entry) override {
     const Item item = makeItem(entry);
 
-    if (isLeftover(entry.name))
+    if (isLeftover(entry.name) ||
+        walker.excluded.count(std::make_pair(entry.device, entry.file)))
       return SKIP;
 
     switch (entry.type) {
@@ -198,6 +199,13 @@ void Walker::walkFile(const std::string &path, const std::string &source,
     console.systemError(item.display, errno);
     return;
   }
+
+  // The directory and the name of the source, as for the entries of a tree.
+  item.info.directory = &directory;
+  item.info.name = base;
+
+  if (excluded.count(std::make_pair(item.info.device, item.info.file)))
+    return;
 
   if (item.info.type == platform::FILE_REGULAR)
     visitFile(directory, base, item);

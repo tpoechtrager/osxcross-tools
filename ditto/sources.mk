@@ -7,4 +7,6 @@ LIB_SRCS = \
   copy/policy.cpp \
   copy/walker.cpp \
   copy/directory-output.cpp \
-  copy/copy.cpp
+  copy/copy.cpp \
+  archive/create.cpp \
+  archive/archive-output.cpp

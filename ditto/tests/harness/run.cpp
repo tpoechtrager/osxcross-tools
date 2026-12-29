@@ -46,9 +46,10 @@ void Sandbox::enter(const std::string &name) {
 Sandbox::~Sandbox() { CHECK(chdir(previous.c_str()) == 0); }
 
 Result run(const std::vector<std::string> &args) {
-  std::ostringstream err;
+  std::ostringstream out, err;
   Result result;
-  result.status = program::run(args, err);
+  result.status = program::run(args, out, err);
+  result.out = out.str();
   result.err = err.str();
   return result;
 }

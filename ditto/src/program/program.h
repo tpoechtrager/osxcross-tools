@@ -20,9 +20,10 @@
 
 namespace program {
 
-// Runs ditto with the arguments after the program name. Returns the exit
-// status.
-int run(const std::vector<std::string> &args, std::ostream &err);
+// Runs ditto with the arguments after the program name; 'out' is the standard
+// output, for an archive that goes there. Returns the exit status.
+int run(const std::vector<std::string> &args, std::ostream &out,
+        std::ostream &err);
 
 } // namespace program
 
