@@ -35,4 +35,21 @@ bool writeEntryAttribute(const std::string &, const std::string &,
   return false;
 }
 
+bool listHandleAttributes(intptr_t, std::vector<std::string> &) {
+  errno = ENOTSUP;
+  return false;
+}
+
+bool readHandleAttribute(intptr_t, const std::string &, std::vector<uint8_t> &,
+                         uint64_t) {
+  errno = ENOTSUP;
+  return false;
+}
+
+bool writeHandleAttribute(intptr_t, const std::string &,
+                          const std::vector<uint8_t> &) {
+  errno = ENOTSUP;
+  return false;
+}
+
 } // namespace platform

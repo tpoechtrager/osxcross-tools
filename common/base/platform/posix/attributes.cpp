@@ -90,17 +90,69 @@ bool writeValue(const char *path, const char *name, const void *data,
 #endif
 }
 
-} // unnamed namespace
+ssize_t listNames(int fd, char *names, size_t size) {
+#if defined(__APPLE__)
+  return flistxattr(fd, names, size, 0);
+#elif defined(__linux__)
+  return flistxattr(fd, names, size);
+#elif defined(__FreeBSD__)
+  return extattr_list_fd(fd, EXTATTR_NAMESPACE_USER, names, size);
+#else
+  (void)fd;
+  (void)names;
+  (void)size;
+  errno = ENOTSUP;
+  return -1;
+#endif
+}
 
-bool listAttributes(const std::string &path, std::vector<std::string> &names) {
+ssize_t readValue(int fd, const char *name, void *data, size_t size) {
+#if defined(__APPLE__)
+  return fgetxattr(fd, name, data, size, 0, 0);
+#elif defined(__linux__)
+  return fgetxattr(fd, name, data, size);
+#elif defined(__FreeBSD__)
+  return extattr_get_fd(fd, EXTATTR_NAMESPACE_USER, name, data, size);
+#else
+  (void)fd;
+  (void)name;
+  (void)data;
+  (void)size;
+  errno = ENOTSUP;
+  return -1;
+#endif
+}
+
+bool writeValue(int fd, const char *name, const void *data, size_t size) {
+#if defined(__APPLE__)
+  return !fsetxattr(fd, name, data, size, 0, 0);
+#elif defined(__linux__)
+  return !fsetxattr(fd, name, data, size, 0);
+#elif defined(__FreeBSD__)
+  return extattr_set_fd(fd, EXTATTR_NAMESPACE_USER, name, data, size) ==
+         static_cast<ssize_t>(size);
+#else
+  (void)fd;
+  (void)name;
+  (void)data;
+  (void)size;
+  errno = ENOTSUP;
+  return false;
+#endif
+}
+
+// The names that listNames() reported, without the prefix, sorted. 'list' is
+// a path or a descriptor.
+template <class Target>
+bool collectNames(Target list, std::vector<std::string> &names) {
   names.clear();
-  const ssize_t size = listNames(path.c_str(), nullptr, 0);
+  const ssize_t size = listNames(list, nullptr, 0);
 
   if (size <= 0)
     return size == 0;
 
-  std::vector<char> list(static_cast<size_t>(size));
-  const ssize_t length = listNames(path.c_str(), list.data(), list.size());
+  std::vector<char> buffer(static_cast<size_t>(size));
+  const ssize_t length = listNames(list, buffer.data(), buffer.size());
 
   if (length < 0)
     return false;
@@ -110,16 +162,16 @@ bool listAttributes(const std::string &path, std::vector<std::string> &names) {
   for (size_t pos = 0; pos < end;) {
 #ifdef __FreeBSD__
     // A byte with the length before each name, and no NUL after it.
-    const size_t count = static_cast<unsigned char>(list[pos++]);
+    const size_t count = static_cast<unsigned char>(buffer[pos++]);
 
     if (count > end - pos)
       break;
 
-    names.push_back(std::string(list.data() + pos, count));
+    names.push_back(std::string(buffer.data() + pos, count));
     pos += count;
 #else
-    const std::string name(list.data() + pos,
-                           strnlen(list.data() + pos, end - pos));
+    const std::string name(buffer.data() + pos,
+                           strnlen(buffer.data() + pos, end - pos));
     pos += name.size() + 1;
 
     // Linux also lists the attributes of the system, such as the ACL.
@@ -132,10 +184,11 @@ bool listAttributes(const std::string &path, std::vector<std::string> &names) {
   return true;
 }
 
-bool readEntryAttribute(const std::string &path, const std::string &name,
-                        std::vector<uint8_t> &data, uint64_t limit) {
+template <class Target>
+bool collectValue(Target target, const std::string &name,
+                  std::vector<uint8_t> &data, uint64_t limit) {
   const std::string stored = Prefix + name;
-  ssize_t size = readValue(path.c_str(), stored.c_str(), nullptr, 0);
+  ssize_t size = readValue(target, stored.c_str(), nullptr, 0);
 
   if (size < 0)
     return false;
@@ -149,13 +202,24 @@ bool readEntryAttribute(const std::string &path, const std::string &name,
 
   // Without a buffer, only the size would be read again.
   if (size > 0)
-    size = readValue(path.c_str(), stored.c_str(), data.data(), data.size());
+    size = readValue(target, stored.c_str(), data.data(), data.size());
 
   if (size < 0)
     return false;
 
   data.resize(static_cast<size_t>(size));
   return true;
+}
+
+} // unnamed namespace
+
+bool listAttributes(const std::string &path, std::vector<std::string> &names) {
+  return collectNames(path.c_str(), names);
+}
+
+bool readEntryAttribute(const std::string &path, const std::string &name,
+                        std::vector<uint8_t> &data, uint64_t limit) {
+  return collectValue(path.c_str(), name, data, limit);
 }
 
 bool writeEntryAttribute(const std::string &path, const std::string &name,
@@ -179,6 +243,42 @@ bool writeEntryAttribute(const std::string &path, const std::string &name,
       writeValue(path.c_str(), stored.c_str(), data.data(), data.size());
   const int error = errno;
   chmod(path.c_str(), info.st_mode & 07777);
+  errno = error;
+  return written;
+}
+
+bool listHandleAttributes(intptr_t handle, std::vector<std::string> &names) {
+  return collectNames(static_cast<int>(handle), names);
+}
+
+bool readHandleAttribute(intptr_t handle, const std::string &name,
+                         std::vector<uint8_t> &data, uint64_t limit) {
+  return collectValue(static_cast<int>(handle), name, data, limit);
+}
+
+bool writeHandleAttribute(intptr_t handle, const std::string &name,
+                          const std::vector<uint8_t> &data) {
+  const std::string stored = Prefix + name;
+  const int fd = static_cast<int>(handle);
+
+  if (writeValue(fd, stored.c_str(), data.data(), data.size()))
+    return true;
+
+  // As for writeEntryAttribute(): a file that its owner cannot write.
+  const int saved = errno;
+  struct stat info;
+
+  if ((saved != EACCES && saved != EPERM) || fstat(fd, &info) != 0 ||
+      (info.st_mode & S_IWUSR) != 0 ||
+      fchmod(fd, (info.st_mode & 07777) | S_IWUSR) != 0) {
+    errno = saved;
+    return false;
+  }
+
+  const bool written =
+      writeValue(fd, stored.c_str(), data.data(), data.size());
+  const int error = errno;
+  fchmod(fd, info.st_mode & 07777);
   errno = error;
   return written;
 }

@@ -744,4 +744,9 @@ std::string getAbsolutePath(const std::string &path) {
   return windows::normalizePath(win32::fromWide(buffer.data(), length));
 }
 
+bool createPrivateTemporaryFile(FileUpdater &) {
+  errno = ENOSYS;
+  return false;
+}
+
 } // namespace platform

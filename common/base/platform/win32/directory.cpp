@@ -107,6 +107,11 @@ bool Directory::setSymlinkModificationTime(const std::string &, int64_t,
   return unsupported();
 }
 
+bool Directory::setOwner(uint32_t, uint32_t) { return unsupported(); }
+bool Directory::setSymlinkOwner(const std::string &, uint32_t, uint32_t) {
+  return unsupported();
+}
+bool setFileOwner(FileWriter &, uint32_t, uint32_t) { return unsupported(); }
 bool setFileMode(FileWriter &, unsigned, bool) { return unsupported(); }
 bool setFileModificationTime(FileWriter &, int64_t, uint32_t) {
   return unsupported();

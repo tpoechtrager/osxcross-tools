@@ -154,6 +154,14 @@ public:
   bool setSymlinkModificationTime(const std::string &name, int64_t seconds,
                                   uint32_t nanoseconds = 0);
 
+  // Sets the owner and group of this directory. Fails with EPERM for an
+  // owner that the process may not give away.
+  bool setOwner(uint32_t user, uint32_t group);
+
+  // The same for the symbolic link 'name' itself.
+  bool setSymlinkOwner(const std::string &name, uint32_t user,
+                       uint32_t group);
+
   void swap(Directory &other);
   void close();
   bool isOpen() const { return handle != -1; }
@@ -167,6 +175,8 @@ public:
 bool setFileMode(FileWriter &writer, unsigned mode, bool applyUmask = true);
 bool setFileModificationTime(FileWriter &writer, int64_t seconds,
                              uint32_t nanoseconds = 0);
+// As Directory::setOwner().
+bool setFileOwner(FileWriter &writer, uint32_t user, uint32_t group);
 
 } // namespace platform
 

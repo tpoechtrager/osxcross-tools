@@ -27,11 +27,13 @@
 
 namespace platform {
 
+class Directory;
+
 struct TreeEntry {
   TreeEntry()
       : type(FILE_NONE), mode(0), uid(0), gid(0), modificationTime(0),
         nanoseconds(0), size(0), device(0), file(0), linkCount(0),
-        special(NOT_SPECIAL) {}
+        special(NOT_SPECIAL), directory(nullptr) {}
 
   // From the root of the walk, with '/' as separator and without a leading
   // "./". The root itself is not an entry.
@@ -48,6 +50,10 @@ struct TreeEntry {
   uint64_t file;
   unsigned linkCount;       // names of the file
   SpecialKind special;      // FILE_OTHER
+  // The open directory that holds the entry and the name in it, only during
+  // the calls of the visitor; null and empty for the root.
+  Directory *directory;
+  std::string name;
 };
 
 class TreeVisitor {
@@ -65,6 +71,16 @@ public:
   virtual bool root(const TreeEntry &) { return true; }
 
   virtual Action entry(const TreeEntry &entry) = 0;
+
+  // After the entries of a directory for which entry() returned CONTINUE,
+  // also if the directory could not be read and failed() let the walk go on.
+  // Not called once the walk was stopped or failed.
+  virtual void leave(const TreeEntry &) {}
+
+  // An entry cannot be examined or a directory cannot be read; 'path' is the
+  // root and the path of the entry. True goes on without it, false ends the
+  // walk with the error.
+  virtual bool failed(const std::string &, int) { return false; }
 };
 
 // Calls the visitor for every entry below 'root' (a directory; a symbolic

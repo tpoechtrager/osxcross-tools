@@ -16,7 +16,11 @@
 
 #include <cerrno>
 
+#include <algorithm>
+
 #include "common/base/platform/attributes.h"
+#include "common/base/platform/directory.h"
+#include "common/base/platform/platform.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -58,6 +62,27 @@ TEST("attributes of an entry are written, listed and read") {
   REQUIRE(platform::readEntryAttribute(path, "com.example.a", data));
   CHECK(data.empty());
   CHECK(!platform::readEntryAttribute(path, "com.example.c", data));
+
+  // The same through a descriptor, also for a file that its owner cannot
+  // write, and for a directory.
+  platform::FileReader reader;
+  REQUIRE(reader.open(path));
+  REQUIRE(platform::readHandleAttribute(reader.handle, "com.example.b", data));
+  CHECK(data == value);
+  CHECK(platform::writeHandleAttribute(reader.handle, "com.example.c", value));
+  REQUIRE(stat(path.c_str(), &info) == 0);
+  CHECK_EQ(info.st_mode & 07777, 0444u);
+  REQUIRE(platform::listHandleAttributes(reader.handle, names));
+  CHECK(std::find(names.begin(), names.end(), "com.example.c") != names.end());
+  CHECK(!platform::readHandleAttribute(reader.handle, "com.example.b", data,
+                                       2));
+  CHECK_EQ(errno, EFBIG);
+  platform::Directory directory;
+  REQUIRE(directory.openRoot(ut::tmpDir()));
+  CHECK(platform::writeHandleAttribute(directory.handle, "com.example.d",
+                                       value));
+  REQUIRE(platform::readEntryAttribute(ut::tmpDir(), "com.example.d", data));
+  CHECK(data == value);
 
   // A link is not followed.
   const std::string link = ut::tmpDir() + "/attributes-link";

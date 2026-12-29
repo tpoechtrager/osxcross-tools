@@ -619,6 +619,37 @@ bool Directory::setSymlinkModificationTime(const std::string &name,
   return utimensat(fd(*this), name.c_str(), times, AT_SYMLINK_NOFOLLOW) == 0;
 }
 
+bool Directory::setOwner(uint32_t user, uint32_t group) {
+  if (!isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  return fchown(fd(*this), static_cast<uid_t>(user),
+                static_cast<gid_t>(group)) == 0;
+}
+
+bool Directory::setSymlinkOwner(const std::string &name, uint32_t user,
+                                uint32_t group) {
+  if (!isOpen() || !isValidDirectoryEntryName(name)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  return fchownat(fd(*this), name.c_str(), static_cast<uid_t>(user),
+                  static_cast<gid_t>(group), AT_SYMLINK_NOFOLLOW) == 0;
+}
+
+bool setFileOwner(FileWriter &writer, uint32_t user, uint32_t group) {
+  if (!writer.isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  return fchown(static_cast<int>(writer.handle), static_cast<uid_t>(user),
+                static_cast<gid_t>(group)) == 0;
+}
+
 bool setFileMode(FileWriter &writer, unsigned mode, bool applyUmask) {
   if (!writer.isOpen()) {
     errno = EBADF;

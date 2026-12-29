@@ -86,6 +86,11 @@ public:
     return false;
   }
 
+  // Whether the visitor goes on after the error; else the walk fails.
+  bool skip(const std::string &path, int code) {
+    return visitor.failed(path, code) || fail(path, code);
+  }
+
   // A visitor asked to stop the walk.
   bool stopped;
 
@@ -99,18 +104,24 @@ bool Walker::walk(Directory &dir, const std::string &path,
   std::vector<std::string> names;
 
   if (!dir.listNames(names, MaxNameBytes))
-    return fail(path, errno);
+    return skip(path, errno);
 
   for (const std::string &name : names) {
     const std::string full = path + "/" + name;
     struct stat st;
 
     if (fstatat(static_cast<int>(dir.handle), name.c_str(), &st,
-                AT_SYMLINK_NOFOLLOW))
-      return fail(full, errno);
+                AT_SYMLINK_NOFOLLOW)) {
+      if (!skip(full, errno))
+        return false;
+
+      continue;
+    }
 
     TreeEntry entry;
     entry.path = prefix + name;
+    entry.name = name;
+    entry.directory = &dir;
     describe(st, entry);
 
     if (entry.type == FILE_SYMLINK) {
@@ -118,13 +129,21 @@ bool Walker::walk(Directory &dir, const std::string &path,
 
       if (!dir.readSymlink(name, entry.link) ||
           fstatat(static_cast<int>(dir.handle), name.c_str(), &after,
-                  AT_SYMLINK_NOFOLLOW))
-        return fail(full, errno);
+                  AT_SYMLINK_NOFOLLOW)) {
+        if (!skip(full, errno))
+          return false;
+
+        continue;
+      }
 
       // Target and description belong to one link, or the tree changed.
       if (after.st_dev != st.st_dev || after.st_ino != st.st_ino ||
-          !S_ISLNK(after.st_mode))
-        return fail(full, ESTALE);
+          !S_ISLNK(after.st_mode)) {
+        if (!skip(full, ESTALE))
+          return false;
+
+        continue;
+      }
     }
 
     const TreeVisitor::Action action = visitor.entry(entry);
@@ -136,21 +155,26 @@ bool Walker::walk(Directory &dir, const std::string &path,
 
     if (entry.type == FILE_DIRECTORY && action == TreeVisitor::CONTINUE) {
       Directory child;
+      int code = 0;
 
       if (depth >= MaxDepth)
-        return fail(full, ELOOP);
+        code = ELOOP;
+      else if (!dir.openChild(name, child))
+        code = errno;
+      else if (!isSameDirectory(child, st))
+        code = ESTALE;
 
-      if (!dir.openChild(name, child))
-        return fail(full, errno);
-
-      if (!isSameDirectory(child, st))
-        return fail(full, ESTALE);
-
-      if (!walk(child, full, entry.path + "/", depth + 1))
+      if (code != 0) {
+        if (!skip(full, code))
+          return false;
+      } else if (!walk(child, full, entry.path + "/", depth + 1)) {
         return false;
+      }
 
       if (stopped)
         return true;
+
+      visitor.leave(entry);
     }
   }
 

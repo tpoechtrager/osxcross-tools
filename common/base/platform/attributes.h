@@ -42,6 +42,16 @@ bool readEntryAttribute(const std::string &path, const std::string &name,
 bool writeEntryAttribute(const std::string &path, const std::string &name,
                          const std::vector<uint8_t> &data);
 
+// The same for a file or directory that is open, through its descriptor
+// (FileReader::handle, FileWriter::handle, Directory::handle), so that no
+// name is looked up again. Symbolic links have no descriptor.
+bool listHandleAttributes(intptr_t handle, std::vector<std::string> &names);
+bool readHandleAttribute(intptr_t handle, const std::string &name,
+                         std::vector<uint8_t> &data,
+                         uint64_t limit = UINT64_MAX);
+bool writeHandleAttribute(intptr_t handle, const std::string &name,
+                          const std::vector<uint8_t> &data);
+
 } // namespace platform
 
 #endif // OSXCROSS_COMMON_BASE_PLATFORM_ATTRIBUTES_H

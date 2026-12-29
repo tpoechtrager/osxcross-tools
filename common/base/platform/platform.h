@@ -278,6 +278,12 @@ bool getAttribute(const std::string &path, const std::string &name,
 // exist.
 bool copyFile(const std::string &from, const std::string &to, unsigned mode);
 
+// Creates a file that only this process can reach: with the permission bits
+// 0600 in TMPDIR (/tmp without it) and unlinked before the function returns.
+// FileUpdater::read() and write() use it; the system frees it when it is
+// closed. Windows: fails with ENOSYS.
+bool createPrivateTemporaryFile(FileUpdater &file);
+
 // The directory must not exist yet (errno is EEXIST if it does).
 bool makeDirectory(const std::string &path, unsigned mode);
 

@@ -329,6 +329,51 @@ bool copyFile(const std::string &from, const std::string &to,
   return ok;
 }
 
+bool createPrivateTemporaryFile(FileUpdater &file) {
+  std::string directory;
+
+  if (!getEnvironment("TMPDIR", directory) || directory.empty())
+    directory = "/tmp";
+
+  for (int i = 0; i < 100; i++) {
+    uint8_t bytes[8];
+
+    if (!getRandomBytes(bytes, sizeof(bytes))) {
+      errno = EIO;
+      return false;
+    }
+
+    char name[32];
+    snprintf(name, sizeof(name), "/.tmp-%02x%02x%02x%02x%02x%02x%02x%02x",
+             bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5],
+             bytes[6], bytes[7]);
+    const std::string path = directory + name;
+    const int descriptor = open(path.c_str(),
+                                O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+
+    if (descriptor < 0) {
+      if (errno == EEXIST)
+        continue;
+
+      return false;
+    }
+
+    if (unlink(path.c_str()) != 0) {
+      const int error = errno;
+      close(descriptor);
+      errno = error;
+      return false;
+    }
+
+    file.close();
+    file.handle = descriptor;
+    return true;
+  }
+
+  errno = EEXIST;
+  return false;
+}
+
 bool makeDirectory(const std::string &path, unsigned mode) {
   return !mkdir(path.c_str(), static_cast<mode_t>(mode));
 }

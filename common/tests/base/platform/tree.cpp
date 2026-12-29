@@ -13,9 +13,11 @@
 
 // walkTree() of base/platform/tree.h.
 
+#include <cerrno>
 #include <string>
 #include <vector>
 
+#include "common/base/platform/directory.h"
 #include "common/base/platform/platform.h"
 #include "common/base/platform/tree.h"
 #include "test-framework/files.h"
@@ -188,6 +190,70 @@ TEST("walkTree reports a directory that cannot be read") {
   REQUIRE(!chmod((root + "/b").c_str(), 0750));
   CHECK(!walked);
   CHECK_CONTAINS(error, root + "/b: ");
+}
+
+TEST("walkTree gives the open directory and tells when it leaves one") {
+  const std::string root = makeTree("walk-tree-leave");
+
+  struct Recorder : Collector {
+    Strings events;
+
+    platform::TreeVisitor::Action
+    entry(const platform::TreeEntry &e) override {
+      events.push_back("+" + e.path);
+      REQUIRE(e.directory != nullptr);
+      platform::FileInfo info;
+      CHECK(e.directory->getInfo(e.name, info));
+      CHECK_EQ(info.file, e.file);
+      return Collector::entry(e);
+    }
+
+    void leave(const platform::TreeEntry &e) override {
+      events.push_back("-" + e.path);
+    }
+  } recorder;
+
+  std::string error;
+  REQUIRE(platform::walkTree(root, recorder, error));
+  CHECK(recorder.events == (Strings{"+a.txt", "+b", "+b/inner.txt", "-b",
+                                    "+empty", "-empty", "+link"}));
+
+  Recorder skipping;
+  skipping.skipDirectory = "b";
+  REQUIRE(platform::walkTree(root, skipping, error));
+  CHECK(skipping.events ==
+        (Strings{"+a.txt", "+b", "+empty", "-empty", "+link"}));
+}
+
+TEST("walkTree goes on past an error when the visitor says so") {
+  if (geteuid() == 0)
+    return; // root reads it anyway
+
+  const std::string root = makeTree("walk-tree-failed");
+  REQUIRE(!chmod((root + "/b").c_str(), 0));
+
+  struct Tolerant : Collector {
+    Strings failures;
+    Strings left;
+
+    bool failed(const std::string &path, int errorNumber) override {
+      failures.push_back(path);
+      CHECK_EQ(errorNumber, EACCES);
+      return true;
+    }
+
+    void leave(const platform::TreeEntry &e) override {
+      left.push_back(e.path);
+    }
+  } visitor;
+
+  std::string error;
+  const bool walked = platform::walkTree(root, visitor, error);
+  REQUIRE(!chmod((root + "/b").c_str(), 0750));
+  CHECK(walked);
+  CHECK(visitor.failures == Strings{root + "/b"});
+  CHECK(visitor.left == (Strings{"b", "empty"}));
+  CHECK(visitor.paths() == (Strings{"a.txt", "b", "empty", "link"}));
 }
 
 TEST("walkTree tells the identity, the links, the kind and the root") {

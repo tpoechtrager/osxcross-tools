@@ -701,6 +701,44 @@ TEST("Directory sets times that the system cannot take as an error") {
   CHECK_EQ(errno, EINVAL);
 }
 
+TEST("Directory and FileWriter set the owner and group") {
+  const std::string root = makeRoot("dir-owner");
+  platform::Directory directory;
+  REQUIRE(directory.openRoot(root));
+  const uint32_t user = platform::getUserId();
+  const uint32_t group = platform::getGroupId();
+  CHECK(directory.setOwner(user, group));
+  platform::FileWriter writer;
+  REQUIRE(directory.createFile("f", writer));
+  CHECK(platform::setFileOwner(writer, user, group));
+  REQUIRE(directory.makeSymlink("elsewhere", "l"));
+  CHECK(directory.setSymlinkOwner("l", user, group));
+  CHECK(!directory.setSymlinkOwner("../l", user, group));
+  CHECK_EQ(errno, EINVAL);
+
+  // Another owner is refused without the right to give files away.
+  if (user != 0) {
+    CHECK(!directory.setOwner(0, group));
+    CHECK_EQ(errno, EPERM);
+    CHECK(!platform::setFileOwner(writer, 0, group));
+  }
+}
+
+TEST("a private temporary file has no name and can be read again") {
+  platform::FileUpdater file;
+  REQUIRE(platform::createPrivateTemporaryFile(file));
+  struct stat info;
+  REQUIRE(fstat(static_cast<int>(file.handle), &info) == 0);
+  CHECK_EQ(info.st_nlink, 0u);
+  CHECK_EQ(info.st_mode & 07777, 0600u);
+  CHECK(file.write(0, "abcdef", 6));
+  char buffer[8] = {0};
+  size_t count = 0;
+  REQUIRE(file.read(2, buffer, sizeof(buffer), count));
+  CHECK_EQ(count, 4u);
+  CHECK_EQ(std::string(buffer, count), "cdef");
+}
+
 #endif
 
 TEST("listDirectory with a limit") {
