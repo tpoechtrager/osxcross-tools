@@ -1,6 +1,7 @@
 # Disk images
 
 - [Volumes](#volumes)
+- [Sparse images](#sparse-images)
 - [LZFSE compression](#lzfse-compression)
 - [Resource forks](#resource-forks)
 - [Partitions](#partitions)
@@ -34,6 +35,23 @@ You can also read APFS containers that are not inside a disk image, such as the 
 A writable image (`UDRW`) is a raw disk without a container. `xc-unpack` reads it like any other image.  
 It recognizes a raw disk by its partition table (GPT, Apple partition map, or MBR with an HFS+  
 partition) or by the header of an HFS+ volume.
+
+## Sparse images
+
+A sparse image (`.sparseimage`) is one file and a sparse bundle (`.sparsebundle`) is a directory. Both
+store only the parts of a disk that are in use. `xc-unpack` reads them like other disk images:
+
+```sh
+./xc-unpack ls Example.sparseimage
+./xc-unpack x Example.sparsebundle -C output
+```
+
+Parts that are not stored are read as zeros. `x` does not extract into the bundle that it reads.
+
+Apple does not document these formats. The reader follows public descriptions and was not tested with
+an image of Apple's `hdiutil`. A sparse image with more than 1008 stored bands needs more than one
+index, and the layout of the further ones is the least certain part. `xc-unpack` stops with an error
+if an index does not look as expected.
 
 ## LZFSE compression
 

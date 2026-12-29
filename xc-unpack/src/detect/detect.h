@@ -66,6 +66,7 @@ enum Format {
   GZIP_CPIO,
   MACBINARY,
   UDIF,
+  SPARSE,
   XZ,
   BZIP2,
   XZ_CPIO,

@@ -24,7 +24,7 @@ See the [status page](docs/status.md) for what is supported.
 
 - **Xcode downloads:** `.xip`, `.aea` and `.dmg`
 - **Installer packages:** `.pkg`
-- **Disk images:** `.dmg` with HFS+ or APFS volumes
+- **Disk images:** `.dmg`, `.sparseimage` and `.sparsebundle` with HFS+ or APFS volumes
 - **Other archives:** Apple Archive (`.aar`), XAR, cpio and pbzx
 - **Compressed files:** gzip, xz and bzip2
 

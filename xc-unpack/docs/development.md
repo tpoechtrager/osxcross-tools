@@ -65,8 +65,10 @@ The first match counts:
    It comes first, because the file can end with the trailer of the disk image inside.
 2. **Disk image:** the `koly` trailer in the last 512 bytes.  
    The start of an image is compressed data that can look like another format.
-3. **APFS container:** `NXSB` at offset 32 and a valid checksum of the first block.
-4. **Magic number at the start:** `xar!`, `pbzx` (also `pbze`, `pbzz`, `pbz4`, `pbzb`),  
+3. **Sparse image:** `sprs` at the start. It comes before the trailer, because the last band can  
+   end with the trailer of a disk image. A directory with `Info.plist` and `bands` is a sparse bundle.
+4. **APFS container:** `NXSB` at offset 32 and a valid checksum of the first block.
+5. **Magic number at the start:** `xar!`, `pbzx` (also `pbze`, `pbzz`, `pbz4`, `pbzb`),  
    `AEA1`, `AA01`, `070707`, `070701`, `070702`, gzip, xz or bzip2.
 
 Some formats need a second look:

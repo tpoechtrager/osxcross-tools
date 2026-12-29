@@ -42,7 +42,8 @@ Options can stand before or after the command. `--` ends them, so that a path ca
 | `--version` | | Print the commit and the build date. |
 
 The names for `--format` are `xip`, `xar`, `pkg`, `aea`, `aar`, `pbzx`, `cpio`, `gzip`, `gzip-cpio`, `xz`, `xz-cpio`,  
-`bzip2`, `bzip2-cpio`, `macbinary`, `udif` (disk images), `disk` (raw disks) and `apfs`.
+`bzip2`, `bzip2-cpio`, `macbinary`, `udif` (disk images), `sparse` (sparse images),  
+`disk` (raw disks) and `apfs`.
 
 ## Exit statuses
 

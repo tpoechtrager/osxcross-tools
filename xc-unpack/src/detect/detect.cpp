@@ -17,6 +17,7 @@
 #include <cstring>
 
 #include "common/base/udif/trailer.h"
+#include "common/formats/image/sparse.h"
 #include "common/formats/archive/macbinary.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/bzip2.h"
@@ -45,6 +46,7 @@ const Name Names[] = {
     {GZIP_CPIO, "gzip-cpio", "gzip-compressed cpio archive"},
     {MACBINARY, "macbinary", "MacBinary file"},
     {UDIF, "udif", "UDIF disk image"},
+    {SPARSE, "sparse", "sparse disk image"},
     {DISK, "disk", "raw disk image"},
     {XZ, "xz", "xz stream"},
     {BZIP2, "bzip2", "bzip2 stream"},
@@ -260,6 +262,10 @@ Format detectFormat(const archive::Source &source) {
 
   if (archive::readMacBinaryHeader(source, macbinary))
     return MACBINARY;
+
+  // Before the trailer: a sparse image can store one at its end.
+  if (image::SparseImage::detect(source))
+    return SPARSE;
 
   std::string error;
 

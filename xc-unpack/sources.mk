@@ -15,6 +15,7 @@ LIB_SRCS = \
   handler/pbzx.cpp \
   handler/pending-links.cpp \
   handler/registry.cpp \
+  handler/sparse.cpp \
   handler/stream.cpp \
   handler/udif.cpp \
   handler/volume-visitors.cpp \

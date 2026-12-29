@@ -19,12 +19,14 @@
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/build-info.h"
+#include "common/base/util/file.h"
 #include "common/base/util/format.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/known-archives.h"
 #include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/extract/extractor.h"
+#include "common/formats/image/sparse.h"
 #include "handler/handler.h"
 #include "program/options.h"
 
@@ -248,17 +250,47 @@ int run(const std::vector<std::string> &args, io::Output &output) {
 #endif
 
   archive::FileSource file;
+  image::SparseImage sparse;
+  platform::FileInfo input;
+  const bool bundle = platform::getFileInfo(options.file, true, input) &&
+                      input.type == platform::FILE_DIRECTORY;
 
-  if (!file.open(options.file, error)) {
+  if (bundle) {
+    const std::string path = platform::normalizePath(options.file);
+
+    if (!platform::getFileInfo(path + "/Info.plist", false, input) ||
+        !platform::getFileInfo(path + "/bands", false, input)) {
+      output.printError("xc-unpack: %s: a directory that is no sparse "
+                        "bundle\n",
+                        options.file.c_str());
+      return handler::UNKNOWN;
+    }
+  } else if (!file.open(options.file, error)) {
     output.printError("xc-unpack: %s: %s\n", options.file.c_str(),
                      error.c_str());
     return handler::FAILED;
   }
 
   const detect::Format format =
-      options.forced ? options.format : detect::detectFormat(file);
+      options.forced ? options.format
+      : bundle       ? detect::SPARSE
+                     : detect::detectFormat(file);
+
+  if (bundle && format != detect::SPARSE) {
+    output.printError("xc-unpack: %s: a sparse bundle is a directory, not a "
+                      "%s\n",
+                      options.file.c_str(), detect::formatTitle(format));
+    return handler::FAILED;
+  }
 
   if (format == detect::UNKNOWN_FORMAT) {
+    if (image::SparseImage::isEncrypted(file)) {
+      output.printError("xc-unpack: %s: encrypted disk images are not "
+                        "supported\n",
+                        options.file.c_str());
+      return handler::UNSUPPORTED;
+    }
+
     output.printError("xc-unpack: %s: unknown format (use --format to name "
                       "one)\n",
                       options.file.c_str());
@@ -267,7 +299,7 @@ int run(const std::vector<std::string> &args, io::Output &output) {
 
   if (options.request.hasVolume && format != detect::APFS &&
       format != detect::UDIF && format != detect::MACBINARY &&
-      format != detect::DISK) {
+      format != detect::DISK && format != detect::SPARSE) {
     output.printError("xc-unpack: %s: --volume is only for APFS volumes\n",
                       options.file.c_str());
     return handler::UNSUPPORTED;
@@ -285,9 +317,40 @@ int run(const std::vector<std::string> &args, io::Output &output) {
     }
   }
 
+  if (format == detect::SPARSE &&
+      !(bundle ? sparse.openBundle(platform::normalizePath(options.file),
+                                   error)
+               : sparse.open(file, error))) {
+    output.printError("xc-unpack: %s: %s\n", options.file.c_str(),
+                      error.c_str());
+    return handler::FAILED;
+  }
+
+  // The bands are read while "x" writes: it must not write into the bundle.
+  if (bundle && options.command == "x") {
+    const std::string image = util::getRealPath(options.file) + "/";
+    std::string target = platform::normalizePath(options.request.directory);
+    std::string below;
+
+    // The target may not exist yet.
+    while (!platform::getFileInfo(target, true, input) &&
+           util::getDirName(target) != target) {
+      below = "/" + util::getBaseName(target) + below;
+      target = util::getDirName(target);
+    }
+
+    if ((util::getRealPath(target) + below + "/")
+            .compare(0, image.size(), image) == 0) {
+      output.printError("xc-unpack: %s: cannot extract into the sparse "
+                        "bundle itself\n",
+                        options.file.c_str());
+      return handler::FAILED;
+    }
+  }
+
   // "x" never replaces the input: the identity of the open file, and of the
   // symbolic link that it was named through.
-  if (options.command == "x") {
+  if (options.command == "x" && !bundle) {
     handler::Request &request = options.request;
     uint64_t device = 0, number = 0;
     platform::FileInfo info;
@@ -302,14 +365,21 @@ int run(const std::vector<std::string> &args, io::Output &output) {
     }
   }
 
-  std::unique_ptr<handler::Handler> handler = handler::createHandler(format);
-  handler::Context context(file, options.request, output);
+  std::unique_ptr<handler::Handler> handler =
+      format == detect::SPARSE ? handler::createSparseHandler(sparse)
+                               : handler::createHandler(format);
+  const archive::Source &source =
+      format == detect::SPARSE
+          ? static_cast<const archive::Source &>(sparse)
+          : static_cast<const archive::Source &>(file);
+  handler::Context context(source, options.request, output);
   handler::Status status = handler::FAILED;
   const std::string &command = options.command;
   ExtractProgress progress(file, output, output.errIsTerminal,
                            options.verbose);
 
-  if (command == "x" && (output.errIsTerminal || options.verbose))
+  // The progress counts what is read of the file.
+  if (command == "x" && (options.verbose || (output.errIsTerminal && !bundle)))
     context.progress = &progress;
 
   if (command == "info")

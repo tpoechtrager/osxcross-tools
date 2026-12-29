@@ -13,6 +13,7 @@
 | Disk image | Files of a volume | | `dump`, `bench`, `rsrc` |
 | Disk image in MacBinary (`.dmg.bin`) | Files of a volume | Disk image | `dump`, `bench`, `rsrc` |
 | Raw disk, such as a `UDRW` image | Files of a volume | | `dump`, `bench`, `rsrc` |
+| Sparse image and sparse bundle | Files of a volume | | `dump`, `bench`, `rsrc` |
 | APFS container | Files of a volume | | `rsrc` |
 
 `info` works with all formats. If a command does not fit the format, the exit status is 4.

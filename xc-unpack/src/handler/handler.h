@@ -29,6 +29,10 @@
 #include "detect/detect.h"
 #include "io/output.h"
 
+namespace image {
+class SparseImage;
+}
+
 namespace unpack {
 class Progress;
 }
@@ -127,6 +131,10 @@ protected:
 };
 
 std::unique_ptr<Handler> createHandler(detect::Format format);
+
+// The handler of a sparse image. The source of the context is the disk of
+// 'image'.
+std::unique_ptr<Handler> createSparseHandler(const image::SparseImage &image);
 
 // The path as the commands compare it: without leading "./" and without
 // trailing '/'.
