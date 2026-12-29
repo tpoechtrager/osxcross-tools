@@ -97,6 +97,97 @@ bool isInScheme(const std::vector<Scheme> &schemes, const Project &project,
   return false;
 }
 
+bool isTestBundle(const Target &target) {
+  return target.productType == "com.apple.product-type.bundle.unit-test" ||
+         target.productType == "com.apple.product-type.bundle.ui-testing";
+}
+
+// The TEST_HOST that the configurations of the target itself set, or "".
+std::string getTestHost(const Project &project, const Target &target) {
+  auto list = project.configurationLists.find(target.buildConfigurationList);
+
+  if (list == project.configurationLists.end())
+    return std::string();
+
+  for (const std::string &id : list->second.configurations) {
+    auto configuration = project.buildConfigurations.find(id);
+
+    if (configuration == project.buildConfigurations.end())
+      continue;
+
+    const std::string &host =
+        configuration->second.buildSettings["TEST_HOST"].string;
+
+    if (!host.empty())
+      return host;
+  }
+
+  return std::string();
+}
+
+// Whether a PBXTargetDependency of the target names the other one, or with
+// a null pointer any target that is not a test bundle.
+bool dependsOn(const Project &project, const Target &target,
+               const Target *other) {
+  for (const std::string &id : target.dependencies) {
+    auto dependency = project.targetDependencies.find(id);
+
+    if (dependency == project.targetDependencies.end())
+      continue;
+
+    if (other) {
+      if (dependency->second.target == other->id)
+        return true;
+
+      continue;
+    }
+
+    bool test = false;
+
+    for (const Target *named : project.getTargets()) {
+      if (named->id == dependency->second.target)
+        test = isTestBundle(*named);
+    }
+
+    if (!test)
+      return true;
+  }
+
+  return false;
+}
+
+// The unit test bundles that the scheme of an app tests: those that name it
+// in TEST_HOST and depend on it (measured with Xcode 27.3).
+std::vector<Testable> getHostedTests(const Project &project,
+                                     const Target &app) {
+  std::vector<Testable> tests;
+  auto product = project.fileReferences.find(app.productReference);
+
+  if (product == project.fileReferences.end())
+    return tests;
+
+  const std::string name = util::getBaseName(product->second.path);
+
+  for (const Target *target : project.getTargets()) {
+    if (target->productType !=
+            "com.apple.product-type.bundle.unit-test" ||
+        ("/" + getTestHost(project, *target)).find("/" + name + "/") ==
+            std::string::npos ||
+        !dependsOn(project, *target, &app))
+      continue;
+
+    Testable testable;
+    testable.buildableIdentifier = "primary";
+    testable.blueprintIdentifier = target->id;
+    testable.blueprintName = target->name;
+    testable.referencedContainer =
+        "container:" + util::getBaseName(project.path);
+    tests.push_back(testable);
+  }
+
+  return tests;
+}
+
 // Reads the scheme files of a project or workspace.
 void addSchemes(const std::string &containerPath, const std::string &user,
                 Container &container) {
@@ -205,6 +296,19 @@ Scheme makeTargetScheme(const Project &project, const Target &target) {
   entry.buildable.referencedContainer =
       "container:" + util::getBaseName(project.path);
   scheme.buildActionEntries.push_back(entry);
+
+  // A test bundle tests itself, an app the unit tests that it hosts. -list
+  // leaves out the schemes of test bundles that belong to another target.
+  if (isTestBundle(target)) {
+    Testable testable;
+    static_cast<BuildableReference &>(testable) = entry.buildable;
+    scheme.testables.push_back(testable);
+    scheme.hidden = !getTestHost(project, target).empty() ||
+                    dependsOn(project, target, nullptr);
+  } else {
+    scheme.testables = getHostedTests(project, target);
+  }
+
   scheme.testConfiguration = "Debug";
   scheme.launchConfiguration = "Debug";
   scheme.analyzeConfiguration = "Debug";

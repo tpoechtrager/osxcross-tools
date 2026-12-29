@@ -90,6 +90,7 @@ struct Scheme {
   // openContainer().
   std::string listName;
   bool shared;      // in xcshareddata
+  bool hidden = false; // -scheme takes it, but -list does not show it
   std::string lastUpgradeVersion;
   std::string version;
 

@@ -252,3 +252,70 @@ TEST("build-for-testing needs a scheme, and test stays an error") {
   CHECK_CONTAINS(result.err, "the action 'build-for-testing' needs -scheme");
   CHECK_CONTAINS(runIn({"test"}).err, "the action 'test' is not supported");
 }
+
+namespace {
+
+// build-for-testing of the unit-tests project, which has no scheme files.
+TestBuild buildScheme(const std::string &dir, const std::string &scheme) {
+  const std::string bin = harness::makeFakeToolchain();
+  TestBuild build;
+  build.products = ut::tmpDir() + "/dd-" + scheme + "/Build/Products";
+  build.result = harness::runProgram(
+      {"-scheme", scheme, "-derivedDataPath", ut::tmpDir() + "/dd-" + scheme,
+       "build-for-testing", "ARCHS=arm64",
+       "FRAMEWORK_SEARCH_PATHS=" + makeFramework()},
+      dir, {"PATH=" + bin + ":/usr/bin:/bin"});
+  return build;
+}
+
+std::string listSchemes(const std::string &dir) {
+  const std::string out = harness::runProgram({"-list"}, dir).out;
+  return out.substr(out.find("Schemes:"));
+}
+
+} // unnamed namespace
+
+TEST("without scheme files, an app's scheme tests the tests it hosts") {
+  const std::string dir = harness::copyProject("unit-tests");
+  // HostTests has a TEST_HOST and gets no line of its own.
+  CHECK_EQ(listSchemes(dir), "Schemes:\n        Host\n        LogicTests\n\n");
+
+  const TestBuild host = buildScheme(dir, "Host");
+  REQUIRE(host.result.exitCode == 0);
+  CHECK_NOT_CONTAINS(host.result.err, "has no test targets");
+  const plist::Value file = readTestRun(host.products, "Host_Host_macosx");
+  const plist::Value &tests = file["TestConfigurations"][0]["TestTargets"];
+  CHECK_EQ(tests.size(), 1u);
+  CHECK_EQ(tests[0]["BlueprintName"].string, "HostTests");
+
+  // The schemes of test bundles test themselves, also the hidden ones.
+  for (const std::string name : {"HostTests", "LogicTests"}) {
+    CHECK_CONTAINS(harness::runProgram({"-scheme", name, "-showTestPlans"},
+                                       dir)
+                       .out,
+                   "        " + name + "\n");
+    const TestBuild build = buildScheme(dir, name);
+    REQUIRE(build.result.exitCode == 0);
+    CHECK_EQ(readTestRun(build.products, name + "_" + name + "_macosx")
+                 ["TestConfigurations"][0]["TestTargets"][0]["BlueprintName"]
+                     .string,
+             name);
+  }
+}
+
+TEST("a hosted test that does not depend on its app is not in its scheme") {
+  const std::string dir = harness::copyProject("unit-tests");
+  const std::string path = dir + "/unit-tests.xcodeproj/project.pbxproj";
+  std::string text;
+  REQUIRE(ut::readFile(path, text));
+  const size_t dependency = text.find("7A46AD506232FBF7DAED3012,");
+  REQUIRE(dependency != std::string::npos);
+  text.erase(dependency, 25);
+  REQUIRE(ut::writeFile(path, text));
+
+  CHECK_EQ(listSchemes(dir), "Schemes:\n        Host\n        LogicTests\n\n");
+  const TestBuild host = buildScheme(dir, "Host");
+  CHECK_EQ(host.result.exitCode, 0);
+  CHECK_CONTAINS(host.result.err, "warning: the scheme 'Host' has no test "
+                                  "targets\n");
+}
