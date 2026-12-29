@@ -170,6 +170,46 @@ if "xmlwrite" in targets:
         with open(os.path.join(out, "xmlwrite", name), "wb") as f:
             f.write(raw)
 
+if "zip" in targets:
+    # Archives with stored and deflated entries, links, Zip64 and data
+    # descriptors.
+    import io
+    import zipfile
+
+    def entry(name, mode, method=zipfile.ZIP_STORED):
+        info = zipfile.ZipInfo(name, (2001, 2, 3, 4, 5, 6))
+        info.create_system = 3
+        info.external_attr = mode << 16
+        info.compress_type = method
+        return info
+
+    class Stream(io.RawIOBase):
+        def __init__(self):
+            self.data = b""
+
+        def writable(self):
+            return True
+
+        def write(self, b):
+            self.data += bytes(b)
+            return len(b)
+
+    for name, streamed, zip64 in (("plain", False, False),
+                                  ("zip64", False, True),
+                                  ("descriptor", True, False),
+                                  ("descriptor64", True, True)):
+        target = Stream() if streamed else io.BytesIO()
+        with zipfile.ZipFile(target, "w") as z:
+            z.writestr(entry("d/", 0o40755), "")
+            for method, leaf in ((zipfile.ZIP_STORED, "stored"),
+                                 (zipfile.ZIP_DEFLATED, "deflated")):
+                with z.open(entry("d/" + leaf, 0o100644, method), "w",
+                            force_zip64=zip64) as f:
+                    f.write(b"abc" * 100)
+            z.writestr(entry("l", 0o120777), "d/stored")
+        with open(os.path.join(out, "zip", name), "wb") as f:
+            f.write(target.data if streamed else target.getvalue())
+
 if "plist" in targets:
     # The property lists of the tests that the sizes allow.
     cases_dir = os.path.join(data, "plist", "cases")
@@ -378,6 +418,46 @@ if "macbinary" in targets:
             f.write(content)
 
 # CodeResources lists (resources.cpp, through the target "plist").
+if "zip" in targets:
+    # Archives with stored and deflated entries, links, Zip64 and data
+    # descriptors.
+    import io
+    import zipfile
+
+    def entry(name, mode, method=zipfile.ZIP_STORED):
+        info = zipfile.ZipInfo(name, (2001, 2, 3, 4, 5, 6))
+        info.create_system = 3
+        info.external_attr = mode << 16
+        info.compress_type = method
+        return info
+
+    class Stream(io.RawIOBase):
+        def __init__(self):
+            self.data = b""
+
+        def writable(self):
+            return True
+
+        def write(self, b):
+            self.data += bytes(b)
+            return len(b)
+
+    for name, streamed, zip64 in (("plain", False, False),
+                                  ("zip64", False, True),
+                                  ("descriptor", True, False),
+                                  ("descriptor64", True, True)):
+        target = Stream() if streamed else io.BytesIO()
+        with zipfile.ZipFile(target, "w") as z:
+            z.writestr(entry("d/", 0o40755), "")
+            for method, leaf in ((zipfile.ZIP_STORED, "stored"),
+                                 (zipfile.ZIP_DEFLATED, "deflated")):
+                with z.open(entry("d/" + leaf, 0o100644, method), "w",
+                            force_zip64=zip64) as f:
+                    f.write(b"abc" * 100)
+            z.writestr(entry("l", 0o120777), "d/stored")
+        with open(os.path.join(out, "zip", name), "wb") as f:
+            f.write(target.data if streamed else target.getvalue())
+
 if "plist" in targets:
     sha1 = "AAECAwQFBgcICQoLDA0ODxAREhM="
     sha256 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
