@@ -31,10 +31,13 @@ Most of the tools work on their own.
 | [pkgutil](pkgutil/README.md) | Shows, unpacks and rebuilds installer packages, and checks their signatures. |
 | [csreq](csreq/README.md) | Checks and converts code requirements. |
 | [actool](actool/README.md) | Compiles asset catalogs into `Assets.car`. |
+| [plutil](plutil/README.md) | Checks, converts and edits property lists. |
+| [PlistBuddy](PlistBuddy/README.md) | Reads and edits entries of property lists. |
 | [notarytool](notarytool/README.md) | Finds what Apple's notary service would refuse, and submits software to it. |
 | [macho-run](macho-run/README.md) | Runs command-line programs for macOS, iOS and other Apple platforms on Linux. |
 
-`codesign`, `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `pkgutil`, `csreq` and `actool` have the same options as Apple's tools.  
+`codesign`, `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `pkgutil`, `csreq`, `actool`, `plutil` and  
+`PlistBuddy` have the same options as Apple's tools.  
 `xc-project-build` has the same options as `xcodebuild`.
 
 ## Building
@@ -58,7 +61,7 @@ make install PREFIX="$HOME/.local"
 
 The programs are now in `~/.local/bin`. Without `PREFIX`, they go into `/usr/local/bin`.  
 On macOS, that directory usually comes before `/usr/bin` in `PATH`. The shell then runs these programs  
-instead of Apple's `codesign`, `hdiutil`, `pkgutil` and others with the same name.
+instead of Apple's `codesign`, `hdiutil`, `pkgutil`, `plutil` and others with the same name.
 
 To build a single tool, run the same commands in its directory:
 
