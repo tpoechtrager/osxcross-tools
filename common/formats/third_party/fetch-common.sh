@@ -9,32 +9,7 @@ fail() {
 
 # Builds the checksum tool of common/tools/ and prints its path.
 build_shasum() {
-  tooldir=$here/download
-  tool=$tooldir/shasum
-  hostcxx=${HOST_CXX:-c++}
-
-  if [ ! -x "$tool" ] ||
-     [ "$(cat "$tool.stamp" 2>/dev/null)" != "$hostcxx" ]; then
-    mkdir -p "$tooldir"
-    echo "$name: building the checksum tool with $hostcxx" 1>&2
-    rm -f "$tool.tmp"
-    "${MAKE:-make}" -f "$here/../../tools/shasum.mk" \
-      HOST_CXX="$hostcxx" OUT="$tool.tmp" 1>&2 ||
-      fail "cannot build the checksum tool (common/tools/shasum.cpp) with" \
-           "$hostcxx; set HOST_CXX=<compiler of this machine> or install" \
-           "sha256sum, shasum or sha256"
-    abc=$(printf abc | "$tool.tmp" - | cut -d ' ' -f 1)
-
-    if [ "$abc" != ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad ]; then
-      rm -f "$tool.tmp"
-      fail "the checksum tool built with $hostcxx gives wrong results"
-    fi
-
-    mv "$tool.tmp" "$tool"
-    printf '%s\n' "$hostcxx" > "$tool.stamp"
-  fi
-
-  printf '%s\n' "$tool"
+  sh "$here/../../tools/build-shasum.sh" "$here/download" "$name"
 }
 
 file_sha256() {

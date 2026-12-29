@@ -67,7 +67,8 @@ comes from Debian with Debian Snapshot as the fallback. Both copies must match t
 SHA-256. A checksum mismatch stops the build before extraction without trying another URL.
 
 The checksum comes from `sha256sum`, `shasum -a 256` or `sha256`, whichever exists first. If none
-exists, `fetch.sh` builds [`../../tools/shasum.cpp`](../../tools/shasum.cpp) with
+exists, `fetch.sh` builds [`../../tools/shasum.cpp`](../../tools/shasum.cpp)
+([`build-shasum.sh`](../../tools/build-shasum.sh), which macho-run uses too) with
 `HOST_CXX` (default `c++`; in a cross build it must be the compiler of the machine that runs the
 build, not the target) into `third_party/download/`, checks it against the SHA-256 of `abc`, and uses
 it. `OWN_SHASUM=1` uses that tool even if the system has one.

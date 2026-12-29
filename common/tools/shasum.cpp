@@ -15,9 +15,9 @@
 //
 // Prints the digest of each file in the format of sha256sum:
 // "<hex digest>  <file>". "-" reads the standard input. It exists for
-// the build of xc-sdk-gen, which checks the SHA-256 of the libraries it
-// downloads and builds this tool when the system has no sha256sum, shasum
-// or sha256. It is built for the machine that runs the build, so it uses
+// the scripts that check the SHA-256 of what they download and build this
+// tool (build-shasum.sh) when the system has no sha256sum, shasum or
+// sha256. It is built for the machine that runs the build, so it uses
 // only the standard library and common/crypto/builtin/sha.cpp.
 
 #include "common/crypto/builtin/sha.h"

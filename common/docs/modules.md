@@ -241,7 +241,7 @@ does not build the compression libraries.
 | Path | Contents |
 |---|---|
 | `pch/` | [Precompiled header](building.md#precompiled-header) |
-| `tools/shasum.cpp` | A small `shasum`. `fetch.sh` in `third_party/` builds it if the system has no checksum tool. |
+| `tools/shasum.cpp` | A small `shasum`. `build-shasum.sh` builds it for `third_party/fetch.sh` and macho-run if the system has no checksum tool. |
 | `fuzz/` | [Fuzz targets](../fuzz/README.md) |
 | `tests/` | [Tests](testing.md) |
 

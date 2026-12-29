@@ -1,9 +1,9 @@
-# Builds the checksum tool "shasum" (shasum.cpp), which the build of
-# xc-sdk-gen uses when the system has none of sha256sum, shasum and sha256.
+# Builds the checksum tool "shasum" (shasum.cpp), which the scripts that verify
+# downloads use when the system has none of sha256sum, shasum and sha256.
 # It is built for the machine that runs the build, not for the target of
 # the tools, so it has a compiler of its own.
 #
-# This file is a Makefile of its own, run by xc-sdk-gen/third_party/fetch.sh:
+# This file is a Makefile of its own, run by build-shasum.sh:
 #
 #   make -f common/tools/shasum.mk OUT=<program>
 #
