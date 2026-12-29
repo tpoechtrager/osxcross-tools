@@ -5,6 +5,11 @@
 if [ -z "${MACHO_RUN_ARCH:-}" ] && [ "$(uname -s)" = Linux ]; then
   export MACHO_RUN_NATIVE=${MACHO_RUN_NATIVE:-1}
 fi
+# Every test program runs in a directory of its own: the paths that env.sh and the loader take from these must not
+# depend on the current directory.
+for v in MACHO_RUN_TMP MACHO_RUN_BUILD_DIR MACHO_RUN_SDK_DIR MACHO_RUN_CODE_CACHE_DIR; do
+  [ -z "${!v:-}" ] || [[ ${!v} == /* ]] || export "$v=$PWD/${!v}"
+done
 . "$(dirname "$0")/../env.sh" || exit
 export MACHO_RUN_CODE_CACHE_DIR=${MACHO_RUN_CODE_CACHE_DIR:-$TMPDIR/code-cache} # of dynarmic, not that of the user
 # arm64e has the tests of arm64, linked for arm64e: under Unicorn with checked signatures.
@@ -34,7 +39,7 @@ MODE_OPT="${NATIVE_OPT:-$EMULATOR} --clean-env"
 GREEN_OPT=; [ $REAL = 1 ] || GREEN_OPT=" --env GREEN=1"
 RUN_OPT="$MODE_OPT --timeout 60"   # a later --timeout replaces this one
 RUN_ARGS=   # the arguments of the program in objc_cf_check
-OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$MACHO_RUN_ARCH$NSUF}; mkdir -p "$OUT"
+OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$MACHO_RUN_ARCH$NSUF}; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd) || exit 1
 # The sources of the tests: the parts of the collections (selftest/*.split.*) and links to the other files there.
 TS=$OUT/src; "$B/tests/split-tests.sh" "$B/tests/selftest" "$TS" || exit 1
 # A static or non-PIE i386 program starts at 0x1000, below vm.mmap_min_addr of most x86_64 hosts (65536): the native
@@ -950,7 +955,7 @@ TABLE=$(echo "$TABLE" | sed "s/@CPUFEATURES@/$CPUFEATURES/")
 PWLINE=$(awk -F: -v u="$(id -ru)" '$3 == u { print; exit }' /etc/passwd 2>/dev/null)
 GRNAME=$(awk -F: -v g="$(id -rg)" '$3 == g { print $1; exit }' /etc/group 2>/dev/null)
 IFS=: read -r PWNAME _ _ _ _ PWDIR PWSHELL <<< "${PWLINE:--::::-:-}"
-TABLE=$(echo "$TABLE" | sed "s|@PWNAME@|${PWNAME:--}|; s|@PWDIR@|${PWDIR:--}|; s|@PWSHELL@|${PWSHELL:--}|; s|@GRNAME@|${GRNAME:--}|; s|@OUT@|$OUT|g")
+TABLE=$(echo "$TABLE" | sed "s|@PWNAME@|${PWNAME:--}|; s|@PWDIR@|${PWDIR:--}|; s|@PWSHELL@|${PWSHELL:--}|; s|@GRNAME@|${GRNAME:--}|")
 # glob, fts, removefile, ACLs and filesec_t, creat and renamex_np (libc/file/glob.c, fts.c, removefile.c, acl.c,
 # filesec.c, rename-clone.c).
 TABLE="$TABLE
@@ -990,28 +995,97 @@ fi
 [ $MACHO_RUN_ARCH = arm64e ] && TABLE=$(echo "$TABLE" | grep -vE '^(mb-classes|mb-codesets|iconv-map) ')
 # MACHO_RUN_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. MACHO_RUN_REPEAT=N runs each
 # of them N times (MACHO_RUN_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
-# when its exit code is not one the table accepts.
-stress() { # id mode want opts
-  local id=$1 mode=$2 want=$3 opts=$4 i j=0 bad=0 rc w ok
+# when its exit code or its output is not one the table accepts.
+
+# A directory for this run of a program, in $1, with a copy of the program under its name. The program runs there, so
+# that the files that it creates next to itself or in the current directory are its own.
+run_dir() { # dir program
+  mkdir "$1" && cp "$2" "$1/" && return
+  echo "FAIL ${2##*/}: cannot set up $1"
+  return 1
+}
+# run_program <dir> <program name> <opts> <out> <err>: the exit status is in rc. Fails if the output cannot be written
+# (the status of the redirection could pass for an expected one).
+run_program() {
+  local dir=$1 name=$2 opts=${3//@OUT@/$1} out=$4 err=$5
+  if ! { : > "$out" && : > "$err"; } 2> /dev/null; then
+    echo "FAIL $name: cannot write $out or $err"
+    return 1
+  fi
+  ( cd "$dir" || exit 125; exec "$MACHO_RUN_LOADER" $RUN_OPT $opts "$dir/$name" arg1 ) > "$out" 2> "$err"
+  rc=$?
+}
+# verify <id> <mode> <name> <want> <opts> <out> <err>: whether the run that ended with status rc is what the table
+# accepts. Prints why not, and the limits of the run.
+verify() {
+  local id=$1 mode=$2 name=$3 want=$4 opts=$5 out=$6 err=$7 ok=0 w
+  for w in $want; do
+    if [[ $w == *~* ]]; then
+      [ "$rc" = "${w%~*}" ] && ok=1
+      if [ "$rc" = "${w#*~}" ]; then echo "limit $id $mode: not detected (Unicorn does not fault)"; ok=1; fi
+    else
+      [ "$rc" = "$w" ] && ok=1
+    fi
+  done
+  [ $ok = 1 ] || return 1
+  if [ $id = thr-malloc ]; then   # every line of every thread arrived whole
+    local r=2000 lines; [[ $opts =~ ROUNDS=([0-9]+) ]] && r=${BASH_REMATCH[1]}
+    lines=$((8 * ((r + 99) / 100)))
+    if [ "$(grep -cE '^thread [1-8] line [0-9]+ ok$' "$out")" != $lines ] || [ $(wc -l < "$out") != $lines ]; then
+      echo "  output of $id is not $lines whole lines"; return 1
+    fi
+  fi
+  local exp=$TS/$name.expected   # the output of the program on a Mac; .expected32 for 32-bit long
+  case $MACHO_RUN_ARCH in armv6|armv7|armv7s|armv7k|arm64_32|i386) [ -f "$exp"32 ] && exp=$exp"32";; esac
+  # "limit: ..." as the first line: the host lacks a feature, and the program has checked what it can.
+  if [ -f "$exp" ] && [[ $(head -n 1 "$out") == "limit: "* ]]; then
+    echo "limit $id $mode: $(head -n 1 "$out" | cut -c8-)"; exp=
+  fi
+  if [ -f "$exp" ] && ! diff -q "$exp" "$out" >/dev/null; then
+    echo "  output differs from ${exp##*/}:"; diff "$exp" "$out" | head; return 1
+  fi
+  if [ $id = os-log ] && [ -s "$err" ]; then echo "  os-log wrote to stderr:"; head -3 "$err"; return 1; fi
+  if [ $id = locale-wide ]; then
+    if [ -s "$OUT/locale-wide.host.out" ] && ! grep -q '^no en_US.UTF-8' "$OUT/locale-wide.host.out"; then
+      if ! diff -q "$OUT/locale-wide.host.out" "$out" >/dev/null; then
+        echo "  output differs from the host:"; diff "$OUT/locale-wide.host.out" "$out" | head; return 1
+      fi
+    else echo "limit $id $mode: not compared, the host has no en_US.UTF-8 locale"; fi
+  fi
+  if [ $id = print ] && ! diff -q "$OUT/print.host.out" "$out" >/dev/null; then
+    echo "  output differs:"; diff "$OUT/print.host.out" "$out" | head; return 1
+  fi
+}
+stress() { # id mode name want opts
+  local id=$1 mode=$2 name=$3 want=$4 opts=$5 i j=0 bad=0 rc s said dir
+  dir=$(mktemp -d "$RUN/stress.XXXXXX") || { fail=$((fail+1)); return; }
   for i in $(seq 1 "$MACHO_RUN_REPEAT"); do
-    ( "$MACHO_RUN_LOADER" $RUN_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.s$i.out" 2> "$OUT/$id$mode.s$i.err"
-      echo $? > "$OUT/$id$mode.s$i.rc" ) &
+    s=$OUT/$id$mode.s$i
+    # A background job ignores INT and QUIT and reads /dev/null; the program must get neither of that.
+    ( trap - INT QUIT
+      run_dir "$dir/$i" "$OUT/$id$mode" && run_program "$dir/$i" "$id$mode" "$opts" "$s.out" "$s.err" || exit
+      echo $rc > "$dir/$i.rc" ) <&0 &
     j=$((j+1)); [ $j -ge "${MACHO_RUN_JOBS:-6}" ] && { wait -n; j=$((j-1)); }
   done
   wait
   for i in $(seq 1 "$MACHO_RUN_REPEAT"); do
-    rc=$(cat "$OUT/$id$mode.s$i.rc" 2>/dev/null); ok=0
-    for w in $want; do [ "$rc" = "${w#*~}" ] || [ "$rc" = "${w%~*}" ] && ok=1; done
-    if [ $ok = 1 ]; then rm -f "$OUT/$id$mode.s$i".*
-    else bad=$((bad+1)); echo "FAIL $id $mode run $i: exit $rc: $(tail -1 "$OUT/$id$mode.s$i.err")"; fi
+    s=$OUT/$id$mode.s$i; rc=$(cat "$dir/$i.rc" 2>/dev/null)
+    if said=$(verify "$id" "$mode" "$name" "$want" "$opts" "$s.out" "$s.err"); then
+      [ $i != 1 ] || [ -z "$said" ] || echo "$said"
+      rm -rf "${s:?}".out "${s:?}".err "${dir:?}/${i:?}" "${dir:?}/${i:?}".rc
+    else
+      [ -z "$said" ] || echo "$said"
+      bad=$((bad+1)); echo "FAIL $id $mode run $i: exit $rc: $(tail -1 "$s.err")"
+    fi
   done
+  rmdir "$dir" 2> /dev/null
   [ $bad = 0 ] && echo "stress $id $mode: $MACHO_RUN_REPEAT runs ok" || fail=$((fail+1))
 }
 fail=0; n=0
 MODES='-marm -mthumb'; [ $MACHO_RUN_ARCH = armv6 ] && MODES=-marm
 [ $KIND = arm64 ] || [ $KIND = arm64_32 ] || [ $KIND = x86_64 ] || [ $KIND = i386 ] && MODES=none
 check() { # id mode
-  local id=$1 mode=$2 want opts line name src modeflags=$2
+  local id=$1 mode=$2 want opts line name src modeflags=$2 built=1
   [ "$mode" = none ] && modeflags=
   line=$(echo "$TABLE" | grep "^$id ")
   name=$(echo "$line" | awk '{print $2}'); src=$TS/$name.c
@@ -1029,47 +1103,17 @@ check() { # id mode
   # A program of an earlier run must not run when this source no longer builds.
   [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || rm -f "$OUT/$id$mode" "$OUT/$id$mode.o"
   "${tenv[@]}" "$CLANG_REF" -O2 $modeflags $cflags -c "$src" -o "$OUT/$id$mode.o" 2> "$OUT/$id$mode.cc.log" \
-    && "${tenv[@]}" "$LINK_STATIC" -o "$OUT/$id$mode" "$OUT/$id$mode.o" "${heap[@]}" 2> "$OUT/$id$mode.ld.log"
-  if [ ! -x "$OUT/$id$mode" ]; then echo "FAIL $id $mode: does not build"; fail=$((fail+1)); return; fi
-  if [ "${MACHO_RUN_REPEAT:-1}" -gt 1 ]; then n=$((n+1)); stress "$id" "$mode" "$want" "$opts"; return; fi
-  "$MACHO_RUN_LOADER" $RUN_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.out" 2> "$OUT/$id$mode.err"
-  local rc=$? ok=0 w
-  for w in $want; do
-    if [[ $w == *~* ]]; then
-      [ "$rc" = "${w%~*}" ] && ok=1
-      if [ "$rc" = "${w#*~}" ]; then echo "limit $id $mode: not detected (Unicorn does not fault)"; ok=1; fi
-    else
-      [ "$rc" = "$w" ] && ok=1
-    fi
-  done
-  if [ $ok = 1 ] && [ $id = thr-malloc ]; then   # every line of every thread arrived whole
-    local r=2000 want; [[ $opts =~ ROUNDS=([0-9]+) ]] && r=${BASH_REMATCH[1]}
-    want=$((8 * ((r + 99) / 100)))
-    if [ "$(grep -cE '^thread [1-8] line [0-9]+ ok$' "$OUT/$id$mode.out")" != $want ] || [ $(wc -l < "$OUT/$id$mode.out") != $want ]; then
-      ok=0; echo "  output of $id is not $want whole lines"
-    fi
-  fi
-  local exp=$TS/$name.expected   # the output of the program on a Mac; .expected32 for 32-bit long
-  case $MACHO_RUN_ARCH in armv6|armv7|armv7s|armv7k|arm64_32|i386) [ -f "$exp"32 ] && exp=$exp"32";; esac
-  # "limit: ..." as the first line: the host lacks a feature, and the program has checked what it can.
-  if [ $ok = 1 ] && [ -f "$exp" ] && [[ $(head -n 1 "$OUT/$id$mode.out") == "limit: "* ]]; then
-    echo "limit $id $mode: $(head -n 1 "$OUT/$id$mode.out" | cut -c8-)"; exp=
-  fi
-  if [ $ok = 1 ] && [ -f "$exp" ]; then
-    if ! diff -q "$exp" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from ${exp##*/}:"; diff "$exp" "$OUT/$id$mode.out" | head; fi
-  fi
-  if [ $ok = 1 ] && [ $id = os-log ] && [ -s "$OUT/$id$mode.err" ]; then ok=0; echo "  os-log wrote to stderr:"; head -3 "$OUT/$id$mode.err"; fi
-  if [ $ok = 1 ] && [ $id = locale-wide ]; then
-    if [ -s "$OUT/locale-wide.host.out" ] && ! grep -q '^no en_US.UTF-8' "$OUT/locale-wide.host.out"; then
-      if ! diff -q "$OUT/locale-wide.host.out" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from the host:"; diff "$OUT/locale-wide.host.out" "$OUT/$id$mode.out" | head; fi
-    else echo "limit $id $mode: not compared, the host has no en_US.UTF-8 locale"; fi
-  fi
-  if [ $ok = 1 ] && [ $id = print ]; then
-    if ! diff -q "$OUT/print.host.out" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs:"; diff "$OUT/print.host.out" "$OUT/$id$mode.out" | head; fi
-  fi
+    && "${tenv[@]}" "$LINK_STATIC" -o "$OUT/$id$mode" "$OUT/$id$mode.o" "${heap[@]}" 2> "$OUT/$id$mode.ld.log" || built=0
+  [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || built=1   # nothing is built
+  if [ $built = 0 ] || [ ! -x "$OUT/$id$mode" ]; then echo "FAIL $id $mode: does not build"; fail=$((fail+1)); return; fi
+  if [ "${MACHO_RUN_REPEAT:-1}" -gt 1 ]; then n=$((n+1)); stress "$id" "$mode" "$name" "$want" "$opts"; return; fi
+  local dir=$RUN/$id$mode out=$OUT/$id$mode.out err=$OUT/$id$mode.err rc
   n=$((n+1))
-  if [ $ok = 1 ]; then [ "$VERBOSE" = 1 ] && echo "ok   $id $mode (exit $rc): $(tail -1 "$OUT/$id$mode.err")"
-  else echo "FAIL $id $mode: exit $rc, expected $want: $(tail -1 "$OUT/$id$mode.err")"; fail=$((fail+1)); fi
+  run_dir "$dir" "$OUT/$id$mode" && run_program "$dir" "$id$mode" "$opts" "$out" "$err" || { fail=$((fail+1)); return; }
+  if verify "$id" "$mode" "$name" "$want" "$opts" "$out" "$err"; then
+    [ "$VERBOSE" = 1 ] && echo "ok   $id $mode (exit $rc): $(tail -1 "$err")"
+    rm -rf "${dir:?}"
+  else echo "FAIL $id $mode: exit $rc, expected $want: $(tail -1 "$err")"; fail=$((fail+1)); fi
 }
 # The instructions that --native replaces (native-runner/patch-aarch64.c), only in dyld-linked programs, and the switch
 # MACHO_RUN_PATCH. The programs that the table runs as static ones, and dylibs that take turns at an address.
@@ -1213,7 +1257,10 @@ fat_ready() {
   [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || why=$("$B/tests/have-runtime.sh" "$@") || { echo "limit $name: skipped, $why"; return 1; }
 }
 [ "$1" = -v ] && VERBOSE=1
+# Of this run: the directories of the programs. Those of failed runs stay.
+RUN=$(mktemp -d "$OUT/run.XXXXXX") || exit 1
 # Reference output of print.c from the host compiler.
+rm -f "$OUT/print.host.out" "$OUT/locale-wide.host.out"
 ${HOSTCC:-cc} -w -o "$OUT/print.host" "$TS/print.c" && env -i "$OUT/print.host" arg1 > "$OUT/print.host.out"
 # Reference output of locale-wide.c from the host's C library (empty without a host compiler or locale).
 ${HOSTCC:-cc} -w -o "$OUT/locale-wide.host" "$TS/locale-wide.c" 2>/dev/null && env -i "$OUT/locale-wide.host" > "$OUT/locale-wide.host.out" 2>/dev/null
@@ -1912,6 +1959,7 @@ for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$MACHO_RUN_ONLY" ] && ! [[ $id =~ $MACHO_RUN_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
 done
+rmdir "$RUN" 2> /dev/null
 if [ -z "$MACHO_RUN_ONLY" ] || [[ fork-symbols =~ $MACHO_RUN_ONLY ]]; then fork_symbols_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ exec-e2big =~ $MACHO_RUN_ONLY ]]; then exec_stack_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ mem-backings =~ $MACHO_RUN_ONLY ]]; then backings_check; fi
