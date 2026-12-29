@@ -38,12 +38,13 @@
 namespace resources {
 
 enum CatalogSetType {
-  SET_COLOR,      // .colorset
-  SET_IMAGE,      // .imageset
-  SET_APP_ICON,   // .appiconset
-  SET_DATA,       // .dataset
-  SET_ICONSET,    // .iconset, which has no Contents.json
-  SET_UNSUPPORTED // anything else; it has no entries
+  SET_COLOR,         // .colorset
+  SET_IMAGE,         // .imageset
+  SET_APP_ICON,      // .appiconset
+  SET_DATA,          // .dataset
+  SET_ICONSET,       // .iconset, which has no Contents.json
+  SET_STICKERS_ICON, // .stickersiconset, the icon of an iMessage app
+  SET_UNSUPPORTED    // anything else; it has no entries
 };
 
 enum CatalogProblemClass {

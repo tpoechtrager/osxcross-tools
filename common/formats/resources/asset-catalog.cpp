@@ -48,6 +48,8 @@ const char *getTypeName(CatalogSetType type) {
     return "data set";
   case SET_ICONSET:
     return "icon set";
+  case SET_STICKERS_ICON:
+    return "stickers icon set";
   case SET_UNSUPPORTED:
     break;
   }
@@ -70,6 +72,9 @@ CatalogSetType getSetType(const std::string &suffix) {
 
   if (suffix == "iconset")
     return SET_ICONSET;
+
+  if (suffix == "stickersiconset")
+    return SET_STICKERS_ICON;
 
   return SET_UNSUPPORTED;
 }
@@ -579,7 +584,9 @@ void parseEntry(Reporter &reporter, const json::Value &value,
     }
   }
 
-  if (type == SET_IMAGE || type == SET_APP_ICON) {
+  const bool icon = type == SET_APP_ICON || type == SET_STICKERS_ICON;
+
+  if (type == SET_IMAGE || icon) {
     std::string scale;
     members.takeChoice("scale", scale, {"1x", "2x", "3x"});
 
@@ -598,7 +605,7 @@ void parseEntry(Reporter &reporter, const json::Value &value,
     }
   }
 
-  if (type == SET_APP_ICON) {
+  if (icon) {
     members.takeChoice("platform", entry.platform, {"ios", "watchos"});
     members.takeString("role", entry.role);
     const json::Value *size = members.take("size", json::Value::STRING);
