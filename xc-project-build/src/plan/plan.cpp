@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 
+#include "common/base/json/json.h"
 #include "common/base/platform/platform.h"
 #include "common/base/platform/process.h"
 #include "common/base/plist/openstep.h"
@@ -185,29 +186,6 @@ std::vector<std::string> getSearchPaths(const settings::Table &table,
 }
 
 namespace {
-
-// A JSON string: quotes, backslashes and control characters escaped.
-std::string toJSONString(const std::string &text) {
-  static const char Hex[] = "0123456789abcdef";
-  std::string out = "\"";
-
-  for (char c : text) {
-    const unsigned char byte = static_cast<unsigned char>(c);
-
-    if (c == '"' || c == '\\') {
-      out += '\\';
-      out += c;
-    } else if (byte < 0x20) {
-      out += "\\u00";
-      out += Hex[byte >> 4];
-      out += Hex[byte & 15];
-    } else {
-      out += c;
-    }
-  }
-
-  return out + "\"";
-}
 
 void append(std::vector<std::string> &to,
             const std::vector<std::string> &items) {
@@ -715,29 +693,37 @@ struct Planner {
             std::make_pair(util::getBaseName(header.first), header.second));
     }
 
-    std::string content = "{\"case-sensitive\":\"false\",\"roots\":[";
+    plist::Value directories = plist::makeArray();
 
-    for (auto root = roots.begin(); root != roots.end(); ++root) {
-      std::sort(root->second.begin(), root->second.end());
-      content += std::string(root == roots.begin() ? "" : ",") +
-                 "{\"contents\":[";
+    for (auto &root : roots) {
+      std::sort(root.second.begin(), root.second.end());
+      plist::Value contents = plist::makeArray();
 
-      for (size_t i = 0; i < root->second.size(); ++i)
-        content += std::string(i ? "," : "") + "{\"external-contents\":" +
-                   toJSONString(root->second[i].second) +
-                   ",\"name\":" + toJSONString(root->second[i].first) +
-                   ",\"type\":\"file\"}";
+      for (const auto &header : root.second) {
+        plist::Value file = plist::makeDict();
+        file.set("external-contents", plist::makeString(header.second));
+        file.set("name", plist::makeString(header.first));
+        file.set("type", plist::makeString("file"));
+        contents.append(file);
+      }
 
-      content += "],\"name\":" + toJSONString(root->first) +
-                 ",\"type\":\"directory\"}";
+      plist::Value directory = plist::makeDict();
+      directory.set("contents", contents);
+      directory.set("name", plist::makeString(root.first));
+      directory.set("type", plist::makeString("directory"));
+      directories.append(directory);
     }
 
-    content += "],\"version\":0}";
+    plist::Value overlay = plist::makeDict();
+    overlay.set("case-sensitive", plist::makeString("false"));
+    overlay.set("roots", directories);
+    overlay.set("version", plist::makeInteger(0));
+
     Step &step =
         addStep("WriteAuxiliaryFile", getTitlePath(getOverlayPath()));
     step.global = true;
     step.dir = table.get("PROJECT_FILE_PATH");
-    step.content = content;
+    step.content = json::writeCompact(overlay);
     step.outputs = {getOverlayPath()};
   }
 

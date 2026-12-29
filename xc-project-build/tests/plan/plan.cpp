@@ -1571,6 +1571,16 @@ TEST("the overlay maps the product headers of frameworks to the sources") {
                      overlay->title + " -iquote ");
 }
 
+TEST("the overlay of a project without product headers has no roots") {
+  Planned p;
+  makePlan("tool", "tool", {}, p);
+  const plan::Step *overlay = findStep(p.steps, "WriteAuxiliaryFile",
+                                       "/all-product-headers.yaml");
+  REQUIRE(overlay);
+  CHECK_EQ(overlay->content,
+           "{\"case-sensitive\":\"false\",\"roots\":[],\"version\":0}");
+}
+
 TEST("without a module in the project, there is no overlay in the flags") {
   // As in Apple's log of multi-target, which has a framework without
   // DEFINES_MODULE.
