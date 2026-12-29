@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "common/base/util/file.h"
 #include "harness/program.h"
 #include "harness/toolchain.h"
 #include "test-framework/files.h"
@@ -92,7 +93,7 @@ TEST("the CLANG_ANALYZER settings change the checkers") {
         "-analyzer-disable-checker -Xclang nullability ",
         "silence-checkers=core.NullDereference;core.DivideZero",
         "-analyzer-checker -Xclang security.insecureAPI.rand ",
-        "-analyzer-checker -Xclang alpha.One -DOTHER "}) {
+        "-analyzer-checker -Xclang alpha.One -Xclang -DOTHER "}) {
     ut::Context context(part);
     CHECK_CONTAINS(log, part);
   }
@@ -102,4 +103,74 @@ TEST("the CLANG_ANALYZER settings change the checkers") {
   CHECK_CONTAINS(log, "-o " + dir +
                           "/results/StaticAnalyzer/tool/tool/normal/arm64/"
                           "main.plist");
+}
+
+TEST("the arguments of the analyzer settings are in Xcode's order") {
+  const std::string dir = harness::copyProject("tool");
+  const ut::RunResult r =
+      run({"-target", "tool", "CODE_SIGNING_ALLOWED=NO", "analyze",
+           "CLANG_ANALYZER_SECURITY_BUFFER_OVERFLOW_EXPERIMENTAL=YES",
+           "CLANG_ANALYZER_MIG_CONVENTIONS=NO", "CLANG_ANALYZER_GCD=NO",
+           "CLANG_ANALYZER_OTHER_FLAGS=-DA -DB",
+           "CLANG_ANALYZER_DIVIDE_BY_ZERO=NO",
+           "CLANG_ANALYZER_MALLOC=NO",
+           "CLANG_ANALYZER_MEMORY_MANAGEMENT=YES",
+           "CLANG_ANALYZER_DEFINES=-DONE -DTWO"},
+          dir);
+  CHECK_EQ(r.exitCode, 0);
+
+  const std::string log = harness::readToolLog("clang");
+  CHECK_CONTAINS(log, "-DONE -DTWO -Xclang -analyzer-output=");
+  CHECK_CONTAINS(log, "-Xclang osx.API -Xclang -analyzer-config -Xclang "
+                      "silence-checkers=.;core.DivideZero ");
+  CHECK_CONTAINS(log, "security.ArrayBound -Xclang -DA -Xclang -DB ");
+  CHECK(log.find("osx.API") < log.find("osx.MIG"));
+  CHECK_NOT_CONTAINS(log, "unix.Malloc");
+  CHECK_NOT_CONTAINS(log, "__clang_analyzer__");
+}
+
+TEST("CLANG_ANALYZER_EXEC names the program of the analyzer") {
+  const std::string dir = harness::copyProject("tool");
+  const ut::RunResult r =
+      run({"-target", "tool", "CODE_SIGNING_ALLOWED=NO", "analyze",
+           "CLANG_ANALYZER_EXEC=/nonexistent/analyzer"},
+          dir);
+  CHECK_EQ(r.exitCode, 65);
+  CHECK_CONTAINS(r.out, "/nonexistent/analyzer");
+}
+
+TEST("the analyzer mode of the analyze action") {
+  const struct {
+    const char *setting;
+    const char *kind;
+  } cases[] = {
+      {"CLANG_STATIC_ANALYZER_MODE_ON_ANALYZE_ACTION=shallow",
+       "AnalyzeShallow "},
+      {"CLANG_STATIC_ANALYZER_MODE=shallow", "AnalyzeShallow "},
+  };
+
+  for (const auto &row : cases) {
+    ut::Context context(row.setting);
+    const std::string dir = harness::copyProject("tool");
+    const ut::RunResult r = run({"-target", "tool", "CODE_SIGNING_ALLOWED=NO",
+                                 "analyze", row.setting},
+                                dir);
+    CHECK_EQ(r.exitCode, 0);
+    CHECK_CONTAINS(r.out, row.kind);
+    REQUIRE(util::removeTree(dir));
+  }
+
+  // The setting of the project is the one of a build.
+  const std::string dir = harness::copyProject("tool");
+  const std::string file = dir + "/tool.xcodeproj/project.pbxproj";
+  std::string project;
+  REQUIRE(ut::readFile(file, project));
+  const size_t settings = project.find("buildSettings = {");
+  REQUIRE(settings != std::string::npos);
+  project.insert(settings + 17, " CLANG_STATIC_ANALYZER_MODE = shallow; ");
+  REQUIRE(ut::writeFile(file, project));
+  const ut::RunResult r = run(
+      {"-target", "tool", "CODE_SIGNING_ALLOWED=NO", "analyze"}, dir);
+  CHECK_EQ(r.exitCode, 0);
+  CHECK_CONTAINS(r.out, "Analyze " + dir);
 }

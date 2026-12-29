@@ -1304,8 +1304,8 @@ struct Planner {
 
     if (isAnalyzed(archTable, source.language))
       // A copy: the step moves when the next one is added.
-      analyze(source, arch, arguments, std::vector<std::string>(step.inputs),
-              getStem(object));
+      analyze(source, arch, arguments, compiler.command.size(),
+              std::vector<std::string>(step.inputs), getStem(object));
   }
 
   std::string getBridgingHeader(const settings::Table &archTable) const {
@@ -1441,11 +1441,27 @@ struct Planner {
   }
 
   // The step of the static analyzer for a file that is compiled with
-  // 'command'. Its result is a property list; warnings are printed.
+  // 'command', whose first 'programs' words name the compiler. Its result is
+  // a property list; warnings are printed.
   void analyze(const Source &source, const std::string &arch,
-               std::vector<std::string> command,
+               std::vector<std::string> command, size_t programs,
                std::vector<std::string> inputs,
                const std::string &name) {
+    // CLANG_ANALYZER_EXEC names another program than the compiler's.
+    const std::string exec = table.get("CLANG_ANALYZER_EXEC");
+
+    if (!exec.empty() && exec != "clang") {
+      const Program analyzer =
+          getProgram(table, "CLANG_ANALYZER_EXEC", "clang");
+      command.erase(command.begin(),
+                    command.begin() + static_cast<long>(programs));
+      command.insert(command.begin(), analyzer.command.begin(),
+                     analyzer.command.end());
+
+      if (!analyzer.file.empty())
+        inputs.push_back(analyzer.file);
+    }
+
     const std::string base = table.get("CLANG_ANALYZER_OUTPUT_DIR");
     const std::string dir = util::joinPath(
         base.empty() ? table.get("TARGET_TEMP_DIR") : getSourcePath(base),

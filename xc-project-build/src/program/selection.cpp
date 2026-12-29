@@ -298,8 +298,13 @@ bool selectTargets(const Options &options,
     request.action = "build";
     request.overrides.push_back(
         std::make_pair("RUN_CLANG_STATIC_ANALYZER", "YES"));
-    request.overrides.push_back(
-        std::make_pair("CLANG_STATIC_ANALYZER_MODE", "deep"));
+    // The mode of this action replaces the one of the project, but not the
+    // one of the command line.
+    request.overrides.insert(
+        request.overrides.begin(),
+        std::make_pair(
+            "CLANG_STATIC_ANALYZER_MODE",
+            "$(CLANG_STATIC_ANALYZER_MODE_ON_ANALYZE_ACTION:default=deep)"));
   }
 
   // The build finds an SDK that -sdk gives as a path by its path, not by

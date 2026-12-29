@@ -160,7 +160,7 @@ Each platform needs its SDK, which `xcrun` must find.
 | `CC`, `CPLUSPLUS`, `LD`, `LDPLUSPLUS`, `LIBTOOL` | ✅ | |
 | `ENABLE_DEBUG_DYLIB` | ❌ | The executable is built as with `NO`, with a warning |
 | `TOOLCHAINS` | ❌ | The build runs the tools that `xcrun` finds, with a warning |
-| `CLANG_ANALYZER_*` | ⚠️ | The settings of the checkers, of the output and of the other flags.<br>`CLANG_ANALYZER_DEFINES`, `CLANG_ANALYZER_EXEC` and `CLANG_ANALYZER_SILENCE_CHECKERS*` have no effect. |
+| `CLANG_ANALYZER_*`, `CLANG_STATIC_ANALYZER_MODE*` | ✅ | |
 | `ASSETCATALOG_*` | ⚠️ | Only `ASSETCATALOG_COMPILER_APPICON_NAME`, and for asset symbols `ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS`, `..._GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`, `..._GENERATE_ASSET_SYMBOL_FRAMEWORKS` and `..._BUNDLE_IDENTIFIER` |
 | `ENABLE_ON_DEMAND_RESOURCES`, `MERGED_BINARY_TYPE` | ❌ | No effect |
 | `ENABLE_USER_SCRIPT_SANDBOXING` | ❌ | Scripts run without a sandbox |
