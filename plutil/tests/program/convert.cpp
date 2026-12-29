@@ -111,6 +111,12 @@ TEST("plutil: -lint") {
                    "\xe2\x80\x9d couldn\xe2\x80\x99t be opened.)\n");
 }
 
+TEST("plutil: -p takes no -o") {
+  const std::string file = write("a", wrap("<true/>"));
+  checkFailure({"-p", "-o", path("o"), file}, "-o is not used with -p.\n");
+  CHECK(!ut::pathExists(path("o")));
+}
+
 TEST("plutil: -p") {
   const std::string file = write("f.plist", wrap(Sample));
   CHECK_EQ(output({"-p", file}),

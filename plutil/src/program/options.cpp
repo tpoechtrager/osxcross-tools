@@ -194,6 +194,11 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     return false;
   }
 
+  if (options.command == PRINT && options.hasOutput) {
+    error = "-o is not used with -p.";
+    return false;
+  }
+
   return true;
 }
 
