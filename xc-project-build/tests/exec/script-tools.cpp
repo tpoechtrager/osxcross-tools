@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include <cstdio>
+
 #include <unistd.h>
 
 #include "common/base/platform/platform.h"
@@ -278,3 +280,67 @@ TEST("writing the programs does not touch other files") {
   CHECK(util::isSymlink(tools + "/sed." + std::to_string(getpid())));
   CHECK(util::isExecutable(tools + "/sed"));
 }
+
+#ifndef __APPLE__
+TEST("the tools are those next to the program, then those in PATH") {
+  const std::string own = ut::tmpDir() + "/own";
+  const std::string bin = ut::tmpDir() + "/bin";
+  const std::string links = ut::tmpDir() + "/links";
+
+  for (const std::string &file :
+       {own + "/plutil", bin + "/plutil", bin + "/PlistBuddy",
+        links + "/PlistBuddy"})
+    REQUIRE(ut::writeFile(file, "#!/bin/sh\necho " + file + "\n", 0755));
+
+  // The links of an outer build are skipped, and relative entries.
+  REQUIRE(ut::writeFile(links + "/.xc-project-build-tools", ""));
+  const ut::ScopedEnv cache("XDG_CACHE_HOME",
+                            (ut::tmpDir() + "/cache").c_str());
+  const ut::ScopedEnv path("PATH",
+                           ("relative:" + links + ":" + bin).c_str());
+  const plan::ScriptTools tools =
+      exec::findScriptTools(own + "/xc-project-build");
+  REQUIRE(tools.tools.size() == 2);
+  CHECK_EQ(tools.tools[0].name, "plutil");
+  CHECK_EQ(tools.tools[0].path, own + "/plutil");
+  CHECK_EQ(tools.tools[1].name, "PlistBuddy");
+  CHECK_EQ(tools.tools[1].path, bin + "/PlistBuddy");
+  CHECK_CONTAINS(tools.directory,
+                 "/cache/xc-project-build/script-tools/");
+}
+
+TEST("scripts find the tools, and the signature follows them") {
+  const std::string bin = ut::tmpDir() + "/bin";
+  REQUIRE(ut::writeFile(bin + "/plutil", "#!/bin/sh\necho first\n", 0755));
+  const ut::ScopedEnv cache("XDG_CACHE_HOME",
+                            (ut::tmpDir() + "/cache").c_str());
+  const ut::ScopedEnv path("PATH", (bin + ":/usr/bin:/bin").c_str());
+  const std::string program = ut::tmpDir() + "/own/xc-project-build";
+  const plan::ScriptTools tools = exec::findScriptTools(program);
+  REQUIRE(!tools.tools.empty());
+
+  // A PATH that the environment has stays behind the tools.
+  std::vector<std::string> environment = {"PATH=/x:/usr/bin:/bin"};
+  exec::addScriptTools(environment, tools);
+  REQUIRE(environment.size() == 1);
+  CHECK_EQ(environment[0],
+           "PATH=" + tools.directory + ":/x:/usr/bin:/bin");
+  const ut::RunResult r =
+      ut::runProcess({"/bin/sh", "-c", "plutil"}, environment);
+  CHECK_EQ(r.out, "first\n");
+
+  const std::string signature = exec::getScriptToolsSignature(tools);
+  CHECK_EQ(exec::getScriptToolsSignature(exec::findScriptTools(program)),
+           signature);
+
+  // Replaced at the same path, then removed.
+  REQUIRE(ut::writeFile(bin + "/new", "#!/bin/sh\necho second\n", 0755));
+  REQUIRE(rename((bin + "/new").c_str(), (bin + "/plutil").c_str()) == 0);
+  const std::string replaced =
+      exec::getScriptToolsSignature(exec::findScriptTools(program));
+  CHECK(replaced != signature);
+  REQUIRE(platform::removeFile(bin + "/plutil"));
+  CHECK(exec::getScriptToolsSignature(exec::findScriptTools(program)) !=
+        replaced);
+}
+#endif

@@ -124,3 +124,25 @@ TEST("a script runs again when the programs for it change") {
                      "RuleScriptExecution");
 }
 #endif
+
+#ifndef __APPLE__
+TEST("a script finds plutil and PlistBuddy of these tools") {
+  const std::string dir = harness::copyProject("names");
+  const std::string bin = ut::tmpDir() + "/tools";
+
+  for (const char *name : {"/plutil", "/PlistBuddy"})
+    REQUIRE(ut::writeFile(bin + name, "#!/bin/sh\necho ours\n", 0755));
+
+  edit(dir + "/names.xcodeproj/project.pbxproj", "shellScript = \"echo",
+       "shellScript = \"{ plutil; PlistBuddy; } > "
+       "\\\"$SRCROOT/used\\\"\\necho");
+  const std::string fake = harness::makeFakeToolchain();
+  const ut::RunResult r = harness::runProgram(
+      {"-alltargets", "CODE_SIGNING_ALLOWED=NO"}, dir,
+      {"PATH=" + fake + ":" + bin + ":/usr/bin:/bin"});
+  CHECK_EQ(r.exitCode, 0);
+  std::string content;
+  CHECK(ut::readFile(dir + "/used", content));
+  CHECK_EQ(content, "ours\nours\n");
+}
+#endif

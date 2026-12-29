@@ -32,6 +32,8 @@
 #include <utility>
 #include <vector>
 
+#include "plan/script-tools.h"
+
 namespace program {
 
 struct Options {
@@ -101,6 +103,8 @@ struct Options {
   bool license;
   std::string licenseAction; // the argument after -license, or empty
   int jobs;
+  // Not an option: the tools that scripts get, set by the program.
+  plan::ScriptTools scriptTools;
 };
 
 // Reads the arguments after the program name. On an error, returns false

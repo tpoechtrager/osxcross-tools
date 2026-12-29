@@ -18,7 +18,11 @@
 #include "common/base/platform/platform.h"
 #include "common/base/platform/process.h"
 #include "common/base/util/file.h"
+#include "common/base/util/format.h"
 #include "common/base/util/output-file.h"
+#include "common/base/util/text.h"
+#include "common/crypto/md5.h"
+#include "plan/program.h"
 
 namespace exec {
 namespace {
@@ -201,8 +205,10 @@ bool needsSed() {
 
 // The directory of a set of programs; empty if it cannot be named. Each set
 // has its own, so that a host that shares the home directory with another one
-// does not find a program in it that it does not need.
-std::string getToolsDirectory(bool sed, bool ln) {
+// does not find a program in it that it does not need. The paths of the tools
+// are part of the name, so a link in it never has to change.
+std::string getToolsDirectory(bool sed, bool ln,
+                              const std::vector<plan::ScriptTool> &tools) {
   std::string cache;
 
   if (!platform::getEnvironment("XDG_CACHE_HOME", cache) || cache.empty() ||
@@ -220,13 +226,77 @@ std::string getToolsDirectory(bool sed, bool ln) {
   if (cache.find(':') != std::string::npos)
     return std::string();
 
+  std::string name = sed && ln ? "sed-ln" : sed ? "sed" : ln ? "ln" : "";
+
+  if (!tools.empty()) {
+    std::string paths;
+
+    for (const plan::ScriptTool &tool : tools)
+      paths += tool.name + '\0' + tool.path + '\0';
+
+    name += (name.empty() ? "tools-" : "-tools-") +
+            util::toHex(util::toBytes(crypto::md5(paths)));
+  }
+
   return util::joinPath(util::joinPath(cache, "xc-project-build/script-tools"),
-                        sed && ln ? "sed-ln" : sed ? "sed" : "ln");
+                        name);
+}
+
+// The tool next to the program, or in PATH; empty if there is none.
+std::string findTool(const std::string &name, const std::string &ownDir) {
+  const std::string own = util::joinPath(ownDir, name);
+  platform::FileInfo info;
+
+  if (platform::getFileInfo(own, /*followLinks=*/true, info) &&
+      info.type == platform::FILE_REGULAR && util::isExecutable(own))
+    return own;
+
+  return plan::findInPath(
+      name, [](const std::string &dir, const std::string &) {
+        platform::FileInfo marker;
+        // Not the links of an outer build.
+        return platform::isAbsolutePath(dir) &&
+               !platform::getFileInfo(util::joinPath(dir, Marker),
+                                      /*followLinks=*/true, marker);
+      });
 }
 
 } // unnamed namespace
 
-bool writeScriptTools(const std::string &dir, bool sed, bool ln) {
+plan::ScriptTools findScriptTools(const std::string &programPath) {
+  plan::ScriptTools result;
+#ifdef __APPLE__
+  static_cast<void>(programPath);
+#else
+  if (!platform::isAbsolutePath(programPath))
+    return result;
+
+  for (const char *name : {"plutil", "PlistBuddy"}) {
+    plan::ScriptTool tool;
+    tool.name = name;
+    tool.path = findTool(name, util::getDirName(programPath));
+    platform::FileInfo info;
+
+    if (tool.path.empty() ||
+        !platform::getFileInfo(tool.path, /*followLinks=*/true, info))
+      continue;
+
+    tool.identity = std::to_string(info.device) + ":" +
+                    std::to_string(info.file) + ":" +
+                    std::to_string(info.size) + ":" +
+                    std::to_string(info.modificationTime);
+    result.tools.push_back(tool);
+  }
+
+  if (!result.tools.empty())
+    result.directory = getToolsDirectory(NeedsSed && needsSed(), NeedsLn,
+                                         result.tools);
+#endif
+  return result;
+}
+
+bool writeScriptTools(const std::string &dir, bool sed, bool ln,
+                      const std::vector<plan::ScriptTool> &tools) {
   if (!util::makeDirectories(dir) ||
       !writeProgram(util::joinPath(dir, Marker), "", 0644))
     return false;
@@ -235,22 +305,39 @@ bool writeScriptTools(const std::string &dir, bool sed, bool ln) {
       !writeProgram(util::joinPath(dir, "sed"), getSedProgram(), 0755))
     return false;
 
-  return !ln || writeProgram(util::joinPath(dir, "ln"), getLnProgram(), 0755);
+  if (ln && !writeProgram(util::joinPath(dir, "ln"), getLnProgram(), 0755))
+    return false;
+
+  for (const plan::ScriptTool &tool : tools) {
+    const std::string link = util::joinPath(dir, tool.name);
+
+    // Not util::makeSymlink(), which removes a link that steps that run at the
+    // same time use.
+    if (!platform::makeSymlink(tool.path, link) && !util::isSymlink(link))
+      return false;
+  }
+
+  return true;
 }
 
-void addScriptTools(std::vector<std::string> &environment) {
-  if (!NeedsSed && !NeedsLn)
+void addScriptTools(std::vector<std::string> &environment,
+                    const plan::ScriptTools &tools) {
+  const bool sed = NeedsSed && needsSed();
+
+  if (!sed && !NeedsLn && tools.tools.empty())
     return;
 
-  const bool sed = needsSed();
+  const std::string dir = getToolsDirectory(sed, NeedsLn, tools.tools);
 
-  if (!sed && !NeedsLn)
+  if (dir.empty() || !writeScriptTools(dir, sed, NeedsLn, tools.tools))
     return;
 
-  const std::string dir = getToolsDirectory(sed, NeedsLn);
-
-  if (dir.empty() || !writeScriptTools(dir, sed, NeedsLn))
-    return;
+  for (std::string &entry : environment) {
+    if (util::startsWith(entry, "PATH=")) {
+      entry.insert(5, dir + ":");
+      return;
+    }
+  }
 
   std::string path;
 
@@ -260,15 +347,22 @@ void addScriptTools(std::vector<std::string> &environment) {
   environment.push_back("PATH=" + dir + ":" + path);
 }
 
-std::string getScriptToolsSignature() {
+std::string getScriptToolsSignature(const plan::ScriptTools &tools) {
   std::vector<std::string> environment;
-  addScriptTools(environment);
+  addScriptTools(environment, tools);
 
   if (environment.empty())
     return std::string();
 
-  return (needsSed() ? getSedProgram() : std::string()) +
-         (NeedsLn ? getLnProgram() : std::string());
+  std::string signature = (NeedsSed && needsSed() ? getSedProgram() : "");
+
+  if (NeedsLn)
+    signature += getLnProgram();
+
+  for (const plan::ScriptTool &tool : tools.tools)
+    signature += tool.name + "=" + tool.path + " " + tool.identity + "\n";
+
+  return signature;
 }
 
 } // namespace exec

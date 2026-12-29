@@ -39,6 +39,11 @@ The options are not translated if the script:
 - calls the program by its path, such as `/bin/ln -sfh`,
 - puts other directories in front of `PATH`, such as `PATH=/usr/bin:$PATH`, or clears it with `env -i`.
 
+Linux and BSD have no `plutil` or `PlistBuddy` of macOS. Scripts find [plutil](../../plutil/README.md) and  
+[PlistBuddy](../../PlistBuddy/README.md) of these tools by their names in the same way, if they are next to  
+`xc-project-build` or in `PATH`. Next to it wins, so that another program named `plutil`, such as the one of  
+a Swift toolchain, is not used.
+
 Other differences remain, for example `mktemp -t`. Also `sed -i .bak` with a space keeps the meaning  
 of your `sed`. Change the script, or put a program with the behavior of macOS into `PATH`.
 

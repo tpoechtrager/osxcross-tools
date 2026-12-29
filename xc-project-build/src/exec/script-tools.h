@@ -21,27 +21,43 @@
 //
 //   sed -i '' ...   -> sed -i ...    (Linux with GNU or busybox sed, OpenBSD)
 //   ln -h ...       -> ln -n ...     (Linux)
+//
+// Scripts also find the plutil and PlistBuddy of these tools there, as links.
+// macOS has its own.
 
 #include <string>
 #include <vector>
 
+#include "plan/script-tools.h"
+
 namespace exec {
 
-// Writes the programs into dir, and the marker file by which they recognize
-// such a directory and skip it in their search. Files that already have the
-// right content are left alone. False if a file cannot be written.
-bool writeScriptTools(const std::string &dir, bool sed, bool ln);
+// Looks for the tools next to the program at programPath, then in PATH. Ours
+// come first since other programs have these names, such as the plutil of the
+// Swift toolchain for Linux. None on macOS.
+plan::ScriptTools findScriptTools(const std::string &programPath);
+
+// Writes the programs and the links to the tools into dir, and the marker file
+// by which they recognize such a directory and skip it in their search. Files
+// that already have the right content are left alone. False if a file cannot
+// be written.
+bool writeScriptTools(
+    const std::string &dir, bool sed, bool ln,
+    const std::vector<plan::ScriptTool> &tools =
+        std::vector<plan::ScriptTool>());
 
 // Adds a PATH with the programs to the environment of a script. The directory
 // is below XDG_CACHE_HOME or ~/.cache, one for each set of programs, and
 // stays, since a script may record the path of a program, as configure does.
-// Adds nothing if the host needs no program or the directory cannot be
-// written.
-void addScriptTools(std::vector<std::string> &environment);
+// A PATH that the environment already has keeps its entries behind them. Adds
+// nothing if there is no program or the directory cannot be written.
+void addScriptTools(std::vector<std::string> &environment,
+                    const plan::ScriptTools &tools = plan::ScriptTools());
 
 // The programs that addScriptTools() gives a script, for the signature of a
 // step that runs one: it runs again if they change. Empty if it adds none.
-std::string getScriptToolsSignature();
+std::string getScriptToolsSignature(
+    const plan::ScriptTools &tools = plan::ScriptTools());
 
 } // namespace exec
 

@@ -450,7 +450,7 @@ bool startStep(const plan::Step &step, const Target &target,
     environment.push_back("PATH=" + step.external.searchPath);
 
   if (runsScript(step))
-    addScriptTools(environment);
+    addScriptTools(environment, options.scriptTools);
 
   if (platform::startProcess(command, step.dir, environment, process, error))
     return true;
@@ -1082,9 +1082,9 @@ private:
         step.kind == "ProcessInfoPlistFile")
       parts.push_back(getSettingsDigest(node.target));
 
-    // The sed and ln that the script gets in PATH.
+    // The programs that the script gets in PATH.
     if (runsScript(step)) {
-      const std::string tools = getScriptToolsSignature();
+      const std::string tools = getScriptToolsSignature(options.scriptTools);
 
       if (!tools.empty())
         parts.push_back(tools);

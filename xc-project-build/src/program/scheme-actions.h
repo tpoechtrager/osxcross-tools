@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 
+#include "plan/script-tools.h"
 #include "program/selection.h"
 #include "project/container.h"
 
@@ -35,6 +36,8 @@ struct SchemeActionOptions {
   bool quiet = false;
   // Only print the actions.
   bool dryRun = false;
+  // The tools that the scripts get in PATH.
+  plan::ScriptTools scriptTools;
 };
 
 // Runs the pre-actions, or with post the post-actions, of the scheme of the

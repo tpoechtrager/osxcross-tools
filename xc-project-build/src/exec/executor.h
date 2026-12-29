@@ -34,6 +34,7 @@
 
 #include "exec/build-directory.h"
 #include "plan/plan.h"
+#include "plan/script-tools.h"
 #include "settings/table.h"
 
 namespace exec {
@@ -69,6 +70,8 @@ struct Options {
   bool quiet;
   // If set, runBuild() adds to it, by the kind of the step.
   std::map<std::string, Timing> *timings;
+  // The tools that the scripts get in PATH.
+  plan::ScriptTools scriptTools;
 };
 
 // Runs the steps of the targets, which are in build order. The steps that

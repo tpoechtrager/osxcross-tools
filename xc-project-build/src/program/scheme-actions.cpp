@@ -168,7 +168,7 @@ bool runSchemeActions(const project::Container &container,
     environment.push_back("WORKSPACE_PATH=" + workspace);
 
     if (!options.dryRun)
-      exec::addScriptTools(environment);
+      exec::addScriptTools(environment, options.scriptTools);
 
     if (!runScript(action, environment, action.title, options, out)) {
       failures.push_back("Run custom shell script '" + action.title + "'");

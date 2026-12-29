@@ -38,6 +38,7 @@
 #include "exec/archive.h"
 #include "exec/executor.h"
 #include "exec/install-source.h"
+#include "exec/script-tools.h"
 #include "exporting/export.h"
 #include "graph/graph.h"
 #include "graph/header-maps.h"
@@ -1410,6 +1411,7 @@ int runActions(const Options &options, const project::Container &container,
   exec::Options execOptions;
   execOptions.quiet = options.quiet;
   execOptions.jobs = getJobs(options);
+  execOptions.scriptTools = options.scriptTools;
   const char *codesign = getenv("CODESIGN");
 
   if (codesign && *codesign)
@@ -1445,6 +1447,7 @@ int runActions(const Options &options, const project::Container &container,
     SchemeActionOptions actionOptions;
     actionOptions.action = getScriptAction(action);
     actionOptions.quiet = options.quiet;
+    actionOptions.scriptTools = options.scriptTools;
     std::vector<std::string> scriptFailures;
     const std::string result = getResultName(action);
     // Xcode 27.3 prints the summary only with a scheme and without -quiet.
@@ -1657,6 +1660,8 @@ int run(int argc, char **argv) {
     printError(error);
     return USAGE_ERROR;
   }
+
+  options.scriptTools = exec::findScriptTools(programPath);
 
   if (!options.sdk.empty() && !isKnownSDK(options.sdk)) {
     printError("SDK \"" + options.sdk + "\" cannot be located.");
