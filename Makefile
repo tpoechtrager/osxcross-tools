@@ -1,6 +1,6 @@
 # Builds codesign, xc-project-build, xc-sdk-gen, xc-unpack, productsign, pkgutil,
-# pkgbuild, productbuild, csreq, notarytool, hdiutil, actool, plutil and
-# PlistBuddy.
+# pkgbuild, productbuild, csreq, notarytool, hdiutil, actool, plutil, PlistBuddy
+# and ditto.
 #
 #   make                  builds all of them
 #   make install          installs them into $(DESTDIR)$(PREFIX)/bin
@@ -11,6 +11,9 @@
 #                         (common/tests/scripts/check-incremental.sh)
 #   make clean
 #
+# ditto needs a POSIX system and is left out of a build for Windows. make
+# install leaves it out for macOS, where it would come before Apple's in PATH.
+#
 # Variables on the command line (CXX, CXXFLAGS, PREFIX, V=0, PCH=0,
 # ENABLE_OPENSSL, ...) are passed on to the Makefiles of the tools.
 #
@@ -18,7 +21,8 @@
 # Makefile.
 
 TOOLS = codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil \
-        pkgbuild productbuild csreq notarytool hdiutil actool plutil PlistBuddy
+        pkgbuild productbuild csreq notarytool hdiutil actool plutil PlistBuddy \
+        $(if $(FOR_WINDOWS),,ditto)
 
 # The libraries of common/ are built once, with the flags of the tools, before
 # the tools start, so that make -j does not build them in several places. The
@@ -32,6 +36,9 @@ CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
 V ?= 1
 CXXFLAGS ?= -O2
+TARGET_MACHINE := $(shell $(CXX) -dumpmachine 2>/dev/null)
+FOR_WINDOWS := $(findstring mingw,$(TARGET_MACHINE))
+FOR_MACOS := $(findstring apple,$(TARGET_MACHINE))
 # Only the tools that use https need TLS, which may be downloaded.
 TLS_GOALS = all codesign notarytool productsign pkgbuild productbuild \
   common-lib install check
@@ -73,6 +80,12 @@ install:
 	$(MAKE) -C actool install
 	$(MAKE) -C plutil install
 	$(MAKE) -C PlistBuddy install
+ifneq ($(FOR_MACOS),)
+	@echo "ditto is not installed: it would come before Apple's ditto in" \
+	  "PATH and lacks features of it (make -C ditto install)"
+else ifeq ($(FOR_WINDOWS),)
+	$(MAKE) -C ditto install
+endif
 
 check:
 	$(MAKE) -C codesign check
@@ -89,6 +102,9 @@ check:
 	$(MAKE) -C actool check
 	$(MAKE) -C plutil check
 	$(MAKE) -C PlistBuddy check
+ifeq ($(FOR_WINDOWS),)
+	$(MAKE) -C ditto check
+endif
 	$(MAKE) -C common check
 	$(MAKE) -C test-framework check
 
@@ -111,5 +127,6 @@ clean:
 	$(MAKE) -C actool clean
 	$(MAKE) -C plutil clean
 	$(MAKE) -C PlistBuddy clean
+	$(MAKE) -C ditto clean
 	$(MAKE) -C common clean
 	$(MAKE) -C test-framework clean
