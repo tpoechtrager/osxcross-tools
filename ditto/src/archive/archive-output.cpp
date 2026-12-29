@@ -171,7 +171,10 @@ CpioEntry CpioOutput::makeEntry(const std::string &name,
   entry.uid = info.uid;
   entry.gid = info.gid;
   entry.nlink = 1;
-  entry.mtime = static_cast<uint64_t>(info.modificationTime);
+  // Before 1970, the low 32 bits, as Apple's tool writes them.
+  entry.mtime = info.modificationTime < 0
+                    ? static_cast<uint32_t>(info.modificationTime)
+                    : static_cast<uint64_t>(info.modificationTime);
   return entry;
 }
 

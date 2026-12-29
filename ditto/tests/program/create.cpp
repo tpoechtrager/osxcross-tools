@@ -289,3 +289,30 @@ TEST("a \"._\" file is in the way of attributes only if it is archived") {
   CHECK_EQ(harness::zipNames("two.zip"),
            "A __MACOSX/ __MACOSX/._A __MACOSX/x");
 }
+
+TEST("times before 1970 and after 2038") {
+  Sandbox sandbox;
+  harness::write("src/old", "o");
+  harness::write("src/new", "n");
+  harness::setTime("src/old", -315619200, 0); // 1960
+  harness::setTime("src/new", 2214000000L, 0); // 2040
+
+  if (harness::timeOf("src/new") != "2214000000.0")
+    SKIP("no times after 2038 here");
+
+  harness::succeed({"-ck", "src", "o.zip"});
+  harness::succeed({"-xk", "o.zip", "out"});
+  CHECK_EQ(harness::timeOf("out/old"), "-315619200.0");
+  CHECK_EQ(harness::timeOf("out/new"), "2214000000.0");
+
+  // The header has no sign: the low 32 bits, as Apple's tool writes them.
+  harness::succeed({"-c", "src", "o.cpio"});
+
+  for (const harness::CpioFile &file :
+       harness::cpioEntries(harness::read("o.cpio"))) {
+    if (file.entry.name == "./old")
+      CHECK_EQ(file.entry.mtime, 3979348096u);
+    else if (file.entry.name == "./new")
+      CHECK_EQ(file.entry.mtime, 2214000000u);
+  }
+}
