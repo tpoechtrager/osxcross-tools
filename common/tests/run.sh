@@ -10,50 +10,44 @@
 
 dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 1
 commonDir=$(cd "$dir/.." && pwd) || exit 1
-scriptName=run.sh
-# shellcheck source=scripts/common.sh
-. "$dir/scripts/common.sh"
+testName="common tests and fixtures"
+filterExample="'formats/archive/aea:' or 'aea:'"
+buildVariables="PYTHON COVERAGE DATA TMPDIR"
+# shellcheck source=../test-variables.sh
+. "$commonDir/test-variables.sh"
+useCC
+useFormats
+useCrypto
+useTLS
+buildHelp="$buildHelp"'
+  COVERAGE, DATA                    passed to the build (see ../Makefile)
+  OBJ_ROOT=<dir>                    where the build goes (default:
+                                    ../obj); relative to common/'
+testVariables="OSXCROSS_TOOLS_TEST_AEA OSXCROSS_TOOLS_TEST_AEA_ALL"
+testHelp='  OSXCROSS_TOOLS_TEST_AEA,          an AEA file and its key files for a test
+  OSXCROSS_TOOLS_TEST_AEA_ALL       that reads it (see
+                                    ../tests/formats/archive/aea.cpp)'
 
-usage() {
-  cat <<'USAGE'
-usage: run.sh [--list] [--verbose] [-j N] [--no-fork]
-              [--color | --no-color] [--exclude=filter...] [filter...]
-       run.sh --help
+setupTests() {
+  # The Makefile assigns OBJ_ROOT itself: it has to be an argument of make.
+  objRoot=${OBJ_ROOT:-$commonDir/obj}
 
-Builds the tests and runs them. The exit status is the one of the test
-program: 0 if all tests pass.
+  case $objRoot in
+    /*) ;;
+    *) objRoot=$commonDir/$objRoot ;;
+  esac
 
-  --list        list the selected tests and do not run them
-  --verbose     write a line for each test that passes, too, and print the
-                whole compiler commands of the build (V=1)
-  -j N          run N tests at the same time, each in a process of its own,
-                from 1 to 4096 (default: JOBS, else one for each processor)
-  --no-fork     run the tests one after the other in the process of the
-                test program, for a debugger
-  --color       color the results, also if the output is not a terminal
-  --no-color    no colors, also for a terminal
-  --exclude=filter
-                leave out the tests that the filter selects, also from those
-                that the other filters select; may be given more than once
-  filter        a part of a test name. Several filters select the tests that
-                match any of them. A filter that ends with ':' selects a
-                suite, as in 'formats/archive/aea:' or 'aea:'.
-
-The build and the tests run in a clean environment.
-
-USAGE
-  usageVariables
+  makeArguments=("OBJ_ROOT=$objRoot")
+  testProgram=$objRoot/unit-tests
 }
 
-for arg in "$@"; do
-  case "$arg" in
-    --help|-h) usage; exit 0 ;;
-  esac
-done
+testSettings() {
+  # The test of the default backend compares with it.
+  if [ -n "${CRYPTO:-}" ]; then
+    cleanEnv+=("OSXCROSS_TOOLS_TEST_CRYPTO=$CRYPTO")
+  fi
+}
 
-readRunnerOptions "$@"
-setupEnvironment || exit 1
-findMake || exit 1
-build || exit 1
-testEnvironment
-exec env -i "${cleanEnv[@]}" "$objRoot/unit-tests" "${runnerJobs[@]}" "$@"
+makeDir=$commonDir
+# shellcheck source=../../test-framework/run-tests.sh
+. "$commonDir/../test-framework/run-tests.sh"
