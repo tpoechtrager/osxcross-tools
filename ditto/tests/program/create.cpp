@@ -240,3 +240,52 @@ TEST("no archive appears after an error") {
     CHECK_EQ(harness::tree("."), "dir/ empty/ old src/ src/a src/noread");
   }
 }
+
+TEST("a \"._\" file is in the way of attributes only if it is archived") {
+  Sandbox sandbox;
+  harness::write("src/f", "f");
+  harness::write("src/._f", "own");
+
+  if (!harness::setAttribute("src/f", "com.example.a", "v"))
+    SKIP("no extended attributes here");
+
+  const std::string warning =
+      "ditto: ./src: the extended attributes are left out, as ._f is a file "
+      "of its own\n";
+  const std::string warned = "ditto: ./src/./f: the extended attributes are "
+                             "left out, as ._f is a file of its own\n";
+  harness::Result result = harness::run({"-ck", "src", "all.zip"});
+  CHECK_EQ(result.err, warned);
+  CHECK_EQ(harness::zipData("all.zip", "._f"), "own");
+
+  // A single file.
+  harness::succeed({"-ck", "src/f", "one.zip"});
+  CHECK_EQ(harness::zipNames("one.zip"), "f ._f");
+  CHECK(harness::zipData("one.zip", "._f") != "own");
+
+  // The archive itself is not part of it.
+  harness::write("self/f", "f");
+  harness::write("self/._f", "old");
+  REQUIRE(harness::setAttribute("self/f", "com.example.a", "v"));
+  harness::succeed({"-ck", "self", "self/._f"});
+  CHECK_EQ(harness::zipNames("self/._f"), "f ._f");
+
+  // Below __MACOSX, "._f" beside "f" is another name.
+  harness::succeed({"-ck", "--sequesterRsrc", "src", "seq.zip"});
+  CHECK_EQ(harness::zipNames("seq.zip"), "._f f __MACOSX/ __MACOSX/._f");
+
+  harness::write("src/__MACOSX/._f", "real");
+  result = harness::run({"-ck", "--sequesterRsrc", "src", "real.zip"});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "ditto: ./src/./f: the extended attributes are left "
+                       "out, as __MACOSX/._f is a file of its own\n");
+  CHECK_EQ(harness::zipData("real.zip", "__MACOSX/._f"), "real");
+
+  // A directory __MACOSX that comes after the attributes made one.
+  harness::write("two/A", "a");
+  harness::write("two/__MACOSX/x", "x");
+  REQUIRE(harness::setAttribute("two/A", "com.example.a", "v"));
+  harness::succeed({"-ck", "--sequesterRsrc", "two", "two.zip"});
+  CHECK_EQ(harness::zipNames("two.zip"),
+           "A __MACOSX/ __MACOSX/._A __MACOSX/x");
+}

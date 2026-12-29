@@ -16,7 +16,7 @@
 #include <algorithm>
 
 #include "archive/apple-doubles.h"
-#include "common/base/platform/directory.h"
+#include "common/base/util/text.h"
 #include "common/formats/archive/apple-double.h"
 
 namespace archive {
@@ -52,7 +52,9 @@ bool ArchiveOutput::enterDirectory(const copy::Item &item,
   std::string error;
   const std::string name = nameOf(item);
 
-  if (!check(addDirectory(name, item.info, item.info.mode, error), error))
+  // A directory __MACOSX of the source may be there for --sequesterRsrc.
+  if (!directories.count(name) &&
+      !check(addDirectory(name, item.info, item.info.mode, error), error))
     return false;
 
   directories.insert(name);
@@ -116,18 +118,6 @@ void ArchiveOutput::addAttributes(const copy::Item &item,
   if (attributes.empty())
     return;
 
-  const std::string appleName = "._" + item.name;
-  platform::FileInfo info;
-
-  // Apple's ditto writes the attributes over such a file.
-  if (item.info.directory &&
-      item.info.directory->getInfo("._" + item.info.name, info)) {
-    console.warning(item.display + ": the extended attributes are left out, "
-                                   "as " +
-                    appleName + " is a file of its own");
-    return;
-  }
-
   std::vector<uint8_t> bytes;
   std::string error;
 
@@ -145,12 +135,22 @@ void ArchiveOutput::addAttributes(const copy::Item &item,
       (slash == std::string::npos ? "" : path.substr(0, slash + 1)) +
       "._" + path.substr(slash + 1);
 
-  if (sequester) {
+  if (sequester)
     name = std::string(Sequester) + "/" + name;
 
-    if (!addParents(name, item.info))
-      return;
+  // Apple's ditto writes the attributes over an entry of that name. A file
+  // that the archive does not get is no conflict.
+  if (util::startsWith(name, prefix) && isArchived &&
+      isArchived(name.substr(prefix.size()))) {
+    console.warning(item.display + ": the extended attributes are left out, "
+                                   "as " +
+                    (sequester ? name : "._" + item.name) +
+                    " is a file of its own");
+    return;
   }
+
+  if (sequester && !addParents(name, item.info))
+    return;
 
   const unsigned linkCount =
       item.info.type == platform::FILE_DIRECTORY ? item.info.linkCount : 1;

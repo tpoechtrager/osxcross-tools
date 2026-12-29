@@ -168,6 +168,9 @@ void createArchive(const program::Options &options, program::Console &console,
       walker.exclude(written.device, written.file);
   }
 
+  output->setSourceNames([&walker](const std::string &relative) {
+    return walker.isArchived(relative);
+  });
   walker.announceSource(source);
 
   if (directory) {

@@ -19,6 +19,7 @@
 // is in it, or below __MACOSX. The attributes of the root of a source are not
 // archived, as by Apple's ditto.
 
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -46,6 +47,12 @@ public:
   Outcome file(const copy::Item &item, const Source &data,
                const copy::Attributes &attributes) override;
   bool symlink(const copy::Item &item) override;
+
+  // 'isArchived' says whether the source has an entry of this name, below its
+  // root. An AppleDouble file of that name is then left out.
+  void setSourceNames(std::function<bool(const std::string &)> isArchived) {
+    this->isArchived = isArchived;
+  }
 
   // Writes the end of the archive.
   virtual bool finish(std::string &error) = 0;
@@ -82,6 +89,7 @@ private:
   // The attributes of the directories that are open.
   std::vector<copy::Attributes> open;
   std::set<std::string> directories;
+  std::function<bool(const std::string &)> isArchived;
 };
 
 class CpioOutput : public ArchiveOutput {

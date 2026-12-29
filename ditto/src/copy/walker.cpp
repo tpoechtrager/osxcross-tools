@@ -147,6 +147,35 @@ bool Walker::isListed(const std::string &relative) const {
   return options.bom.empty() || options.bomPaths.count(relative);
 }
 
+bool Walker::isArchived(const std::string &relative) const {
+  if (rootPath.empty())
+    return false;
+
+  // As Visitor::entry() decides for each entry on the way.
+  for (size_t slash = 0;; slash++) {
+    slash = relative.find('/', slash);
+    const std::string path = relative.substr(0, slash);
+    platform::TreeEntry entry;
+
+    if (!isListed(path) || isLeftover(util::getBaseName(path)) ||
+        !platform::getTreeEntry(rootPath + "/" + path, false, entry) ||
+        excluded.count(std::make_pair(entry.device, entry.file)) ||
+        (entry.type == platform::FILE_DIRECTORY && options.oneFileSystem &&
+         entry.device != rootDevice))
+      return false;
+
+    if (slash == std::string::npos)
+      // visitSpecial() writes nothing.
+      return entry.type == platform::FILE_DIRECTORY ||
+             entry.type == platform::FILE_REGULAR ||
+             entry.type == platform::FILE_SYMLINK;
+
+    // A file or link where the archive needs a directory is in the way.
+    if (entry.type != platform::FILE_DIRECTORY)
+      return true;
+  }
+}
+
 void Walker::announceSource(const std::string &source) {
   if (options.verbosity > 1)
     console.progress(2, ">>> Copying " + source + " ");
@@ -157,6 +186,7 @@ void Walker::announceSource(const std::string &source) {
 void Walker::walkTree(const std::string &root, const std::string &source) {
   Visitor visitor(*this, root, source);
   std::string error;
+  rootPath = root;
 
   if (!platform::walkTree(root, visitor, error))
     console.error(error);

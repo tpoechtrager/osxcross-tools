@@ -83,6 +83,10 @@ public:
     excluded.insert(std::make_pair(device, file));
   }
 
+  // Whether walking walkTree()'s root reaches 'relative', which is below it.
+  // False for a single file.
+  bool isArchived(const std::string &relative) const;
+
   // The line of -v and -V for a source.
   void announceSource(const std::string &source);
 
@@ -100,6 +104,7 @@ private:
   program::Console &console;
   Output &output;
   uint64_t rootDevice;
+  std::string rootPath; // empty for a single file
   std::set<std::pair<uint64_t, uint64_t> > excluded;
 };
 
