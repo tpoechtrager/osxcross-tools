@@ -100,6 +100,23 @@ TEST("staple and validate a signed package") {
   CHECK(harness::readBytes(package) == expected);
 }
 
+TEST("staple fetches the ticket of a package") {
+  harness::Setup setup;
+  const std::string package = makePackage(setup, "a.pkg");
+  const std::vector<harness::TicketEntry> entries =
+      harness::entriesOfPackage(package);
+  const std::string record = harness::recordOf(entries, 1);
+  setup.answer(200,
+               harness::makeAnswer(record, setup.makeTicket(entries)));
+  const harness::Result result = setup.run({"staple", package});
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(setup.run({"validate", package}).status, 0);
+  REQUIRE(setup.requests.size() == 1u);
+  CHECK_EQ(util::toString(setup.requests.front().body),
+           "{\"records\":[{\"recordName\":\"" + record + "\"}]}");
+}
+
 TEST("packages that are not stapled") {
   harness::Setup setup;
   const std::string package = makePackage(setup, "a.pkg");
@@ -220,6 +237,27 @@ TEST("an installer certificate that has expired since the ticket was made") {
   CHECK_EQ(result.err, "");
   CHECK_EQ(result.status, 0);
   CHECK_EQ(setup.run({"validate", package}).status, 0);
+
+  // The same with a ticket of the service, whose time is not known when it
+  // is asked for.
+  const std::string record = harness::recordOf(entries, 1);
+
+  for (const bool inside : {true, false}) {
+    ut::Context context(inside ? "inside" : "outside");
+    REQUIRE(ut::writeFile(package, before));
+    setup.requests.clear();
+    setup.answer(200, harness::makeAnswer(
+                          record,
+                          harness::signTicket(
+                              setup.authority,
+                              harness::makeTicketPayload(
+                                  entries, inside ? now + 60
+                                                  : now + 12 * year))));
+    result = setup.run({"staple", package});
+    CHECK_EQ(result.status, inside ? 0 : 66);
+    CHECK_EQ(setup.requests.size(), 1u);
+    CHECK(inside || harness::readText(package) == before);
+  }
 }
 
 TEST("a step that fails leaves the package as it was") {

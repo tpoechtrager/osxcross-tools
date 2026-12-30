@@ -41,8 +41,7 @@ On macOS, it can also use Xcode's toolchain.
 | [macho-run](macho-run/README.md) | Runs command-line programs for macOS, iOS and other Apple platforms on Linux. |
 
 `codesign`, `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `pkgutil`, `csreq`, `stapler`, `actool`,  
-`plutil`, `PlistBuddy` and `ditto` have the options of Apple's tools; `ditto` does not have all of them,  
-and `stapler` does not fetch tickets.  
+`plutil`, `PlistBuddy` and `ditto` have the options of Apple's tools; `ditto` does not have all of them.  
 `xc-project-build` has the same options as `xcodebuild`.
 
 ## Building
@@ -98,7 +97,7 @@ All libraries are optional:
   This needs `curl` or `wget`.
 - **OpenSSL or LibreSSL:** without them, the tools use their own cryptographic functions.  
   For timestamp services with `https`, `codesign`, `productsign`, `pkgbuild` and `productbuild` then use [Mbed TLS](common/docs/building.md#variables-of-the-tls-library),  
-  as does `notarytool` for its connections to Apple.  
+  as do `notarytool` and `stapler` for their connections to Apple.  
   If it is not installed, the build downloads and compiles it.
 
 ## First steps

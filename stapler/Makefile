@@ -10,6 +10,8 @@
 #                            x86_64-unknown-linux-gnu) are in obj/<target>/
 #   ENABLE_OPENSSL=auto|1|0  use OpenSSL (see
 #                            ../common/crypto/crypto.mk), default: auto
+#   ENABLE_MBEDTLS=auto|1|0  use Mbed TLS for https (see
+#                            ../common/tls/tls.mk), default: auto
 #   PREFIX=<dir>             default: /usr/local
 #   V=0                      print "CXX <file>" instead of the whole commands
 #   PCH=0                    build without the precompiled header (see
@@ -42,7 +44,7 @@ ALL_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(ROOT)/src -I$(ROOT)/.. \
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
-COMMON_MODULES = formats codesign
+COMMON_MODULES = formats codesign tls
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 PCH ?= 1
 COMMON_PCH = $(PCH)
@@ -50,6 +52,7 @@ include $(COMMON)/library.mk
 
 .PHONY: all install check clean FORCE
 all: $(ROOT)/stapler$(EXE)
+	$(TLS_NOTICE)
 
 include $(COMMON)/build-info.mk
 

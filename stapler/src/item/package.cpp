@@ -28,7 +28,7 @@ class Package : public Item {
 public:
   Package()
       : opened(), source(new archive::FileSource), end(0),
-        algorithm(crypto::SHA1) {}
+        algorithm(crypto::SHA1), expired(false) {}
 
   const char *getKind() const override { return "package"; }
 
@@ -75,7 +75,13 @@ public:
 
     // The ticket shows that the package existed at its time, so certificates
     // that have expired since are accepted then.
-    if (status != archive::XAR_SIGNATURE_VALID && detail.expired) {
+    expired = false;
+
+    if (status != archive::XAR_SIGNATURE_VALID && detail.expired &&
+        ticketTime == UnknownTicketTime) {
+      expired = true;
+      status = archive::XAR_SIGNATURE_VALID;
+    } else if (status != archive::XAR_SIGNATURE_VALID && detail.expired) {
       detail = archive::XarSignatureDetail();
       status = archive::inspectPackageSignature(
           reader, ticketTime, trust.packageRoots, trust.timestampServices,
@@ -95,6 +101,16 @@ public:
       return false;
     }
 
+    return true;
+  }
+
+  bool needsTicketTime() const override { return expired; }
+
+  bool getLookupHash(crypto::HashAlgorithm &type, util::Bytes &hash,
+                     Error &) const override {
+    type = algorithm;
+    hash = reader.tocDigest();
+    hash.resize(20);
     return true;
   }
 
@@ -144,6 +160,8 @@ private:
   archive::XarReader reader;
   uint64_t end;
   crypto::HashAlgorithm algorithm;
+  // check() left an expired certificate for the time of the ticket.
+  bool expired;
 };
 
 } // unnamed namespace

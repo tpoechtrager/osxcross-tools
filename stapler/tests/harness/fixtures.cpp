@@ -22,6 +22,7 @@
 #include "common/base/util/bytes.h"
 #include "common/codesign/dmg/image.h"
 #include "common/codesign/signature/embedded.h"
+#include "common/base/util/text.h"
 #include "common/crypto/crypto.h"
 #include "common/tests/harness/macho-fixtures.h"
 #include "program/program.h"
@@ -49,6 +50,31 @@ void addEntries(const signature::EmbeddedSignature &embedded,
 Setup::Setup()
     : authority(makeTicketAuthority()), trust(item::getAppleTrust()) {
   trust.ticketRoots = {authority.rootDER};
+  trust.send = [](const http::Request &, http::Response &,
+                  std::string &error) {
+    error = "no network in the tests";
+    return http::RESULT_FAILED;
+  };
+}
+
+std::string makeAnswer(const std::string &recordName,
+                       const util::Bytes &ticket) {
+  return "{\"records\":[{\"recordName\":\"" + recordName +
+         "\",\"recordType\":\"DeveloperIDTicket\",\"fields\":{"
+         "\"signedTicket\":{\"value\":\"" +
+         util::encodeBase64(util::toString(ticket)) +
+         "\",\"type\":\"BYTES\"}}}]}";
+}
+
+void Setup::answer(int status, const std::string &body) {
+  trust.send = [this, status, body](const http::Request &request,
+                                    http::Response &response,
+                                    std::string &) {
+    requests.push_back(request);
+    response.status = status;
+    response.body = util::toBytes(body);
+    return http::RESULT_OK;
+  };
 }
 
 util::Bytes Setup::makeTicket(const std::vector<TicketEntry> &entries) const {
@@ -170,6 +196,16 @@ std::vector<TicketEntry> entriesOfImage(const std::string &path) {
   std::vector<TicketEntry> entries;
   addEntries(embedded, entries);
   return entries;
+}
+
+std::string recordOf(const std::vector<TicketEntry> &entries, uint8_t type) {
+  for (const TicketEntry &entry : entries) {
+    if (entry.first == type)
+      return "2/" + std::to_string(type) + "/" + util::toHex(entry.second);
+  }
+
+  REQUIRE(false);
+  return std::string();
 }
 
 std::vector<TicketEntry> entriesOfPackage(const std::string &path) {

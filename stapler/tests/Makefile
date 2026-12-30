@@ -24,7 +24,7 @@ ROOT := $(abspath $(HERE)..)
 # The helpers of the tests of common/ (fixtures, the test PKI, tickets).
 HARNESS_SRCS = $(wildcard $(HARNESS)/*.cpp)
 TEST_DEFINES = -DUT_CODESIGN='"$(abspath $(ROOT)/../codesign)/codesign"'
-COMMON_MODULES = formats codesign
+COMMON_MODULES = formats codesign tls
 include $(ROOT)/../common/tool-tests.mk
 
 # The codesign of this repository, which signs the test items. It shares the

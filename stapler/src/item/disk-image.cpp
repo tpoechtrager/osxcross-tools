@@ -100,6 +100,11 @@ public:
     return false;
   }
 
+  bool getLookupHash(crypto::HashAlgorithm &algorithm, util::Bytes &hash,
+                     Error &error) const override {
+    return getCodeLookupHash(result.verified, algorithm, hash, error);
+  }
+
   bool covers(const ticket::Ticket &ticket, std::vector<std::string> &notes,
               std::string &error) const override {
     return verify::checkTicketCoverage(ticket, result.verified, notes, error);

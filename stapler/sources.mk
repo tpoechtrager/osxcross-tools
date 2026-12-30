@@ -7,4 +7,5 @@ LIB_SRCS = \
   item/bundle.cpp \
   item/disk-image.cpp \
   item/package.cpp \
-  item/replace.cpp
+  item/replace.cpp \
+  service/lookup.cpp

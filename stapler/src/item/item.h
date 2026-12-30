@@ -20,13 +20,16 @@
 
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "common/base/http/http.h"
 #include "common/base/util/bytes.h"
 #include "common/codesign/ticket/ticket.h"
 #include "common/codesign/verify/signature.h"
+#include "common/crypto/crypto.h"
 #include "common/formats/archive/xar-signature.h"
 
 namespace item {
@@ -50,6 +53,9 @@ struct Error {
   std::string message;
 };
 
+// For Item::check(), before the ticket is known.
+constexpr int64_t UnknownTicketTime = std::numeric_limits<int64_t>::min();
+
 // What the program trusts. Only tests set anything but the values of
 // getAppleTrust(): no option and no environment variable changes them.
 struct Trust {
@@ -63,6 +69,11 @@ struct Trust {
                                std::vector<requirements::Certificate> &,
                                std::string &)>
       verifyCMS;
+  // How the request for a ticket is sent (service/lookup.h); tests answer it
+  // themselves.
+  std::function<http::Result(const http::Request &, http::Response &,
+                             std::string &)>
+      send;
   // Called before each step of writing a file; false makes the step fail.
   std::function<bool(const char *step)> onStep;
 };
@@ -91,9 +102,17 @@ public:
   // Checks the signature of the item and of everything that it signs, except
   // the resources and nested code of a bundle. 'ticketTime' is the time of
   // the ticket, at which an expired certificate of a package may still be
-  // accepted.
+  // accepted. With UnknownTicketTime such a certificate is accepted for now,
+  // and needsTicketTime() says so.
   virtual bool check(const Trust &trust, int64_t ticketTime,
                      Error &error) = 0;
+
+  // Whether check() has to be called again with the time of the ticket.
+  virtual bool needsTicketTime() const { return false; }
+
+  // The hash by which Apple's ticket service knows the item, after check().
+  virtual bool getLookupHash(crypto::HashAlgorithm &algorithm,
+                             util::Bytes &hash, Error &error) const = 0;
 
   // Whether the ticket is that of this item, which check() has accepted.
   // 'notes' gets what the ticket does not name besides.
@@ -109,6 +128,12 @@ public:
 protected:
   util::Bytes ticketData;
 };
+
+// getLookupHash() of signed code: the CDHash of the CodeDirectory that
+// identifies the first architecture. A ticket names all of them.
+bool getCodeLookupHash(const std::vector<verify::VerifiedCode> &verified,
+                       crypto::HashAlgorithm &algorithm, util::Bytes &hash,
+                       Error &error);
 
 // Reads the structure of the item at 'path' and the ticket that it has. With
 // 'forWriting', a symbolic link in a bundle is STATUS_CANNOT_WRITE; write()

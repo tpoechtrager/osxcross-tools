@@ -5,7 +5,7 @@ package, and checks a ticket that is there. With a stapled ticket, Gatekeeper do
 Apple when the software is first opened. It has the commands of Apple's `stapler` and runs on Linux,  
 \*BSD, macOS and Windows.
 
-It does not fetch tickets from Apple yet. You give it one with `--ticket` (extension).
+`staple` asks Apple for the ticket, or takes one that you have with `--ticket` (extension).
 
 ## Status
 
@@ -14,6 +14,7 @@ See the [status page](docs/status.md) for what is supported.
 ## Contents
 
 - [Stapling and validating](#stapling-and-validating)
+- [Fetching the ticket](#fetching-the-ticket)
 - [What is checked](#what-is-checked)
 - [Exit status](#exit-status)
 - [Differences from Apple's stapler](#differences-from-apples-stapler)
@@ -22,13 +23,15 @@ See the [status page](docs/status.md) for what is supported.
 
 ## Stapling and validating
 
-[Build](../README.md#building) `stapler`, then check an app that has a ticket:
+[Build](../README.md#building) `stapler`. After Apple has notarized an app, attach its ticket and  
+check it:
 
 ```sh
+./stapler staple -v My.app
 ./stapler validate -v My.app
 ```
 
-Attach the ticket of the same build to a copy that has none:
+Without a network, or if you have the ticket already, give it as a file:
 
 ```sh
 ./stapler staple --ticket Stapled.app/Contents/CodeResources My.app
@@ -54,8 +57,26 @@ ZIP files and programs outside of a bundle cannot be stapled, as with Apple's to
 |---|---|
 | `-v` | Say what was checked. It wins over `-q`. |
 | `-q` | Print nothing. |
-| `--ticket <file>` | (extension) The ticket for `staple`. |
+| `--ticket <file>` | (extension) The ticket for `staple`, which then uses no network. |
 | `--version` | (extension) Show the version of the build. |
+
+## Fetching the ticket
+
+Without `--ticket`, `staple` sends one request over `https` to `api.apple-cloudkit.com`. It holds no  
+login and no file, only a hash that names the build: 20 bytes of the hash of the code directory of  
+an app or a disk image, or of the table of contents of a package. Apple sees your IP address and the  
+program name in the `User-Agent` header (`stapler/<commit>`). The item is checked before the  
+request, so nothing is asked for an item that could not be stapled. The ticket that arrives has to  
+pass the same checks as one from `--ticket`.
+
+**Apple does not document this interface and can change it at any time.** The request has been tried  
+by hand for one app with a SHA-256 hash. It has not been tried for an item with a SHA-1 hash, such  
+as a package with a SHA-1 table of contents, and `stapler` itself has not fetched a ticket from  
+Apple yet. If it does not work, get the ticket elsewhere and use `--ticket`.
+
+The certificate of the server is always checked. As in `notarytool`, `https_proxy` and `no_proxy`  
+select a proxy and `SSL_CERT_FILE` other root certificates for the connection (extensions). Neither  
+changes which tickets are accepted.
 
 ## What is checked
 
@@ -86,12 +107,12 @@ it. On Windows the new file gets the owner and permissions of a new file.
 | 64 | Wrong command line. Several paths are an error. |
 | 65 | The ticket given with `--ticket` cannot be read or is not from Apple. |
 | 66 | The item is missing, unsupported, not signed or not valid, or has no ticket that is valid for it (also a ticket of other software that is attached). |
-| 68 | The ticket given with `--ticket` does not cover the item, or `staple` was run without `--ticket`. |
+| 68 | The ticket does not cover the item. Also: Apple has no ticket for it, cannot be reached or sent an answer that cannot be used. |
 | 73 | The item cannot be written safely. |
 
 ## Differences from Apple's stapler
 
-- `staple` needs `--ticket`. Apple's tool downloads the ticket.
+- `--ticket` is an extension. A ticket that is downloaded is checked before anything is written.
 - `validate` does not ask Apple, so it works offline and cannot see a revocation.
 - Several paths are an error. Apple's tool uses the last one.
 - A symbolic link, a file with several names and a read-only file are not replaced. Below a bundle,  

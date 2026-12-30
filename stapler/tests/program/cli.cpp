@@ -105,16 +105,6 @@ TEST("files that are no item, and errors with -q") {
   CHECK_CONTAINS(result.err, "encrypted");
 }
 
-TEST("staple without --ticket says how to attach one") {
-  const harness::Setup setup;
-  const std::string image = harness::makeImage("a.dmg");
-  const std::string before = harness::readText(image);
-  const harness::Result result = setup.run({"staple", image});
-  CHECK_EQ(result.status, 68);
-  CHECK_CONTAINS(result.err, "--ticket <file>");
-  CHECK_EQ(harness::readText(image), before);
-}
-
 TEST("a supplied ticket that cannot be used writes nothing") {
   const harness::Setup setup;
   const std::string image = harness::makeImage("a.dmg");
@@ -143,7 +133,9 @@ TEST("the released program trusts only Apple, whatever the environment") {
   const ut::ScopedEnv second("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS",
                              setup.authority.root.c_str());
   harness::Setup released;
+  const auto offline = released.trust.send;
   released.trust = item::getAppleTrust();
+  released.trust.send = offline;
   const harness::Result result = released.staple(
       image, setup.makeTicket(harness::entriesOfImage(image)));
   CHECK_EQ(result.status, 65);

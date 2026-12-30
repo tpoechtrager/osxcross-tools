@@ -21,6 +21,7 @@
 #include "common/base/util/file.h"
 #include "common/formats/archive/xar-ticket.h"
 #include "program/options.h"
+#include "service/lookup.h"
 
 namespace program {
 
@@ -43,38 +44,31 @@ public:
       : options(options), out(out), trust(trust) {}
 
   bool staple(item::Error &error) {
-    if (!options.hasTicket) {
-      error = item::Error(
-          item::STATUS_NOT_NOTARIZED,
-          "fetching a ticket from Apple is not supported; attach one that "
-          "you have with --ticket <file>, for example "
-          "Contents/CodeResources of a stapled copy of the same software");
-      return false;
-    }
-
-    util::Bytes data;
+    std::unique_ptr<item::Item> target;
     item::Ticket ticket;
-    std::string reason;
 
-    if (!util::readRegularFile(platform::normalizePath(options.ticket), data,
-                               archive::MaxXarTicketSize, true)) {
-      error = item::Error(item::STATUS_BAD_DATA,
-                          options.ticket + ": " +
-                              platform::getErrorMessage(errno));
-      return false;
+    if (options.hasTicket) {
+      if (!readSuppliedTicket(ticket, error))
+        return false;
+
+      target = item::openItem(options.path, true, error);
+
+      if (!target || !target->check(trust, ticket.parsed.time, error))
+        return false;
+    } else {
+      // The item is checked first, so that nothing is asked for one that
+      // could not be stapled.
+      target = item::openItem(options.path, true, error);
+
+      if (!target ||
+          !target->check(trust, item::UnknownTicketTime, error) ||
+          !fetchTicket(*target, ticket, error) ||
+          (target->needsTicketTime() &&
+           !target->check(trust, ticket.parsed.time, error)))
+        return false;
     }
 
-    if (!item::readTicket(data, trust, ticket, reason)) {
-      error = item::Error(item::STATUS_BAD_DATA,
-                          options.ticket + ": " + reason);
-      return false;
-    }
-
-    std::unique_ptr<item::Item> target =
-        item::openItem(options.path, true, error);
-
-    if (!target || !target->check(trust, ticket.parsed.time, error) ||
-        !checkCoverage(*target, ticket, item::STATUS_NOT_NOTARIZED, error))
+    if (!checkCoverage(*target, ticket, item::STATUS_NOT_NOTARIZED, error))
       return false;
 
     if (target->getTicket() == ticket.data) {
@@ -125,6 +119,47 @@ public:
   }
 
 private:
+  bool readSuppliedTicket(item::Ticket &ticket, item::Error &error) const {
+    util::Bytes data;
+    std::string reason;
+
+    if (!util::readRegularFile(platform::normalizePath(options.ticket), data,
+                               archive::MaxXarTicketSize, true))
+      reason = platform::getErrorMessage(errno);
+    else if (item::readTicket(data, trust, ticket, reason))
+      return true;
+
+    error = item::Error(item::STATUS_BAD_DATA, options.ticket + ": " + reason);
+    return false;
+  }
+
+  bool fetchTicket(const item::Item &target, item::Ticket &ticket,
+                   item::Error &error) {
+    crypto::HashAlgorithm algorithm = crypto::SHA256;
+    util::Bytes hash;
+
+    if (!target.getLookupHash(algorithm, hash, error))
+      return false;
+
+    const std::string name = service::makeRecordName(algorithm, hash);
+    note("Asking Apple's ticket service for the record " + name + ".");
+    util::Bytes data;
+    std::string reason;
+
+    if (!service::lookupTicket(trust, name, data, reason)) {
+      error = item::Error(item::STATUS_NOT_NOTARIZED, reason);
+      return false;
+    }
+
+    if (!item::readTicket(data, trust, ticket, reason)) {
+      error = item::Error(item::STATUS_NOT_NOTARIZED,
+                          "the ticket of the service is not valid: " + reason);
+      return false;
+    }
+
+    return true;
+  }
+
   bool checkCoverage(const item::Item &target, const item::Ticket &ticket,
                      item::ExitStatus status, item::Error &error) {
     std::vector<std::string> notes;

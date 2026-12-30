@@ -9,7 +9,7 @@ the message for a missing file could be compared, because Apple's tool asks Appl
 |---|---|---|
 | `validate` of bundles, disk images and packages | ✅ | Offline, without revocation |
 | `staple --ticket` | ✅ | |
-| `staple` without a ticket | ❌ | Tickets are not fetched from Apple |
+| `staple` without `--ticket` | ⚠️ | Asks Apple's ticket service, which Apple does not document. Never run against it by `stapler` itself |
 | Apps, plug-ins and kernel extensions with `Contents/` | ✅ | |
 | Frameworks and iOS bundles | ❌ | |
 | Signed UDIF disk images | ✅ | |

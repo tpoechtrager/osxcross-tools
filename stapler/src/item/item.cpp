@@ -19,10 +19,12 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/codesign/verify/cms.h"
+#include "common/codesign/verify/directory.h"
 #include "common/formats/archive/apple-roots.h"
 #include "item/bundle.h"
 #include "item/disk-image.h"
 #include "item/package.h"
+#include "service/lookup.h"
 
 namespace item {
 
@@ -35,6 +37,7 @@ Trust getAppleTrust() {
 
   trust.time = static_cast<int64_t>(std::time(nullptr));
   trust.verifyCMS = verify::verifyCMS;
+  trust.send = service::send;
   return trust;
 }
 
@@ -43,6 +46,26 @@ bool readTicket(const util::Bytes &data, const Trust &trust, Ticket &ticket,
   ticket.data = data;
   return ticket::parse(data, ticket.parsed, error) &&
          ticket::verify(ticket.parsed, trust.ticketRoots, error);
+}
+
+bool getCodeLookupHash(const std::vector<verify::VerifiedCode> &verified,
+                       crypto::HashAlgorithm &algorithm, util::Bytes &hash,
+                       Error &error) {
+  if (!verified.empty()) {
+    util::Bytes blob;
+    const signature::CodeDirectory &best =
+        verify::getBestDirectory(verified.front().getSignature(), &blob);
+
+    if (best.hashType == signature::HashTypeSHA1 ||
+        best.hashType == signature::HashTypeSHA256) {
+      algorithm = signature::getHashAlgorithm(best.hashType);
+      hash = signature::getCDHash(blob, best.hashType);
+      return true;
+    }
+  }
+
+  error = Error(STATUS_BAD_ITEM, "no hash of the code that a ticket can name");
+  return false;
 }
 
 std::unique_ptr<Item> openItem(const std::string &path, bool forWriting,
