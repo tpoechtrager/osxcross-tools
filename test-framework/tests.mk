@@ -50,9 +50,12 @@
 FRAMEWORK := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 HOST_OS := $(shell uname -s)
 
+# "make clean" alone does not ask the compiler.
+UT_CLEAN_ONLY := $(if $(MAKECMDGOALS),$(if $(filter-out clean,$(MAKECMDGOALS)),,1))
+
 # GNU make predefines CXX as g++, so ?= would never assign.
 ifeq ($(origin CXX),default)
-CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
+CXX := $(if $(UT_CLEAN_ONLY),g++,$(shell command -v clang++ 2>/dev/null || echo g++))
 endif
 
 # One directory of objects for each target of the compiler, so that a build with
@@ -60,7 +63,7 @@ endif
 # the objects of the first. The programs and the data are in OBJ_ROOT.
 OBJ_ROOT := $(HERE)obj
 ifeq ($(origin OBJ_SUBDIR),undefined)
-OBJ_SUBDIR := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+OBJ_SUBDIR := $(if $(UT_CLEAN_ONLY),,$(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown))
 endif
 OBJ := $(OBJ_ROOT)$(if $(strip $(OBJ_SUBDIR)),/$(strip $(OBJ_SUBDIR)))
 DATA ?= $(OBJ_ROOT)/data
