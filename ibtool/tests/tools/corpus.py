@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: GPL-2.0-only
+"""Compiles the interface files of the corpus with the options of the reference
+run and prints for each one whether the output is the same as Apple's, the
+document is refused (with the first reason) or the output is different.
+
+    corpus.py <corpus> <reference> [--targets] [--jobs N] [--list]
+
+<corpus> and <reference> are the unpacked archives of the corpus and of Apple's
+outputs. Build ibtool and its tests first. --targets compiles the files with
+several targets for each of these. --list prints every file, not only the
+different ones. Exits with 1 if an output is different."""
+
+import argparse
+import collections
+import concurrent.futures
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
+NOT_PRODUCTS = ("log.txt", "status")
+
+
+def readList(path):
+    with open(path, encoding="utf-8") as handle:
+        return [line.rstrip("\n").split("\t") for line in handle if line.strip()]
+
+
+def getArguments(document, output, devices, target):
+    """The command of the reference run, see reference-command.sh."""
+    directory = output
+    parent = os.path.basename(os.path.dirname(document))
+    if parent.endswith(".lproj"):
+        directory = os.path.join(output, parent)
+    os.makedirs(directory, exist_ok=True)
+    arguments = [
+        "--errors", "--warnings", "--notices", "--module", "App",
+        "--output-partial-info-plist", os.path.join(output, "partial.plist"),
+        "--auto-activate-custom-fonts"]
+    if devices == "cat":
+        arguments += ["--target-device", "ipad", "--platform", "macosx"]
+    else:
+        for device in devices.split(","):
+            arguments += ["--target-device", device]
+    arguments += ["--minimum-deployment-target", target,
+                  "--output-format", "human-readable-text"]
+    stem = os.path.splitext(os.path.basename(document))[0]
+    if document.endswith(".storyboard"):
+        arguments += ["--compilation-directory", directory, document]
+    else:
+        arguments += ["--compile", os.path.join(directory, stem + ".nib"),
+                      document]
+    return arguments
+
+
+def listFiles(directory):
+    files = []
+    for path, _, names in os.walk(directory):
+        files += [os.path.relpath(os.path.join(path, name), directory)
+                  for name in names]
+    return files
+
+
+def check(job, options, work):
+    name, devices, target, document, reference = job
+    output = os.path.join(work, name)
+    os.makedirs(output)
+    result = subprocess.run(
+        [options.ibtool] + getArguments(document, output, devices, target),
+        cwd=options.corpus, capture_output=True, timeout=60)
+    text = result.stdout.decode("utf-8", "replace")
+    if result.returncode == 1:
+        reasons = re.findall(r"error: (.*?)(?: \[\d+\])?$", text, re.MULTILINE)
+        if listFiles(output):
+            return name, document, "different", "refused, but wrote a file"
+        if not reasons:
+            return name, document, "different", "refused without a reason"
+        return name, document, "refused", reasons[0]
+    if result.returncode:
+        return name, document, "different", \
+            "exit status %d" % result.returncode
+
+    expected = sorted(entry for entry in os.listdir(reference)
+                      if entry not in NOT_PRODUCTS)
+    if sorted(os.listdir(output)) != expected:
+        return name, document, "different", "other products"
+    differences = []
+    for entry in expected:
+        compared = subprocess.run(
+            [options.compare, os.path.join(reference, entry),
+             os.path.join(output, entry)], capture_output=True)
+        lines = compared.stdout.decode("utf-8", "replace").splitlines()
+        if compared.returncode:
+            differences += lines
+        else:
+            differences += [line for line in lines
+                            if line.startswith("tolerance ")]
+    if any(not line.startswith("tolerance ") for line in differences):
+        return name, document, "different", "\n".join(differences[:8])
+    return name, document, "same", ", ".join(differences)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("corpus")
+    parser.add_argument("reference")
+    parser.add_argument("--targets", action="store_true")
+    parser.add_argument("--list", action="store_true")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    parser.add_argument("--ibtool",
+                        default=os.path.join(ROOT, "ibtool"))
+    parser.add_argument("--compare",
+                        default=os.path.join(ROOT, "tests/obj/nib-compare"))
+    options = parser.parse_args()
+    options.corpus = os.path.abspath(options.corpus)
+    reference = os.path.abspath(options.reference)
+    options.ibtool = os.path.abspath(options.ibtool)
+    options.compare = os.path.abspath(options.compare)
+
+    jobs = []
+    if options.targets:
+        for name, devices, target, document in \
+                readList(os.path.join(reference, "targets.tsv")):
+            devices = {"mac": "mac", "cat": "cat"}.get(devices, devices)
+            jobs.append((name, devices, target, document,
+                         os.path.join(reference, "targets", name)))
+    else:
+        for number, runtime, document in \
+                readList(os.path.join(reference, "list.tsv")):
+            mac = runtime.startswith("MacOSX")
+            jobs.append((number, "mac" if mac else "iphone,ipad",
+                         "14.0" if mac else "17.0", document,
+                         os.path.join(reference, "pass1", number)))
+
+    with tempfile.TemporaryDirectory() as work:
+        with concurrent.futures.ThreadPoolExecutor(options.jobs) as pool:
+            results = list(pool.map(
+                lambda job: check(job, options, work), jobs))
+
+    counts = collections.Counter(result[2] for result in results)
+    reasons = collections.Counter()
+    for name, document, state, detail in results:
+        if options.list or state == "different":
+            print("%s\t%s\t%s\t%s" % (name, state, document, detail))
+        if state == "refused":
+            reasons[re.sub(r'"[^"<>]*"', '"..."', detail)] += 1
+    print("%d files: %d same, %d refused, %d different" %
+          (len(results), counts["same"], counts["refused"],
+           counts["different"]))
+    for reason, count in reasons.most_common(15):
+        print("%6d  %s" % (count, reason))
+    return 1 if counts["different"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

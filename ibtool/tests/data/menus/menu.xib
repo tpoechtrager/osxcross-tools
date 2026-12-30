@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="24506" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+    <dependencies>
+        <deployment identifier="macosx"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="24506"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="NSApplication">
+            <connections>
+                <outlet property="delegate" destination="del-1" id="con-1"/>
+            </connections>
+        </customObject>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+        <customObject id="-3" userLabel="Application" customClass="NSObject"/>
+        <customObject id="del-1" customClass="Delegate" customModule="Demo" customModuleProvider="target">
+            <connections>
+                <outlet property="statusMenu" destination="men-1" id="con-2"/>
+                <outlet property="quitItem" destination="itm-9" id="con-3"/>
+            </connections>
+        </customObject>
+        <customObject id="fnt-1" customClass="NSFontManager"/>
+        <userDefaultsController representsSharedInstance="YES" id="udc-1"/>
+        <menu title="Main" systemMenu="main" id="men-1">
+            <items>
+                <menuItem title="App" id="itm-1">
+                    <modifierMask key="keyEquivalentModifierMask"/>
+                    <menu key="submenu" title="App" systemMenu="apple" id="men-2">
+                        <items>
+                            <menuItem title="About" id="itm-2" identifier="about" tag="7">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="about:" target="del-1" id="con-4"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="itm-3"/>
+                            <menuItem isSeparatorItem="YES" id="itm-4">
+                                <modifierMask key="keyEquivalentModifierMask" command="YES"/>
+                            </menuItem>
+                            <menuItem title="Disabled" id="itm-5" enabled="NO"/>
+                            <menuItem title="Alternate" keyEquivalent="a" id="itm-6" alternate="YES">
+                                <modifierMask key="keyEquivalentModifierMask" shift="YES" control="YES"/>
+                            </menuItem>
+                            <menuItem id="itm-7">
+                                <string key="title">	Indented</string>
+                            </menuItem>
+                            <menuItem title="Services" id="itm-8">
+                                <menu key="submenu" title="Services" systemMenu="services" id="men-3"/>
+                            </menuItem>
+                            <menuItem title="Quit" keyEquivalent="q" id="itm-9">
+                                <connections>
+                                    <action selector="terminate:" target="-1" id="con-5"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+            </items>
+            <point key="canvasLocation" x="1" y="2"/>
+        </menu>
+    </objects>
+</document>

@@ -1,0 +1,209 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+// Options, messages, products and --link. The texts of the messages are those
+// of Apple's ibtool (report/2026-12-30, options/).
+
+#include "common/base/plist/plist.h"
+#include "harness/nib-query.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+using harness::compile;
+using harness::readData;
+using harness::runTool;
+
+namespace {
+
+const std::vector<std::string> Target = {"--minimum-deployment-target",
+                                         "14.0"};
+
+std::string read(const std::string &path) {
+  std::string data;
+  REQUIRE(ut::readFile(path, data));
+  return data;
+}
+
+plist::Value readPlist(const std::string &path) {
+  plist::Value value;
+  REQUIRE(plist::parse(read(path), value));
+  return value;
+}
+
+} // unnamed namespace
+
+TEST("no arguments") {
+  const harness::Result result = runTool({});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out, "");
+}
+
+TEST("errors of the run") {
+  const std::string human = "human-readable-text";
+  CHECK_EQ(runTool({"--output-format", human, "--nonsense"}).out,
+           "/* com.apple.ibtool.errors */\n"
+           "error: Unknown argument '--nonsense'.\n");
+  const harness::Result none = runTool({"--compile", "x.nib"});
+  CHECK_EQ(none.status, 1);
+  CHECK_CONTAINS(none.out, "<string>Not enough arguments provided; where is "
+                           "the input document to operate on?</string>");
+  CHECK_NOT_CONTAINS(none.out, "document.errors");
+  const harness::Result missing = runTool(
+      {"--errors", "--compile", "x.nib", ut::tmpDir() + "/none.xib"});
+  CHECK_CONTAINS(missing.out, "could not open the document \"none.xib\"");
+  CHECK_NOT_CONTAINS(missing.out, "document.errors");
+  CHECK_CONTAINS(runTool({"--compile"}).out, "Missing value");
+}
+
+TEST("sections of a successful run") {
+  std::vector<std::string> options = Target;
+  options.insert(options.end(), {"--errors", "--warnings", "--notices",
+                                 "--output-format", "xml1"});
+  const harness::Result result = harness::runTool({"--version"});
+  CHECK_CONTAINS(result.out, "<key>bundle-version</key>");
+  CHECK_CONTAINS(result.out, "<string>25509</string>");
+
+  const std::string input = ut::tmpDir() + "/menu.xib";
+  REQUIRE(ut::writeFile(input, readData("menus/menu.xib")));
+  options.insert(options.end(),
+                 {"--compile", ut::tmpDir() + "/menu.nib", input});
+  const harness::Result compiled = runTool(options);
+  CHECK_EQ(compiled.status, 0);
+  plist::Value value;
+  REQUIRE(plist::parse(compiled.out, value));
+  CHECK_EQ(value.size(), 3u);
+  CHECK(value["com.apple.ibtool.document.errors"].isDict());
+}
+
+TEST("options that do not fit the document are refused") {
+  const std::string document = readData("menus/menu.xib");
+  const struct {
+    std::vector<std::string> options;
+    const char *message;
+  } rows[] = {
+      {{}, "--minimum-deployment-target is required"},
+      {{"--minimum-deployment-target", "10.12"}, "below macOS 10.13"},
+      {{"--minimum-deployment-target", "x"}, "is not a version"},
+      {{"--minimum-deployment-target", "14.0", "--target-device", "iphone"},
+       "macOS xibs do not support target device type \"iphone\"."},
+      {{"--minimum-deployment-target", "14.0", "--flatten", "NO"}, "flatten"},
+      {{"--minimum-deployment-target", "14.0", "--platform", "iphoneos"},
+       "platform"},
+  };
+  for (const auto &row : rows) {
+    ut::Context context(row.message);
+    const harness::Result result = compile("menu.xib", document, row.options);
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, row.message);
+  }
+
+  const harness::Result ios = compile(
+      "menu.xib",
+      harness::change(document, "Cocoa.XIB", "CocoaTouch.XIB"),
+      {"--minimum-deployment-target", "14.0", "--target-device", "mac"});
+  CHECK_CONTAINS(ios.out,
+                 "iOS xibs do not support target device type \"mac\".");
+
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/Base.lproj/menu.xib", document));
+  const harness::Result wrong = runTool(
+      {"--minimum-deployment-target", "14.0", "--compilation-directory",
+       ut::tmpDir(), ut::tmpDir() + "/Base.lproj/menu.xib"});
+  CHECK_CONTAINS(wrong.out, "only compiled with --compile");
+}
+
+TEST("a failed run removes the products of an earlier one") {
+  const std::string document = readData("menus/menu.xib");
+  std::vector<std::string> options = Target;
+  options.insert(options.end(), {"--output-partial-info-plist",
+                                 ut::tmpDir() + "/out/partial.plist"});
+  REQUIRE(compile("menu.xib", document, options).status == 0);
+  CHECK(ut::pathExists(ut::tmpDir() + "/out/menu.nib"));
+  CHECK(readPlist(ut::tmpDir() + "/out/partial.plist").isDict());
+
+  REQUIRE(compile("menu.xib", harness::change(document, "tag=\"7\"",
+                                              "tag=\"x\""),
+                  options)
+              .status == 1);
+  CHECK(!ut::pathExists(ut::tmpDir() + "/out/menu.nib"));
+  CHECK(!ut::pathExists(ut::tmpDir() + "/out/partial.plist"));
+}
+
+TEST("a folder that is not a compiled storyboard stays") {
+  const std::string folder = ut::tmpDir() + "/out/main.storyboardc";
+  REQUIRE(ut::writeFile(folder + "/keep.txt", "mine"));
+  const harness::Result result =
+      compile("main.storyboard", readData("menus/main.storyboard"), Target);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "is not a compiled storyboard");
+  CHECK(ut::pathExists(folder + "/keep.txt"));
+}
+
+TEST("storyboard, strings files and --link") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/de.strings", "\"itm-1.title\" = \"x\";\n"));
+  REQUIRE(ut::makeDirs(dir + "/out"));
+  REQUIRE(ut::makeDirs(dir + "/Base.lproj"));
+  REQUIRE(ut::writeFile(dir + "/Base.lproj/main.storyboard",
+                        readData("menus/main.storyboard")));
+  const std::string out = dir + "/out/Base.lproj";
+  REQUIRE(ut::makeDirs(out));
+  std::vector<std::string> options = Target;
+  options.insert(options.end(),
+                 {"--companion-strings-file", "de:" + dir + "/de.strings",
+                  "--compilation-directory", out,
+                  dir + "/Base.lproj/main.storyboard"});
+  REQUIRE(runTool(options).status == 0);
+
+  const std::string compiled = out + "/main.storyboardc";
+  const plist::Value info = readPlist(compiled + "/Info.plist");
+  CHECK_EQ(info["NSStoryboardMainMenu"].string, "MainMenu");
+  CHECK_EQ(info["NSStoryboardVersion"].string, "1");
+  CHECK_EQ(readPlist(compiled + "/StringsFiles.plist")["de"].string,
+           dir + "/de.strings");
+
+  const std::string app = dir + "/app";
+  REQUIRE(runTool({"--link", app, compiled}).status == 0);
+  CHECK(ut::pathExists(app + "/Base.lproj/main.storyboardc/MainMenu.nib"));
+  CHECK(!ut::pathExists(app +
+                        "/Base.lproj/main.storyboardc/StringsFiles.plist"));
+  CHECK_EQ(read(app + "/de.lproj/main.strings"), "\"itm-1.title\" = \"x\";\n");
+
+  // A file that is no strings file is not copied, and nothing else is left.
+  REQUIRE(ut::writeFile(dir + "/de.strings", "not one"));
+  const harness::Result bad = runTool({"--link", app, compiled});
+  CHECK_EQ(bad.status, 1);
+  CHECK_CONTAINS(bad.out, "is not a strings file");
+  CHECK(!ut::pathExists(app + "/Base.lproj/main.storyboardc"));
+
+  CHECK_EQ(runTool({"--link", app, dir + "/none.storyboardc"}).status, 1);
+}
+
+TEST("companion strings of a XIB go beside its folder") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/de.strings", "x"));
+  REQUIRE(ut::writeFile(dir + "/Base.lproj/menu.xib",
+                        readData("menus/menu.xib")));
+  REQUIRE(ut::makeDirs(dir + "/out/Base.lproj"));
+  std::vector<std::string> options = Target;
+  options.insert(options.end(),
+                 {"--companion-strings-file", "de:" + dir + "/de.strings",
+                  "--compile", dir + "/out/Base.lproj/menu.nib",
+                  dir + "/Base.lproj/menu.xib"});
+  REQUIRE(runTool(options).status == 0);
+  CHECK_EQ(read(dir + "/out/de.lproj/menu.strings"), "x");
+
+  options[options.size() - 2] = dir + "/out/menu.nib";
+  const harness::Result result = runTool(options);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "does not end with Base.lproj");
+}

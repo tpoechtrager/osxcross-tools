@@ -1,0 +1,86 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#include "output/folder-check.h"
+#include "output/names.h"
+#include "output/products.h"
+#include "output/strings.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+output::Compiled makeCompiled(int major, int minor, const char *data) {
+  output::Compiled compiled{target::Version(major, minor), {}};
+  compiled.result.nibs.push_back(nib::Nib{"", util::toBytes(data)});
+  return compiled;
+}
+
+} // unnamed namespace
+
+TEST("equal results give one file, different ones a folder") {
+  std::vector<output::Compiled> results = {makeCompiled(10, 13, "a"),
+                                           makeCompiled(10, 14, "a")};
+  output::removeRepeated(results);
+  std::vector<util::Publisher::File> files;
+  std::vector<util::Publisher::Folder> folders;
+  output::addXib("/o/x.nib", results, files, folders);
+  REQUIRE(files.size() == 1);
+  CHECK(folders.empty());
+
+  results = {makeCompiled(10, 13, "a"), makeCompiled(10, 14, "b"),
+             makeCompiled(11, 0, "b")};
+  output::removeRepeated(results);
+  files.clear();
+  output::addXib("/o/x.nib", results, files, folders);
+  REQUIRE(folders.size() == 1);
+  REQUIRE(folders[0].files.size() == 2);
+  CHECK_EQ(folders[0].files[0].path, "keyedobjects-101300.nib");
+  CHECK_EQ(folders[0].files[1].path, "keyedobjects-101400.nib");
+}
+
+TEST("names of files from outside") {
+  CHECK(output::isFileName("de"));
+  CHECK(!output::isFileName(""));
+  CHECK(!output::isFileName(".."));
+  CHECK(!output::isFileName("a/b"));
+  CHECK(!output::isFileName(std::string("a\0b", 3)));
+  CHECK_EQ(output::getStem("/a.b/Main.storyboard"), "Main");
+
+  output::StringsFile file;
+  CHECK(output::parseStringsArgument("de:a:b", file));
+  CHECK_EQ(file.path, "a:b");
+  CHECK(!output::parseStringsArgument("../x:a", file));
+  CHECK(!output::parseStringsArgument("de:", file));
+}
+
+TEST("folders that may be replaced") {
+  const std::string dir = ut::tmpDir();
+  std::string error;
+  REQUIRE(ut::makeDirs(dir + "/empty.storyboardc"));
+  CHECK(output::isCompiledFolder(dir + "/empty.storyboardc", error));
+
+  REQUIRE(ut::writeFile(dir + "/x.nib/keyedobjects-101300.nib", "a"));
+  CHECK(output::isCompiledFolder(dir + "/x.nib", error));
+  REQUIRE(ut::writeFile(dir + "/x.nib/other", "a"));
+  CHECK(!output::isCompiledFolder(dir + "/x.nib", error));
+
+  // Without the Info.plist of a storyboard.
+  REQUIRE(ut::writeFile(dir + "/s.storyboardc/MainMenu.nib", "a"));
+  CHECK(!output::isCompiledFolder(dir + "/s.storyboardc", error));
+  CHECK_CONTAINS(error, "not a compiled storyboard");
+
+  REQUIRE(ut::makeSymlink(dir + "/empty.storyboardc",
+                          dir + "/link.storyboardc"));
+  CHECK(!output::isCompiledFolder(dir + "/link.storyboardc", error));
+}

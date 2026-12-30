@@ -1,0 +1,42 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_IBTOOL_TESTS_HARNESS_COMPARE_H
+#define OSXCROSS_IBTOOL_TESTS_HARNESS_COMPARE_H
+
+// Whether two products of ibtool are the same, apart from what differs
+// between runs of Apple's tool.
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace harness {
+
+struct Comparison {
+  std::vector<std::string> differences; // the first ones of each file
+  // How often each tolerance was needed, by its name.
+  std::map<std::string, size_t> tolerated;
+  // NIBs of UIKit, for which there are no class rules to rebuild them with.
+  size_t notRebuilt = 0;
+
+  bool same() const { return differences.empty(); }
+};
+
+// Compares the files or folders at 'reference' and 'ours'.
+void compareProducts(const std::string &reference, const std::string &ours,
+                     Comparison &comparison);
+
+} // namespace harness
+
+#endif // OSXCROSS_IBTOOL_TESTS_HARNESS_COMPARE_H

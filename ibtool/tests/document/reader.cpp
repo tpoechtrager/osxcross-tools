@@ -1,0 +1,89 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#include "document/design-names.h"
+#include "document/reader.h"
+#include "target/class-names.h"
+#include "test-framework/test.h"
+
+namespace {
+
+document::Problems parse(const std::string &text) {
+  document::Problems problems;
+  document::Document document;
+  document.parse(util::toBytes(text), problems);
+  return problems;
+}
+
+} // unnamed namespace
+
+TEST("documents that cannot be read") {
+  const char *const documents[] = {
+      "<a><b></a>",
+      "<!DOCTYPE a [<!ENTITY x \"y\">]><a/>",
+      "<a>text</a>",
+      "<a x=\"&#1;\"/>",
+      "<a>\x01</a>",
+      "<a x=\"\xff\"/>",
+      "<a><b id=\"1\"/><c id=\"1\"/></a>",
+  };
+  for (const char *text : documents) {
+    ut::Context context(text);
+    CHECK(!parse(text).empty());
+  }
+  CHECK(parse("<a>\r\n <string>a\r\nb</string></a>").empty());
+}
+
+TEST("what nobody read is reported") {
+  document::Problems problems;
+  document::Document document;
+  REQUIRE(document.parse(
+      util::toBytes("<a used=\"1\" unused=\"2\" userLabel=\"x\">"
+                    "<point key=\"canvasLocation\" x=\"1\"/>"
+                    "<b><c/></b><string key=\"k\">t</string></a>"),
+      problems));
+  document::Reader reader(document.getRoot(), problems);
+  CHECK_EQ(reader.integer("used", 0), 1);
+  document::Reader string(*reader.child("string", "k"), problems);
+  document.reportUnread(problems);
+  REQUIRE(problems.get().size() == 3);
+  CHECK_CONTAINS(problems.get()[0].message, "\"unused\"");
+  CHECK_CONTAINS(problems.get()[1].message, "<b>");
+  CHECK_CONTAINS(problems.get()[2].message, "text of <string key=\"k\">");
+}
+
+TEST("values that are not of their type") {
+  document::Problems problems;
+  document::Document document;
+  REQUIRE(document.parse(
+      util::toBytes("<a f=\"yes\" i=\"1x\" c=\"z\" r=\"none\"/>"), problems));
+  document::Reader reader(document.getRoot(), problems);
+  reader.flag("f", false);
+  reader.integer("i", 0);
+  const document::Choice choices[] = {{"y", 1}, {nullptr, 0}};
+  reader.choice("c", choices, 0);
+  CHECK(!reader.reference("r"));
+  CHECK_EQ(problems.get().size(), 4u);
+}
+
+TEST("names of custom classes") {
+  target::Target target;
+  target.module = "My App";
+  // The lengths count bytes (report/2026-12-30, "Names of custom classes").
+  CHECK_EQ(target::getCustomClass("Foo", "", true, target).name,
+           "_TtC6My App3Foo");
+  CHECK_EQ(target::getCustomClass("Foo", "Other", false, target).name,
+           "_TtC5Other3Foo");
+  target.module.clear();
+  CHECK_EQ(target::getCustomClass("Foo", "", true, target).name, "Foo");
+}
