@@ -86,6 +86,14 @@ ifneq ($(filter all $(TOOLS),$(MAKECMDGOALS)),)
 $(foreach t,$(INSTALL_TOOLS),$(eval install-$(t): | $(t)))
 endif
 
+# The make of a tool does not ask the compiler and pkg-config again for what
+# this one knows (common/once.mk), and does not check the libraries that
+# common-lib has just built (common/library.mk). Keep this below all calls of
+# once.
+$(call once_export,$(TOOLS) $(INSTALLS))
+$(TOOLS) $(INSTALLS): export OSXCROSS_TOOLS_BUILT = $(COMMON_PCH_FILE) $(COMMON_LIBS)
+$(TOOLS) $(INSTALLS): export OSXCROSS_TOOLS_BUILT_IN = $(ROOT)/$(patsubst install-%,%,$@)
+
 check:
 	$(MAKE) -C codesign check
 	$(MAKE) -C xc-project-build check
