@@ -46,7 +46,7 @@ TARGETS = xz adc lzvn lzbitmap udif hfsplus xar pbzx cpio macbinary \
           blob signature macho ar openstep plist xcstrings appicon \
           catalog png icc jpeg
 OWN_TARGETS = aea aar apfs xml partitions gzip known xcode pkg streams crypto \
-              xmlwrite xarsign car sparse zip ticket
+              xmlwrite xarsign car sparse zip ticket nib
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)

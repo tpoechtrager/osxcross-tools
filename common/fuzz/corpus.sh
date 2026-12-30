@@ -303,6 +303,33 @@ if "jpeg" in targets:
         with open(os.path.join(out, "jpeg", name), "wb") as f:
             f.write(raw)
 
+if "nib" in targets:
+    # An archive of UIKit with one object of a class with a fallback and a
+    # value of each type, and the empty archive.
+    def archive(objects, keys, values, classes, trailer):
+        head, body, at = [1, 10], b"", 50
+        for count, section in (objects, keys, values, classes):
+            head += [count, at]
+            body += section
+            at += len(section)
+        return b"NIBArchive" + struct.pack("<10I", *head) + body + trailer
+
+    empty = (0, b"")
+    values = (b"\x80\x00\x05" + b"\x80\x01\x00\x01" +
+              b"\x80\x02\x00\x00\x01\x00" + b"\x80\x03" + b"\xff" * 8 +
+              b"\x81\x04" + b"\x81\x05" + b"\x81\x06\x00\x00\x80\x3f" +
+              b"\x81\x07" + bytes(6) + b"\xf0\xbf" + b"\x81\x08\x83abc" +
+              b"\x81\x09" + b"\x81\x0a\x01\x00\x00\x00")
+    classes = b"\x82\x81\x01\x00\x00\x00A\x00" + b"\x88\x80NSColor\x00"
+    seeds = {
+        "values": archive((2, b"\x80\x80\x8b\x81\x80\x80"), (2, b"\x81a\x81b"),
+                          (11, values), (2, classes), b"LNE\x00"),
+        "empty": archive(empty, empty, empty, empty, b""),
+    }
+    for name, seed in seeds.items():
+        with open(os.path.join(out, "nib", name), "wb") as f:
+            f.write(seed)
+
 if "partitions" in targets:
     # The tables are in the first sectors of a disk of 4 MiB.
     for name, fmt, raw in cases("partitions", 1 << 30):

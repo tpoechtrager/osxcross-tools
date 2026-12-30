@@ -247,6 +247,7 @@ does not build the compression libraries.
 | `asset-catalog.h` | Reads asset catalogs (`.xcassets`) into their sets and reports what it does not read |
 | `app-icon.h` | Reads app icon sets of asset catalogs and chooses the images of a platform |
 | `icns.h` | Writes `.icns` files and reads the size of a PNG file |
+| `nib-archive.h` | Reads and writes the NIBArchive container of compiled Interface Builder files (`.nib`) |
 
 ## Other directories
 
