@@ -97,3 +97,16 @@ TEST("only UTF-8 may be declared") {
   CHECK(!parse("\xEF\xBB\xBF<?xml encoding='UTF-16' version='1.0'?><a/>")
              .empty());
 }
+
+TEST("ids that Apple's tool orders like we do") {
+  const auto accepted = [](const char *id) {
+    return parse("<a id=\"" + std::string(id) + "\"/>").empty();
+  };
+  for (const char *id :
+       {"-1", "-2", "-3", "0", "7", "123456789012345678", "07a", "Kt2-x1",
+        "0x1"})
+    CHECK(accepted(id));
+  for (const char *id : {"-4", "-a", "007", "00", "1234567890123456789",
+                         "a.b", "+1", "a b"})
+    CHECK(!accepted(id));
+}

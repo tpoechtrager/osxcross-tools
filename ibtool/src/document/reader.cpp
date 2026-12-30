@@ -15,9 +15,6 @@
 
 namespace document {
 
-namespace {
-
-// A decimal number with an optional "-" that fits int64_t.
 bool parseInteger(const std::string &text, int64_t &value) {
   const bool negative = !text.empty() && text[0] == '-';
   const size_t start = negative ? 1 : 0;
@@ -34,8 +31,6 @@ bool parseInteger(const std::string &text, int64_t &value) {
     value = -value;
   return true;
 }
-
-} // unnamed namespace
 
 std::string describe(const Node &node) {
   std::string text = "<" + node.getName();

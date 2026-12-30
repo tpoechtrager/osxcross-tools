@@ -38,14 +38,11 @@ struct Connection {
 };
 
 void setSource(Connection &connection, const std::string &id) {
-  const size_t start = !id.empty() && id[0] == '-' ? 1 : 0;
-  connection.named =
-      id.size() == start || id.size() - start > 18 ||
-      id.find_first_not_of("0123456789", start) != std::string::npos;
-  if (connection.named)
+  connection.named = !document::parseInteger(id, connection.number);
+  if (connection.named) {
+    connection.number = 0;
     connection.source = id;
-  else
-    connection.number = std::stoll(id);
+  }
 }
 
 resources::Object *makeOutlet(document::Reader &reader,

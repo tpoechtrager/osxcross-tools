@@ -31,6 +31,9 @@ struct Choice {
   int64_t value;
 };
 
+// A decimal number of up to 18 digits, with "-" or without.
+bool parseInteger(const std::string &text, int64_t &value);
+
 // "<menu key=\"submenu\">"
 std::string describe(const Node &node);
 

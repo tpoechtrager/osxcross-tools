@@ -58,6 +58,20 @@ bool normalize(const util::Bytes &data, std::string &out) {
   return true;
 }
 
+// Apple's tool fails for other characters, orders long numbers, leading zeros
+// and other negative numbers in its own way, and the corpus has none of them.
+bool isSupportedID(const std::string &id) {
+  for (const char c : id)
+    if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'z') &&
+        !(c >= 'A' && c <= 'Z') && c != '-')
+      return false;
+  if (!id.empty() && id[0] == '-')
+    return id == "-1" || id == "-2" || id == "-3";
+  if (id.find_first_not_of("0123456789") != std::string::npos)
+    return true;
+  return id.size() <= 18 && (id.size() < 2 || id[0] != '0');
+}
+
 // The encoding that the XML declaration names, in lower case, or "".
 std::string getDeclaredEncoding(const std::string &text) {
   const size_t start = text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
@@ -147,6 +161,8 @@ bool Document::parse(const util::Bytes &data, Problems &problems) {
       problems.add(node, "<" + node.name + "> cannot have text.");
     if (!node.id.empty() && !ids.emplace(node.id, &node).second)
       problems.add(node, "The id \"" + node.id + "\" is used twice.");
+    if (!isSupportedID(node.id))
+      problems.add(node, "The id \"" + node.id + "\" is not supported.");
 
     for (size_t i = element.children.size(); i > 0; --i)
       stack.emplace_back(&element.children[i - 1], &node);
