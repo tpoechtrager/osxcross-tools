@@ -21,7 +21,8 @@
 namespace {
 
 output::Compiled makeCompiled(int major, int minor, const char *data) {
-  output::Compiled compiled{target::Version(major, minor), {}};
+  output::Compiled compiled;
+  compiled.runtime = target::Version(major, minor);
   compiled.result.nibs.push_back(nib::Nib{"", util::toBytes(data)});
   return compiled;
 }

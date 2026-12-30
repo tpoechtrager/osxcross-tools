@@ -155,7 +155,8 @@ bool compileAll(document::Document &document, target::Target &target,
   for (const target::Version &runtime : target::getRuntimes(target)) {
     target.runtime = runtime;
     document.beginPass();
-    output::Compiled compiled{runtime, {}};
+    output::Compiled compiled;
+    compiled.runtime = runtime;
     if (appkit::compile(document, target, compiled.result, problems))
       document.reportUnread(problems);
     if (!problems.empty()) {
