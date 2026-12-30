@@ -20,7 +20,8 @@ jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
 if command -v gmake >/dev/null 2>&1; then gnuMake=gmake; else gnuMake=make; fi
 
 tools="codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil"
-tools="$tools pkgbuild productbuild csreq notarytool hdiutil actool"
+tools="$tools pkgbuild productbuild csreq notarytool hdiutil actool plutil"
+tools="$tools PlistBuddy ditto"
 toolCount=$(set -- $tools && echo $#)
 
 command -v "${cxx%% *}" >/dev/null 2>&1 || {
@@ -228,7 +229,11 @@ expectNothing "no change after make in the tools"
 # The copy has no .git, so the tools have no commit. A commit, here the first
 # one, builds only build-info.cpp of each tool again (see check-build-info.sh
 # for the file itself).
-for tool in $tools; do
+# actool and ditto print the version as Apple's do, without the commit.
+versioned=$(for tool in $tools; do
+  case $tool in actool|ditto) ;; *) echo "$tool" ;; esac
+done)
+for tool in $versioned; do
   case $("$src/$tool/$tool" --version) in
   "OSXCross $tool unknown commit (built "????-??-??")") echo "ok   $tool --version" ;;
   *) fail "$tool --version without a commit" ;;
@@ -241,7 +246,7 @@ if command -v git >/dev/null 2>&1; then
       commit -q -m test) || exit 1
   build
   expect "a new commit: one file of each tool" "$toolCount" "$all"
-  for tool in $tools; do
+  for tool in $versioned; do
     case $("$src/$tool/$tool" --version) in
     "OSXCross $tool "????????" (built "*"/commit/"*) ;;
     *) fail "$tool --version with a commit" ;;
