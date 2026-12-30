@@ -265,6 +265,87 @@ TEST("a step that fails leaves the bundle as it was") {
   }
 }
 
+TEST("a ticket place that changed since the bundle was opened is kept") {
+  harness::Setup setup;
+  const std::string app = harness::makeApp("App", "arm64-exe");
+  const util::Bytes data = setup.makeTicket(harness::entriesOfApp(app));
+  item::Ticket ticket;
+  std::string reason;
+  REQUIRE(item::readTicket(data, setup.trust, ticket, reason));
+
+  // A file that appears, one that changes and one that goes.
+  for (const char *change : {"appears", "changes", "goes"}) {
+    ut::Context context(change);
+    const std::string kind = change;
+    platform::removeFile(ticketPath(app));
+
+    if (kind != "appears")
+      REQUIRE(ut::writeFile(ticketPath(app), "s8ch old"));
+
+    item::Error error;
+    const std::unique_ptr<item::Item> opened =
+        item::openItem(app, true, error);
+    REQUIRE(opened != nullptr);
+    REQUIRE(opened->check(setup.trust, ticket.parsed.time, error));
+
+    if (kind == "goes")
+      REQUIRE(platform::removeFile(ticketPath(app)));
+    else
+      REQUIRE(ut::writeFile(ticketPath(app), "another file"));
+
+    CHECK(!opened->write(ticket, setup.trust, error));
+    CHECK_EQ(error.status, item::STATUS_CANNOT_WRITE);
+    CHECK_CONTAINS(error.message, "changed while");
+
+    if (kind == "goes")
+      CHECK(!exists(ticketPath(app)));
+    else
+      CHECK_EQ(harness::readText(ticketPath(app)), "another file");
+  }
+
+  // The same between the writing of the new file and its rename.
+  platform::removeFile(ticketPath(app));
+  const std::vector<std::string> before = contentsOf(app);
+  setup.trust.onStep = [&](const char *step) {
+    if (std::string(step) == "rename")
+      REQUIRE(ut::writeFile(ticketPath(app), "another file"));
+
+    return true;
+  };
+  CHECK_EQ(setup.staple(app, data).status, 73);
+  CHECK_EQ(harness::readText(ticketPath(app)), "another file");
+  CHECK_EQ(contentsOf(app).size(), before.size() + 1);
+}
+
+TEST("the temporary file is removed from the directory that was opened") {
+  harness::Setup setup;
+  const std::string app = harness::makeApp("App", "arm64-exe");
+  const util::Bytes ticket = setup.makeTicket(harness::entriesOfApp(app));
+  const std::vector<std::string> before = contentsOf(app);
+  const std::string moved = ut::tmpDir() + "/moved";
+  setup.trust.onStep = [&](const char *step) {
+    if (std::string(step) != "check")
+      return true;
+
+    REQUIRE(platform::renameFile(app + "/Contents", moved));
+    return false;
+  };
+  CHECK_EQ(setup.staple(app, ticket).status, 73);
+  REQUIRE(platform::renameFile(moved, app + "/Contents"));
+  CHECK(contentsOf(app) == before);
+}
+
+TEST("a new ticket is readable by all, whatever the umask") {
+  const harness::Setup setup;
+  const std::string app = harness::makeApp("App", "arm64-exe");
+  const util::Bytes ticket = setup.makeTicket(harness::entriesOfApp(app));
+  const mode_t mask = umask(077);
+  const harness::Result result = setup.staple(app, ticket);
+  umask(mask);
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(modeOf(ticketPath(app)), 0644u);
+}
+
 TEST("a signal waits until the temporary file is gone") {
   harness::Setup setup;
   const std::string app = harness::makeApp("App", "arm64-exe");
@@ -321,7 +402,7 @@ TEST("a killed process leaves the old ticket and can staple again") {
 
     int status = 0;
     REQUIRE(waitpid(child, &status, 0) == child);
-    CHECK(WIFSIGNALED(status));
+    CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
     CHECK(harness::readBytes(ticketPath(app)) == old);
     CHECK_EQ(setup.run({"validate", app}).status, 0);
   }

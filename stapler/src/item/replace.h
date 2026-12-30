@@ -28,10 +28,16 @@
 
 namespace item {
 
-// Whether the file at 'path' can be replaced: a regular file and no symbolic
-// link, with one name, writable by its owner. 'info' is that of the file.
-bool checkReplaceable(const std::string &path, platform::FileInfo &info,
-                      Error &error);
+// Whether two results of getFileInfo() show one file that was not changed:
+// also not its mode, owner, group or number of names.
+bool isSameFile(const platform::FileInfo &first,
+                const platform::FileInfo &second);
+
+// Whether the file at 'path' can be replaced: still the one that 'opened'
+// describes, a regular file and no symbolic link, with one name, writable by
+// its owner.
+bool checkReplaceable(const std::string &path,
+                      const platform::FileInfo &opened, Error &error);
 
 // A name for a temporary file in 'directory' that nobody can guess.
 bool makeTemporaryName(const std::string &directory, std::string &path,
@@ -43,7 +49,8 @@ typedef std::function<bool(uint64_t offset, uint8_t *data, size_t size)>
 
 // Writes the new file: 'keep' bytes of the old one, then 'suffix'. 'check'
 // checks the new file; the old one is replaced only if it returns true and
-// the old one has not changed. 'info' is that of checkReplaceable().
+// the old one has not changed. 'info' is that of the old file when it was
+// opened, which checkReplaceable() has accepted.
 // 'release' closes what has the old file open, which Windows needs before the
 // rename.
 bool replaceFile(const std::string &path, const platform::FileInfo &info,

@@ -32,12 +32,18 @@ const size_t BlobHeaderSize = 8;
 
 class DiskImage : public Item {
 public:
-  DiskImage() : source(new dmg::FileSource) {}
+  DiskImage() : opened(), source(new dmg::FileSource) {}
 
   const char *getKind() const override { return "disk image"; }
 
   bool open(const std::string &file, std::string &error) {
     path = file;
+
+    // Before the file is read, so that a later change is seen.
+    if (!platform::getFileInfo(file, false, opened)) {
+      error = "cannot be read";
+      return false;
+    }
 
     if (!source->open(file)) {
       error = "cannot be read";
@@ -100,9 +106,7 @@ public:
   }
 
   bool write(const Ticket &ticket, const Trust &trust, Error &error) override {
-    platform::FileInfo info;
-
-    if (!checkReplaceable(path, info, error))
+    if (!checkReplaceable(path, opened, error))
       return false;
 
     const util::Bytes signature = makeSignature(ticket.data);
@@ -134,7 +138,7 @@ public:
       return false;
     };
 
-    return replaceFile(path, info, read, image.dataEnd, suffix, verify,
+    return replaceFile(path, opened, read, image.dataEnd, suffix, verify,
                        [this] { source.reset(); }, trust, error);
   }
 
@@ -158,6 +162,7 @@ private:
   }
 
   std::string path;
+  platform::FileInfo opened;
   std::unique_ptr<dmg::FileSource> source;
   dmg::Image image;
   std::vector<blob::Entry> entries;

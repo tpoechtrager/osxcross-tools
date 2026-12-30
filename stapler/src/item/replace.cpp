@@ -43,8 +43,19 @@ bool takeStep(const Trust &trust, const char *step, Error &error) {
   return true;
 }
 
-bool checkReplaceable(const std::string &path, platform::FileInfo &info,
-                      Error &error) {
+bool isSameFile(const platform::FileInfo &first,
+                const platform::FileInfo &second) {
+  return first.type == second.type && first.size == second.size &&
+         first.modificationTime == second.modificationTime &&
+         first.mode == second.mode && first.device == second.device &&
+         first.file == second.file && first.linkCount == second.linkCount &&
+         first.user == second.user && first.group == second.group;
+}
+
+bool checkReplaceable(const std::string &path,
+                      const platform::FileInfo &opened, Error &error) {
+  platform::FileInfo info;
+
   if (!platform::getFileInfo(path, false, info))
     return failSystem(error, "cannot be read");
 
@@ -56,6 +67,9 @@ bool checkReplaceable(const std::string &path, platform::FileInfo &info,
 
   if (!(info.mode & 0200))
     return fail(error, "the file is read-only");
+
+  if (!isSameFile(info, opened))
+    return fail(error, "the file changed while it was read");
 
   return true;
 }
@@ -129,9 +143,7 @@ bool replaceFile(const std::string &path, const platform::FileInfo &info,
            written.mode != info.mode)
     fail(error, "the owner or mode of the file cannot be kept");
   else if (takeStep(trust, "check", error) && check(temporary, error)) {
-    if (!platform::getFileInfo(path, false, now) || now.size != info.size ||
-        now.modificationTime != info.modificationTime ||
-        now.device != info.device || now.file != info.file)
+    if (!platform::getFileInfo(path, false, now) || !isSameFile(now, info))
       fail(error, "the file changed while it was read");
     else if (block.isPending())
       fail(error, "writing was stopped");

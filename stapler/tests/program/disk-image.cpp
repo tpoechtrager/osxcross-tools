@@ -149,7 +149,8 @@ TEST("a step that fails or a kill leaves the disk image as it was") {
     CHECK_EQ(filesOf(ut::tmpDir() + "/d").size(), 1u);
   }
 
-  // A file that changes while it is read is not replaced.
+  // A file that changes while it is read is not replaced: its content, its
+  // mode or the number of its names.
   setup.trust.onStep = [&](const char *current) {
     if (std::string(current) == "check")
       harness::writeBytes(image, util::Bytes(10, 1));
@@ -159,6 +160,27 @@ TEST("a step that fails or a kill leaves the disk image as it was") {
   CHECK_EQ(setup.run({"staple", "--ticket", file, image}).status, 73);
   CHECK_EQ(harness::readText(image), std::string(10, 1));
   harness::writeBytes(image, util::toBytes(before));
+
+  setup.trust.onStep = [&](const char *current) {
+    if (std::string(current) == "check")
+      REQUIRE(platform::setMode(image, 0600));
+
+    return true;
+  };
+  CHECK_EQ(setup.run({"staple", "--ticket", file, image}).status, 73);
+  CHECK_EQ(harness::readText(image), before);
+  REQUIRE(platform::setMode(image, 0644));
+
+  setup.trust.onStep = [&](const char *current) {
+    if (std::string(current) == "check")
+      REQUIRE(platform::makeHardLink(image, ut::tmpDir() + "/d/second"));
+
+    return true;
+  };
+  CHECK_EQ(setup.run({"staple", "--ticket", file, image}).status, 73);
+  CHECK_EQ(harness::readText(image), before);
+  REQUIRE(platform::removeFile(ut::tmpDir() + "/d/second"));
+  CHECK_EQ(filesOf(ut::tmpDir() + "/d").size(), 1u);
 
   const pid_t child = fork();
   REQUIRE(child >= 0);
@@ -176,7 +198,7 @@ TEST("a step that fails or a kill leaves the disk image as it was") {
 
   int status = 0;
   REQUIRE(waitpid(child, &status, 0) == child);
-  CHECK(WIFSIGNALED(status));
+  CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
   CHECK_EQ(harness::readText(image), before);
   setup.trust.onStep = nullptr;
   CHECK_EQ(setup.run({"staple", "--ticket", file, image}).status, 0);
@@ -190,4 +212,67 @@ TEST("a read-only disk image that has the ticket needs no writing") {
   CHECK_EQ(setup.staple(image, ticket).status, 0);
   REQUIRE(platform::setMode(image, 0444));
   CHECK_EQ(setup.staple(image, ticket).status, 0);
+}
+
+TEST("a kill while the disk image is written leaves it as it was") {
+  harness::Setup setup;
+  REQUIRE(ut::makeDirs(ut::tmpDir() + "/d"));
+  // More than two of the chunks in which the file is copied.
+  const std::string made = harness::makeImage("a.dmg", true, 3 << 20);
+  const std::string image = ut::tmpDir() + "/d/a.dmg";
+  REQUIRE(platform::renameFile(made, image));
+  const util::Bytes ticket = setup.makeTicket(harness::entriesOfImage(image));
+  const std::string before = harness::readText(image);
+  const std::string file = ut::tmpDir() + "/t.ticket";
+  harness::writeBytes(file, ticket);
+  const pid_t child = fork();
+  REQUIRE(child >= 0);
+
+  if (child == 0) {
+    int writes = 0;
+    setup.trust.onStep = [&writes](const char *current) {
+      if (std::string(current) == "write" && ++writes == 2)
+        raise(SIGKILL);
+
+      return true;
+    };
+    setup.run({"staple", "--ticket", file, image});
+    _exit(0);
+  }
+
+  int status = 0;
+  REQUIRE(waitpid(child, &status, 0) == child);
+  CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+  CHECK_EQ(harness::readText(image), before);
+
+  // The temporary file has the first chunk and stays behind.
+  const std::vector<std::string> names = filesOf(ut::tmpDir() + "/d");
+  REQUIRE(names.size() == 2u);
+  REQUIRE(names[0].compare(0, 9, ".stapler-") == 0);
+  platform::FileInfo partial;
+  REQUIRE(platform::getFileInfo(ut::tmpDir() + "/d/" + names[0], false,
+                                partial));
+  CHECK_EQ(partial.size, 1u << 20);
+  CHECK_EQ(setup.staple(image, ticket).status, 0);
+  CHECK_EQ(setup.run({"validate", image}).status, 0);
+}
+
+TEST("a disk image that changed since it was opened is not replaced") {
+  const harness::Setup setup;
+  const std::string image = harness::makeImage("a.dmg");
+  item::Error error;
+  item::Ticket ticket;
+  std::string reason;
+  REQUIRE(item::readTicket(setup.makeTicket(harness::entriesOfImage(image)),
+                           setup.trust, ticket, reason));
+  const std::unique_ptr<item::Item> opened =
+      item::openItem(image, true, error);
+  REQUIRE(opened != nullptr);
+  REQUIRE(opened->check(setup.trust, ticket.parsed.time, error));
+  util::Bytes changed = harness::readBytes(image);
+  changed.push_back(0);
+  harness::writeBytes(image, changed);
+  CHECK(!opened->write(ticket, setup.trust, error));
+  CHECK_EQ(error.status, item::STATUS_CANNOT_WRITE);
+  CHECK(harness::readBytes(image) == changed);
 }

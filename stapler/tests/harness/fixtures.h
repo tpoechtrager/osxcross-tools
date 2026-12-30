@@ -61,8 +61,9 @@ void runCodesign(const std::vector<std::string> &args);
 std::string makeApp(const std::string &name, const std::string &machO,
                     const std::string &digests = "sha1,sha256");
 
-// A signed disk image of the data.
-std::string makeImage(const std::string &name, bool sign = true);
+// A signed disk image of 'size' bytes of data.
+std::string makeImage(const std::string &name, bool sign = true,
+                      size_t size = 70000);
 
 // The entries that name the CodeDirectories of every architecture.
 std::vector<TicketEntry> entriesOfApp(const std::string &app);

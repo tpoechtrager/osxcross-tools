@@ -88,7 +88,10 @@ void writeBytes(const std::string &path, const util::Bytes &data,
 }
 
 void runCodesign(const std::vector<std::string> &args) {
-  std::vector<std::string> command = {UT_CODESIGN};
+  // codesign time-stamps signatures of Developer ID certificates, such as
+  // those of the tests, with Apple's service by default. The tests stay
+  // offline.
+  std::vector<std::string> command = {UT_CODESIGN, "--timestamp=none"};
   command.insert(command.end(), args.begin(), args.end());
   const ut::RunResult result = ut::runProcess(command, {"PATH=/usr/bin:/bin"},
                                               "", "", 60);
@@ -117,8 +120,8 @@ std::string makeApp(const std::string &name, const std::string &machO,
   return app;
 }
 
-std::string makeImage(const std::string &name, bool sign) {
-  util::Bytes image(70000, 0x11);
+std::string makeImage(const std::string &name, bool sign, size_t size) {
+  util::Bytes image(size, 0x11);
   util::Bytes trailer(512, 0);
   util::writeBE32(trailer.data(), 0x6b6f6c79);
   util::writeBE32(trailer.data() + 4, 4);

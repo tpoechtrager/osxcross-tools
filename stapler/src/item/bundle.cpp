@@ -14,6 +14,8 @@
 #include "item/bundle.h"
 
 #include <cerrno>
+#include <functional>
+#include <set>
 
 #include "common/base/platform/directory.h"
 #include "common/base/platform/platform.h"
@@ -96,6 +98,60 @@ public:
     return true;
   }
 
+  // Creates 'name', which must not exist, with what 'content' writes. It gets
+  // the owner, group, mode and attributes of 'original', or the mode 0644 if
+  // 'original' is empty. Leaves no file if it fails.
+  bool create(const std::string &name, const std::string &original,
+              const std::function<bool(platform::FileWriter &)> &content) {
+#ifdef _WIN32
+    if (!platform::createReplacement(
+            original.empty() ? std::string() : getPath(original),
+            getPath(name), content))
+      return false;
+
+    if (!original.empty() || platform::setMode(getPath(name), 0644))
+      return true;
+
+    const int saved = errno;
+    remove(name);
+    errno = saved;
+    return false;
+#else
+    platform::FileReader from;
+    platform::FileWriter writer;
+
+    if ((!original.empty() && !handle.openFile(original, from)) ||
+        !handle.createFile(name, writer))
+      return false;
+
+    bool ok = platform::fillReplacement(
+        from, writer, [&](platform::FileWriter &file) {
+          return content(file) && (!original.empty() ||
+                                   platform::setFileMode(file, 0644, false));
+        });
+    int saved = errno;
+
+    if (!writer.close() && ok) {
+      ok = false;
+      saved = errno;
+    }
+
+    if (!ok)
+      remove(name);
+
+    errno = saved;
+    return ok;
+#endif
+  }
+
+  void remove(const std::string &name) {
+#ifdef _WIN32
+    platform::removeFile(getPath(name));
+#else
+    handle.removeFile(name);
+#endif
+  }
+
   bool rename(const std::string &from, const std::string &to) {
 #ifdef _WIN32
     return platform::renameFileOver(getPath(from), getPath(to));
@@ -139,7 +195,7 @@ bool failSystem(std::string &error, const std::string &what) {
 
 class Bundle : public Item {
 public:
-  Bundle() : hasInfoPlist(false) {}
+  Bundle() : hasInfoPlist(false), hadTicket(false), ticketInfo() {}
 
   const char *getKind() const override { return "bundle"; }
 
@@ -196,6 +252,9 @@ public:
       return false;
     }
 
+    hadTicket = true;
+    ticketInfo = info;
+
     if (!contents.read(TicketName, archive::MaxXarTicketSize, ticketData))
       return failSystem(error, "Contents/CodeResources");
 
@@ -212,7 +271,7 @@ public:
     result = verify::verifyMachO(executable, options);
 
     if (result.status == verify::VALID)
-      return true;
+      return checkEntries(error);
 
     const char *message = verify::getMessage(result.status);
     error = Error(STATUS_BAD_ITEM,
@@ -230,17 +289,9 @@ public:
   }
 
   bool write(const Ticket &ticket, const Trust &trust, Error &error) override {
-    platform::FileInfo old;
-    bool exists = true;
-
-    if (!contents.getInfo(TicketName, old)) {
-      if (errno != ENOENT)
-        return fail(error, "Contents/CodeResources");
-
-      exists = false;
-    } else if (!checkOldTicket(old, error)) {
+    if (!checkUnchanged(error) ||
+        (hadTicket && !checkOldTicket(ticketInfo, error)))
       return false;
-    }
 
     std::string temporary;
 
@@ -249,7 +300,6 @@ public:
       return false;
 
     const std::string name = util::getBaseName(temporary);
-    temporary = contents.getPath(name);
     // Signals wait until the temporary file is renamed or removed.
     platform::SignalBlock block;
     Error step;
@@ -262,23 +312,18 @@ public:
       return writer.write(ticket.data.data(), ticket.data.size());
     };
 
-    if (!platform::createReplacement(
-            exists ? contents.getPath(TicketName) : std::string(), temporary,
-            content))
+    if (!contents.create(name, hadTicket ? TicketName : "", content))
       return fail(error, "cannot write in Contents");
 
     platform::FileInfo written;
     util::Bytes copy;
     bool ok = false;
 
-    // Through the directory that was opened, so that the file is renamed only
-    // if it is there.
-    if ((!exists && !platform::setMode(temporary, 0644)) ||
-        !contents.getInfo(name, written)) {
+    if (!contents.getInfo(name, written)) {
       fail(error, "the new file");
-    } else if (exists && (written.user != old.user ||
-                          written.group != old.group ||
-                          written.mode != old.mode)) {
+    } else if (hadTicket && (written.user != ticketInfo.user ||
+                             written.group != ticketInfo.group ||
+                             written.mode != ticketInfo.mode)) {
       error = Error(STATUS_CANNOT_WRITE,
                     "the owner or mode of Contents/CodeResources cannot be "
                     "kept");
@@ -288,13 +333,13 @@ public:
         error = Error(STATUS_CANNOT_WRITE, "the new file is not the ticket");
       else if (block.isPending())
         error = Error(STATUS_CANNOT_WRITE, "writing was stopped");
-      else if (takeStep(trust, "rename", error))
+      else if (takeStep(trust, "rename", error) && checkUnchanged(error))
         ok = contents.rename(name, TicketName) ||
              fail(error, "cannot replace Contents/CodeResources");
     }
 
     if (!ok)
-      platform::removeFile(temporary);
+      contents.remove(name);
 
     return ok;
   }
@@ -309,9 +354,44 @@ private:
     return unsafe;
   }
 
+  // Of two entries of one type only the first one is verified.
+  bool checkEntries(Error &error) const {
+    for (const verify::VerifiedCode &code : result.verified) {
+      std::set<uint32_t> types;
+
+      for (const blob::Entry &entry : code.getSignature().blobs) {
+        if (!types.insert(entry.type).second) {
+          error = Error(STATUS_BAD_ITEM,
+                        "the signature has two entries of the same type");
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
   static bool fail(Error &error, const std::string &what) {
     error = Error(STATUS_CANNOT_WRITE,
                   what + ": " + platform::getErrorMessage(errno));
+    return false;
+  }
+
+  // Whether Contents/CodeResources is still what open() saw, or still absent.
+  bool checkUnchanged(Error &error) const {
+    platform::FileInfo now;
+
+    if (contents.getInfo(TicketName, now)) {
+      if (hadTicket && isSameFile(now, ticketInfo))
+        return true;
+    } else if (errno != ENOENT) {
+      return fail(error, "Contents/CodeResources");
+    } else if (!hadTicket) {
+      return true;
+    }
+
+    error = Error(STATUS_CANNOT_WRITE,
+                  "Contents/CodeResources changed while the bundle was read");
     return false;
   }
 
@@ -358,7 +438,9 @@ private:
 
     const plist::Value &executableName = document["CFBundleExecutable"];
 
-    if (executableName.type == plist::Value::NONE)
+    // An empty name counts as absent, as for codesign.
+    if (executableName.type == plist::Value::NONE ||
+        (executableName.isString() && executableName.string.empty()))
       return true;
 
     if (!executableName.isString()) {
@@ -373,6 +455,9 @@ private:
   Folder root;
   Folder contents;
   bool hasInfoPlist;
+  // Contents/CodeResources as it was read.
+  bool hadTicket;
+  platform::FileInfo ticketInfo;
   util::Bytes infoPlist;
   util::Bytes executable;
   verify::Result result;

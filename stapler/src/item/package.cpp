@@ -27,12 +27,19 @@ namespace {
 class Package : public Item {
 public:
   Package()
-      : source(new archive::FileSource), end(0), algorithm(crypto::SHA1) {}
+      : opened(), source(new archive::FileSource), end(0),
+        algorithm(crypto::SHA1) {}
 
   const char *getKind() const override { return "package"; }
 
   bool open(const std::string &file, std::string &error) {
     path = file;
+
+    // Before the file is read, so that a later change is seen.
+    if (!platform::getFileInfo(file, false, opened)) {
+      error = "cannot be read";
+      return false;
+    }
     reader.setKeepTable(true);
 
     if (!source->open(file, error) || !reader.open(*source, error))
@@ -101,9 +108,7 @@ public:
   }
 
   bool write(const Ticket &ticket, const Trust &trust, Error &error) override {
-    platform::FileInfo info;
-
-    if (!checkReplaceable(path, info, error))
+    if (!checkReplaceable(path, opened, error))
       return false;
 
     const ReadOld read = [this](uint64_t offset, uint8_t *data, size_t size) {
@@ -126,7 +131,7 @@ public:
       return false;
     };
 
-    return replaceFile(path, info, read, end,
+    return replaceFile(path, opened, read, end,
                        archive::makeXarTicketTrailer(ticket.data), verify,
                        [this] { source.reset(); }, trust,
                        error);
@@ -134,6 +139,7 @@ public:
 
 private:
   std::string path;
+  platform::FileInfo opened;
   std::unique_ptr<archive::FileSource> source;
   archive::XarReader reader;
   uint64_t end;

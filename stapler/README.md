@@ -74,7 +74,9 @@ The resources and nested code of a bundle are not checked. Use `codesign --verif
 
 `stapler` writes nothing if a check fails. A disk image or a package is written to a new file next to  
 it, which then replaces the old one, so you need free space for a second copy. An interrupted run  
-leaves the old file, and can leave a file named `.stapler-<random>` that you can delete.
+leaves the complete old file or the complete new one, and can leave a file named `.stapler-<random>`  
+that you can delete. Extended attributes and ACLs of the old file are copied where the system allows  
+it. On Windows the new file gets the owner and permissions of a new file.
 
 ## Exit status
 
@@ -83,8 +85,8 @@ leaves the old file, and can leave a file named `.stapler-<random>` that you can
 | 0 | Done. |
 | 64 | Wrong command line. Several paths are an error. |
 | 65 | The ticket given with `--ticket` cannot be read or is not from Apple. |
-| 66 | The item is missing, unsupported, not signed, not valid, or has no valid ticket. |
-| 68 | The ticket is for other software, or `staple` was run without `--ticket`. |
+| 66 | The item is missing, unsupported, not signed or not valid, or has no ticket that is valid for it (also a ticket of other software that is attached). |
+| 68 | The ticket given with `--ticket` does not cover the item, or `staple` was run without `--ticket`. |
 | 73 | The item cannot be written safely. |
 
 ## Differences from Apple's stapler

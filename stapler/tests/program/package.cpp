@@ -15,6 +15,7 @@
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
+#include "common/crypto/cms/cms.h"
 #include "common/crypto/x509/x509.h"
 #include "common/formats/archive/xar-sign.h"
 #include "common/formats/compress/sink.h"
@@ -147,6 +148,78 @@ TEST("packages that are not stapled") {
   // Without the root of its signer.
   setup.trust.packageRoots.clear();
   expect(original, 66, "not valid");
+}
+
+TEST("a package that changed since it was opened is not replaced") {
+  harness::Setup setup;
+  const std::string package = makePackage(setup, "a.pkg");
+  item::Error error;
+  item::Ticket ticket;
+  std::string reason;
+  REQUIRE(item::readTicket(
+      setup.makeTicket(harness::entriesOfPackage(package)), setup.trust,
+      ticket, reason));
+  const std::unique_ptr<item::Item> opened =
+      item::openItem(package, true, error);
+  REQUIRE(opened != nullptr);
+  REQUIRE(opened->check(setup.trust, ticket.parsed.time, error));
+  util::Bytes changed = harness::readBytes(package);
+  changed.push_back(0);
+  harness::writeBytes(package, changed);
+  CHECK(!opened->write(ticket, setup.trust, error));
+  CHECK_EQ(error.status, item::STATUS_CANNOT_WRITE);
+  CHECK(harness::readBytes(package) == changed);
+}
+
+TEST("an installer certificate that has expired since the ticket was made") {
+  harness::Setup setup;
+  // Without a time-stamp and an RSA signature the certificates have to be
+  // valid now, or at the time of the ticket.
+  const std::string pki = harness::makeApplePKI();
+  const x509::Identity identity =
+      readIdentity(pki + "/developer-id-installer-identity.pem");
+  x509::KeyFile root;
+  std::string error;
+  REQUIRE(x509::readKeyFile(harness::readBytes(pki + "/root.pem"), "", root,
+                            error) == x509::PKCS12_OK);
+  setup.trust.packageRoots = {root.certificates.front().der};
+  const int64_t now = static_cast<int64_t>(std::time(nullptr));
+  const int64_t year = 365 * 24 * 60 * 60;
+  const std::string package = ut::tmpDir() + "/c.pkg";
+  std::string contents =
+      harness::makeCmsPackage([&](const std::string &digest) {
+        util::Bytes der;
+        std::string reason;
+        REQUIRE(cms::signPackage(identity, util::toBytes(digest), now, der,
+                                 reason));
+        return util::toString(der);
+      });
+  // The header says SHA-1, which stapler asks for.
+  contents[27] = 1;
+  REQUIRE(ut::writeFile(package, contents));
+  setup.authority = harness::makeTicketAuthority(
+      "long", harness::TicketSignerExtension, harness::TicketCAExtension,
+      "36500");
+  setup.trust.ticketRoots = {setup.authority.rootDER};
+  setup.trust.time = now + 13 * year;
+  const std::string before = harness::readText(package);
+  const std::vector<harness::TicketEntry> entries =
+      harness::entriesOfPackage(package);
+
+  harness::Result result = setup.staple(
+      package, harness::signTicket(setup.authority, harness::makeTicketPayload(
+                                                        entries,
+                                                        now + 12 * year)));
+  CHECK_EQ(result.status, 66);
+  CHECK_CONTAINS(result.err, "has expired");
+  CHECK_EQ(harness::readText(package), before);
+
+  result = setup.staple(
+      package, harness::signTicket(setup.authority, harness::makeTicketPayload(
+                                                        entries, now + 60)));
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(setup.run({"validate", package}).status, 0);
 }
 
 TEST("a step that fails leaves the package as it was") {
