@@ -73,7 +73,7 @@ std::unique_ptr<Item> openItem(const std::string &path, bool forWriting,
   const std::string magic(start.begin(), start.end());
 
   if (magic.compare(0, 4, "xar!") == 0)
-    return openPackage(native, forWriting, error);
+    return openPackage(native, error);
 
   if (magic == "encrcdsa") {
     error = Error(STATUS_BAD_ITEM, "encrypted disk images are not supported");
@@ -81,7 +81,7 @@ std::unique_ptr<Item> openItem(const std::string &path, bool forWriting,
   }
 
   if (isDiskImage(native))
-    return openDiskImage(native, forWriting, error);
+    return openDiskImage(native, error);
 
   error = Error(STATUS_BAD_ITEM, "not a supported file format");
   return nullptr;

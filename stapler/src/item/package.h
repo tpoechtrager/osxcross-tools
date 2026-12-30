@@ -24,8 +24,7 @@
 
 namespace item {
 
-std::unique_ptr<Item> openPackage(const std::string &path, bool forWriting,
-                                  Error &error);
+std::unique_ptr<Item> openPackage(const std::string &path, Error &error);
 
 } // namespace item
 

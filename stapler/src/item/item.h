@@ -111,8 +111,8 @@ protected:
 };
 
 // Reads the structure of the item at 'path' and the ticket that it has. With
-// 'forWriting', what cannot be replaced safely is an error
-// (STATUS_CANNOT_WRITE).
+// 'forWriting', a symbolic link in a bundle is STATUS_CANNOT_WRITE; write()
+// refuses other files that cannot be replaced safely.
 std::unique_ptr<Item> openItem(const std::string &path, bool forWriting,
                                Error &error);
 

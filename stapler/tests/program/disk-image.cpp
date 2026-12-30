@@ -182,3 +182,12 @@ TEST("a step that fails or a kill leaves the disk image as it was") {
   CHECK_EQ(setup.run({"staple", "--ticket", file, image}).status, 0);
   CHECK_EQ(setup.run({"validate", image}).status, 0);
 }
+
+TEST("a read-only disk image that has the ticket needs no writing") {
+  const harness::Setup setup;
+  const std::string image = harness::makeImage("a.dmg");
+  const util::Bytes ticket = setup.makeTicket(harness::entriesOfImage(image));
+  CHECK_EQ(setup.staple(image, ticket).status, 0);
+  REQUIRE(platform::setMode(image, 0444));
+  CHECK_EQ(setup.staple(image, ticket).status, 0);
+}

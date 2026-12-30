@@ -142,13 +142,7 @@ private:
 
 } // unnamed namespace
 
-std::unique_ptr<Item> openPackage(const std::string &path, bool forWriting,
-                                  Error &error) {
-  platform::FileInfo info;
-
-  if (forWriting && !checkReplaceable(path, info, error))
-    return nullptr;
-
+std::unique_ptr<Item> openPackage(const std::string &path, Error &error) {
   std::unique_ptr<Package> package(new Package);
   std::string reason;
 

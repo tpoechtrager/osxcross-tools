@@ -171,13 +171,7 @@ bool isDiskImage(const std::string &path) {
   return source.open(path) && dmg::hasUdifTrailer(source);
 }
 
-std::unique_ptr<Item> openDiskImage(const std::string &path, bool forWriting,
-                                    Error &error) {
-  platform::FileInfo info;
-
-  if (forWriting && !checkReplaceable(path, info, error))
-    return nullptr;
-
+std::unique_ptr<Item> openDiskImage(const std::string &path, Error &error) {
   std::unique_ptr<DiskImage> disk(new DiskImage);
   std::string reason;
 

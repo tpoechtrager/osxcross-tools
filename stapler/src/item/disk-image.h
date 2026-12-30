@@ -27,8 +27,7 @@ namespace item {
 // Whether the file ends like a disk image.
 bool isDiskImage(const std::string &path);
 
-std::unique_ptr<Item> openDiskImage(const std::string &path, bool forWriting,
-                                    Error &error);
+std::unique_ptr<Item> openDiskImage(const std::string &path, Error &error);
 
 } // namespace item
 
