@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "output/folder-check.h"
+#include "output/link.h"
 #include "output/names.h"
 #include "output/products.h"
 #include "output/strings.h"
@@ -84,4 +85,27 @@ TEST("folders that may be replaced") {
   REQUIRE(ut::makeSymlink(dir + "/empty.storyboardc",
                           dir + "/link.storyboardc"));
   CHECK(!output::isCompiledFolder(dir + "/link.storyboardc", error));
+}
+
+TEST("linking counts all inputs against one limit") {
+  const std::string dir = ut::tmpDir();
+  const std::string info(100, 'x');
+  output::Linked linked;
+  linked.budget = output::Budget(info.size());
+  CHECK(linked.budget.take(info.size()));
+  CHECK(!linked.budget.take(1));
+
+  for (const char *name : {"/a.storyboardc", "/b.storyboardc"}) {
+    REQUIRE(ut::writeFile(dir + name + "/Info.plist",
+                          "<plist><dict><key>NSStoryboardMainMenu</key>"
+                          "<string>MainMenu</string>"
+                          "<key>NSStoryboardVersion</key><integer>1</integer>"
+                          "</dict></plist>"));
+    REQUIRE(ut::writeFile(dir + name + "/MainMenu.nib", std::string(300, 'n')));
+  }
+  linked.budget = output::Budget(700);
+  std::string error;
+  CHECK(output::addLinked(dir + "/a.storyboardc", dir + "/app", linked, error));
+  CHECK(!output::addLinked(dir + "/b.storyboardc", dir + "/app", linked, error));
+  CHECK_EQ(error, "the output is too large");
 }
