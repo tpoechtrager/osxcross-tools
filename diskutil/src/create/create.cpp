@@ -273,7 +273,9 @@ bool fromImage(const FromRequest &request, const std::string &image,
     err << "Warning: " << request.source
         << ": the signature is not kept; sign the new image" << std::endl;
 
-  if (!notes.resources.empty())
+  // Images of Apple's diskutil have a "uuid", which says nothing of the disk.
+  if (std::any_of(notes.resources.begin(), notes.resources.end(),
+                  [](const std::string &name) { return name != "uuid"; }))
     err << "Warning: " << request.source
         << ": the resources of the image, such as a licence, are not kept"
         << std::endl;

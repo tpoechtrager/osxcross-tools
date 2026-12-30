@@ -13,9 +13,15 @@
 
 #include "program/program.h"
 
+#include <cerrno>
+
+#include "common/base/platform/platform.h"
+#include "common/base/plist/plist.h"
 #include "common/base/util/build-info.h"
 #include "common/formats/compress/lzfse.h"
 #include "create/create.h"
+#include "info/collect.h"
+#include "info/print.h"
 #include "program/options.h"
 #include "forward/forward.h"
 
@@ -57,6 +63,11 @@ const char *const BlankUsage =
     "[--plist] [--format <format>] --size <size> "
     "[--volumeName <volumeName>] [--fs <fs>] <image-path>";
 
+const char *const InfoUsage =
+    "diskutil image info [--verbose] [--stdinpassphrase] [--plist] [--extra] "
+    "<image-url>";
+
+const Option Extra = {"--extra", nullptr, nullptr, nullptr, nullptr};
 const Option Plist = {"--plist", nullptr, nullptr, nullptr, nullptr};
 const Option Verbose = {"--verbose", "-v", nullptr, nullptr, nullptr};
 const Option HelpFlag = {"--help", "-h", nullptr, nullptr, nullptr};
@@ -175,12 +186,53 @@ private:
       return create(next, parsed);
 
     if (command == "info")
-      return refuse("'image info' is not supported");
+      return imageInfo(next, parsed);
 
     if (isSystemCommand(command))
       return passOnImage(command);
 
     return usageError("Unexpected argument '" + command + "'", ImageUsage);
+  }
+
+  int imageInfo(size_t start, const Arguments &before) {
+    Arguments parsed = before;
+    parsed.positionals.clear();
+    size_t next = 0;
+    std::string message;
+
+    if (!parseArguments(args, start,
+                        {Plist, Verbose, Passphrase, HelpFlag, Extra}, 1,
+                        /*firstPositionalEnds=*/false, parsed, next, message))
+      return usageError(message, InfoUsage);
+
+    if (parsed.has("--help") || (start == args.size()))
+      return help();
+
+    if (parsed.positionals.empty())
+      return usageError("Missing expected argument '<image-url>'", InfoUsage);
+
+    if (const int status = checkEncryption(parsed))
+      return status;
+
+    const std::string &path = parsed.positionals[0];
+    platform::FileInfo type;
+
+    if (!platform::getFileInfo(path, true, type) && errno == ENOENT)
+      return fail("Disk Image " + platform::getAbsolutePath(path) +
+                  " doesn't exist");
+
+    plist::Value facts;
+    std::string error;
+
+    if (!info::collect(path, parsed.has("--extra"), facts, error))
+      return fail("Failed to retrieve info for disk image: " + error);
+
+    if (parsed.has("--plist"))
+      out << plist::writeXML(facts) << std::endl;
+    else
+      info::printText(facts, out);
+
+    return 0;
   }
 
   static bool isSystemCommand(const std::string &command) {

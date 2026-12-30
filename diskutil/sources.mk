@@ -3,6 +3,8 @@
 LIB_SRCS = \
   create/create.cpp \
   forward/forward.cpp \
+  info/collect.cpp \
   info/image-format.cpp \
+  info/print.cpp \
   program/options.cpp \
   program/program.cpp
