@@ -54,10 +54,10 @@ TicketAuthority makeTicketAuthority(const std::string &name,
   const std::vector<std::string> none;
   TicketAuthority authority;
   authority.rootDER = util::toBytes(
-      makeCertificate(name + "-root", "", ca, "3650", none, "ec:P-384"));
+      makeCertificate(name + "-root", "", ca, days, none, "ec:P-384"));
   authority.intermediateDER = util::toBytes(
       makeCertificate(name + "-ca", name + "-root",
-                      ca + intermediateExtension, "3650", none, "ec:P-256"));
+                      ca + intermediateExtension, days, none, "ec:P-256"));
   authority.signerDER = util::toBytes(makeCertificate(
       name + "-signer", name + "-ca",
       "basicConstraints=critical,CA:FALSE\n"
