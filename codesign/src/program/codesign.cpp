@@ -1418,7 +1418,7 @@ int displayDiskImage(const Options &options, const std::string &path,
   if (!dmg::parseImage(source, image, error))
     return fail(path, BadDiskImage);
 
-  if (!image.signatureSize && !options.external)
+  if ((!image.signatureSize || image.ticketOnly) && !options.external)
     return fail(path, NotSigned);
 
   if (!(options.external

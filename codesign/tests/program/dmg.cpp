@@ -16,6 +16,7 @@
 // the same images.
 
 #include "common/base/util/bytes.h"
+#include "common/codesign/blob/blob.h"
 #include "common/crypto/crypto.h"
 #include "common/tests/harness/certificates.h"
 #include "harness/csverify.h"
@@ -30,6 +31,32 @@ std::string sha256Of(const std::string &path) {
   std::string content;
   REQUIRE(ut::readFile(path, content));
   return util::toHex(crypto::hash(crypto::SHA256, util::toBytes(content)));
+}
+
+// Puts a signature that holds nothing but the entries into the unsigned image
+// 'path', as "stapler staple" does with the ticket of the notary service.
+void addSignature(const std::string &path,
+                  const std::vector<blob::Entry> &entries) {
+  std::string content;
+  REQUIRE(ut::readFile(path, content));
+  util::Bytes data = util::toBytes(content);
+  util::Bytes trailer(data.end() - 512, data.end());
+  data.resize(data.size() - 512);
+  const util::Bytes signature =
+      blob::makeSuperBlob(blob::MagicEmbeddedSignature, entries);
+  util::writeBE64(trailer.data() + 296, data.size());
+  util::writeBE64(trailer.data() + 304, signature.size());
+  util::append(data, signature);
+  util::append(data, trailer);
+  REQUIRE(ut::writeFile(path, util::toString(data)));
+}
+
+blob::Entry ticketEntry(const std::string &content = "s8ch a ticket") {
+  blob::Entry entry;
+  entry.type = 0x10002;
+  entry.payload =
+      blob::make(blob::MagicBlobWrapper, util::toBytes(content));
+  return entry;
 }
 
 } // unnamed namespace
@@ -387,5 +414,60 @@ TEST("a damaged encrypted disk image") {
     CHECK_EQ(result.exitCode, 1);
     CHECK_EQ(result.err, path + ": disk image format unrecognized, invalid, "
                                 "or unsuitable\n");
+  }
+}
+
+TEST("an image with only a ticket is not signed") {
+  const std::string path = harness::copyDiskImage("small.dmg", "t.dmg");
+  addSignature(path, {ticketEntry()});
+  const std::string stapled = sha256Of(path);
+  const std::string notSigned =
+      path + ": code object is not signed at all\n";
+
+  for (const std::string &option : {"--verify", "-dv"}) {
+    ut::Context context(option);
+    const ut::RunResult result = harness::runCodesign({option, path});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err, notSigned);
+  }
+
+  // As Apple's codesign on macOS 27: the signature of a UDIF image cannot be
+  // removed, and signing drops the ticket.
+  ut::RunResult result = harness::runCodesign({"--remove-signature", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, path + ": operation inapplicable or not supported for "
+                              "this type of code\n");
+  CHECK_EQ(sha256Of(path), stapled);
+
+  result = harness::runCodesign({"-s", "-", "-v", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, path + ": signed  []\n");
+  CHECK(harness::checkSignature(path).isValid());
+  std::string content;
+  REQUIRE(ut::readFile(path, content));
+  CHECK(content.find("s8ch a ticket") == std::string::npos);
+}
+
+TEST("only a well-formed ticket makes a signature unsigned") {
+  // Other entries, a second one, or another content keep the image "signed"
+  // with a broken signature, which -s does not replace without -f.
+  blob::Entry other = ticketEntry();
+  other.type = 0x10000;
+  const struct {
+    const char *name;
+    std::vector<blob::Entry> entries;
+  } cases[] = {
+      {"not a ticket", {ticketEntry("abcd")}},
+      {"two tickets", {ticketEntry(), ticketEntry()}},
+      {"another entry", {other}},
+  };
+
+  for (const auto &entry : cases) {
+    ut::Context context(entry.name);
+    const std::string path = harness::copyDiskImage("small.dmg", "u.dmg");
+    addSignature(path, entry.entries);
+    const ut::RunResult result = harness::runCodesign({"-s", "-", path});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err, path + ": is already signed\n");
   }
 }

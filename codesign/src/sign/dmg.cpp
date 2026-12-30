@@ -89,7 +89,7 @@ bool makeDiskImageSignature(const dmg::Source &source, const dmg::Image &image,
   signature::EmbeddedSignature old;
   bool useOld = false;
 
-  if (image.signatureSize) {
+  if (image.signatureSize && !image.ticketOnly) {
     std::string oldError;
     useOld = dmg::readDiskImageSignature(source, image, old, oldError);
 
