@@ -8,16 +8,52 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#include "harness/image.h"
+#include "common/tests/harness/image.h"
 
 #include "common/base/platform/platform.h"
 #include "common/tests/harness/python.h"
 #include "test-framework/files.h"
+#include "test-framework/test.h"
 
 namespace harness {
+
+namespace {
+
+class Collect : public image::VolumeVisitor {
+public:
+  Action entry(const image::VolumeEntry &entry) override {
+    entries[entry.path] = entry;
+    return CONTINUE;
+  }
+
+  std::map<std::string, image::VolumeEntry> entries;
+};
+
+} // unnamed namespace
+
+Volume::Volume(const std::string &path) {
+  std::string error;
+  REQUIRE(source.open(path, error));
+  REQUIRE(container.open(source, error) == image::apfs::OPENED);
+  REQUIRE(container.volumes().size() == 1);
+  info = container.volumes()[0];
+  REQUIRE(volume.open(container, info, error) == image::apfs::OPENED);
+  Collect found;
+  REQUIRE(volume.walk(found, error));
+  entries = found.entries;
+}
+
+std::string Volume::read(const std::string &name) {
+  std::string content(static_cast<size_t>(entries[name].size), 0);
+  std::string error;
+  REQUIRE(volume.readFile(entries[name], 0,
+                          reinterpret_cast<uint8_t *>(&content[0]),
+                          content.size(), error));
+  return content;
+}
 
 std::string listImage(const std::string &path) {
   // The volume is the whole disk or the partition of the first GPT entry.

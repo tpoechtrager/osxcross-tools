@@ -33,9 +33,9 @@ TOOL_FLAGS = -std=c++11 -I$(SRC) -DCODESIGN_VERSION='"$(TEST_VERSION)"'
 CONFIG_EXTRA = $(TEST_VERSION)
 
 # The helpers of the tests of common/ (OpenSSL tool, Python, fixtures).
-# car-edit.cpp, known-archives.cpp, package-check.cpp and bom-fixtures.cpp need
-# the formats library, which codesign does not link.
-HARNESS_SRCS = $(filter-out %/car-edit.cpp %/known-archives.cpp \
+# car-edit.cpp, known-archives.cpp, package-check.cpp, bom-fixtures.cpp and
+# image.cpp need the formats library, which codesign does not link.
+HARNESS_SRCS = $(filter-out %/car-edit.cpp %/known-archives.cpp %/image.cpp \
                   %/volume-lister.cpp %/package-check.cpp %/bom-fixtures.cpp, \
                   $(wildcard $(HARNESS)/*.cpp))
 

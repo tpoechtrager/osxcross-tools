@@ -27,7 +27,7 @@
 #include "common/formats/compress/lzfse.h"
 #include "common/formats/image/udif.h"
 #include "common/tests/harness/python.h"
-#include "harness/image.h"
+#include "common/tests/harness/image.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"

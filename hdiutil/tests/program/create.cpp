@@ -21,19 +21,19 @@
 
 #include <cstdlib>
 #include <cstring>
-#include <map>
 
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/compress/lzfse.h"
-#include "common/formats/image/apfs/volume.h"
 #include "common/formats/image/udif.h"
-#include "harness/image.h"
+#include "common/tests/harness/image.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
+
+using harness::Volume;
 
 namespace {
 
@@ -96,46 +96,6 @@ harness::Result run(std::vector<std::string> args) {
   args.insert(args.begin(), "create");
   return harness::runTool(args);
 }
-
-class Collect : public image::VolumeVisitor {
-public:
-  Action entry(const image::VolumeEntry &entry) override {
-    entries[entry.path] = entry;
-    return CONTINUE;
-  }
-
-  std::map<std::string, image::VolumeEntry> entries;
-};
-
-// An APFS container file as the readers of common/ see it.
-struct Volume {
-  explicit Volume(const std::string &path) {
-    std::string error;
-    REQUIRE(source.open(path, error));
-    REQUIRE(container.open(source, error) == image::apfs::OPENED);
-    REQUIRE(container.volumes().size() == 1);
-    info = container.volumes()[0];
-    REQUIRE(volume.open(container, info, error) == image::apfs::OPENED);
-    Collect found;
-    REQUIRE(volume.walk(found, error));
-    entries = found.entries;
-  }
-
-  std::string read(const std::string &name) {
-    std::string content(static_cast<size_t>(entries[name].size), 0);
-    std::string error;
-    REQUIRE(volume.readFile(entries[name], 0,
-                            reinterpret_cast<uint8_t *>(&content[0]),
-                            content.size(), error));
-    return content;
-  }
-
-  archive::FileSource source;
-  image::apfs::Container container;
-  image::apfs::ApfsVolume volume;
-  image::apfs::VolumeInfo info;
-  std::map<std::string, image::VolumeEntry> entries;
-};
 
 void create(const std::vector<std::string> &args) {
   const harness::Result result = run(args);

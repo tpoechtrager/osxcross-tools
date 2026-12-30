@@ -8,13 +8,17 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#ifndef HDIUTIL_TESTS_HARNESS_IMAGE_H
-#define HDIUTIL_TESTS_HARNESS_IMAGE_H
+#ifndef OSXCROSS_COMMON_TESTS_HARNESS_IMAGE_H
+#define OSXCROSS_COMMON_TESTS_HARNESS_IMAGE_H
 
+#include <map>
 #include <string>
+
+#include "common/formats/archive/file-source.h"
+#include "common/formats/image/apfs/volume.h"
 
 namespace harness {
 
@@ -24,6 +28,18 @@ namespace harness {
 // finds damage.
 std::string listImage(const std::string &path);
 
+// An APFS container file as the readers of common/ see it.
+struct Volume {
+  explicit Volume(const std::string &path);
+  std::string read(const std::string &name);
+
+  archive::FileSource source;
+  image::apfs::Container container;
+  image::apfs::ApfsVolume volume;
+  image::apfs::VolumeInfo info;
+  std::map<std::string, image::VolumeEntry> entries;
+};
+
 } // namespace harness
 
-#endif // HDIUTIL_TESTS_HARNESS_IMAGE_H
+#endif // OSXCROSS_COMMON_TESTS_HARNESS_IMAGE_H
