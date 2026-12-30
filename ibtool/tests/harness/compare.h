@@ -19,6 +19,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace harness {
@@ -41,6 +42,12 @@ void compareProducts(const std::string &reference, const std::string &ours,
 // differs between runs of Apple's tool is normalized as compareProducts()
 // tolerates it. False if a file cannot be read.
 bool writeProductsText(const std::string &path, std::string &text);
+
+// The rows of a list of pairs: "<reference> TAB <ours>". False for a file that
+// cannot be read, has no rows or a row of another form.
+bool readList(const std::string &path,
+              std::vector<std::pair<std::string, std::string>> &rows,
+              std::string &error);
 
 } // namespace harness
 

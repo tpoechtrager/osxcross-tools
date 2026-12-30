@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <fstream>
 
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
@@ -82,21 +83,23 @@ std::string describeClass(const NibArchive &archive, size_t index) {
 }
 
 // The differences between two archives; each with the path from the root.
-std::vector<std::string> compareArchives(const NibArchive &a,
-                                         const NibArchive &b,
+std::vector<std::string> compareArchives(const Tree &left, const Tree &right,
                                          const std::string &prefix) {
+  const NibArchive &a = left.archive, &b = right.archive;
   std::vector<std::string> differences;
-  const std::vector<std::string> paths = getPaths(a);
+  const Paths paths(a);
   if (a.trailer != b.trailer)
     differences.push_back(prefix + "trailer");
   for (size_t i = 0; i < a.objects.size() && i < b.objects.size() &&
                      differences.size() < MaxDifferences;
        ++i) {
     const NibArchive::Object &x = a.objects[i], &y = b.objects[i];
-    const std::string at =
-        prefix + std::to_string(i) + " " + paths[i] + ": ";
+    // Built only for a difference.
+    const auto at = [&] {
+      return prefix + std::to_string(i) + " " + paths.get(i) + ": ";
+    };
     if (describeClass(a, x.classIndex) != describeClass(b, y.classIndex)) {
-      differences.push_back(at + "class " + describeClass(a, x.classIndex) +
+      differences.push_back(at() + "class " + describeClass(a, x.classIndex) +
                             " != " + describeClass(b, y.classIndex));
       continue;
     }
@@ -105,31 +108,30 @@ std::vector<std::string> compareArchives(const NibArchive &a,
         const bool missing = v >= y.values.size();
         const NibArchive &side = missing ? a : b;
         differences.push_back(
-            at + (missing ? "missing " : "additional ") +
+            at() + (missing ? "missing " : "additional ") +
             side.keys[(missing ? x : y).values[v].key]);
         break;
       }
       const NibArchive::Value &one = x.values[v], &other = y.values[v];
       if (a.keys[one.key] != b.keys[other.key]) {
-        differences.push_back(at + "key " + a.keys[one.key] + " != " +
+        differences.push_back(at() + "key " + a.keys[one.key] + " != " +
                               b.keys[other.key]);
         break;
       }
-      if (one.type == NibArchive::DATA && other.type == NibArchive::DATA &&
-          isNibArchive(one.data) && isNibArchive(other.data)) {
-        NibArchive inner[2];
-        std::string error;
-        resources::parseNibArchive(one.data, inner[0], error);
-        resources::parseNibArchive(other.data, inner[1], error);
-        for (const std::string &difference : compareArchives(
-                 inner[0], inner[1], at + a.keys[one.key] + "/"))
+      const auto first = left.embedded.find(i);
+      const auto second = right.embedded.find(i);
+      if (a.keys[one.key] == "NS.bytes" && first != left.embedded.end() &&
+          second != right.embedded.end()) {
+        for (const std::string &difference :
+             compareArchives(*first->second, *second->second,
+                             at() + a.keys[one.key] + "/"))
           differences.push_back(difference);
         continue;
       }
       // -0.0 and 0.0 are different bits.
       if (describe(a, one) != describe(b, other) || one.data != other.data ||
           std::memcmp(&one.number, &other.number, sizeof(one.number)))
-        differences.push_back(at + a.keys[one.key] + " " + describe(a, one) +
+        differences.push_back(at() + a.keys[one.key] + " " + describe(a, one) +
                               " != " + describe(b, other));
     }
   }
@@ -140,8 +142,10 @@ std::vector<std::string> compareArchives(const NibArchive &a,
   return differences;
 }
 
-void replaceUUIDs(NibArchive &archive,
-                  std::map<std::string, std::string> &uuids) {
+void replaceUUIDs(Tree &tree, std::map<std::string, std::string> &uuids) {
+  for (const auto &entry : tree.embedded)
+    replaceUUIDs(*entry.second, uuids);
+  NibArchive &archive = tree.archive;
   for (const size_t object : findUUIDs(archive))
     for (NibArchive::Value &value : archive.objects[object].values)
       if (archive.keys[value.key] == "NS.bytes")
@@ -174,95 +178,93 @@ std::string getRuntime(const std::string &path) {
 void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
                  const std::string &path, const std::string &name, Run &run) {
   Comparison &comparison = run.comparison;
-  NibArchive a, b;
+  Tree a, b, x, y;
   std::string error;
-  if (!resources::parseNibArchive(reference, a, error) ||
-      !resources::parseNibArchive(ours, b, error)) {
+  if (!loadTree(reference, a, error) || !loadTree(ours, b, error) ||
+      !loadTree(reference, x, error) || !loadTree(ours, y, error)) {
     comparison.differences.push_back(name + ": " + error);
     return;
   }
 
-  if (!b.trailer.empty()) {
+  if (!b.archive.trailer.empty()) {
     ++comparison.notRebuilt;
-  } else if (!canRebuild(ours, getRuntime(path), error)) {
+  } else if (!canRebuild(b, getRuntime(path), error)) {
     comparison.differences.push_back(
         name + ": cannot be rebuilt with the class rules " + error);
     return;
   }
 
-  const std::vector<std::string> strict =
-      compareArchives(a, b, name + ": ");
   const bool storyboard = path.find(".storyboardc") != std::string::npos;
-  if (strict.empty()) {
-    // Equal UUIDs still have to stand for the same controllers as the ones in
-    // the files that were compared before.
-    if (storyboard && a.trailer.empty()) {
-      NibArchive x = a, y = b;
-      replaceUUIDs(x, run.uuids[0]);
-      replaceUUIDs(y, run.uuids[1]);
-      for (const std::string &difference : compareArchives(x, y, name + ": "))
+  const bool strict = compareArchives(a, b, "").empty();
+  // The reason why no tolerance of the order applies.
+  std::string problem;
+  Sorting sorting;
+  if (!strict) {
+    sortConnections(x, storyboard, sorting);
+    sortConnections(y, storyboard, sorting);
+    if (!sorting.distinct)
+      problem = "two connections cannot be told apart";
+    else if (!sorting.keysFollow)
+      problem = "NSOidsKeys does not follow the order of the connections";
+    if (!problem.empty()) {
+      comparison.differences.push_back(name + ": " + problem);
+      for (const std::string &difference : compareArchives(a, b, name + ": "))
         comparison.differences.push_back(difference);
-    }
-    return;
-  }
-
-  NibArchive x = a, y = b;
-  const bool distinct =
-      sortConnections(x, storyboard) && sortConnections(y, storyboard);
-  renumber(x);
-  renumber(y);
-  if (distinct && compareArchives(x, y, "").empty()) {
-    ++comparison.tolerated["order"];
-    return;
-  }
-  if (storyboard && a.trailer.empty()) {
-    replaceUUIDs(x, run.uuids[0]);
-    replaceUUIDs(y, run.uuids[1]);
-    if (distinct && compareArchives(x, y, "").empty()) {
-      ++comparison.tolerated["uuid"];
       return;
     }
+    // Another numbering is only explained by a permutation.
+    if (sorting.permuted && isNumbered(a) && isNumbered(b)) {
+      renumber(x);
+      renumber(y);
+    }
   }
-  // What stays after the tolerances; all differences if two connections
-  // could not be told apart.
-  if (!distinct)
-    comparison.differences.push_back(
-        name + ": two connections cannot be told apart");
-  for (const std::string &difference :
-       distinct ? compareArchives(x, y, name + ": ") : strict)
+
+  // UUIDs stand for the same controllers over all files of a storyboard.
+  const bool sorted = compareArchives(x, y, "").empty();
+  if (storyboard && a.archive.trailer.empty()) {
+    replaceUUIDs(x, run.uuids[0]);
+    replaceUUIDs(y, run.uuids[1]);
+  }
+  const std::vector<std::string> differences =
+      compareArchives(x, y, name + ": ");
+  if (differences.empty() && !strict) {
+    if (sorting.permuted)
+      ++comparison.tolerated["order"];
+    if (!sorted)
+      ++comparison.tolerated["uuid"];
+  }
+  for (const std::string &difference : differences)
     comparison.differences.push_back(difference);
 }
 
 // A property list with its dictionaries in the order of the keys, and the
 // paths of StringsFiles.plist and the UUIDs of Info.plist replaced.
-std::string normalizePlist(const plist::Value &value, const std::string &file,
-                           const std::string &key,
-                           std::map<std::string, std::string> &uuids) {
-  if (value.isDict()) {
-    std::map<std::string, std::string> entries;
-    const bool isUUIDs = key == "NSViewControllerIdentifiersToUUIDs";
-    for (size_t i = 0; i < value.size(); ++i)
-      entries[value.keys[i]] =
-          isUUIDs ? getPlaceholder(uuids, value.values[i].string)
-                  : normalizePlist(value.values[i], file, value.keys[i],
-                                   uuids);
-    std::string text = "{";
-    for (const auto &entry : entries)
-      text += entry.first + "=" + entry.second + ";";
-    return text + "}";
+plist::Value normalizePlist(const plist::Value &value, const std::string &file,
+                            std::map<std::string, std::string> &uuids) {
+  if (!value.isDict())
+    return value;
+  std::map<std::string, plist::Value> entries;
+  for (size_t i = 0; i < value.size(); ++i)
+    entries[value.keys[i]] = value.values[i];
+  plist::Value result = plist::makeDict();
+  for (auto &entry : entries) {
+    plist::Value item = entry.second;
+    if (file == "StringsFiles.plist" && item.isString()) {
+      item = plist::makeString(util::getBaseName(item.string));
+    } else if (file == "Info.plist" &&
+               entry.first == "NSViewControllerIdentifiersToUUIDs" &&
+               item.isDict()) {
+      plist::Value names = normalizePlist(item, std::string(), uuids);
+      for (plist::Value &uuid : names.values)
+        if (uuid.isString())
+          uuid = plist::makeString(getPlaceholder(uuids, uuid.string));
+      item = names;
+    } else {
+      item = normalizePlist(item, std::string(), uuids);
+    }
+    result.set(entry.first, item);
   }
-  if (value.isArray()) {
-    std::string text = "(";
-    for (const plist::Value &item : value.values)
-      text += normalizePlist(item, file, key, uuids) + ",";
-    return text + ")";
-  }
-  std::string string = value.string;
-  if (file == "StringsFiles.plist")
-    string = util::getBaseName(string);
-  if (value.type == plist::Value::BOOLEAN)
-    string = value.boolean ? "true" : "false";
-  return std::to_string(value.type) + ":" + string;
+  return result;
 }
 
 void compareFiles(const std::string &reference, const std::string &ours,
@@ -281,8 +283,8 @@ void compareFiles(const std::string &reference, const std::string &ours,
     const std::string file = util::getBaseName(reference);
     if (plist::parse(util::toString(a), x) &&
         plist::parse(util::toString(b), y) &&
-        normalizePlist(x, file, "", run.uuids[0]) ==
-            normalizePlist(y, file, "", run.uuids[1]))
+        plist::writeXML(normalizePlist(x, file, run.uuids[0])) ==
+            plist::writeXML(normalizePlist(y, file, run.uuids[1])))
       return;
   } else if (a == b) {
     return;
@@ -315,16 +317,18 @@ void compareTrees(const std::string &reference, const std::string &ours,
                  name + "/" + entry, run);
 }
 
-bool writeTree(const std::string &path, const std::string &name,
-               std::map<std::string, std::string> &uuids, std::string &text) {
+bool writeProduct(const std::string &path, const std::string &name,
+                  std::map<std::string, std::string> &uuids,
+                  std::string &text) {
   if (util::isDirectory(path)) {
     std::vector<std::string> entries;
     if (!util::listDirectory(path, entries))
       return false;
     std::sort(entries.begin(), entries.end());
     for (const std::string &entry : entries)
-      if (!writeTree(util::joinPath(path, entry),
-                     name.empty() ? entry : name + "/" + entry, uuids, text))
+      if (!writeProduct(util::joinPath(path, entry),
+                        name.empty() ? entry : name + "/" + entry, uuids,
+                        text))
         return false;
     return true;
   }
@@ -333,25 +337,29 @@ bool writeTree(const std::string &path, const std::string &name,
   if (!util::readFile(path, data))
     return false;
   text += "== " + name + "\n";
-  NibArchive archive;
+  Tree tree;
   std::string error;
   plist::Value value;
-  if (resources::parseNibArchive(data, archive, error)) {
+  if (isNibArchive(data)) {
     const bool storyboard = path.find(".storyboardc") != std::string::npos;
-    if (!sortConnections(archive, storyboard))
+    Sorting sorting;
+    if (!loadTree(data, tree, error))
       return false;
-    renumber(archive);
-    if (storyboard && archive.trailer.empty())
-      replaceUUIDs(archive, uuids);
+    sortConnections(tree, storyboard, sorting);
+    if (!sorting.distinct || !sorting.keysFollow)
+      return false;
+    if (sorting.permuted)
+      renumber(tree);
+    if (storyboard && tree.archive.trailer.empty())
+      replaceUUIDs(tree, uuids);
     std::string nib;
-    if (!resources::writeNibArchive(archive, data, error) ||
-        !writeText(data, nib))
+    if (!writeText(writeTree(tree), nib))
       return false;
     text += nib;
   } else if (util::endsWith(path, ".plist") &&
              plist::parse(util::toString(data), value)) {
-    text +=
-        normalizePlist(value, util::getBaseName(path), "", uuids) + "\n";
+    text += plist::writeXML(
+        normalizePlist(value, util::getBaseName(path), uuids));
   } else {
     text += util::toString(data);
   }
@@ -363,13 +371,39 @@ bool writeTree(const std::string &path, const std::string &name,
 bool writeProductsText(const std::string &path, std::string &text) {
   std::map<std::string, std::string> uuids;
   text.clear();
-  return writeTree(path, "", uuids, text);
+  return writeProduct(path, "", uuids, text);
 }
 
 void compareProducts(const std::string &reference, const std::string &ours,
                      Comparison &comparison) {
   Run run{comparison, {}};
   compareTrees(reference, ours, util::getBaseName(reference), run);
+}
+
+bool readList(const std::string &path,
+              std::vector<std::pair<std::string, std::string>> &rows,
+              std::string &error) {
+  std::ifstream list(path);
+  if (!list) {
+    error = "cannot open " + path;
+    return false;
+  }
+  std::string line;
+  for (size_t number = 1; std::getline(list, line); ++number) {
+    const size_t tab = line.find('\t');
+    if (tab == std::string::npos || !tab || tab + 1 == line.size() ||
+        line.find('\t', tab + 1) != std::string::npos) {
+      error = path + ":" + std::to_string(number) +
+              ": not two paths with a tab between them";
+      return false;
+    }
+    rows.emplace_back(line.substr(0, tab), line.substr(tab + 1));
+  }
+  if (list.bad() || rows.empty()) {
+    error = list.bad() ? "cannot read " + path : path + " has no paths";
+    return false;
+  }
+  return true;
 }
 
 } // namespace harness

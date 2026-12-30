@@ -1,5 +1,19 @@
 == main.storyboardc/Info.plist
-{NSStoryboardMainMenu=1:MainMenu;NSStoryboardVersion=2:1;NSViewControllerIdentifiersToNibNames={MainMenu=1:MainMenu;};}
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSStoryboardMainMenu</key>
+	<string>MainMenu</string>
+	<key>NSStoryboardVersion</key>
+	<integer>1</integer>
+	<key>NSViewControllerIdentifiersToNibNames</key>
+	<dict>
+		<key>MainMenu</key>
+		<string>MainMenu</string>
+	</dict>
+</dict>
+</plist>
 == main.storyboardc/MainMenu.nib
 0 NSObject
   IB.objectdata object 1

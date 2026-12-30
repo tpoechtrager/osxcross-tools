@@ -16,33 +16,75 @@
 
 // NIB archives as the comparison sees them.
 
+#include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "common/formats/resources/nib-archive.h"
 
 namespace harness {
 
+// Whether the data starts as a NIB archive does.
 bool isNibArchive(const util::Bytes &data);
+
+// An archive with the archives that it embeds: the bytes of the NSData of
+// NSNib.NSNibFileData and UINib.archiveData. Data elsewhere is only bytes.
+struct Tree {
+  resources::NibArchive archive;
+  std::map<size_t, std::shared_ptr<Tree>> embedded; // by the NSData object
+};
+
+// False for data that is no archive or has no objects, and for archives that
+// are embedded more than 8 deep.
+bool loadTree(const util::Bytes &data, Tree &tree, std::string &error);
+
+// The archive with the embedded ones written into it.
+util::Bytes writeTree(const Tree &tree);
 
 // Takes the archive apart into a graph and encodes it again. True if that
 // gives the same, apart from the order of the class and key tables. 'runtime'
 // is the macOS version the NIB is for, "" for 11.0 and later.
-bool canRebuild(const util::Bytes &data, const std::string &runtime,
+bool canRebuild(const Tree &tree, const std::string &runtime,
                 std::string &error);
+
+// What sortConnections() found.
+struct Sorting {
+  bool distinct = true;  // false: two connections cannot be told apart
+  bool permuted = false; // some list has another order now
+  // false: NSOidsKeys does not have the connections in the order of their list
+  bool keysFollow = true;
+};
 
 // The tolerances of the order of connections and sets. 'storyboard': all
 // kinds of connections may be in another order, else only NSNibConnector and
-// those of accessibility. False if two connections cannot be told apart.
-bool sortConnections(resources::NibArchive &archive, bool storyboard);
+// those of accessibility. NSOidsKeys follows the permutation of a list.
+void sortConnections(Tree &tree, bool storyboard, Sorting &sorting);
+
+// Whether the objects have the numbers that the encoder gives them.
+bool isNumbered(const Tree &tree);
 
 // Numbers the objects again, in the order the encoder visits them.
-void renumber(resources::NibArchive &archive);
+void renumber(Tree &tree);
 
 // The object of the UUID of each controller.
 std::vector<size_t> findUUIDs(const resources::NibArchive &archive);
 
-// The path of keys from the root to each object.
-std::vector<std::string> getPaths(const resources::NibArchive &archive);
+// The path of keys from the root to an object.
+class Paths {
+public:
+  explicit Paths(const resources::NibArchive &archive);
+  // Of a long path only the end.
+  std::string get(size_t object) const;
+
+private:
+  struct Step {
+    size_t from;
+    std::string key;
+  };
+  std::string root;
+  std::vector<Step> steps; // to each object
+};
 
 } // namespace harness
 

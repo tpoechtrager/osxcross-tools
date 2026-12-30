@@ -18,12 +18,13 @@
 //
 // Prints the differences and how often each tolerance was needed, in --list
 // mode a line "same <n>" or "different <n>" for each pair first. Exits with 1
-// if something is different.
+// if something is different, with 2 for a list that cannot be used.
 
 #include <cstdio>
-#include <fstream>
 #include <iostream>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "harness/compare.h"
 
@@ -49,13 +50,14 @@ int main(int argc, char **argv) {
   harness::Comparison total;
   int status = 0;
   if (argc == 3 && std::string(argv[1]) == "--list") {
-    std::ifstream list(argv[2]);
-    std::string line;
-    for (size_t number = 1; std::getline(list, line); ++number) {
-      const size_t tab = line.find('\t');
-      status |= compare(line.substr(0, tab), line.substr(tab + 1), total,
-                        number);
+    std::vector<std::pair<std::string, std::string>> rows;
+    std::string error;
+    if (!harness::readList(argv[2], rows, error)) {
+      std::cerr << "nib-compare: " << error << "\n";
+      return 2;
     }
+    for (size_t i = 0; i < rows.size(); ++i)
+      status |= compare(rows[i].first, rows[i].second, total, i + 1);
   } else if (argc == 3) {
     status = compare(argv[1], argv[2], total, 0);
   } else {

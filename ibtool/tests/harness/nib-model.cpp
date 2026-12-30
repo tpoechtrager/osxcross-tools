@@ -37,13 +37,6 @@ const resources::ClassRules &getRules() {
   return rules;
 }
 
-NibArchive parse(const util::Bytes &data) {
-  NibArchive archive;
-  std::string error;
-  resources::parseNibArchive(data, archive, error);
-  return archive;
-}
-
 const std::string &getClass(const NibArchive &archive, size_t object) {
   return archive.classes[archive.objects[object].classIndex].name;
 }
@@ -105,60 +98,63 @@ bool isConditional(const NibArchive &archive, size_t object,
   return name == "UINavigationItem" && key == "UINavigationBar";
 }
 
+bool isList(const std::string &name) {
+  return name == "NSArray" || name == "NSMutableArray" || name == "NSSet" ||
+         name == "NSMutableSet" || name == "NSOrderedSet";
+}
+
+bool isDictionary(const std::string &name) {
+  return name == "NSDictionary" || name == "NSMutableDictionary";
+}
+
+// Without recursion: first an object for each one that the root reaches, then
+// their values.
 class Rebuilder {
 public:
-  Rebuilder(const util::Bytes &data, const std::string &runtime)
-      : archive(parse(data)), runtime(runtime), graph(getRules()),
-        made(archive.objects.size(), nullptr) {}
+  Rebuilder(const Tree &tree, const std::string &runtime)
+      : tree(tree), archive(tree.archive), runtime(runtime),
+        graph(getRules()), made(archive.objects.size(), nullptr),
+        skipped(archive.objects.size()) {}
 
   bool run(util::Bytes &data, std::string &error) {
-    Object *root = get(0);
-    if (!failure.empty()) {
-      error = failure;
-      return false;
-    }
-    return resources::encodeNib(graph, *root, resources::NIB_APPKIT, data,
+    std::vector<size_t> reached(1, 0);
+    make(0);
+    for (size_t i = 0; i < reached.size(); ++i)
+      for (const NibArchive::Value &value :
+           archive.objects[reached[i]].values)
+        if (value.type == NibArchive::OBJECT && !made[value.integer]) {
+          make(value.integer);
+          reached.push_back(value.integer);
+        }
+    for (const size_t index : reached)
+      if (!fill(index, error))
+        return false;
+    return resources::encodeNib(graph, *made[0], resources::NIB_APPKIT, data,
                                 error);
   }
 
 private:
-  Object *get(size_t index) {
-    if (made[index])
-      return made[index];
-
+  void make(size_t index) {
     const std::string &name = getClass(archive, index);
     const std::vector<NibArchive::Value> &values =
         archive.objects[index].values;
-    const bool dictionary =
-        name == "NSDictionary" || name == "NSMutableDictionary";
-    if (dictionary || name == "NSArray" || name == "NSMutableArray" ||
-        name == "NSSet" || name == "NSMutableSet" || name == "NSOrderedSet") {
-      Object *object = made[index] =
-          dictionary ? graph.dictionary(name) : graph.list(name);
-      const std::vector<size_t> items = getItems(archive, index);
-      for (size_t i = 0; i < items.size(); i += dictionary ? 2 : 1) {
-        if (!dictionary)
-          object->append(get(items[i]));
-        else if (i + 1 < items.size())
-          object->append(get(items[i]), get(items[i + 1]));
-      }
-      return object;
-    }
-
-    Object *object = nullptr;
     const NibArchive::Value *first = values.empty() ? nullptr : &values[0];
-    std::string skipped;
-    if (name == "NSString" || name == "NSMutableString" ||
-        name == "NSLocalizableString") {
+    Object *object = nullptr;
+    if (isDictionary(name)) {
+      object = graph.dictionary(name);
+    } else if (isList(name)) {
+      object = graph.list(name);
+    } else if (name == "NSString" || name == "NSMutableString" ||
+               name == "NSLocalizableString") {
       object = graph.text(name, getText(archive, index));
-      skipped = "NS.bytes";
+      skipped[index] = "NS.bytes";
     } else if (name == "NSNumber" && first) {
       const std::string &key = archive.keys[first->key];
       object = key == "NS.intval"    ? graph.integer(first->integer)
                : key == "NS.boolval" ? graph.boolean(first->type ==
                                                      NibArchive::BOOL_TRUE)
                                      : graph.real(first->number);
-      skipped = key;
+      skipped[index] = key;
     } else {
       std::string rule = name;
       if (name == "NSClassSwapper")
@@ -170,10 +166,26 @@ private:
       object = graph.make(name, rule);
     }
     made[index] = object;
+  }
 
-    for (const NibArchive::Value &value : values) {
+  bool fill(size_t index, std::string &error) {
+    const std::string &name = getClass(archive, index);
+    Object *object = made[index];
+    if (isList(name) || isDictionary(name)) {
+      const bool dictionary = isDictionary(name);
+      const std::vector<size_t> items = getItems(archive, index);
+      for (size_t i = 0; i < items.size(); i += dictionary ? 2 : 1) {
+        if (!dictionary)
+          object->append(made[items[i]]);
+        else if (i + 1 < items.size())
+          object->append(made[items[i]], made[items[i + 1]]);
+      }
+      return true;
+    }
+
+    for (const NibArchive::Value &value : archive.objects[index].values) {
       const std::string &key = archive.keys[value.key];
-      if (key == skipped)
+      if (key == skipped[index])
         continue;
       switch (value.type) {
       case NibArchive::INT8:
@@ -190,37 +202,43 @@ private:
       case NibArchive::DOUBLE:
         object->setNumber(key, value.number);
         break;
-      case NibArchive::DATA:
-        if (isNibArchive(value.data)) {
-          util::Bytes inner;
-          if (!Rebuilder(value.data, runtime).run(inner, failure))
-            break;
-          object->setData(key, inner);
+      case NibArchive::DATA: {
+        const auto inner = tree.embedded.find(index);
+        if (inner != tree.embedded.end() && key == "NS.bytes") {
+          util::Bytes rebuilt;
+          if (!Rebuilder(*inner->second, runtime).run(rebuilt, error))
+            return false;
+          object->setData(key, rebuilt);
         } else {
           object->setData(key, value.data);
         }
         break;
+      }
       case NibArchive::NIL:
         object->setObject(key, nullptr);
         break;
       case NibArchive::OBJECT:
-        object->setObject(key, get(value.integer));
+        object->setObject(key, made[value.integer]);
         break;
       }
     }
-    return object;
+    return true;
   }
 
-  NibArchive archive;
+  const Tree &tree;
+  const NibArchive &archive;
   std::string runtime;
   resources::Graph graph;
   std::vector<Object *> made;
-  std::string failure;
+  std::vector<std::string> skipped; // the key that made an object
 };
 
-// The archive with its class and key table sorted by name.
-util::Bytes sortTables(const util::Bytes &data) {
-  NibArchive archive = parse(data);
+// The tree with the class and key tables of each archive sorted by name.
+void sortTables(Tree &tree) {
+  for (auto &entry : tree.embedded)
+    sortTables(*entry.second);
+
+  const NibArchive archive = tree.archive;
   std::vector<std::string> classes, keys = archive.keys;
   for (const NibArchive::Class &entry : archive.classes)
     classes.push_back(entry.name);
@@ -232,7 +250,7 @@ util::Bytes sortTables(const util::Bytes &data) {
         std::lower_bound(names.begin(), names.end(), name) - names.begin());
   };
 
-  NibArchive sorted = archive;
+  NibArchive &sorted = tree.archive;
   sorted.keys = keys;
   for (NibArchive::Class entry : archive.classes) {
     for (uint32_t &fallback : entry.fallbacks)
@@ -242,74 +260,92 @@ util::Bytes sortTables(const util::Bytes &data) {
   for (NibArchive::Object &object : sorted.objects) {
     object.classIndex =
         at(classes, archive.classes[object.classIndex].name);
-    for (NibArchive::Value &value : object.values) {
+    for (NibArchive::Value &value : object.values)
       value.key = at(keys, archive.keys[value.key]);
-      if (value.type == NibArchive::DATA && isNibArchive(value.data))
-        value.data = sortTables(value.data);
-    }
   }
+}
 
-  util::Bytes out;
-  std::string error;
-  resources::writeNibArchive(sorted, out, error);
-  return out;
+uint64_t hash(const std::string &text) {
+  uint64_t value = 0xcbf29ce484222325u; // FNV-1a
+  for (const char c : text)
+    value = (value ^ static_cast<unsigned char>(c)) * 0x100000001b3u;
+  return value;
 }
 
 // What a connection or an item of a set holds: the objects of the NIB by
-// their position, everything else by its content.
+// their position, everything else by a hash of its content.
 class Signatures {
 public:
   Signatures(const NibArchive &archive, const std::vector<size_t> &objects)
-      : archive(archive) {
+      : archive(archive), done(archive.objects.size()),
+        open(archive.objects.size()), results(archive.objects.size()) {
     for (size_t i = 0; i < objects.size(); ++i)
       positions.emplace(objects[i], i);
   }
 
-  // An object of the NIB, such as the destination of an outlet collection,
-  // counts by its position.
   std::string get(size_t object) {
-    return describe(object, !positions.count(object));
+    const auto position = positions.find(object);
+    return position != positions.end() ? "@" + std::to_string(position->second)
+                                       : describe(object);
   }
 
 private:
-  std::string describe(size_t object, bool top) {
-    const auto position = positions.find(object);
-    if (!top && position != positions.end())
-      return "@" + std::to_string(position->second);
-    if (std::find(open.begin(), open.end(), object) != open.end())
-      return "^";
-    open.push_back(object);
+  // Without recursion, and each object once. An object that is being described
+  // counts as "^".
+  const std::string &describe(size_t root) {
+    std::vector<size_t> stack(1, root);
+    while (!stack.empty()) {
+      const size_t object = stack.back();
+      if (done[object]) {
+        stack.pop_back();
+        continue;
+      }
+      open[object] = true;
+      bool waits = false;
+      for (const NibArchive::Value &value : archive.objects[object].values) {
+        if (value.type != NibArchive::OBJECT ||
+            positions.count(value.integer) || done[value.integer] ||
+            open[value.integer])
+          continue;
+        stack.push_back(value.integer);
+        waits = true;
+      }
+      if (waits)
+        continue;
 
-    std::vector<std::string> parts;
-    for (const NibArchive::Value &value : archive.objects[object].values) {
-      std::string text = archive.keys[value.key] + "=" +
-                         std::to_string(value.type) + ":";
-      if (value.type == NibArchive::OBJECT)
-        text += describe(value.integer, false);
-      else
-        text += std::to_string(value.integer) + "," +
-                std::to_string(value.number) + "," +
-                util::toString(value.data);
-      parts.push_back(text);
+      std::string text = getClass(archive, object);
+      for (const NibArchive::Value &value : archive.objects[object].values) {
+        std::string part = archive.keys[value.key] + "=" +
+                           std::to_string(value.type) + ":";
+        if (value.type != NibArchive::OBJECT)
+          part += std::to_string(value.integer) + "," +
+                  std::to_string(value.number) + "," +
+                  util::toString(value.data);
+        else if (positions.count(value.integer))
+          part += "@" + std::to_string(positions[value.integer]);
+        else
+          part += done[value.integer] ? results[value.integer] : "^";
+        text += " " + std::to_string(part.size()) + " " + part;
+      }
+      results[object] = std::to_string(hash(text));
+      done[object] = true;
+      stack.pop_back();
     }
-    open.pop_back();
-    std::string result = getClass(archive, object) + "(";
-    for (const std::string &part : parts)
-      result += std::to_string(part.size()) + " " + part;
-    return result + ")";
+    return results[root];
   }
 
   const NibArchive &archive;
   std::map<size_t, size_t> positions;
-  std::vector<size_t> open;
+  std::vector<bool> done, open;
+  std::vector<std::string> results;
 };
 
 // Sorts each run of items of one class, only the runs of 'only' if that is
-// not null; a 'set' as a whole. False if two different objects have the same
-// signature.
-bool sortItems(NibArchive &archive, size_t list, Signatures &signatures,
-               const char *only, bool set = false) {
+// not null; a 'set' as a whole.
+void sortItems(NibArchive &archive, size_t list, Signatures &signatures,
+               const char *only, Sorting &sorting, bool set = false) {
   std::vector<size_t> items = getItems(archive, list);
+  const std::vector<size_t> before = items;
   for (size_t start = 0; start < items.size();) {
     size_t end = start;
     while (end < items.size() &&
@@ -325,14 +361,33 @@ bool sortItems(NibArchive &archive, size_t list, Signatures &signatures,
         items[i] = sorted[i - start].second;
         if (i > start && sorted[i - start].first == sorted[i - start - 1].first
             && items[i] != items[i - 1])
-          return false;
+          sorting.distinct = false;
       }
     }
     start = end;
   }
-  if (list != SIZE_MAX)
+  if (list != SIZE_MAX && items != before) {
     setItems(archive, list, items);
-  return true;
+    sorting.permuted = true;
+  }
+}
+
+// Whether the connections of 'list' stand in that order in the list of ids.
+bool isFollowed(const NibArchive &archive, size_t list, size_t ids) {
+  if (list == SIZE_MAX || ids == SIZE_MAX)
+    return true;
+  const std::vector<size_t> connections = getItems(archive, list);
+  const std::vector<size_t> keys = getItems(archive, ids);
+  const std::set<size_t> wanted(connections.begin(), connections.end());
+  const std::set<size_t> have(keys.begin(), keys.end());
+  std::vector<size_t> first, second;
+  for (const size_t key : keys)
+    if (wanted.count(key))
+      first.push_back(key);
+  for (const size_t connection : connections)
+    if (have.count(connection))
+      second.push_back(connection);
+  return first == second;
 }
 
 // Gives the connections in the list of ids the order they have in 'list'; the
@@ -343,7 +398,7 @@ void followOrder(NibArchive &archive, size_t list, size_t ids) {
   const std::vector<size_t> connections = getItems(archive, list);
   const std::set<size_t> wanted(connections.begin(), connections.end());
   std::vector<size_t> keys = getItems(archive, ids);
-  std::set<size_t> have(keys.begin(), keys.end());
+  const std::set<size_t> have(keys.begin(), keys.end());
   size_t next = 0;
   for (size_t &key : keys) {
     if (!wanted.count(key))
@@ -356,84 +411,15 @@ void followOrder(NibArchive &archive, size_t list, size_t ids) {
   setItems(archive, ids, keys);
 }
 
-} // unnamed namespace
-
-bool isNibArchive(const util::Bytes &data) {
-  return data.size() >= 10 && !std::memcmp(data.data(), "NIBArchive", 10);
-}
-
-bool canRebuild(const util::Bytes &data, const std::string &runtime,
-                std::string &error) {
-  util::Bytes rebuilt;
-  if (!Rebuilder(data, runtime).run(rebuilt, error))
-    return false;
-  return sortTables(rebuilt) == sortTables(data);
-}
-
-bool sortConnections(NibArchive &archive, bool storyboard) {
-  const bool uiKit = !archive.trailer.empty();
-  for (NibArchive::Object &object : archive.objects)
-    for (NibArchive::Value &value : object.values)
-      if (value.type == NibArchive::DATA && isNibArchive(value.data)) {
-        NibArchive inner = parse(value.data);
-        if (!sortConnections(inner, storyboard))
-          return false;
-        renumber(inner);
-        std::string error;
-        util::Bytes data;
-        resources::writeNibArchive(inner, data, error);
-        value.data = data;
-      }
-
-  bool distinct = true;
-  if (!uiKit) {
-    const size_t data = follow(archive, 0, "IB.objectdata");
-    if (data == SIZE_MAX)
-      return true;
-    const size_t list = follow(archive, data, "NSConnections");
-    const size_t accessibility =
-        follow(archive, data, "NSAccessibilityConnectors");
-    Signatures signatures(
-        archive,
-        getItems(archive, follow(archive, data, "NSObjectsKeys")));
-    distinct = sortItems(archive, list, signatures,
-                         storyboard ? nullptr : "NSNibConnector") &&
-               sortItems(archive, accessibility, signatures, nullptr);
-    followOrder(archive, list, follow(archive, data, "NSOidsKeys"));
-    followOrder(archive, accessibility,
-                follow(archive, data, "NSAccessibilityOidsKeys"));
-    return distinct;
-  }
-
-  const std::vector<size_t> objects =
-      getItems(archive, follow(archive, 0, "UINibObjectsKey"));
-  Signatures signatures(archive, objects);
-  for (size_t i = 0; i < archive.objects.size(); ++i) {
-    // The destinations of an outlet collection are in any order, as is a set.
-    if (getClass(archive, i) == "NSSet")
-      distinct =
-          sortItems(archive, i, signatures, nullptr, true) && distinct;
-    if (getClass(archive, i) == "UIRuntimeOutletCollectionConnection")
-      distinct = sortItems(archive, follow(archive, i, "UIDestination"),
-                           signatures, nullptr, true) &&
-                 distinct;
-  }
-  if (storyboard)
-    distinct = sortItems(archive, follow(archive, 0, "UINibConnectionsKey"),
-                         signatures, nullptr) &&
-               distinct;
-  return distinct;
-}
-
-void renumber(NibArchive &archive) {
-  std::vector<size_t> order, stack;
+// The number that each object gets.
+std::vector<uint32_t> getNumbers(const NibArchive &archive) {
   std::vector<uint32_t> numbers(archive.objects.size(), UINT32_MAX);
-  std::vector<size_t> next;
+  std::vector<size_t> stack, next;
+  uint32_t count = 0;
   const auto visit = [&](size_t object) {
     if (numbers[object] != UINT32_MAX)
       return;
-    numbers[object] = static_cast<uint32_t>(order.size());
-    order.push_back(object);
+    numbers[object] = count++;
     stack.push_back(object);
     next.push_back(0);
   };
@@ -452,20 +438,169 @@ void renumber(NibArchive &archive) {
       visit(value.integer);
   }
   // Objects that nothing reaches keep their place at the end.
-  for (size_t i = 0; i < numbers.size(); ++i)
-    if (numbers[i] == UINT32_MAX) {
-      numbers[i] = static_cast<uint32_t>(order.size());
-      order.push_back(i);
-    }
+  for (uint32_t &number : numbers)
+    if (number == UINT32_MAX)
+      number = count++;
+  return numbers;
+}
 
-  std::vector<NibArchive::Object> objects;
-  for (const size_t old : order) {
-    objects.push_back(archive.objects[old]);
-    for (NibArchive::Value &value : objects.back().values)
+const size_t MaxDepth = 8; // of embedded archives
+
+bool load(const util::Bytes &data, size_t depth, Tree &tree,
+          std::string &error) {
+  if (!resources::parseNibArchive(data, tree.archive, error))
+    return false;
+  const NibArchive &archive = tree.archive;
+  if (archive.objects.empty()) {
+    error = "an archive without objects";
+    return false;
+  }
+  for (size_t i = 0; i < archive.objects.size(); ++i) {
+    const std::string &name = getClass(archive, i);
+    if (name != "NSNib" && name != "UINib")
+      continue;
+    const size_t object = follow(
+        archive, i, name == "NSNib" ? "NSNibFileData" : "archiveData");
+    if (object == SIZE_MAX || tree.embedded.count(object))
+      continue;
+    const NibArchive::Value *bytes = findValue(archive, object, "NS.bytes");
+    if (!bytes || bytes->type != NibArchive::DATA) {
+      error = name + " without its archive";
+      return false;
+    }
+    if (depth == MaxDepth) {
+      error = "archives are embedded too deep";
+      return false;
+    }
+    std::shared_ptr<Tree> inner = std::make_shared<Tree>();
+    if (!load(bytes->data, depth + 1, *inner, error))
+      return false;
+    tree.embedded[object] = inner;
+  }
+  return true;
+}
+
+Tree copy(const Tree &tree) {
+  Tree result{tree.archive, {}};
+  for (const auto &entry : tree.embedded)
+    result.embedded[entry.first] =
+        std::make_shared<Tree>(copy(*entry.second));
+  return result;
+}
+
+} // unnamed namespace
+
+bool isNibArchive(const util::Bytes &data) {
+  return data.size() >= 10 && !std::memcmp(data.data(), "NIBArchive", 10);
+}
+
+bool loadTree(const util::Bytes &data, Tree &tree, std::string &error) {
+  tree = Tree();
+  return load(data, 0, tree, error);
+}
+
+util::Bytes writeTree(const Tree &tree) {
+  NibArchive archive = tree.archive;
+  for (const auto &entry : tree.embedded) {
+    const util::Bytes inner = writeTree(*entry.second);
+    for (NibArchive::Value &value : archive.objects[entry.first].values)
+      if (archive.keys[value.key] == "NS.bytes")
+        value.data = inner;
+  }
+  util::Bytes data;
+  std::string error;
+  resources::writeNibArchive(archive, data, error);
+  return data;
+}
+
+bool canRebuild(const Tree &tree, const std::string &runtime,
+                std::string &error) {
+  util::Bytes rebuilt;
+  Tree ours = copy(tree), again;
+  if (!Rebuilder(tree, runtime).run(rebuilt, error) ||
+      !loadTree(rebuilt, again, error))
+    return false;
+  sortTables(ours);
+  sortTables(again);
+  return writeTree(ours) == writeTree(again);
+}
+
+void sortConnections(Tree &tree, bool storyboard, Sorting &sorting) {
+  for (auto &entry : tree.embedded)
+    sortConnections(*entry.second, storyboard, sorting);
+
+  NibArchive &archive = tree.archive;
+  if (archive.trailer.empty()) {
+    const size_t data = follow(archive, 0, "IB.objectdata");
+    if (data == SIZE_MAX)
+      return;
+    const size_t list = follow(archive, data, "NSConnections");
+    const size_t accessibility =
+        follow(archive, data, "NSAccessibilityConnectors");
+    const size_t ids = follow(archive, data, "NSOidsKeys");
+    const size_t accessibilityIds =
+        follow(archive, data, "NSAccessibilityOidsKeys");
+    if (!isFollowed(archive, list, ids) ||
+        !isFollowed(archive, accessibility, accessibilityIds)) {
+      sorting.keysFollow = false;
+      return;
+    }
+    Signatures signatures(
+        archive,
+        getItems(archive, follow(archive, data, "NSObjectsKeys")));
+    sortItems(archive, list, signatures,
+              storyboard ? nullptr : "NSNibConnector", sorting);
+    sortItems(archive, accessibility, signatures, nullptr, sorting);
+    followOrder(archive, list, ids);
+    followOrder(archive, accessibility, accessibilityIds);
+    return;
+  }
+
+  const std::vector<size_t> objects =
+      getItems(archive, follow(archive, 0, "UINibObjectsKey"));
+  Signatures signatures(archive, objects);
+  for (size_t i = 0; i < archive.objects.size(); ++i) {
+    // The destinations of an outlet collection are in any order, as is a set.
+    if (getClass(archive, i) == "NSSet")
+      sortItems(archive, i, signatures, nullptr, sorting, true);
+    if (getClass(archive, i) == "UIRuntimeOutletCollectionConnection")
+      sortItems(archive, follow(archive, i, "UIDestination"), signatures,
+                nullptr, sorting, true);
+  }
+  if (storyboard)
+    sortItems(archive, follow(archive, 0, "UINibConnectionsKey"), signatures,
+              nullptr, sorting);
+}
+
+bool isNumbered(const Tree &tree) {
+  for (const auto &entry : tree.embedded)
+    if (!isNumbered(*entry.second))
+      return false;
+  const std::vector<uint32_t> numbers = getNumbers(tree.archive);
+  for (size_t i = 0; i < numbers.size(); ++i)
+    if (numbers[i] != i)
+      return false;
+  return true;
+}
+
+void renumber(Tree &tree) {
+  NibArchive &archive = tree.archive;
+  const std::vector<uint32_t> numbers = getNumbers(archive);
+  std::vector<NibArchive::Object> objects(archive.objects.size());
+  for (size_t i = 0; i < objects.size(); ++i) {
+    objects[numbers[i]] = archive.objects[i];
+    for (NibArchive::Value &value : objects[numbers[i]].values)
       if (value.type == NibArchive::OBJECT)
         value.integer = numbers[value.integer];
   }
   archive.objects.swap(objects);
+
+  std::map<size_t, std::shared_ptr<Tree>> embedded;
+  for (const auto &entry : tree.embedded) {
+    renumber(*entry.second);
+    embedded[numbers[entry.first]] = entry.second;
+  }
+  tree.embedded.swap(embedded);
 }
 
 std::vector<size_t> findUUIDs(const NibArchive &archive) {
@@ -480,10 +615,9 @@ std::vector<size_t> findUUIDs(const NibArchive &archive) {
   return found;
 }
 
-std::vector<std::string> getPaths(const NibArchive &archive) {
-  std::vector<std::string> paths(archive.objects.size());
+Paths::Paths(const NibArchive &archive)
+    : root(getClass(archive, 0)), steps(archive.objects.size(), Step{0, ""}) {
   std::vector<size_t> queue(1, 0);
-  paths[0] = getClass(archive, 0);
   for (size_t at = 0; at < queue.size(); ++at) {
     const size_t object = queue[at];
     size_t item = 0;
@@ -491,13 +625,25 @@ std::vector<std::string> getPaths(const NibArchive &archive) {
       std::string key = archive.keys[value.key];
       if (key == "UINibEncoderEmptyKey")
         key = "[" + std::to_string(item++) + "]";
-      if (value.type != NibArchive::OBJECT || !paths[value.integer].empty())
+      if (value.type != NibArchive::OBJECT || !value.integer ||
+          !steps[value.integer].key.empty())
         continue;
-      paths[value.integer] = paths[object] + "." + key;
+      steps[value.integer] = Step{object, key};
       queue.push_back(value.integer);
     }
   }
-  return paths;
+}
+
+std::string Paths::get(size_t object) const {
+  const size_t maxSteps = 30;
+  std::vector<const std::string *> keys;
+  for (; object && !steps[object].key.empty() && keys.size() < maxSteps;
+       object = steps[object].from)
+    keys.push_back(&steps[object].key);
+  std::string path = keys.size() < maxSteps ? root : "...";
+  for (size_t i = keys.size(); i > 0; --i)
+    path += "." + *keys[i - 1];
+  return path;
 }
 
 } // namespace harness
