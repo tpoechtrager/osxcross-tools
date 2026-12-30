@@ -28,6 +28,7 @@ On macOS, it can also use Xcode's toolchain.
 | [codesign](codesign/README.md) | Signs programs, apps and disk images, and checks signatures. |
 | [pkgbuild](pkgbuild/README.md) | Builds installer packages from a folder. |
 | [hdiutil](hdiutil/README.md) | Makes disk images from folders. |
+| [diskutil](diskutil/README.md) | Makes and describes disk images, as `diskutil image` does. |
 | [productbuild](productbuild/README.md) | Builds installers from packages, apps and folders. |
 | [productsign](productsign/README.md) | Signs installer packages. |
 | [pkgutil](pkgutil/README.md) | Shows, unpacks and rebuilds installer packages, and checks their signatures. |
@@ -40,8 +41,9 @@ On macOS, it can also use Xcode's toolchain.
 | [stapler](stapler/README.md) | Attaches the ticket of Apple's notary service to apps, disk images and packages. |
 | [macho-run](macho-run/README.md) | Runs command-line programs for macOS, iOS and other Apple platforms on Linux. |
 
-`codesign`, `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `pkgutil`, `csreq`, `stapler`, `actool`,  
-`plutil`, `PlistBuddy` and `ditto` have the options of Apple's tools; `ditto` does not have all of them.  
+`codesign`, `hdiutil`, `diskutil`, `pkgbuild`, `productbuild`, `productsign`, `pkgutil`, `csreq`, `stapler`,  
+`actool`, `plutil`, `PlistBuddy` and `ditto` have the options of Apple's tools; `ditto` does not have all of them, and  
+`diskutil` only has the `image` commands.  
 `xc-project-build` has the same options as `xcodebuild`.
 
 ## Building
@@ -66,6 +68,7 @@ make install PREFIX="$HOME/.local"
 The programs are now in `~/.local/bin`. Without `PREFIX`, they go into `/usr/local/bin`.  
 On macOS, that directory usually comes before `/usr/bin` in `PATH`. The shell then runs these programs  
 instead of Apple's `codesign`, `hdiutil`, `pkgutil`, `plutil` and others with the same name.  
+Our `diskutil` passes the commands that it does not have to `/usr/sbin/diskutil`.  
 `ditto` is the exception: `make install` in the root leaves it out on macOS.
 
 To build a single tool, run the same commands in its directory:
