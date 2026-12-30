@@ -381,7 +381,8 @@ bool fillReplacement(FileReader &original, FileWriter &writer,
                      const std::function<bool(FileWriter &)> &content) {
   const int from =
       original.isOpen() ? static_cast<int>(original.handle) : -1;
-  struct stat info = {};
+  struct stat info;
+  memset(&info, 0, sizeof(info));
 
   if (from >= 0 && fstat(from, &info))
     return false;
