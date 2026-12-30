@@ -51,9 +51,9 @@ bool compressedType(uint32_t type) {
 } // unnamed namespace
 
 UdifImage::UdifImage(uint64_t cacheBytes)
-    : file(nullptr), readFailed(false), diskSize(0), cacheLimit(cacheBytes),
-      masterChecksum(), dataChecksum(), dataForkOffset(0), dataForkLength(0),
-      cached(0) {}
+    : file(nullptr), readFailed(false), retainEntries(false), diskSize(0),
+      cacheLimit(cacheBytes), masterChecksum(), dataChecksum(),
+      dataForkOffset(0), dataForkLength(0), cached(0) {}
 
 UdifImage::~UdifImage() {}
 
@@ -181,7 +181,9 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
       block.offset = util::readBE64(entry + 24);
       block.length = util::readBE64(entry + 32);
       block.comment = util::readBE32(entry + 4);
-      info.entries.push_back(block);
+
+      if (retainEntries)
+        info.entries.push_back(block);
 
       if (block.type == UDIF_COMMENT || block.type == UDIF_END)
         continue;

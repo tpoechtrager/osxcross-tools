@@ -81,6 +81,7 @@ struct UdifTable {
   udif::Checksum checksum;
   // All entries as stored, with those that end the table: 'sector' counts
   // from the start of the table and 'offset' from the data of the image.
+  // Empty unless keepEntries() was called.
   std::vector<UdifBlock> entries;
 };
 
@@ -93,6 +94,9 @@ public:
 
   UdifImage(const UdifImage &) = delete;
   UdifImage &operator=(const UdifImage &) = delete;
+
+  // Makes open() fill UdifTable::entries.
+  void keepEntries() { retainEntries = true; }
 
   // Reads the trailer and the block tables. 'file' must stay valid as long as
   // the image is used. Fails with a message if the file is not a UDIF image
@@ -146,6 +150,7 @@ private:
   std::vector<UdifBlock> blockList; // sorted by sector
   std::vector<std::string> others;
   std::string uuidBytes;
+  bool retainEntries;
   uint64_t diskSize;
   uint64_t cacheLimit;
   udif::Checksum masterChecksum;

@@ -27,9 +27,10 @@ struct VolumeInfo {
   VolumeInfo()
       : index(0), id(0), role(0), caseSensitive(false), hashedNames(false),
         encrypted(false), sealed(false), files(0), directories(0), symlinks(0),
-        others(0), snapshots(0), allocatedBlocks(0), modified(0), revertTransaction(0),
-        revertSuperblock(0), rootTransaction(0), mapBlock(0), rootType(0),
-        rootId(0), integrityId(0), extentTreeType(0), extentTreeId(0) {}
+        others(0), snapshots(0), allocatedBlocks(0), modified(0),
+        revertTransaction(0), revertSuperblock(0), rootTransaction(0),
+        mapBlock(0), rootType(0), rootId(0), integrityId(0), extentTreeType(0),
+        extentTreeId(0) {}
 
   // Why the volume cannot be read, or empty if it can: it is encrypted, it is
   // to be reverted to a snapshot, or it has a feature that is not supported.
