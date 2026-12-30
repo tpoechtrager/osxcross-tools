@@ -31,9 +31,11 @@
 
 namespace nib {
 
-// The elements that go into one NIB: 'roots' and everything below them.
+// The elements that go into one NIB: 'roots' and everything below them,
+// except 'excluded' and everything below those, which belong to other NIBs.
 struct Part {
   std::vector<const document::Node *> roots;
+  std::vector<const document::Node *> excluded;
 };
 
 struct Element;

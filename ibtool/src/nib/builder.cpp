@@ -30,10 +30,18 @@ Builder::Builder(const Pass &pass, const Part &part)
     : pass(pass), part(part), graph(pass.rules) {}
 
 bool Builder::contains(const document::Node &node) const {
-  for (const document::Node *at = &node; at; at = at->getParent())
-    if (std::find(part.roots.begin(), part.roots.end(), at) !=
-        part.roots.end())
+  const auto has = [](const std::vector<const document::Node *> &nodes,
+                      const document::Node *node) {
+    return std::find(nodes.begin(), nodes.end(), node) != nodes.end();
+  };
+  // The nearest of the two decides: an excluded subtree can have a root of
+  // its own NIB.
+  for (const document::Node *at = &node; at; at = at->getParent()) {
+    if (has(part.roots, at))
       return true;
+    if (has(part.excluded, at))
+      return false;
+  }
   return false;
 }
 
