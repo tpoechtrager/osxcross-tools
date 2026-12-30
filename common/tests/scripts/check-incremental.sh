@@ -652,15 +652,9 @@ else
 fi
 
 # make -j install in the clean tree builds everything and installs all tools.
-# The bin directory does not exist yet. ditto and ibtool are left out on macOS.
+# The bin directory does not exist yet.
 dest=$work/dest
 installed="$tools xcodebuild"
-case $(uname -s) in
-  Darwin)
-    installed=${installed% ditto xcodebuild}\ xcodebuild
-    installed=$(printf '%s\n' "$installed" | sed 's/ ibtool / /')
-    ;;
-esac
 runFake -C "$src" install DESTDIR="$dest" PREFIX=/pre
 missing=
 for tool in $installed; do

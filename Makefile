@@ -11,9 +11,7 @@
 #                         (common/tests/scripts/check-incremental.sh)
 #   make clean
 #
-# ditto needs a POSIX system and is left out of a build for Windows. make
-# install leaves ditto and ibtool out for macOS, where they would come before
-# Apple's in PATH.
+# ditto needs a POSIX system and is left out of a build for Windows.
 #
 # Variables on the command line (CXX, CXXFLAGS, PREFIX, V=0, PCH=0,
 # ENABLE_OPENSSL, ...) are passed on to the Makefiles of the tools.
@@ -37,7 +35,6 @@ V ?= 1
 PREFIX ?= /usr/local
 CXXFLAGS ?= -O2
 FOR_WINDOWS := $(findstring mingw,$(TARGET_MACHINE))
-FOR_MACOS := $(findstring apple,$(TARGET_MACHINE))
 # Only the tools that use https need TLS, which may be downloaded.
 TLS_GOALS = all codesign notarytool productsign pkgbuild productbuild \
   stapler common-lib install check
@@ -66,16 +63,9 @@ $(TOOLS): common-lib
 
 # Each tool is installed by a target of its own, so that make -j installs them
 # at the same time, after the libraries of common/ are built.
-INSTALL_TOOLS = $(filter-out $(if $(FOR_MACOS),ditto ibtool),$(TOOLS))
-INSTALLS = $(addprefix install-,$(INSTALL_TOOLS))
+INSTALLS = $(addprefix install-,$(TOOLS))
 
 install: $(INSTALLS)
-ifneq ($(FOR_MACOS),)
-	@echo "ditto is not installed: it would come before Apple's ditto in" \
-	  "PATH and lacks features of it (make -C ditto install)"
-	@echo "ibtool is not installed: it would come before Apple's ibtool in" \
-	  "PATH and compiles only some documents (make -C ibtool install)"
-endif
 
 # Made once: not every mkdir -p can run next to another one.
 bin-dir:
@@ -86,7 +76,7 @@ $(INSTALLS): install-%: common-lib bin-dir
 
 # With "make all install", a tool is installed after it was built, not while.
 ifneq ($(filter all $(TOOLS),$(MAKECMDGOALS)),)
-$(foreach t,$(INSTALL_TOOLS),$(eval install-$(t): | $(t)))
+$(foreach t,$(TOOLS),$(eval install-$(t): | $(t)))
 endif
 
 # The make of a tool does not ask the compiler and pkg-config again for what
