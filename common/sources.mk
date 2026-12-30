@@ -181,6 +181,7 @@ MODULE_SRCS_codesign = \
   codesign/verify/directory.cpp \
   codesign/verify/disk-image.cpp \
   codesign/verify/macho.cpp \
+  codesign/verify/notarization.cpp \
   codesign/verify/requirement.cpp \
   codesign/verify/signature.cpp
 

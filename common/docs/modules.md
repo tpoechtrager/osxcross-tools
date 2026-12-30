@@ -253,7 +253,7 @@ The [coding style](../../CODING_STYLE.md#layers-and-includes) has the complete r
 - `base`: the directories `platform`, `plist`, `json`, `xml`, `http` and `util` form the lowest layer.  
   `macho`, `hmap` and `udif` can use them. `xml` only uses `util`.
 - `tls`: only uses `platform`, `http` and `util`.
-- `codesign`: `requirements` can use `blob`, `signature` can use both, `dmg` can use these three, `verify` can use these four, `bundle` can use all of these, and `distribution` also `bundle`. `ticket` uses none of them.
+- `codesign`: `requirements` can use `blob`, `signature` can use both, `dmg` can use these three, `verify` can use these four and `ticket`, `bundle` can use all of these, and `distribution` also `bundle`. `ticket` uses none of them.
 - `formats`: `archive` can use `compress`. `image` can use both. `extract` can use `compress` and `archive`. `package` (installer packages) can use `compress` and `archive`, and they do not use it.
 
 Only one place includes the headers of an external library:

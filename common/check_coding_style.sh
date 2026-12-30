@@ -256,9 +256,9 @@ report "files without a license header" "${missing%$'\n'}"
 # not include them. crypto/ includes only itself
 # and the base. codesign/ includes itself, crypto/ and the base. In it, blob/
 # includes only itself and the base, requirements/ also blob/, signature/
-# both, dmg/ and verify/ all three (verify/ also dmg/), bundle/ all four, and
-# distribution/ all five.
-# ticket/ stands alone. tls/ includes only itself and the base.
+# both, dmg/ and verify/ all three (verify/ also dmg/ and ticket/), bundle/
+# all four, distribution/ all five. ticket/ stands alone. tls/ includes only
+# itself and the base.
 # formats/ may include crypto/, and in it compress uses nothing of the other
 # directories, archive may use compress, image both, and package compress and
 # archive. The tests of a
@@ -300,7 +300,7 @@ check_layer codesign/signature \
 check_layer codesign/dmg \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|dmg)"
 check_layer codesign/verify \
-  "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|dmg|verify)"
+  "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|dmg|ticket|verify)"
 check_layer codesign/bundle \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify|bundle)"
 check_layer codesign/distribution \
