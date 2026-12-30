@@ -31,6 +31,7 @@
 // without gaps. The values are in the order of the objects; an object without
 // values has 0 as the index of its first value.
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -79,15 +80,20 @@ struct NibArchive {
   util::Bytes trailer; // empty or "LNE\0"
 };
 
+// Objects, keys, values and classes of an archive together, so that a small
+// file cannot make the reader use a large amount of memory.
+const size_t MaxNibEntries = 10000000;
+
 // Reads an archive. Only the form that Apple writes is accepted (see above),
 // with variable-length numbers in their shortest form, so that
 // writeNibArchive() gives the same bytes again.
 bool parseNibArchive(const util::Bytes &data, NibArchive &archive,
-                     std::string &error);
+                     std::string &error,
+                     size_t maxEntries = MaxNibEntries);
 
 // Fails for an index out of range, an integer that does not fit its type, a
-// class name with a NUL, another trailer or a size above the 32-bit limits of
-// the format.
+// finite number that does not fit a float, a class name with a NUL, another
+// trailer or a size above the 32-bit limits of the format.
 bool writeNibArchive(const NibArchive &archive, util::Bytes &data,
                      std::string &error);
 

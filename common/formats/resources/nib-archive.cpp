@@ -13,6 +13,8 @@
 
 #include "common/formats/resources/nib-archive.h"
 
+#include <cfloat>
+#include <cmath>
 #include <cstring>
 
 namespace resources {
@@ -234,6 +236,10 @@ bool writeValue(const NibArchive &archive, const NibArchive::Value &value,
     bits = static_cast<uint64_t>(value.integer);
     break;
   case NibArchive::FLOAT: {
+    if (std::isfinite(value.number) && std::fabs(value.number) > FLT_MAX) {
+      error = "number too large for a float";
+      return false;
+    }
     const float number = static_cast<float>(value.number);
     uint32_t word;
     std::memcpy(&word, &number, sizeof(word));
@@ -262,7 +268,7 @@ bool writeValue(const NibArchive &archive, const NibArchive::Value &value,
 } // unnamed namespace
 
 bool parseNibArchive(const util::Bytes &data, NibArchive &archive,
-                     std::string &error) {
+                     std::string &error, size_t maxEntries) {
   archive = NibArchive();
 
   if (data.size() < HeaderSize ||
@@ -280,15 +286,34 @@ bool parseNibArchive(const util::Bytes &data, NibArchive &archive,
     return false;
   }
 
+  // Before anything is allocated: the sections follow each other, each can
+  // hold its entries up to the next one, and all entries stay below the limit.
+  const char *const sectionNames[4] = {"objects", "keys", "values", "classes"};
+  const size_t minSizes[4] = {MinObjectSize, MinKeySize, MinValueSize,
+                              MinClassSize};
+  size_t entries = 0;
+  for (size_t i = 0; i < 4; ++i) {
+    const uint32_t count = header[2 + 2 * i];
+    const uint32_t offset = header[3 + 2 * i];
+    const size_t end = i < 3 ? header[5 + 2 * i] : data.size();
+    if ((!i && offset != HeaderSize) || end < offset || end > data.size() ||
+        count > (end - offset) / minSizes[i]) {
+      error = std::string("wrong count or offset of the ") + sectionNames[i];
+      return false;
+    }
+    if (count > maxEntries - entries) {
+      error = "too many entries in the NIB archive";
+      return false;
+    }
+    entries += count;
+  }
+
   Input input = {data, HeaderSize};
 
-  // Whether the section begins here and can hold its entries.
-  const auto begin = [&](int index, size_t minSize) {
-    return header[index + 1] == input.at &&
-           header[index] <= input.getLeft() / minSize;
-  };
+  // Whether the section begins where the one before it ends.
+  const auto begin = [&](int index) { return header[index + 1] == input.at; };
 
-  if (!begin(2, MinObjectSize)) {
+  if (!begin(2)) {
     error = "wrong count or offset of the objects";
     return false;
   }
@@ -313,7 +338,7 @@ bool parseNibArchive(const util::Bytes &data, NibArchive &archive,
     }
   }
 
-  if (!begin(4, MinKeySize)) {
+  if (!begin(4)) {
     error = "wrong count or offset of the keys";
     return false;
   }
@@ -327,7 +352,7 @@ bool parseNibArchive(const util::Bytes &data, NibArchive &archive,
     }
   }
 
-  if (!begin(6, MinValueSize)) {
+  if (!begin(6)) {
     error = "wrong count or offset of the values";
     return false;
   }
@@ -362,7 +387,7 @@ bool parseNibArchive(const util::Bytes &data, NibArchive &archive,
     return false;
   }
 
-  if (!begin(8, MinClassSize)) {
+  if (!begin(8)) {
     error = "wrong count or offset of the classes";
     return false;
   }

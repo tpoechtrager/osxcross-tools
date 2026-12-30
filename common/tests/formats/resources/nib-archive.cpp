@@ -14,6 +14,9 @@
 // The NIBArchive container (formats/resources/nib-archive.h). The archives
 // are written byte by byte after the description of the format in the header.
 
+#include <cfloat>
+#include <cmath>
+#include <limits>
 #include <string>
 
 #include "common/formats/resources/nib-archive.h"
@@ -265,4 +268,51 @@ TEST("an archive that does not fit the format is not written") {
   archive = parseSample();
   archive.trailer.pop_back();
   CHECK_EQ(writeError(archive), "unknown trailer");
+}
+
+TEST("each section must hold its entries before the next one") {
+  // The counts fit the file, but not the sections: 3 objects in 6 bytes, 5
+  // keys in 4 bytes and 30 values in 57 bytes.
+  CHECK_EQ(parseError(change("02000000 32000000", "03000000 32000000")),
+           "wrong count or offset of the objects");
+  CHECK_EQ(parseError(change("02000000 38000000", "05000000 38000000")),
+           "wrong count or offset of the keys");
+  CHECK_EQ(parseError(change("0b000000 3c000000", "1e000000 3c000000")),
+           "wrong count or offset of the values");
+  CHECK_EQ(parseError(change("02000000 75000000", "0c000000 75000000")),
+           "wrong count or offset of the classes");
+  // The sections out of order or behind the end.
+  CHECK_EQ(parseError(change("02000000 38000000", "02000000 31000000")),
+           "wrong count or offset of the objects");
+  CHECK_EQ(parseError(change("02000000 75000000", "02000000 ff000000")),
+           "wrong count or offset of the values");
+}
+
+TEST("the entries of an archive have a limit") {
+  // 2 objects, 2 keys, 11 values and 2 classes.
+  NibArchive archive;
+  std::string error;
+  CHECK(resources::parseNibArchive(sample(), archive, error, 17));
+  CHECK(!resources::parseNibArchive(sample(), archive, error, 16));
+  CHECK_EQ(error, "too many entries in the NIB archive");
+  CHECK(!resources::parseNibArchive(sample(), archive, error, 0));
+}
+
+TEST("a finite number that no float has is not written") {
+  NibArchive archive = parseSample();
+  NibArchive::Value *number = nullptr;
+  for (NibArchive::Value &value : archive.objects[0].values)
+    if (value.type == NibArchive::FLOAT)
+      number = &value;
+  REQUIRE(number);
+  for (const double sign : {1.0, -1.0}) {
+    number->number = sign * FLT_MAX;
+    CHECK_EQ(writeError(archive), "");
+    number->number = sign * std::nextafter(static_cast<double>(FLT_MAX), 1e300);
+    CHECK_EQ(writeError(archive), "number too large for a float");
+    number->number = sign * DBL_MAX;
+    CHECK_EQ(writeError(archive), "number too large for a float");
+    number->number = sign * std::numeric_limits<double>::infinity();
+    CHECK_EQ(writeError(archive), "");
+  }
 }
