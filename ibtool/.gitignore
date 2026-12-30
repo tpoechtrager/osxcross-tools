@@ -3,3 +3,4 @@
 /ibtool.exe
 /tests/obj/
 __pycache__/
+/fuzz/obj/
