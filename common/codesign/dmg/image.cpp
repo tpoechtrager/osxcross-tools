@@ -154,11 +154,6 @@ bool readDiskImageSignature(const Source &source, const Image &image,
     return false;
   }
 
-  if (image.signatureSize > MaxSignatureSize) {
-    error = "the signature is too large";
-    return false;
-  }
-
   util::Bytes blob(static_cast<size_t>(image.signatureSize));
 
   if (!source.read(image.signatureOffset, blob.data(), blob.size())) {

@@ -35,8 +35,8 @@
 
 namespace dmg {
 
-// The largest signature that is read into memory. The ticket of a large
-// image is part of it (21 bytes for each signed file).
+// The largest signature that readDiskImageBlobs() reads into memory. The
+// ticket of a large image is part of it (21 bytes for each signed file).
 constexpr uint64_t MaxSignatureSize = 128u << 20;
 
 // The bytes of an image, which can be too large for memory.
