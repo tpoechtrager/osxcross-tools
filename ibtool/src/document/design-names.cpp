@@ -31,6 +31,10 @@ const DesignAttribute DesignAttributes[] = {
     {"plugIn", "version"},             // sweep: no change
     {"scene", "sceneID"},              // sweep: no change
     {"application", "sceneMemberID"},  // no id of a scene in any archive
+    // Measured on documents of iOS with Xcode 27.3.
+    {"document", "launchScreen"},      // no change
+    {"image", "width"},                // no change
+    {"image", "height"},               // no change
 };
 
 } // unnamed namespace

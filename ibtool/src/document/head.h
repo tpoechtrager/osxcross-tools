@@ -22,16 +22,20 @@
 namespace document {
 
 struct Head {
-  Head() : storyboard(false), ios(false), direct(false) {}
+  Head()
+      : storyboard(false), ios(false), direct(false), safeAreas(false),
+        colorMatched(false) {}
 
   bool storyboard;
   bool ios;
   // customObjectInstantitationMethod="direct"
   bool direct;
+  bool safeAreas;    // of iOS: useSafeAreas="YES"
+  bool colorMatched; // of iOS
 };
 
-// False if this is not an interface document. Of an iOS document only the
-// type is checked.
+// False if this is not an interface document. What else is not supported goes
+// into 'problems'.
 bool readHead(const Document &document, Problems &problems, Head &head);
 
 } // namespace document

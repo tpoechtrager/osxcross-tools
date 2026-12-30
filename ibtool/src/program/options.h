@@ -39,6 +39,7 @@ struct Options {
   std::string module;
   std::string deployment; // as given
   std::vector<std::string> devices;
+  std::string platform; // --platform, may be empty
   std::vector<output::StringsFile> strings;
   std::vector<std::string> inputs;
 };

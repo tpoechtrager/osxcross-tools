@@ -27,21 +27,51 @@ void expect(Reader &reader, const char *attribute, const char *only) {
     reader.refuse(attribute);
 }
 
-void readDependencies(const Node &node, Problems &problems) {
+// What a document says it needs; nothing of it changes the output.
+void readCapability(const Node &node, Problems &problems, bool ios) {
+  Reader capability(node, problems);
+  const std::string name = capability.text("name", "");
+  const char *version = nullptr;
+  if (name == "documents saved in the Xcode 8 format")
+    version = "8.0";
+  else if (ios && (name == "Named colors" ||
+                   name == "Safe area layout guides"))
+    version = "9.0";
+  else if (ios && name == "System colors in document resources")
+    version = "11.0";
+  if (version)
+    expect(capability, "minToolsVersion", version);
+  else
+    capability.refuse("name");
+}
+
+void readDependencies(const Node &node, Problems &problems, bool ios) {
   Reader dependencies(node, problems);
   for (const Node *child : node.getChildren()) {
     if (child->getName() == "deployment") {
       Reader deployment(*child, problems);
-      expect(deployment, "identifier", "macosx");
+      expect(deployment, "identifier", ios ? "iOS" : "macosx");
     } else if (child->getName() == "plugIn") {
       Reader plugIn(*child, problems);
-      expect(plugIn, "identifier", "com.apple.InterfaceBuilder.CocoaPlugin");
+      expect(plugIn, "identifier",
+             ios ? "com.apple.InterfaceBuilder.IBCocoaTouchPlugin"
+                 : "com.apple.InterfaceBuilder.CocoaPlugin");
     } else if (child->getName() == "capability") {
-      Reader capability(*child, problems);
-      expect(capability, "name", "documents saved in the Xcode 8 format");
-      expect(capability, "minToolsVersion", "8.0");
+      readCapability(*child, problems, ios);
     }
   }
+}
+
+void readIos(Reader &reader, Problems &problems, Head &head) {
+  expect(reader, "version", "3.0");
+  expect(reader, "targetRuntime", "iOS.CocoaTouch");
+  expect(reader, "useAutolayout", "YES");
+  expect(reader, "useTraitCollections", "YES");
+  expect(reader, "propertyAccessControl", "none");
+  head.safeAreas = reader.flag("useSafeAreas", false);
+  head.colorMatched = reader.flag("colorMatched", false);
+  if (const Node *dependencies = reader.child("dependencies", ""))
+    readDependencies(*dependencies, problems, /*ios=*/true);
 }
 
 } // unnamed namespace
@@ -65,8 +95,10 @@ bool readHead(const Document &document, Problems &problems, Head &head) {
     reader.refuse("type");
     return false;
   }
-  if (head.ios)
+  if (head.ios) {
+    readIos(reader, problems, head);
     return true;
+  }
 
   expect(reader, "version", "3.0");
   expect(reader, "targetRuntime", "MacOSX.Cocoa");
@@ -80,7 +112,7 @@ bool readHead(const Document &document, Problems &problems, Head &head) {
   }
 
   if (const Node *dependencies = reader.child("dependencies", ""))
-    readDependencies(*dependencies, problems);
+    readDependencies(*dependencies, problems, /*ios=*/false);
   return true;
 }
 

@@ -30,6 +30,7 @@
 #include "output/link.h"
 #include "output/names.h"
 #include "output/products.h"
+#include "uikit/compile.h"
 
 namespace program {
 
@@ -96,19 +97,23 @@ bool checkOptions(const Options &options, const document::Head &head,
   std::string error;
 
   for (const std::string &device : options.devices)
-    if (error.empty() && (head.ios ? device == "mac" : device != "mac"))
+    if (error.empty() &&
+        (head.ios ? device != "iphone" && device != "ipad" : device != "mac"))
       error = std::string(head.ios ? "iOS " : "macOS ") + kind +
               " do not support target device type \"" + device + "\".";
-  if (error.empty() && head.ios)
-    error = "iOS documents are not supported yet.";
-
+  // An iOS document for macOS is one for Mac Catalyst.
+  if (error.empty() && head.ios && !options.platform.empty())
+    error = "Mac Catalyst is not supported.";
+  target.platform = head.ios ? target::IOS : target::MACOS;
   if (error.empty() && options.deployment.empty())
     error = "--minimum-deployment-target is required.";
   if (error.empty()) {
     if (!target::parseVersion(options.deployment, target.deployment))
       error = "'" + options.deployment + "' is not a version.";
-    else if (target.deployment < target::Version(10, 13))
+    else if (!head.ios && target.deployment < target::Version(10, 13))
       error = "Deployment targets below macOS 10.13 are not supported.";
+    else if (head.ios && target.deployment < target::Version(12, 0))
+      error = "Deployment targets below iOS 12.0 are not supported.";
     else if (target.deployment >= target::Version(28, 0))
       target.deployment = target::Version(27, 0);
   }
@@ -162,7 +167,11 @@ bool compileAll(document::Document &document, target::Target &target,
     output::Compiled compiled;
     compiled.platform = target.platform;
     compiled.runtime = runtime;
-    if (appkit::compile(document, target, compiled.result, problems))
+    const bool compiledAll =
+        target.platform == target::IOS
+            ? uikit::compile(document, target, compiled.result, problems)
+            : appkit::compile(document, target, compiled.result, problems);
+    if (compiledAll)
       document.reportUnread(problems);
     if (!problems.empty()) {
       messages.addProblems(problems.get());

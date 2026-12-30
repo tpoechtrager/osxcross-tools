@@ -13,6 +13,9 @@
 
 #include "document/reader.h"
 
+#include <cmath>
+#include <cstdlib>
+
 namespace document {
 
 bool parseInteger(const std::string &text, int64_t &value) {
@@ -30,6 +33,16 @@ bool parseInteger(const std::string &text, int64_t &value) {
   if (negative)
     value = -value;
   return true;
+}
+
+bool parseNumber(const std::string &text, double &value) {
+  // strtod() also takes spaces, hexadecimal numbers and words.
+  if (text.empty() || text.size() > 64 ||
+      text.find_first_not_of("0123456789+-.eE") != std::string::npos)
+    return false;
+  char *end = nullptr;
+  value = std::strtod(text.c_str(), &end);
+  return end == text.c_str() + text.size() && std::isfinite(value);
 }
 
 std::string describe(const Node &node) {
@@ -91,6 +104,16 @@ int64_t Reader::integer(const char *attribute, int64_t missing) {
   const std::string *value = find(attribute);
   int64_t number = missing;
   if (value && !parseInteger(*value, number)) {
+    refuse(attribute);
+    return missing;
+  }
+  return number;
+}
+
+double Reader::number(const char *attribute, double missing) {
+  const std::string *value = find(attribute);
+  double number = missing;
+  if (value && !parseNumber(*value, number)) {
     refuse(attribute);
     return missing;
   }

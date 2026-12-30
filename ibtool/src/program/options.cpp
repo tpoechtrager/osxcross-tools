@@ -140,6 +140,7 @@ bool apply(Option option, const std::string &value, Options &options,
       error = "The platform '" + value + "' is not supported.";
       return false;
     }
+    options.platform = value;
     break;
   case FLATTEN:
     if (value != "YES") {

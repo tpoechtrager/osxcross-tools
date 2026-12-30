@@ -23,10 +23,14 @@
 #include "document/design-names.h"
 #include "harness/nib-query.h"
 #include "test-framework/test.h"
+#include "uikit/compile.h"
 
 namespace {
 
-const char *const Documents[] = {"menus/menu.xib", "menus/main.storyboard"};
+const char *const Documents[] = {
+    "menus/menu.xib",           "menus/main.storyboard",
+    "launch/safearea.storyboard", "launch/guides.storyboard",
+    "launch/named.storyboard",  "launch/colors.storyboard"};
 
 // Stands for removing the attribute.
 const char *const Removed = nullptr;
@@ -81,6 +85,57 @@ const Attribute Attributes[] = {
     {"outlet", "destination", "x", AnotherObject},
     {"action", "selector", nullptr, "other:"},
     {"action", "target", "x", AnotherObject},
+    // Of iOS.
+    {"document", "useTraitCollections", "NO", NoOther},
+    {"document", "useSafeAreas", "x", NoOther},
+    {"document", "colorMatched", "x", NoOther},
+    {"document", "initialViewController", "x", NoOther},
+    {"device", "orientation", "landscape", NoOther},
+    {"device", "appearance", "x", NoOther}, // no effect: Apple's outputs
+    {"viewController", "sceneMemberID", "x", NoOther},
+    {"placeholder", "placeholderIdentifier", "x", NoOther},
+    {"placeholder", "sceneMemberID", "x", NoOther},
+    {"viewControllerLayoutGuide", "type", "x", NoOther},
+    {"viewLayoutGuide", "key", "x", NoOther},
+    {"view", "key", "x", NoOther},
+    {"view", "contentMode", "x", NoOther},
+    {"imageView", "clipsSubviews", "x", Removed},
+    {"imageView", "userInteractionEnabled", "YES", NoOther},
+    {"imageView", "contentMode", "x", "scaleAspectFit"},
+    {"imageView", "horizontalHuggingPriority", "250", NoOther},
+    {"imageView", "verticalHuggingPriority", "250", NoOther},
+    {"imageView", "image", "", NoOther},
+    {"imageView", "translatesAutoresizingMaskIntoConstraints", "YES",
+     NoOther},
+    {"rect", "key", "x", NoOther},
+    {"rect", "x", "a", "7"},
+    {"rect", "y", "a", "7"},
+    {"rect", "width", "0", "7"},
+    {"rect", "height", "0", "7"},
+    {"autoresizingMask", "key", "x", NoOther},
+    {"autoresizingMask", "widthSizable", "NO", NoOther},
+    {"autoresizingMask", "heightSizable", "NO", NoOther},
+    {"color", "key", "x", NoOther},
+    {"color", "name", "x", NoOther},
+    {"color", "systemColor", "x", NoOther},
+    {"color", "colorSpace", "x", NoOther},
+    {"color", "customColorSpace", "x", NoOther},
+    {"color", "white", "2", "0.25"},
+    {"color", "red", "2", "0.25"},
+    {"color", "green", "2", "0.25"},
+    {"color", "blue", "2", "0.25"},
+    {"color", "alpha", "2", "0.25"},
+    {"constraint", "firstItem", "x", NoOther},
+    {"constraint", "secondItem", "x", NoOther},
+    {"constraint", "firstAttribute", "x", NoOther},
+    {"constraint", "secondAttribute", "x", NoOther},
+    {"constraint", "multiplier", "x", "0.625"},
+    {"constraint", "constant", "x", "11"},
+    {"constraint", "priority", "1001", "999"},
+    {"constraint", "relation", "x", Removed},
+    {"image", "name", "x", NoOther},
+    {"namedColor", "name", "x", NoOther},
+    {"systemColor", "name", "x", NoOther},
 };
 
 // Ids are names: references and localized texts show them, and these changes
@@ -126,11 +181,16 @@ std::string compile(const xml::Element &root) {
   document::Document document;
   if (!document.parse(util::toBytes(text), problems))
     return std::string();
+  const bool ios =
+      text.find("targetRuntime=\"iOS.CocoaTouch\"") != std::string::npos;
   target::Target target;
-  target.deployment = target.runtime = target::Version(14, 0);
+  target.platform = ios ? target::IOS : target::MACOS;
+  // Below iOS 13.0, named colors have a second form.
+  target.deployment = target.runtime = target::Version(ios ? 12 : 14, 0);
   target.localized = true;
   nib::Result result;
-  if (!appkit::compile(document, target, result, problems))
+  if (!(ios ? uikit::compile : appkit::compile)(document, target, result,
+                                                problems))
     return std::string();
   document.reportUnread(problems);
   if (!problems.empty())
@@ -189,7 +249,43 @@ const Attribute *findAttribute(const std::string &element,
   return nullptr;
 }
 
+// The elements that one of their parents makes special: the frame of the view
+// of a controller, which the screen replaces, and the value of a system color,
+// which comes from a table. They have their own test.
+std::set<const xml::Element *> findFixed(xml::Element &root) {
+  std::set<const xml::Element *> fixed;
+  visit(root, [&](xml::Element &element) {
+    if (element.name != "view" && element.name != "systemColor")
+      return;
+    for (const xml::Element &child : element.children)
+      if (child.name == "rect" || element.name == "systemColor")
+        fixed.insert(&child);
+  });
+  return fixed;
+}
+
 } // unnamed namespace
+
+TEST("a screen's frame and a system color's value allow one value") {
+  xml::Element root = load("launch/safearea.storyboard");
+  const std::string original = compile(root);
+  REQUIRE(original != "");
+  for (const xml::Element *element : findFixed(root)) {
+    xml::Element &target = const_cast<xml::Element &>(*element);
+    for (auto &attribute : target.attributes) {
+      ut::Context context(target.name + " " + attribute.first);
+      const std::string value = attribute.second;
+      if (attribute.first == "width" || attribute.first == "height") {
+        attribute.second = "300"; // no effect with a device
+        CHECK_EQ(compile(root), original);
+      } else if (attribute.first != "key") {
+        attribute.second = "0.5";
+        CHECK_EQ(compile(root), "");
+      }
+      attribute.second = value;
+    }
+  }
+}
 
 TEST("unknown attributes and elements are refused") {
   for (const char *name : Documents) {
@@ -214,9 +310,10 @@ TEST("wrong values are refused and other ones change the output") {
     xml::Element root = load(name);
     const std::string original = compile(root);
     REQUIRE(original != "");
+    const std::set<const xml::Element *> fixed = findFixed(root);
     visit(root, [&](xml::Element &element) {
       // The place on the canvas, which changes nothing.
-      if (element.name == "point")
+      if (element.name == "point" || fixed.count(&element))
         return;
       for (size_t i = 0; i < element.attributes.size(); ++i) {
         const std::string attribute = element.attributes[i].first;

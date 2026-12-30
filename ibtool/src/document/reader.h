@@ -34,6 +34,9 @@ struct Choice {
 // A decimal number of up to 18 digits, with "-" or without.
 bool parseInteger(const std::string &text, int64_t &value);
 
+// A finite decimal number, such as "-0.5" or "1e-05".
+bool parseNumber(const std::string &text, double &value);
+
 // "<menu key=\"submenu\">"
 std::string describe(const Node &node);
 
@@ -49,6 +52,7 @@ public:
   std::string text(const char *attribute, const char *missing);
   bool flag(const char *attribute, bool missing);
   int64_t integer(const char *attribute, int64_t missing);
+  double number(const char *attribute, double missing);
   int64_t choice(const char *attribute, const Choice *choices,
                  int64_t missing);
   // The text inside of the element, with all white space.

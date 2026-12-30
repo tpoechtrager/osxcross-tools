@@ -1,0 +1,302 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#include "uikit/colors.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+#include "document/reader.h"
+#include "uikit/color-math.h"
+
+namespace uikit {
+
+namespace {
+
+// A color as the NIB stores it.
+struct Color {
+  Color() : gray(false), value(), alpha(1) {}
+
+  bool gray;
+  double value[3];
+  double alpha;
+};
+
+double roundToDigits(double value) {
+  char text[32];
+  std::snprintf(text, sizeof(text), "%.9e", value);
+  return std::strtod(text, nullptr);
+}
+
+// A component between 0 and 1. The numbers of a view count to ten digits,
+// those of the resources in full.
+bool readComponent(document::Reader &reader, const char *attribute,
+                   bool resource, double &value) {
+  value = reader.number(attribute, -1);
+  if (!resource)
+    value = roundToDigits(value);
+  if (reader.has(attribute) && value >= 0 && value <= 1)
+    return true;
+  reader.refuse(attribute);
+  return false;
+}
+
+bool readRgb(document::Reader &reader, bool resource, Color &color) {
+  return readComponent(reader, "red", resource, color.value[0]) &&
+         readComponent(reader, "green", resource, color.value[1]) &&
+         readComponent(reader, "blue", resource, color.value[2]) &&
+         readComponent(reader, "alpha", resource, color.alpha);
+}
+
+bool readWhite(document::Reader &reader, Color &color) {
+  color.gray = true;
+  return readComponent(reader, "white", false, color.value[0]) &&
+         readComponent(reader, "alpha", false, color.alpha);
+}
+
+// A color of a view that has its numbers.
+bool readValues(document::Reader &reader, bool matched, Color &color) {
+  const std::string space = reader.text("colorSpace", "");
+  const std::string custom =
+      space == "custom" ? reader.text("customColorSpace", "") : std::string();
+  const bool calibrated = space == "calibratedWhite";
+
+  if (!matched) {
+    // A document from before Xcode 8. Only black is measured.
+    if (!calibrated || !readWhite(reader, color) || color.value[0] != 0 ||
+        color.alpha != 1) {
+      reader.refuseElement("of a document that is not colorMatched is only "
+                           "supported in calibrated black");
+      return false;
+    }
+    color.gray = false;
+    color.value[1] = color.value[2] = 0;
+    return true;
+  }
+  if (custom == "sRGB")
+    return readRgb(reader, false, color);
+  if (custom == "displayP3") {
+    if (!readRgb(reader, false, color))
+      return false;
+    const float p3[3] = {static_cast<float>(color.value[0]),
+                         static_cast<float>(color.value[1]),
+                         static_cast<float>(color.value[2])};
+    float srgb[3];
+    convertP3(p3, srgb);
+    for (int i = 0; i < 3; ++i)
+      color.value[i] = srgb[i];
+    return true;
+  }
+  if (custom == "genericGamma22GrayColorSpace")
+    return readWhite(reader, color);
+  if (calibrated) {
+    if (!readWhite(reader, color))
+      return false;
+    // Unlike for the other grays, only alpha 1 was seen to give the names
+    // that a gray has.
+    if (color.alpha != 1 && (color.value[0] == 0 || color.value[0] == 1)) {
+      reader.refuse("alpha");
+      return false;
+    }
+    // Black and white stay exact.
+    if (color.value[0] != 0 && color.value[0] != 1)
+      color.value[0] =
+          convertCalibratedWhite(static_cast<float>(color.value[0]));
+    return true;
+  }
+  reader.refuse("colorSpace");
+  return false;
+}
+
+std::string formatShort(double value) {
+  char text[32];
+  std::snprintf(text, sizeof(text), "%.3g", value);
+  return text;
+}
+
+void setComponent(resources::Object &object, const std::string &key,
+                  double value) {
+  object.setNumber(key, static_cast<float>(value));
+  if (static_cast<double>(static_cast<float>(value)) != value)
+    object.setNumber(key + "-Double", value);
+}
+
+void setColor(resources::Object &object, const Color &color) {
+  object.setInteger("UIColorComponentCount", color.gray ? 2 : 4);
+  std::string text;
+  if (color.gray) {
+    setComponent(object, "UIWhite", color.value[0]);
+    text = formatShort(color.value[0]);
+  } else {
+    const char *const keys[3] = {"UIRed", "UIGreen", "UIBlue"};
+    for (int i = 0; i < 3; ++i) {
+      setComponent(object, keys[i], color.value[i]);
+      text += (i ? " " : "") + formatShort(color.value[i]);
+    }
+  }
+  setComponent(object, "UIAlpha", color.alpha);
+  if (color.alpha != 1)
+    text += " " + formatShort(color.alpha);
+  object.setData(color.gray ? "NSWhite" : "NSRGB", util::toBytes(text));
+  object.setInteger("NSColorSpace", color.gray ? 4 : 2);
+}
+
+// The names that UIKit has for some grays.
+const char *getGrayName(const Color &color) {
+  if (!color.gray)
+    return nullptr;
+  if (color.alpha == 1 && color.value[0] == 0)
+    return "blackColor";
+  if (color.alpha == 1 && color.value[0] == 1)
+    return "whiteColor";
+  if (color.alpha == 0 && color.value[0] == 0)
+    return "clearColor";
+  return nullptr;
+}
+
+// The element of the resources with this name, or null.
+const document::Node *findResource(const nib::Pass &pass, const char *element,
+                                   const std::string &name) {
+  document::Reader root(pass.document.getRoot(), pass.problems);
+  const document::Node *resources = root.child("resources", "");
+  if (!resources)
+    return nullptr;
+  document::Reader list(*resources, pass.problems);
+  const document::Node *found = nullptr;
+  for (const document::Node *child : resources->getChildren()) {
+    if (child->getName() != element)
+      continue;
+    // The names of the others are read by whoever uses them.
+    for (const auto &attribute : child->getAttributes()) {
+      if (attribute.first != "name" || attribute.second != name)
+        continue;
+      if (found)
+        pass.problems.add(*child, "There are two resources \"" + name + "\".");
+      found = child;
+    }
+  }
+  return found;
+}
+
+// The <color> of a resource, or null.
+const document::Node *readResourceColor(const nib::Pass &pass,
+                                        const document::Node &resource) {
+  document::Reader reader(resource, pass.problems);
+  reader.text("name", "");
+  const document::Node *color = reader.child("color", "");
+  if (!color)
+    reader.refuseElement("without a color is not supported");
+  return color;
+}
+
+// The values of a system color come from a table of ibtool, not from the
+// document.
+bool readSystemColor(const nib::Pass &pass, document::Reader &reader,
+                     Color &color) {
+  if (reader.text("systemColor", "") != "systemBackgroundColor") {
+    reader.refuse("systemColor");
+    return false;
+  }
+  const document::Node *resource =
+      findResource(pass, "systemColor", "systemBackgroundColor");
+  if (!resource) {
+    reader.refuseElement("without its resource is not supported");
+    return false;
+  }
+  if (const document::Node *value = readResourceColor(pass, *resource)) {
+    document::Reader entry(*value, pass.problems);
+    Color listed;
+    if (entry.text("colorSpace", "") != "custom" ||
+        entry.text("customColorSpace", "") != "genericGamma22GrayColorSpace" ||
+        !readWhite(entry, listed) || listed.value[0] != 1 || listed.alpha != 1)
+      entry.refuseElement("is not the usual value of the system color");
+  }
+  color.gray = true;
+  color.value[0] = 1;
+  return true;
+}
+
+bool readNamedColor(const nib::Pass &pass, document::Reader &reader,
+                    const std::string &name, Color &color) {
+  const document::Node *resource = findResource(pass, "namedColor", name);
+  const document::Node *value =
+      resource ? readResourceColor(pass, *resource) : nullptr;
+  if (!value) {
+    reader.refuse("name");
+    return false;
+  }
+  document::Reader entry(*value, pass.problems);
+  if (entry.text("colorSpace", "") != "custom" ||
+      entry.text("customColorSpace", "") != "sRGB") {
+    entry.refuse("colorSpace");
+    return false;
+  }
+  if (!readRgb(entry, true, color))
+    return false;
+  // Only components with the precision of a float are measured.
+  for (const double component :
+       {color.value[0], color.value[1], color.value[2], color.alpha}) {
+    if (static_cast<double>(static_cast<float>(component)) != component) {
+      entry.refuseElement("with more digits than a float has is not "
+                          "supported");
+      return false;
+    }
+  }
+  return true;
+}
+
+} // unnamed namespace
+
+std::string getColorName(const document::Node &color) {
+  for (const auto &attribute : color.getAttributes())
+    if (attribute.first == "name")
+      return attribute.second;
+  return std::string();
+}
+
+resources::Object *makeColor(const document::Node &node,
+                             nib::Builder &builder) {
+  const nib::Pass &pass = builder.getPass();
+  resources::Graph &graph = builder.getGraph();
+  document::Reader reader(node, pass.problems);
+  Color color;
+  const std::string name = reader.text("name", "");
+  const bool system = reader.has("systemColor");
+
+  bool ok;
+  if (reader.has("name"))
+    ok = readNamedColor(pass, reader, name, color);
+  else if (system)
+    ok = readSystemColor(pass, reader, color);
+  else
+    ok = readValues(reader, pass.head.colorMatched, color);
+  if (!ok)
+    return nullptr;
+
+  resources::Object *object = graph.make("UIColor", "UIColor");
+  const char *const systemName =
+      system ? "systemBackgroundColor"
+             : (reader.has("name") ? nullptr : getGrayName(color));
+  if (systemName)
+    object->setObject("UISystemColorName",
+                      graph.text("NSString", systemName));
+  if (reader.has("name")) {
+    object->setObject("UIDynamicCatalogName", graph.text("NSString", name));
+    object->setBoolean("UIDynamicCatalogUseNibBundle", true);
+  }
+  setColor(*object, color);
+  return object;
+}
+
+} // namespace uikit

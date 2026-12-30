@@ -29,4 +29,11 @@ LIB_SRCS = \
   program/program.cpp \
   storyboard/scene.cpp \
   target/class-names.cpp \
-  target/target.cpp
+  target/target.cpp \
+  uikit/color-math.cpp \
+  uikit/colors.cpp \
+  uikit/compile.cpp \
+  uikit/constraints.cpp \
+  uikit/elements.cpp \
+  uikit/guides.cpp \
+  uikit/scene.cpp

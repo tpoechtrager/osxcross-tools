@@ -110,7 +110,7 @@ report "files without a license header" "${missing%$'\n'}"
 checkLayer() {
   local dir=$1 allowed=$2
   report "src/$dir may only include $allowed" \
-    "$(grep -n -E '^#include "(appkit|document|nib|output|program|storyboard|target)/' \
+    "$(grep -n -E '^#include "(appkit|document|nib|output|program|storyboard|target|uikit)/' \
          src/"$dir"/*.cpp src/"$dir"/*.h |
        grep -v -E "\"($allowed)/")"
 }
@@ -120,6 +120,7 @@ checkLayer target "target"
 checkLayer nib "nib|document|target"
 checkLayer storyboard "storyboard|nib|document|target"
 checkLayer appkit "appkit|storyboard|nib|document|target"
+checkLayer uikit "uikit|storyboard|nib|document|target"
 checkLayer output "output|nib|document|target"
 
 report "files of more than 600 lines" \
