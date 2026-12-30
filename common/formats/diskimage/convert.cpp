@@ -67,7 +67,8 @@ class Conversion {
 public:
   Conversion(const ConvertRequest &request, ConvertNotes &notes,
              std::string &error)
-      : request(request), notes(notes), error(error), unrecognized(false) {}
+      : request(request), notes(notes), error(error), unrecognized(false),
+        inPlace(false) {}
 
   ConvertResult run() {
     if (checkTarget() && openSource() && write())
@@ -96,6 +97,9 @@ private:
                                "devices are not supported";
       return false;
     }
+
+    inPlace = request.replaceSource && sourceInfo.linkCount == 1 &&
+              resolveFolders(request.source) == resolveFolders(request.image);
 
     if (!file.open(request.source, error))
       return false;
@@ -145,7 +149,9 @@ private:
     // The tables first: a check of all blocks can take long, as blocks may
     // share their stored data.
     if (!image::getUdifDisk(file, udif, disk, error) ||
-        !checkImage(file, request.source, &notes.checksum, error))
+        // The source is lost in place, so it must be known to be intact.
+        !checkImage(file, request.source,
+                    inPlace ? nullptr : &notes.checksum, error))
       return false;
 
     uint8_t trailer[udif::TrailerSize];
@@ -194,17 +200,15 @@ private:
     const std::pair<uint64_t, uint64_t> source(sourceInfo.device,
                                                sourceInfo.file);
     std::vector<std::pair<uint64_t, uint64_t> > inputs;
-    const bool inPlace = request.replaceSource && sourceInfo.linkCount == 1 &&
-                         resolveFolders(request.source) ==
-                             resolveFolders(request.image);
-
     if (!inPlace)
       inputs.push_back(source);
 
     return target.open(request.image, request.overwrite, inputs, error,
                        inPlace ? &source : nullptr) &&
            writeDisk(disk, request.format, request.progress, target, error) &&
-           checkSource() && checkResult(target) && target.commit(error);
+           checkSource() && checkResult(target) &&
+           // Reading the result back takes long.
+           (!inPlace || checkSource()) && target.commit(error);
   }
 
   // The source was read more than once, so it must not have changed.
@@ -214,7 +218,9 @@ private:
     if (platform::getFileInfo(request.source, true, info) &&
         info.size == sourceInfo.size &&
         info.modificationTime == sourceInfo.modificationTime &&
-        info.device == sourceInfo.device && info.file == sourceInfo.file)
+        info.device == sourceInfo.device && info.file == sourceInfo.file &&
+        // In place, another name would keep the old contents.
+        (!inPlace || info.linkCount == 1))
       return true;
 
     error = request.source + ": changed while it was read";
@@ -242,6 +248,7 @@ private:
   ConvertNotes &notes;
   std::string &error;
   bool unrecognized;
+  bool inPlace; // the image replaces the source
   platform::FileInfo sourceInfo;
   // 'disk' reads from these.
   archive::FileSource file;

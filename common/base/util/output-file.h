@@ -47,7 +47,9 @@ public:
   // not writable. With 'overwrite' a symbolic link at the destination is
   // replaced, not followed. The mode of the new file is 0666 with the
   // umask applied. With 'replaced' the destination must be the regular file
-  // with these device and file numbers, now and at commit().
+  // with these device and file numbers, now and at commit(), and the new
+  // file gets its permissions, without those of a group that it cannot keep.
+  // Until then only the user can access it.
   bool open(const std::string &destination, bool overwrite,
             const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
             std::string &error,
@@ -71,6 +73,8 @@ public:
   const std::string &getTemporaryPath() const { return temporary; }
 
 private:
+  bool copyMode(const platform::FileInfo &old, std::string &error);
+
   platform::FileWriter writer;
   std::string destination;
   std::string temporary;

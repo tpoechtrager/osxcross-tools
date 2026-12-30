@@ -14,6 +14,7 @@
 #include "common/tests/harness/image.h"
 
 #include "common/base/platform/platform.h"
+#include "common/formats/image/udif.h"
 #include "common/tests/harness/python.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -33,6 +34,23 @@ public:
 };
 
 } // unnamed namespace
+
+std::string readDisk(const std::string &path) {
+  archive::FileSource file;
+  std::string error, bytes;
+  REQUIRE(file.open(path, error));
+  image::UdifImage udif;
+
+  if (!udif.open(file, error)) {
+    REQUIRE(ut::readFile(path, bytes));
+    return bytes;
+  }
+
+  bytes.resize(static_cast<size_t>(udif.size()));
+  REQUIRE(udif.read(0, reinterpret_cast<uint8_t *>(&bytes[0]), bytes.size(),
+                    error));
+  return bytes;
+}
 
 Volume::Volume(const std::string &path) {
   std::string error;

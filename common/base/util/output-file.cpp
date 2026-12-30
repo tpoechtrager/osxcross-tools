@@ -52,11 +52,11 @@ bool isNoInput(const std::string &path,
   return true;
 }
 
-// Whether 'path' itself is the regular file 'file'.
+// Whether 'path' itself is the regular file 'file', which 'info' then
+// describes.
 bool isStill(const std::string &path,
-             const std::pair<uint64_t, uint64_t> &file, std::string &error) {
-  platform::FileInfo info;
-
+             const std::pair<uint64_t, uint64_t> &file,
+             platform::FileInfo &info, std::string &error) {
   if (platform::getFileInfo(path, false, info) &&
       info.type == platform::FILE_REGULAR && info.device == file.first &&
       info.file == file.second)
@@ -108,9 +108,15 @@ bool OutputFile::open(
   }
 
   // What it refers to, which the input must not be.
+  unsigned mode = 0666;
+
   if (!isNoInput(destination, inputs, error) ||
-      (hasReplaced && !isStill(destination, replacedFile, error)))
+      (hasReplaced && !isStill(destination, replacedFile, info, error)))
     return false;
+
+  // Never more than the file that is replaced gives.
+  if (hasReplaced)
+    mode = info.mode & 0600;
 
   const std::string directory = getDirName(destination);
   const std::string name = getBaseName(destination);
@@ -129,7 +135,7 @@ bool OutputFile::open(
         joinPath(directory, "." + name + ".tmp-" +
                                 toHex(random, sizeof(random)));
 
-    if (writer.create(candidate, 0666)) {
+    if (writer.create(candidate, mode)) {
       temporary = candidate;
       return true;
     }
@@ -164,8 +170,11 @@ bool OutputFile::commit(std::string &error,
 
   // Since open(), an input may have been moved there, and a long time may
   // have passed since the last write.
+  platform::FileInfo old;
+
   if (!isNoInput(destination, inputs, error) ||
-      (hasReplaced && !isStill(destination, replacedFile, error))) {
+      (hasReplaced && !isStill(destination, replacedFile, old, error)) ||
+      (hasReplaced && !copyMode(old, error))) {
     abandon();
     return false;
   }
@@ -192,6 +201,23 @@ bool OutputFile::commit(std::string &error,
   committed = true;
   temporary.clear();
   return true;
+}
+
+bool OutputFile::copyMode(const platform::FileInfo &old, std::string &error) {
+  platform::FileInfo info;
+  unsigned mode = old.mode & 0777;
+
+  if (platform::getFileInfo(temporary, false, info)) {
+    // Another group gets what everyone gets.
+    if (info.group != old.group)
+      mode = (mode & ~070u) | ((mode & 07u) << 3);
+
+    if (setMode(temporary, mode))
+      return true;
+  }
+
+  error = "cannot set the mode of '" + destination + "': " + describe(errno);
+  return false;
 }
 
 void OutputFile::abandon() {

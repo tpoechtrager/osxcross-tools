@@ -28,6 +28,9 @@ namespace harness {
 // finds damage.
 std::string listImage(const std::string &path);
 
+// The whole disk of a UDIF image, or the file itself if it is none.
+std::string readDisk(const std::string &path);
+
 // An APFS container file as the readers of common/ see it.
 struct Volume {
   explicit Volume(const std::string &path);
