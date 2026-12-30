@@ -29,9 +29,10 @@
 //   {"records":[{"recordName":"2/2/...", "recordType":"DeveloperIDTicket",
 //     "fields":{"signedTicket":{"value":"<base64>","type":"BYTES"}}, ...}]}
 //
-// Only the SHA-256 form of the name has been seen to work. A record that
-// does not exist has "serverErrorCode":"NOT_FOUND" in place of the fields,
-// as CloudKit documents it for records.
+// Both forms of the name have been seen to work: SHA-256 for an app and a
+// signed disk image, SHA-1 for a package. A record that does not exist has
+// "serverErrorCode":"NOT_FOUND" in place of the fields, as CloudKit
+// documents it for records; this has not been seen.
 
 #include <string>
 

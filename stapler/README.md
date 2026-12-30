@@ -69,10 +69,10 @@ program name in the `User-Agent` header (`stapler/<commit>`). The item is checke
 request, so nothing is asked for an item that could not be stapled. The ticket that arrives has to  
 pass the same checks as one from `--ticket`.
 
-**Apple does not document this interface and can change it at any time.** The request has been tried  
-by hand for one app with a SHA-256 hash. It has not been tried for an item with a SHA-1 hash, such  
-as a package with a SHA-1 table of contents, and `stapler` itself has not fetched a ticket from  
-Apple yet. If it does not work, get the ticket elsewhere and use `--ticket`.
+**Apple does not document this interface and can change it at any time.** `stapler` has fetched  
+tickets for an app and a signed disk image (SHA-256 hashes) and for a package with a SHA-1 table of  
+contents. A package with a SHA-256 table of contents has not been tried. If fetching does not work,  
+get the ticket elsewhere and use `--ticket`.
 
 The certificate of the server is always checked. As in `notarytool`, `https_proxy` and `no_proxy`  
 select a proxy and `SSL_CERT_FILE` other root certificates for the connection (extensions). Neither  
