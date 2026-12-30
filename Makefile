@@ -33,6 +33,7 @@ COMMON := $(ROOT)/common
 include $(COMMON)/compiler.mk
 
 V ?= 1
+PREFIX ?= /usr/local
 CXXFLAGS ?= -O2
 FOR_WINDOWS := $(findstring mingw,$(TARGET_MACHINE))
 FOR_MACOS := $(findstring apple,$(TARGET_MACHINE))
@@ -52,7 +53,7 @@ include $(COMMON)/library.mk
 export CRYPTO_QUIET = 1
 export SYSLIB_QUIET = 1
 
-.PHONY: all install check check-incremental clean common-lib $(TOOLS)
+.PHONY: all install check check-incremental clean common-lib bin-dir $(TOOLS)
 
 all: $(TOOLS)
 	$(TLS_NOTICE)
@@ -62,26 +63,27 @@ common-lib: $(COMMON_PCH_FILE) $(COMMON_LIBS)
 $(TOOLS): common-lib
 	$(MAKE) -C $@
 
-install:
-	$(MAKE) -C codesign install
-	$(MAKE) -C xc-project-build install
-	$(MAKE) -C xc-sdk-gen install
-	$(MAKE) -C xc-unpack install
-	$(MAKE) -C productsign install
-	$(MAKE) -C pkgutil install
-	$(MAKE) -C pkgbuild install
-	$(MAKE) -C productbuild install
-	$(MAKE) -C csreq install
-	$(MAKE) -C notarytool install
-	$(MAKE) -C hdiutil install
-	$(MAKE) -C actool install
-	$(MAKE) -C plutil install
-	$(MAKE) -C PlistBuddy install
+# Each tool is installed by a target of its own, so that make -j installs them
+# at the same time, after the libraries of common/ are built.
+INSTALL_TOOLS = $(filter-out $(if $(FOR_MACOS),ditto),$(TOOLS))
+INSTALLS = $(addprefix install-,$(INSTALL_TOOLS))
+
+install: $(INSTALLS)
 ifneq ($(FOR_MACOS),)
 	@echo "ditto is not installed: it would come before Apple's ditto in" \
 	  "PATH and lacks features of it (make -C ditto install)"
-else ifeq ($(FOR_WINDOWS),)
-	$(MAKE) -C ditto install
+endif
+
+# Made once: not every mkdir -p can run next to another one.
+bin-dir:
+	mkdir -p $(DESTDIR)$(PREFIX)/bin
+
+$(INSTALLS): install-%: common-lib bin-dir
+	$(MAKE) -C $* install
+
+# With "make all install", a tool is installed after it was built, not while.
+ifneq ($(filter all $(TOOLS),$(MAKECMDGOALS)),)
+$(foreach t,$(INSTALL_TOOLS),$(eval install-$(t): | $(t)))
 endif
 
 check:
