@@ -27,6 +27,13 @@ Images and output were compared with Apple's `diskutil` of macOS 27.3.1.
 | Default format without LZFSE | `ULFO` | `UDZO` |
 | The image is a symbolic link | Replaced or written through | Refused |
 | The image exists inside the source folder | In the volume as an empty file | Refused |
+| Sparse bundle or ASIF image as the source, or for `info` | Read | Refused |
+| Converting in place: checksums of the source | Not compared | Must be there and valid |
+| Converting in place: mode of the file | Kept | Kept |
+| Converting in place: owner, group, ACL, extended attributes | Not compared | Not kept |
+| Replacing another existing image: its mode | Not kept (becomes 644) | Not kept |
+| Control characters in names, `info` | Written as they are, also to a property list | Escaped, or U+FFFD |
+| `--size` with more than about 15 significant digits | Rounded to a floating point number | Exact |
 | The image is a hard link of the source | Replaced | Refused |
 | Flags of files such as `hidden` | Kept | Not kept |
 | Setuid and sticky bits | Dropped | Kept |
@@ -42,6 +49,9 @@ No value is guessed. These are missing where Apple's tool prints them:
 - the type of an MBR partition (`content-hint`) other than FAT16 (`0x06`), FAT32 (`0x0b`), NTFS  
   (`0x07`), Linux (`0x83`) and HFS (`0xaf`);
 - comment entries in the runs of `--extra`.
+
+A new image that replaces its source belongs to the user who runs the program. If its group is  
+not that of the old file, the group gets the permissions of others.
 
 Images of the format `UDCO` fail as they do with Apple's tool. An image with LZFSE blocks needs a  
 build with LZFSE. Not compared with Apple's tool: a container with several APFS volumes, and an  
