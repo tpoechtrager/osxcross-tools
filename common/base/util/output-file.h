@@ -33,7 +33,7 @@ namespace util {
 
 class OutputFile {
 public:
-  OutputFile() : committed(false) {}
+  OutputFile() : overwrite(false), committed(false), hasReplaced(false) {}
   ~OutputFile(); // removes the temporary file of a file that was not committed
 
   OutputFile(const OutputFile &) = delete;
@@ -46,10 +46,12 @@ public:
   // file number, as platform::FileInfo gives them) or if the directory is
   // not writable. With 'overwrite' a symbolic link at the destination is
   // replaced, not followed. The mode of the new file is 0666 with the
-  // umask applied.
+  // umask applied. With 'replaced' the destination must be the regular file
+  // with these device and file numbers, now and at commit().
   bool open(const std::string &destination, bool overwrite,
             const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
-            std::string &error);
+            std::string &error,
+            const std::pair<uint64_t, uint64_t> *replaced = nullptr);
 
   // Appends data. Fails if the system reports an error.
   bool write(const uint8_t *data, size_t size);
@@ -75,6 +77,8 @@ private:
   std::vector<std::pair<uint64_t, uint64_t> > inputs;
   bool overwrite;
   bool committed;
+  bool hasReplaced;
+  std::pair<uint64_t, uint64_t> replacedFile;
 };
 
 } // namespace util

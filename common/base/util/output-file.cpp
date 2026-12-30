@@ -52,6 +52,20 @@ bool isNoInput(const std::string &path,
   return true;
 }
 
+// Whether 'path' itself is the regular file 'file'.
+bool isStill(const std::string &path,
+             const std::pair<uint64_t, uint64_t> &file, std::string &error) {
+  platform::FileInfo info;
+
+  if (platform::getFileInfo(path, false, info) &&
+      info.type == platform::FILE_REGULAR && info.device == file.first &&
+      info.file == file.second)
+    return true;
+
+  error = "'" + path + "' is not the file that is replaced";
+  return false;
+}
+
 } // unnamed namespace
 
 OutputFile::~OutputFile() { abandon(); }
@@ -59,9 +73,13 @@ OutputFile::~OutputFile() { abandon(); }
 bool OutputFile::open(
     const std::string &path, bool replace,
     const std::vector<std::pair<uint64_t, uint64_t> > &others,
-    std::string &error) {
+    std::string &error, const std::pair<uint64_t, uint64_t> *replaced) {
   abandon();
   committed = false;
+  hasReplaced = replaced != nullptr;
+
+  if (replaced)
+    replacedFile = *replaced;
   destination = path;
   overwrite = replace;
   inputs = others;
@@ -90,7 +108,8 @@ bool OutputFile::open(
   }
 
   // What it refers to, which the input must not be.
-  if (!isNoInput(destination, inputs, error))
+  if (!isNoInput(destination, inputs, error) ||
+      (hasReplaced && !isStill(destination, replacedFile, error)))
     return false;
 
   const std::string directory = getDirName(destination);
@@ -145,7 +164,8 @@ bool OutputFile::commit(std::string &error,
 
   // Since open(), an input may have been moved there, and a long time may
   // have passed since the last write.
-  if (!isNoInput(destination, inputs, error)) {
+  if (!isNoInput(destination, inputs, error) ||
+      (hasReplaced && !isStill(destination, replacedFile, error))) {
     abandon();
     return false;
   }

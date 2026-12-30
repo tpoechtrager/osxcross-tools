@@ -58,10 +58,12 @@ bool checkDestination(const std::string &path, bool overwrite, bool &exists,
 // the signal ends the program once the file is gone.
 class ImageOutput : public compress::Sink {
 public:
-  // 'inputs' are the files that 'path' must not be (device and file number).
+  // 'inputs' are the files that 'path' must not be (device and file number),
+  // 'replaced' the one that it has to be, see util::OutputFile::open().
   bool open(const std::string &path, bool overwrite,
             const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
-            std::string &error);
+            std::string &error,
+            const std::pair<uint64_t, uint64_t> *replaced = nullptr);
 
   bool write(const uint8_t *data, size_t size) override;
 

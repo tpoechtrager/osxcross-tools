@@ -54,9 +54,9 @@ bool checkDestination(const std::string &path, bool overwrite, bool &exists,
 bool ImageOutput::open(
     const std::string &path, bool overwrite,
     const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
-    std::string &error) {
+    std::string &error, const std::pair<uint64_t, uint64_t> *replaced) {
   block.reset(new platform::SignalBlock);
-  return file.open(path, overwrite, inputs, error);
+  return file.open(path, overwrite, inputs, error, replaced);
 }
 
 bool ImageOutput::write(const uint8_t *data, size_t size) {

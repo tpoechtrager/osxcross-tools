@@ -29,11 +29,16 @@ namespace diskimage {
 enum SourceMode { AUTOMATIC, FORCED_RAW };
 
 struct ConvertRequest {
-  ConvertRequest() : overwrite(false), mode(AUTOMATIC) {}
+  ConvertRequest()
+      : overwrite(false), replaceSource(false), mode(AUTOMATIC) {}
 
   std::string source;
   std::string image; // the final name
   bool overwrite;
+  // The image may be the source itself: the same path after resolving the
+  // folders, of a file with one name. A link or another name of the source is
+  // still refused.
+  bool replaceSource;
   SourceMode mode;
   OutputFormat format;
   Progress progress;

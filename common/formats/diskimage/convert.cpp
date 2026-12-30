@@ -18,6 +18,7 @@
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
 #include "common/base/udif/trailer.h"
+#include "common/base/util/file.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/image/disk-copy.h"
 #include "common/formats/image/raw-writer.h"
@@ -55,6 +56,11 @@ bool checkImage(const archive::Source &file, const std::string &name,
 
   error = name + ": " + error;
   return false;
+}
+
+std::string resolveFolders(const std::string &path) {
+  return platform::getRealPath(util::getDirName(path)) + "/" +
+         util::getBaseName(path);
 }
 
 class Conversion {
@@ -185,8 +191,18 @@ private:
   bool write() {
     ImageOutput target;
 
-    return target.open(request.image, request.overwrite,
-                       {{sourceInfo.device, sourceInfo.file}}, error) &&
+    const std::pair<uint64_t, uint64_t> source(sourceInfo.device,
+                                               sourceInfo.file);
+    std::vector<std::pair<uint64_t, uint64_t> > inputs;
+    const bool inPlace = request.replaceSource && sourceInfo.linkCount == 1 &&
+                         resolveFolders(request.source) ==
+                             resolveFolders(request.image);
+
+    if (!inPlace)
+      inputs.push_back(source);
+
+    return target.open(request.image, request.overwrite, inputs, error,
+                       inPlace ? &source : nullptr) &&
            writeDisk(disk, request.format, request.progress, target, error) &&
            checkSource() && checkResult(target) && target.commit(error);
   }
