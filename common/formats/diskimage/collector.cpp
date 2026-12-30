@@ -22,7 +22,6 @@
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
 #include "common/base/platform/tree.h"
-#include "common/base/util/file.h"
 #include "common/formats/diskimage/attribute-source.h"
 #include "common/formats/diskimage/collected-file.h"
 
@@ -30,43 +29,9 @@ namespace diskimage {
 
 namespace {
 
-const char *const UntitledName = "untitled";
 const char *const FinderInfoName = "com.apple.FinderInfo";
 const char *const ResourceForkName = "com.apple.ResourceFork";
 const size_t FinderInfoSize = 32;
-
-std::string getExtension(const std::string &name) {
-  const size_t dot = name.rfind('.');
-
-  if (dot == std::string::npos || dot == 0)
-    return std::string();
-
-  std::string extension = name.substr(dot + 1);
-
-  for (char &c : extension) {
-    if (c >= 'A' && c <= 'Z')
-      c = static_cast<char>(c - 'A' + 'a');
-  }
-
-  return extension;
-}
-
-// Folders that hdiutil puts into the volume as a whole.
-bool isBundle(const std::string &name) {
-  const std::string extension = getExtension(name);
-  return extension == "app" || extension == "bundle" || extension == "kext" ||
-         extension == "pkg";
-}
-
-// The name of a source as it was given, also for "." and "..".
-std::string getSourceName(const std::string &path) {
-  const std::string name = util::getBaseName(path);
-
-  if (name.empty() || name == "." || name == ".." || name == "/")
-    return util::getBaseName(platform::getRealPath(path));
-
-  return name;
-}
 
 class Collector : public platform::TreeVisitor {
 public:
@@ -81,63 +46,37 @@ public:
     emptyFiles.clear();
     image::VolumeInputEntry root;
     root.type = image::VOLUME_FOLDER;
+    root.name = options.volumeName;
     entries.push_back(root);
 
-    // An empty volume: the root belongs to the user who makes it.
     if (options.sources.empty()) {
-      entries[0].name = UntitledName;
       entries[0].mode = 0755;
       entries[0].uid = platform::getUserId();
       entries[0].gid = platform::getGroupId();
       return true;
     }
 
-    if (options.sources.size() > 1) {
-      entries[0].name = UntitledName;
+    for (size_t i = 0; i < options.sources.size(); ++i) {
+      const SourceEntry &given = options.sources[i];
+      platform::TreeEntry source;
 
-      for (size_t i = 0; i < options.sources.size(); ++i) {
-        platform::TreeEntry source;
-        const std::string &path = options.sources[i];
+      if (!describe(given.path, source))
+        return false;
 
-        if (!describe(path, source))
+      if (i == 0)
+        setRoot(source);
+
+      if (!given.contents) {
+        if (!addSource(given.path, given.name, source))
           return false;
-
-        if (i == 0)
-          setRoot(source);
-
-        if (!addSource(path, getSourceName(path), source))
-          return false;
+      } else if ((options.rules.rootAttributes &&
+                  !addAttributes(0, platform::getRealPath(given.path))) ||
+                 !addTree(0, given.path)) {
+        return false;
       }
-
-      return true;
     }
 
-    const std::string &path = options.sources[0];
-    const std::string name = getSourceName(path);
-    platform::TreeEntry source;
-
-    if (!describe(path, source))
-      return false;
-
-    setRoot(source);
-    entries[0].name = name.empty() || name == "/" ? UntitledName : name;
-
-    if (source.type == platform::FILE_DIRECTORY) {
-      if (!isBundle(name))
-        return addTree(0, path);
-
-      entries[0].name = name.substr(0, name.rfind('.'));
-      return addSource(path, name, source);
-    }
-
-    // hdiutil gives the file of a link the name of the target.
-    platform::TreeEntry given;
-    const bool isLink = platform::getTreeEntry(path, false, given) &&
-                        given.type == platform::FILE_SYMLINK;
-    return addSource(path,
-                     isLink ? util::getBaseName(platform::getRealPath(path))
-                            : name,
-                     source);
+    return true;
   }
 
   // The entries of the tree that addTree() walks.
@@ -152,15 +91,25 @@ public:
                                  : source.path.substr(slash + 1);
     const std::string full = *tree + "/" + source.path;
 
+    const std::vector<std::string> &excluded = options.rules.excluded;
+
+    if (parent == 0 &&
+        std::find(excluded.begin(), excluded.end(), name) != excluded.end())
+      return SKIP;
+
     if (isImage(source)) {
-      if (source.linkCount == 1)
+      if (source.linkCount == 1 && !options.rules.refuseImage)
         return SKIP;
 
       return fail(full + ": the image is also a source");
     }
 
-    if (source.type == platform::FILE_OTHER)
+    if (source.type == platform::FILE_OTHER) {
+      if (options.rules.skipSpecialFiles)
+        return CONTINUE;
+
       return fail(full + ": not a file, folder or symbolic link");
+    }
 
     const size_t index = addEntry(parent, name, source);
 
@@ -206,8 +155,8 @@ private:
            source.file == options.imageFile;
   }
 
-  // The mode and the owner of the root: those of the source folder, or of the
-  // first of several sources; a file also gets the search permissions.
+  // The mode and the owner of the root: those of the first source; a file also
+  // gets the search permissions.
   void setRoot(const platform::TreeEntry &source) {
     image::VolumeInputEntry &root = entries[0];
     root.mode = source.type == platform::FILE_DIRECTORY
@@ -221,7 +170,7 @@ private:
   // already. Hard linked symbolic links are written as separate links, as
   // hdiutil does.
   bool addLink(size_t index, const platform::TreeEntry &source) {
-    if (source.linkCount < 2)
+    if (source.linkCount < 2 || !options.rules.hardLinks)
       return false;
 
     const auto inserted = links.insert(

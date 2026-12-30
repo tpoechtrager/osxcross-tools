@@ -14,19 +14,12 @@
 #ifndef OSXCROSS_COMMON_FORMATS_DISKIMAGE_COLLECTOR_H
 #define OSXCROSS_COMMON_FORMATS_DISKIMAGE_COLLECTOR_H
 
-// What source folders and files put into a volume, by the rules of hdiutil
-// of macOS 27:
+// What sources put into a volume. The program says which of them become
+// entries of the root and whose contents are the volume, and how it is named.
 //
-//   - one folder (or a link to one): its contents
-//   - one folder with the extension .app, .bundle, .kext or .pkg: the folder
-//   - one file: the file (for a link, under the name of its target)
-//   - several sources: each of them under its name
-//
-// Links are followed for the sources themselves and kept below them. Names of
-// a file that is hard linked stay names of one file. Extended attributes are
-// kept; com.apple.FinderInfo and com.apple.ResourceFork become the Finder
-// information and the resource fork. Those of the folder whose contents are
-// the volume are not.
+// Links are followed for the sources themselves and kept below them. Extended
+// attributes are kept; com.apple.FinderInfo and com.apple.ResourceFork become
+// the Finder information and the resource fork.
 
 #include <cstdint>
 #include <string>
@@ -37,13 +30,36 @@
 
 namespace diskimage {
 
+struct SourceEntry {
+  std::string path;
+  bool contents;    // of a folder: they are put at the top of the volume
+  std::string name; // else: of the entry of the root
+};
+
+// Where programs differ.
+struct CollectRules {
+  CollectRules()
+      : hardLinks(true), rootAttributes(false), skipSpecialFiles(false),
+        refuseImage(false) {}
+
+  bool hardLinks;        // several names of a file stay names of one file
+  bool rootAttributes;   // of a folder whose contents are the volume
+  bool skipSpecialFiles; // FIFOs, sockets and devices in folders; else an error
+  bool refuseImage;      // an error also where the image could be left out
+  std::vector<std::string> excluded; // names left out of the top of the volume
+};
+
 struct CollectOptions {
   CollectOptions()
       : latestTime(INT64_MAX), hasImage(false), imageDevice(0), imageFile(0),
         metadataLimit(image::MaxVolumeMetadata),
         maxEmbeddedAttribute(image::MaxInlineAttributeSize) {}
 
-  std::vector<std::string> sources; // at least one
+  // None for an empty volume, which belongs to the user who makes it. The
+  // root folder has the mode and owner of the first.
+  std::vector<SourceEntry> sources;
+  std::string volumeName;
+  CollectRules rules;
   // Later modification times are lowered to it.
   int64_t latestTime;
   // The file that the image replaces, if there is one. It is left out of a
@@ -59,8 +75,7 @@ struct CollectOptions {
 };
 
 struct Collection {
-  // Entry 0 is the root; its name, the name of the volume, is that of the
-  // sources.
+  // Entry 0 is the root, named as the volume.
   std::vector<image::VolumeInputEntry> entries;
   // The empty files. They have no data that a writer would read.
   std::vector<std::shared_ptr<const CollectedFile> > emptyFiles;

@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "common/formats/diskimage/collector.h"
 #include "common/formats/diskimage/image-output.h"
 #include "common/formats/image/gpt-writer.h"
 
@@ -30,14 +31,14 @@ enum FileSystem { HFS_PLUS, APFS, APFS_CASE_SENSITIVE };
 
 struct CreateRequest {
   CreateRequest()
-      : overwrite(false), hasVolumeName(false), fileSystem(HFS_PLUS),
+      : overwrite(false), fileSystem(HFS_PLUS),
         layout(image::LAYOUT_GPT), sectors(0), hasUid(false), hasGid(false),
         hasMode(false), uid(0), gid(0), mode(0) {}
 
-  std::vector<std::string> sources; // none for an empty volume
-  std::string image;                // the final name
+  std::vector<SourceEntry> sources; // none for an empty volume
+  CollectRules rules;
+  std::string image; // the final name
   bool overwrite;
-  bool hasVolumeName; // else the name comes from the sources
   std::string volumeName;
   FileSystem fileSystem;
   image::DiskLayout layout;

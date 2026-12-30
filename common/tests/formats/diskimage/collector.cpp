@@ -15,6 +15,7 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/tree.h"
@@ -26,7 +27,7 @@ namespace {
 // Collects the folder 'path'.
 diskimage::Collection collectFolder(const std::string &path) {
   diskimage::CollectOptions options;
-  options.sources.push_back(path);
+  options.sources.push_back({path, true, ""});
   diskimage::Collection collection;
   std::string error;
   REQUIRE(diskimage::collect(options, collection, error));
@@ -62,7 +63,7 @@ TEST("collecting stops when the metadata passes its limit") {
     REQUIRE(ut::writeFile(dir + "/" + std::string(100, name), ""));
 
   diskimage::CollectOptions options;
-  options.sources.push_back(dir);
+  options.sources.push_back({dir, true, ""});
   options.metadataLimit = 300;
   diskimage::Collection collection;
   std::string error;
@@ -105,7 +106,7 @@ TEST("attributes that the file system does not embed are not kept") {
   }
 
   diskimage::CollectOptions options;
-  options.sources.push_back(dir);
+  options.sources.push_back({dir, true, ""});
   options.metadataLimit = 6000;
   diskimage::Collection collection;
   std::string error;
@@ -148,7 +149,7 @@ TEST("an attribute that passes the metadata limit is not read") {
     SKIP("no extended attributes here");
 
   diskimage::CollectOptions options;
-  options.sources.push_back(dir);
+  options.sources.push_back({dir, true, ""});
   options.metadataLimit = 1000;
   diskimage::Collection collection;
   std::string error;
@@ -178,7 +179,7 @@ TEST("times keep their nanoseconds up to the latest time") {
     SKIP("the file system has no nanoseconds");
 
   diskimage::CollectOptions options;
-  options.sources.push_back(dir);
+  options.sources.push_back({dir, true, ""});
   options.latestTime = 1000000000;
   diskimage::Collection collection;
   std::string error;
@@ -193,4 +194,68 @@ TEST("times keep their nanoseconds up to the latest time") {
   CHECK_EQ(list[3].modificationNanoseconds, 0u);
   CHECK_EQ(list[4].modificationTime, -2);
   CHECK_EQ(list[4].modificationNanoseconds, 500000000u);
+}
+
+TEST("the rules of the collector") {
+  const std::string dir = ut::tmpDir() + "/rules";
+  ut::removeAll(dir);
+  REQUIRE(ut::makeDirs(dir + "/sub"));
+  REQUIRE(ut::writeFile(dir + "/a", "data"));
+  REQUIRE(link((dir + "/a").c_str(), (dir + "/b").c_str()) == 0);
+  REQUIRE(ut::writeFile(dir + "/.DS_Store", "x"));
+  REQUIRE(ut::writeFile(dir + "/sub/.DS_Store", "x"));
+  REQUIRE(mkfifo((dir + "/pipe").c_str(), 0644) == 0);
+  diskimage::CollectOptions options;
+  options.sources.push_back({dir, true, ""});
+  options.volumeName = "Name";
+  options.rules.hardLinks = false;
+  options.rules.skipSpecialFiles = true;
+  options.rules.excluded.push_back(".DS_Store");
+  diskimage::Collection collection;
+  std::string error;
+  REQUIRE(diskimage::collect(options, collection, error));
+  std::string names;
+
+  for (const image::VolumeInputEntry &entry : collection.entries) {
+    names += entry.name + " ";
+    CHECK(entry.hardLinkOf == image::NotLinked);
+  }
+
+  CHECK_EQ(names, "Name a b sub .DS_Store ");
+
+  options.rules.skipSpecialFiles = false;
+  CHECK(!diskimage::collect(options, collection, error));
+  CHECK_EQ(error, dir + "/pipe: not a file, folder or symbolic link");
+
+  // The file that the image replaces.
+  REQUIRE(unlink((dir + "/b").c_str()) == 0);
+  REQUIRE(unlink((dir + "/pipe").c_str()) == 0);
+  platform::TreeEntry image;
+  REQUIRE(platform::getTreeEntry(dir + "/a", false, image));
+  options.hasImage = true;
+  options.imageDevice = image.device;
+  options.imageFile = image.file;
+  REQUIRE(diskimage::collect(options, collection, error));
+  CHECK_EQ(collection.entries.size(), 3u);
+  options.rules.refuseImage = true;
+  CHECK(!diskimage::collect(options, collection, error));
+  CHECK_EQ(error, dir + "/a: the image is also a source");
+}
+
+TEST("the attributes of the root folder are kept on request") {
+  const std::string dir = ut::tmpDir();
+
+  if (!platform::writeEntryAttribute(dir, "root", std::vector<uint8_t>(3, 1)))
+    SKIP("no extended attributes here");
+
+  diskimage::CollectOptions options;
+  options.sources.push_back({dir, true, ""});
+  diskimage::Collection collection;
+  std::string error;
+  REQUIRE(diskimage::collect(options, collection, error));
+  CHECK(collection.entries[0].attributes.empty());
+  options.rules.rootAttributes = true;
+  REQUIRE(diskimage::collect(options, collection, error));
+  REQUIRE(collection.entries[0].attributes.size() == 1);
+  CHECK_EQ(collection.entries[0].attributes[0].name, "root");
 }

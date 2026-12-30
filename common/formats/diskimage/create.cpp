@@ -21,7 +21,6 @@
 #include "common/base/util/civil-time.h"
 #include "common/base/util/signing-time.h"
 #include "common/crypto/crypto.h"
-#include "common/formats/diskimage/collector.h"
 #include "common/formats/image/apfs/apfs-writer.h"
 #include "common/formats/image/apfs/volume-writer.h"
 #include "common/formats/image/hfsplus-writer.h"
@@ -150,6 +149,8 @@ private:
       request.progress(0, 0);
 
     collect.sources = request.sources;
+    collect.rules = request.rules;
+    collect.volumeName = request.volumeName;
 
     if (request.fileSystem != HFS_PLUS)
       collect.maxEmbeddedAttribute = image::apfs::MaxEmbeddedAttributeBytes;
@@ -159,9 +160,6 @@ private:
 
     image::VolumeInputEntry &root = collection.entries[0];
     root.modificationTime = time;
-
-    if (request.hasVolumeName)
-      root.name = request.volumeName;
 
     if (request.hasUid)
       root.uid = request.uid;
