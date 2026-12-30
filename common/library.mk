@@ -88,6 +88,11 @@ COMMON_LIB_HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 COMMON_LIB_REPO := $(abspath $(COMMON_LIB_HERE)..)
 
 include $(COMMON_LIB_HERE)sources.mk
+include $(COMMON_LIB_HERE)compiler.mk
+
+# "make clean" alone needs no library, so nothing below asks the compiler or
+# the system for it.
+ifeq ($(CLEAN_ONLY),)
 
 # All modules in link order, and the modules that each one needs.
 COMMON_LIB_ORDER = formats resources codesign tls crypto base
@@ -110,7 +115,7 @@ COMMON_LIB_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(COMMON_LIB_REPO) \
                    $(THREAD_FLAGS) $(LARGEFILE_FLAGS) $(COMMON_LIB_CXXFLAGS)
 COMMON_LIB_LINK_FLAGS ?= $(COMMON_LIB_CXXFLAGS) $(LDFLAGS)
 
-COMMON_LIB_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+COMMON_LIB_TARGET := $(or $(strip $(TARGET_MACHINE)),unknown)
 COMMON_LIB_OBJ ?= $(COMMON_LIB_HERE)obj
 
 # Changes with the version of the compiler, so that an update under the same
@@ -296,5 +301,7 @@ common-link-again: $(COMMON_LINK_PROGRAM)
 
 .PHONY: FORCE
 FORCE:
+
+endif
 
 .DEFAULT_GOAL := $(COMMON_LIB_GOAL)

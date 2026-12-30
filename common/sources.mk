@@ -223,7 +223,7 @@ MODULE_SRCS_base = \
 # to choose another one. base/platform/windows-path.cpp holds the string rules
 # of Windows paths, which every system builds for the tests.
 ifeq ($(origin PLATFORM),undefined)
-TARGET_MACHINE := $(shell $(CXX) -dumpmachine 2>/dev/null)
+include $(dir $(lastword $(MAKEFILE_LIST)))compiler.mk
 PLATFORM := $(if $(or $(findstring mingw,$(TARGET_MACHINE)),$(findstring windows,$(TARGET_MACHINE))),win32,posix)
 endif
 ifeq ($(filter $(PLATFORM),posix win32),)

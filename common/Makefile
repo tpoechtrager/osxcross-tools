@@ -30,15 +30,12 @@ OBJ_ROOT := $(HERE)obj
 DATA ?= $(OBJ_ROOT)/data
 HOST_OS := $(shell uname -s)
 
-# GNU make predefines CXX as g++, so ?= would never assign.
-ifeq ($(origin CXX),default)
-CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
-endif
+include $(HERE)compiler.mk
 
 # One directory of objects for each target of the compiler, so that a build with
 # another compiler (MinGW after a Linux build, in the same tree) does not link
 # the objects of the first. The programs and the data are in OBJ_ROOT.
-OBJ_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+OBJ_TARGET := $(or $(strip $(TARGET_MACHINE)),unknown)
 OBJ := $(OBJ_ROOT)/$(OBJ_TARGET)
 include $(FRAMEWORK)/sanitizers.mk
 OPTIMIZE ?= 1
