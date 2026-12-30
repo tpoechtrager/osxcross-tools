@@ -2,8 +2,8 @@
 # formats/archive/known-archives.cpp (see README.md). Included by external.mk,
 # which sets THIRD_PARTY_SRC_ROOT. The table is then in
 # $(THIRD_PARTY_SRC_ROOT)/known-archives/known-archives.inc; it sets
-# KNOWN_ARCHIVES_CPPFLAGS, the include path for it. The manifest is read at every make run;
-# the table changes, and its users are compiled again, only if the manifest
+# KNOWN_ARCHIVES_CPPFLAGS, the include path for it. The script runs at every make
+# run; the table changes, and its users are compiled again, only if the manifest
 # does.
 
 KNOWN_ARCHIVES_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))

@@ -4,6 +4,11 @@
 # apple-roots.inc and apple-intermediates.inc. Run by apple-roots.mk. A file is
 # only written if its contents change, so that nothing is compiled again.
 #
+# The checksums of this script and of the files of <certificate dir> are kept
+# in <output dir>/apple-roots.sum. While they are the same, the tables are not
+# made again. The contents count, not the time: an unpacked archive can bring a
+# changed certificate with an old time.
+#
 # Usage: make-tables.sh <certificate dir> <output dir>
 
 set -eu
@@ -25,6 +30,19 @@ fail() {
 
 trap 'rm -f "$tmp" "$tmp.od"' EXIT
 mkdir -p "$out"
+
+stamp=$out/apple-roots.sum
+# Empty if a file cannot be read; the tables are then made, which says why.
+sum=$(cksum "$0" "$certs"/* 2>/dev/null) || sum=
+
+if [ -n "$sum" ] && [ -f "$out/apple-roots.inc" ] &&
+   [ -f "$out/apple-intermediates.inc" ] && [ -f "$stamp" ] &&
+   [ "$(cat "$stamp")" = "$sum" ]; then
+  exit 0
+fi
+
+# Without it, a run that fails after the first table runs again.
+rm -f "$stamp"
 
 # make_table <list> <output file> <array prefix> <table>
 make_table() {
@@ -78,3 +96,9 @@ make_table() {
 make_table roots.txt apple-roots.inc AppleRoot AppleRoots
 make_table intermediates.txt apple-intermediates.inc AppleIntermediate \
   AppleIntermediates
+
+if [ -n "$sum" ]; then
+  tmp=$stamp.tmp.$$
+  printf '%s\n' "$sum" > "$tmp"
+  mv "$tmp" "$stamp"
+fi

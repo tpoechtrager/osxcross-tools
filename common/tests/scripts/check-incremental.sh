@@ -299,6 +299,42 @@ if [ "$withPch" = 1 ]; then
   expect "a system header in the precompiled header" "$total" "$all"
 fi
 
+# The tables of the certificates and of the known archives are made again if
+# one of their files changes, also if it has an old time, as from an archive.
+# <file> <command that changes it> <source that includes the table>
+tableChange() {
+  cp "$src/common/$1" "$work/saved" || exit 1
+  change
+  (cd "$src/common" && eval "$2") || exit 1
+  touch -t 200001010000 "$src/common/$1"
+  build
+  if compiled | grep -qx "common/$3"; then
+    echo "ok   a changed $1 makes the table again"
+  else
+    fail "a changed $1: compiled $(compiled), not $3"
+  fi
+  change
+  cp "$work/saved" "$src/common/$1" || exit 1
+  touch -t 200001010000 "$src/common/$1"
+  build
+  if compiled | grep -qx "common/$3"; then
+    echo "ok   $1 as before makes the table as before"
+  else
+    fail "$1 as before: compiled $(compiled), not $3"
+  fi
+  build
+  expectNothing "no change of $1"
+}
+roots=formats/third_party/apple-roots
+tableChange "$roots/DeveloperIDCA.cer" \
+  "printf x >> $roots/DeveloperIDCA.cer" crypto/identity/apple-certificates.cpp
+tableChange "$roots/intermediates.txt" \
+  "sed '/^DeveloperIDCA/d' $roots/intermediates.txt > list &&
+   cp list $roots/intermediates.txt" crypto/identity/apple-certificates.cpp
+archives=formats/known-archives/manifest.tsv
+tableChange "$archives" "sed '\$ s/\$/x/' $archives > list &&
+  cp list $archives" formats/archive/known-archives.cpp
+
 change
 cxxflags="$cxxflags -DOSXCROSS_TOOLS_TEST_INCREMENTAL"
 build

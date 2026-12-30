@@ -7,7 +7,9 @@
 # Checks each line of the manifest and writes <output dir>/known-archives.inc,
 # the C++ initializer of the table that formats/archive/known-archives.cpp
 # includes, sorted by size. The file is written only if its contents change,
-# so that a build without a change recompiles nothing.
+# so that a build without a change recompiles nothing. The checksums of this
+# script and of the manifest are kept next to it; while they are the same, the
+# manifest is not read again.
 #
 # Fails if a line is malformed, if a file occurs twice, or if entries of the
 # same size need different hash algorithms: the lookup hashes a file once, with
@@ -34,9 +36,16 @@ out=$2
 mkdir -p "$out"
 inc=$out/known-archives.inc
 tmp=$out/known-archives.inc.tmp.$$
+stamp=$out/known-archives.sum
 checked=$out/known-archives.checked.$$
 rows=$out/known-archives.rows.$$
 trap 'rm -f "$tmp" "$checked" "$rows"' EXIT
+
+sum=$(cksum "$0" "$manifest") || fail "cannot read $manifest"
+if [ -f "$inc" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$sum" ]; then
+  exit 0
+fi
+rm -f "$stamp"
 
 # Checks the lines and writes them as rows, sorted by size. A comment line
 # starts with "#". Fields: size, SHA-256 or "-", SHA-1 or "-", product,
@@ -97,3 +106,6 @@ if [ -f "$inc" ] && cmp -s "$tmp" "$inc"; then
 else
   mv "$tmp" "$inc"
 fi
+
+printf '%s\n' "$sum" > "$tmp"
+mv "$tmp" "$stamp"
