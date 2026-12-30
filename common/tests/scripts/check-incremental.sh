@@ -579,6 +579,32 @@ else
   fail "make clean left$left"
 fi
 
+# make -j install in the clean tree builds everything and installs all tools.
+# The bin directory does not exist yet. ditto is left out on macOS.
+dest=$work/dest
+installed="$tools xcodebuild"
+case $(uname -s) in Darwin) installed=${installed% ditto xcodebuild}\ xcodebuild ;; esac
+runFake -C "$src" install DESTDIR="$dest" PREFIX=/pre
+missing=
+for tool in $installed; do
+  [ -f "$dest/pre/bin/$tool" ] || missing="$missing $tool"
+done
+if [ -z "$missing" ]; then
+  echo "ok   make -j install in a clean tree"
+else
+  fail "make -j install in a clean tree: not installed:$missing"
+fi
+runFake -C "$src" install DESTDIR="$dest" PREFIX=/pre
+expectNothing "make install again"
+runFake -C "$src" all install DESTDIR="$dest" PREFIX=/pre
+expectNothing "make all install"
+runFake -C "$src/csreq" install DESTDIR="$work/dest-csreq"
+if [ -f "$work/dest-csreq/usr/local/bin/csreq" ]; then
+  echo "ok   make install in csreq/"
+else
+  fail "make install in csreq/"
+fi
+
 if [ "$failures" != 0 ]; then
   echo "check-incremental.sh: $failures failed"
   exit 1
