@@ -237,7 +237,8 @@ TEST("from an image converts it, also in place where Apple's tool does") {
   write("zeros", std::string(4096, 0));
   succeed({"from", "zeros", "z"});
   write("short", "short");
-  CHECK_CONTAINS(failure({"from", "short", "s"}), "image not recognized");
+  CHECK_CONTAINS(failure({"from", "short", "s"}),
+                 "The disk image is corrupted");
 }
 
 TEST("blank makes an empty APFS volume or a disk of zeros") {

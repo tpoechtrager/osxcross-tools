@@ -24,6 +24,7 @@ namespace forward {
 void passOn(const std::string &tool, const std::vector<std::string> &args,
             std::string &error) {
 #ifdef _WIN32
+  static_cast<void>(args);
   error = "cannot run " + tool;
 #else
   platform::FileInfo other, self;

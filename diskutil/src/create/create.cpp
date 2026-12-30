@@ -61,6 +61,7 @@ std::string getExtension(const std::string &path) {
   return name.substr(dot + 1);
 }
 
+#ifndef _WIN32
 // The message of macOS for a system error.
 std::string systemMessage(int number) {
   return "The operation couldn\xe2\x80\x99t be completed. " +
@@ -71,6 +72,8 @@ bool fail(Failure &failure, const std::string &message) {
   failure.message = message;
   return false;
 }
+
+#endif
 
 bool refuse(Failure &failure, const std::string &message) {
   failure.unsupported = true;
@@ -88,6 +91,7 @@ bool checkExtension(const std::string &image, Failure &failure) {
   return true;
 }
 
+#ifndef _WIN32
 std::string addExtension(const std::string &image) {
   return getExtension(image).empty() ? image + ".dmg" : image;
 }
@@ -237,8 +241,12 @@ bool fromImage(const FromRequest &request, const std::string &image,
   }
 
   // Apple's tool takes every file of whole sectors as a raw disk.
-  if (type != image::DISK_UDIF)
+  if (type != image::DISK_UDIF) {
+    if (source.size == 0 || source.size % image::SectorSize != 0)
+      return fail(failure, "The disk image is corrupted");
+
     convert.mode = diskimage::FORCED_RAW;
+  }
 
   platform::FileInfo old;
 
@@ -285,6 +293,8 @@ bool fromImage(const FromRequest &request, const std::string &image,
 
   return true;
 }
+
+#endif
 
 } // unnamed namespace
 
@@ -403,6 +413,8 @@ bool from(const FromRequest &request, std::ostream &out, std::ostream &err,
   }
 
 #ifdef _WIN32
+  static_cast<void>(out);
+  static_cast<void>(err);
   return fail(failure, "creating disk images is not supported on Windows");
 #else
   const std::string image = addExtension(request.image);
@@ -431,6 +443,7 @@ bool blank(const BlankRequest &request, std::ostream &out, Failure &failure) {
     return false;
 
 #ifdef _WIN32
+  static_cast<void>(out);
   return fail(failure, "creating disk images is not supported on Windows");
 #else
   const std::string image = addExtension(request.image);
