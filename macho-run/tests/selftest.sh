@@ -40,6 +40,10 @@ GREEN_OPT=; [ $REAL = 1 ] || GREEN_OPT=" --env GREEN=1"
 RUN_OPT="$MODE_OPT --timeout 60"   # a later --timeout replaces this one
 RUN_ARGS=   # the arguments of the program in objc_cf_check
 OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$MACHO_RUN_ARCH$NSUF}; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd) || exit 1
+if [ -n "${MACHO_RUN_JOBS:-}" ] && ! [[ $MACHO_RUN_JOBS =~ ^[1-9][0-9]*$ ]]; then
+  echo "selftest: MACHO_RUN_JOBS must be a positive number, not '$MACHO_RUN_JOBS'" >&2
+  exit 2
+fi
 # The sources of the tests: the parts of the collections (selftest/*.split.*) and links to the other files there.
 TS=$OUT/src; "$B/tests/split-tests.sh" "$B/tests/selftest" "$TS" || exit 1
 # A static or non-PIE i386 program starts at 0x1000, below vm.mmap_min_addr of most x86_64 hosts (65536): the native
@@ -62,6 +66,41 @@ if [ ! -f "$RT/libsystem" ] || { [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] && [ ! -f "
   echo "selftest: no runtime for $MACHO_RUN_ARCH $MACHO_RUN_PLATFORM in $RT, run make" >&2
   exit 1
 fi
+# The tests of the table run in three groups, one after the other: those that are in no list below many at a time, the
+# ones in TIMED_TESTS a few at a time and the ones in ALONE_TESTS one at a time (see the loop over the rows). A list may
+# name a test that only other architectures have. When in doubt, a test belongs into a later group.
+#
+# What these tests measure or use up is shared by all processes.
+ALONE_TESTS=(
+  # up to 4095 threads, until EAGAIN: the limit counts all threads of the user
+  thr-live thr-create-limit
+  # counts the queued signals of the user
+  sigq
+  # expect a refused connection to a port that they have just released
+  net connectx
+  # values of the whole system
+  sysinfo
+)
+# These tests would fail, hang or no longer test what they are meant to if a thread got the CPU 100 ms late.
+TIMED_TESTS=(
+  # clocks, timers and time limits of waits
+  clock clock-macos clock-fixed kqueue kqueue-clear kqueue-clear-green long-waits dispatch-after dispatch-queues
+  dispatch-exit dispatch-mach timer-threads signals-alarm libc-process-aio libc-process-mac libc-process-notify
+  # timers with intervals of a few milliseconds or less
+  fork-signals fork-timer short-transfer ymm-state ymm-state-green zmm-state zmm-state-green
+  # measures CPU time; gives a child 3 s
+  cpu-time thr-fork-locks
+  # waits that a signal, a wake or another call has to find in progress
+  sig-eintr sig-eintr-threads kqueue-eintr kqueue-eintr-threads kqueue-fork wake-without-waiters pselect-signal
+  sigwait-outside sigwait-none sigflags sigdefault signal-mask-jumps sig-locks net-connect-signal select-hangup
+  poll-sibling flock-signal open-fifo spawn-fifo stdio-pipe stdio-locks close-waiting read-no-descriptors
+  direct-calls direct-file-calls upper upper+green
+  # the order of threads and processes follows from how long they sleep
+  thread-frequent-calls thread-suspend thread-waits thread-calls mach-sem mach-sets mach-ipc mach-ipc-moved
+  mach-ipc-blocked mach-threads thr-wait thr-signal-state thr-sleep thr-thread-api thr-sync-api thr-end
+  thr-once-cancel thr-cancel thr-files sleep-child libsystem-extra pthread-introspection nocldwait-reap pthread-exit
+  pthread-shared sem-posix sysv-ipc exec-children wait-group vfork sock-darwin
+)
 # id source expected-exit-codes (space separated alternatives) [-- loader options]
 # 116~0: should fault, but Unicorn does not (known limit, reported, not a failure)
 TABLE='
@@ -997,6 +1036,157 @@ fi
 # of them N times (MACHO_RUN_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
 # when its exit code or its output is not one the table accepts.
 
+# run_jobs needs "wait -n -p", which names the job that ended: Bash 5.1. Older versions run one job after the other.
+PARALLEL=0
+if [ "${BASH_VERSINFO[0]}" -gt 5 ] || { [ "${BASH_VERSINFO[0]}" = 5 ] && [ "${BASH_VERSINFO[1]}" -ge 1 ]; }; then
+  PARALLEL=1
+elif [ -n "${MACHO_RUN_JOBS:-}" ]; then
+  echo "selftest: MACHO_RUN_JOBS is ignored, running more than one test at a time needs Bash 5.1"
+fi
+INTERRUPTED=0
+JOB_PIDS=()   # of the running jobs, by key
+# The processes $@ and their descendants.
+process_tree() {
+  ps -A -o pid= -o ppid= | awk -v roots="$*" '
+    { parent[$1] = $2 }
+    END {
+      n = split(roots, r, " ")
+      for (i = 1; i <= n; i++) found[r[i]] = 1
+      do {
+        more = 0
+        for (p in parent) if (!(p in found) && (parent[p] in found)) { found[p] = 1; more = 1 }
+      } while (more)
+      for (p in found) print p
+    }'
+}
+# Stops the processes $@ and their descendants and sets tree to them. A child that was forked while the list was taken
+# would leave the tree when its parent ends, so this looks again until there is no new one.
+stop_tree() {
+  local count=0
+  tree=$*
+  while :; do
+    tree=$(process_tree $tree)
+    set -- $tree
+    [ $# != $count ] || return 0
+    count=$#
+    kill -STOP $tree 2> /dev/null
+  done
+}
+# The processes that run a program below $JOBDIR. The path goes in the environment to keep awk out of its own result.
+job_programs() {
+  ps -A -ww -o pid= -o args= | JOB_PATH="$JOBDIR/" awk 'index($0, ENVIRON["JOB_PATH"]) { print $1 }'
+}
+# Ends the running jobs and everything that they have started. Not the process group, which can hold the caller.
+end_jobs() {
+  [ ${#JOB_PIDS[@]} != 0 ] || return 0
+  local tree all p i left
+  stop_tree "${JOB_PIDS[@]}"
+  all=$tree
+  kill -TERM $all 2> /dev/null
+  kill -CONT $all 2> /dev/null
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    left=
+    for p in $all; do kill -0 $p 2> /dev/null && left="$left $p"; done
+    [ -n "$left" ] || break
+    sleep 0.1
+  done
+  if [ -n "$left" ]; then
+    stop_tree $left
+    kill -KILL $tree 2> /dev/null
+  fi
+  # A program whose parent ended after it was forked during the grace time is in no tree.
+  for i in 1 2 3; do
+    left=$(job_programs)
+    [ -n "$left" ] || return 0
+    kill -KILL $left 2> /dev/null
+  done
+}
+interrupted() { INTERRUPTED=$1; end_jobs; }
+
+# job_body <function> <key>: one job. It runs "<function> <key>", which counts in n and fail, and writes both to the
+# result file of the key. The exit status of the function means nothing.
+job_body() {
+  n=0; fail=0
+  "$1" "$2"
+  echo "$n $fail" > "$JOBDIR/$2.tmp" && mv -f "$JOBDIR/$2.tmp" "$JOBDIR/$2.result"
+  exit 0
+}
+# run_jobs <max> <function> <key>...: runs the jobs of the keys (small numbers, each used once per JOBDIR), at most <max>
+# at a time, with their output in $JOBDIR/<key>.report. Prints the reports in the order of the keys and adds up n and
+# fail. A job that does not end with exit status 0 and a valid result may have left processes behind: nothing more is
+# started then, the failure is reported with JOB_LABEL[key], and the status is 1. After INT or TERM it is 1 as well.
+run_jobs() {
+  local max=$1 func=$2 keys key next=0 shown=0 running=0 done_count=0 got status result early=0
+  local ended=()
+  shift 2
+  keys=("$@")
+  JOB_PIDS=()
+  while :; do
+    while [ $early = 0 ] && [ $INTERRUPTED = 0 ] && [ $running -lt "$max" ] && [ $next -lt ${#keys[@]} ]; do
+      key=${keys[$next]}; next=$((next+1))
+      if [ $PARALLEL = 1 ]; then
+        # A background job ignores INT and QUIT and reads /dev/null; the programs must get neither of that. After INT
+        # the job stays until its processes have ended, so that end_jobs finds them below it.
+        ( trap 'wait; exit 130' INT; trap 'wait; exit 131' QUIT; job_body "$func" "$key" ) \
+          <&0 > "$JOBDIR/$key.report" 2>&1 &
+        JOB_PIDS[$key]=$!
+        running=$((running+1))
+      else
+        ( job_body "$func" "$key" ) > "$JOBDIR/$key.report" 2>&1
+        ended[$key]=$?
+        break
+      fi
+    done
+    [ $INTERRUPTED = 0 ] || break
+    if [ $PARALLEL = 1 ]; then
+      [ $running != 0 ] || break
+      got=
+      wait -n -p got "${JOB_PIDS[@]}"; status=$?
+      [ $INTERRUPTED = 0 ] || break   # a signal interrupts wait
+      if [ -z "${got:-}" ]; then   # wait did not name a job: wait for the first one
+        for got in "${JOB_PIDS[@]}"; do break; done
+        wait "$got"; status=$?
+        [ $INTERRUPTED = 0 ] || break
+      fi
+      for key in "${!JOB_PIDS[@]}"; do [ "${JOB_PIDS[$key]}" != "$got" ] || break; done
+      unset "JOB_PIDS[$key]"
+      running=$((running-1))
+      ended[$key]=$status
+    fi
+    result=
+    [ -f "$JOBDIR/$key.result" ] && result=$(cat "$JOBDIR/$key.result" 2> /dev/null)
+    case ${ended[$key]}:$result in
+      '0:1 0' | '0:1 1' | '0:0 1')
+        done_count=$((done_count+1))
+        n=$((n + ${result% *})); fail=$((fail + ${result#* })) ;;
+      *)
+        early=1
+        echo "FAIL ${JOB_LABEL[$key]}: the test run ended early" ;;
+    esac
+    while [ $shown -lt ${#keys[@]} ] && [ -n "${ended[${keys[$shown]}]:-}" ]; do
+      cat "$JOBDIR/${keys[$shown]}.report"
+      rm -f "${JOBDIR:?}/${keys[$shown]:?}.report" "${JOBDIR:?}/${keys[$shown]:?}.result"
+      shown=$((shown+1))
+    done
+    [ $PARALLEL = 1 ] || { [ $early = 0 ] && [ $next -lt ${#keys[@]} ]; } || break
+  done
+  if [ $INTERRUPTED != 0 ]; then
+    end_jobs
+    wait
+    JOB_PIDS=()
+    return 1
+  fi
+  # Reports behind a job that was never started.
+  for key in "${keys[@]:$shown}"; do
+    [ -z "${ended[$key]:-}" ] || cat "$JOBDIR/$key.report"
+  done
+  [ $early = 0 ] || return 1
+  if [ $done_count != ${#keys[@]} ]; then
+    echo "FAIL selftest: $done_count results for ${#keys[@]} tests"
+    return 1
+  fi
+}
+
 # A directory for this run of a program, in $1, with a copy of the program under its name. The program runs there, so
 # that the files that it creates next to itself or in the current directory are its own.
 run_dir() { # dir program
@@ -1056,41 +1246,35 @@ verify() {
     echo "  output differs:"; diff "$OUT/print.host.out" "$out" | head; return 1
   fi
 }
-stress() { # id mode name want opts
-  local id=$1 mode=$2 name=$3 want=$4 opts=$5 i j=0 bad=0 rc s said dir
-  dir=$(mktemp -d "$RUN/stress.XXXXXX") || { fail=$((fail+1)); return; }
-  for i in $(seq 1 "$MACHO_RUN_REPEAT"); do
-    s=$OUT/$id$mode.s$i
-    # A background job ignores INT and QUIT and reads /dev/null; the program must get neither of that.
-    ( trap - INT QUIT
-      run_dir "$dir/$i" "$OUT/$id$mode" && run_program "$dir/$i" "$id$mode" "$opts" "$s.out" "$s.err" || exit
-      echo $rc > "$dir/$i.rc" ) <&0 &
-    j=$((j+1)); [ $j -ge "${MACHO_RUN_JOBS:-6}" ] && { wait -n; j=$((j-1)); }
-  done
-  wait
-  for i in $(seq 1 "$MACHO_RUN_REPEAT"); do
-    s=$OUT/$id$mode.s$i; rc=$(cat "$dir/$i.rc" 2>/dev/null)
-    if said=$(verify "$id" "$mode" "$name" "$want" "$opts" "$s.out" "$s.err"); then
-      [ $i != 1 ] || [ -z "$said" ] || echo "$said"
-      rm -rf "${s:?}".out "${s:?}".err "${dir:?}/${i:?}" "${dir:?}/${i:?}".rc
-    else
-      [ -z "$said" ] || echo "$said"
-      bad=$((bad+1)); echo "FAIL $id $mode run $i: exit $rc: $(tail -1 "$s.err")"
-    fi
-  done
-  rmdir "$dir" 2> /dev/null
-  [ $bad = 0 ] && echo "stress $id $mode: $MACHO_RUN_REPEAT runs ok" || fail=$((fail+1))
+# One of the MACHO_RUN_REPEAT runs of a test, for stress (whose variables it uses).
+stress_run() { # i
+  local i=$1 s=$OUT/$id$mode.s$1 said rc
+  n=1
+  run_dir "$JOBDIR/$i" "$OUT/$id$mode" && run_program "$JOBDIR/$i" "$id$mode" "$opts" "$s.out" "$s.err" || { fail=1; return; }
+  if said=$(verify "$id" "$mode" "$name" "$want" "$opts" "$s.out" "$s.err"); then
+    [ $i != 1 ] || [ -z "$said" ] || echo "$said"
+    rm -rf "${s:?}".out "${s:?}".err "${JOBDIR:?}/${i:?}"
+  else
+    [ -z "$said" ] || echo "$said"
+    echo "FAIL $id $mode run $i: exit $rc: $(tail -1 "$s.err")"; fail=1
+  fi
+}
+# Runs in the job of a row of the table.
+stress() { # id mode name want opts row
+  local id=$1 mode=$2 name=$3 want=$4 opts=$5 i bad keys=() JOB_LABEL=()
+  local JOBDIR=$JOBDIR/stress$6
+  mkdir "$JOBDIR" || { fail=$((fail+1)); return; }
+  for ((i = 1; i <= MACHO_RUN_REPEAT; i++)); do keys[$((i-1))]=$i; JOB_LABEL[$i]="$id $mode run $i"; done
+  run_jobs "${MACHO_RUN_JOBS:-6}" stress_run "${keys[@]}" || exit 1
+  bad=$fail; n=1; fail=0
+  [ $bad = 0 ] && echo "stress $id $mode: $MACHO_RUN_REPEAT runs ok" || fail=1
 }
 fail=0; n=0
 MODES='-marm -mthumb'; [ $MACHO_RUN_ARCH = armv6 ] && MODES=-marm
 [ $KIND = arm64 ] || [ $KIND = arm64_32 ] || [ $KIND = x86_64 ] || [ $KIND = i386 ] && MODES=none
-check() { # id mode
-  local id=$1 mode=$2 want opts line name src modeflags=$2 built=1
+check() { # id mode name want opts row
+  local id=$1 mode=$2 name=$3 want=$4 opts=$5 row=$6 src=$TS/$3.c modeflags=$2 built=1
   [ "$mode" = none ] && modeflags=
-  line=$(echo "$TABLE" | grep "^$id ")
-  name=$(echo "$line" | awk '{print $2}'); src=$TS/$name.c
-  want=${line#$id $name }; opts=
-  if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   opts=${opts//@NOW@/$(date +%s)}   # of this test: clock allows 120 s, and the tests before it can take longer
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
   case $name in thr-dispatch | thr-blocks | dispatch-queues | dispatch-after | dispatch-mach | dispatch-fds | long-waits | libc-sort-more | libc-err | libc-process-mac | libc-process-notify) cflags=-fblocks;; esac
@@ -1106,8 +1290,8 @@ check() { # id mode
     && "${tenv[@]}" "$LINK_STATIC" -o "$OUT/$id$mode" "$OUT/$id$mode.o" "${heap[@]}" 2> "$OUT/$id$mode.ld.log" || built=0
   [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || built=1   # nothing is built
   if [ $built = 0 ] || [ ! -x "$OUT/$id$mode" ]; then echo "FAIL $id $mode: does not build"; fail=$((fail+1)); return; fi
-  if [ "${MACHO_RUN_REPEAT:-1}" -gt 1 ]; then n=$((n+1)); stress "$id" "$mode" "$name" "$want" "$opts"; return; fi
-  local dir=$RUN/$id$mode out=$OUT/$id$mode.out err=$OUT/$id$mode.err rc
+  if [ "${MACHO_RUN_REPEAT:-1}" -gt 1 ]; then stress "$id" "$mode" "$name" "$want" "$opts" "$row"; return; fi
+  local dir=$JOBDIR/$row out=$OUT/$id$mode.out err=$OUT/$id$mode.err rc
   n=$((n+1))
   run_dir "$dir" "$OUT/$id$mode" && run_program "$dir" "$id$mode" "$opts" "$out" "$err" || { fail=$((fail+1)); return; }
   if verify "$id" "$mode" "$name" "$want" "$opts" "$out" "$err"; then
@@ -1257,8 +1441,6 @@ fat_ready() {
   [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || why=$("$B/tests/have-runtime.sh" "$@") || { echo "limit $name: skipped, $why"; return 1; }
 }
 [ "$1" = -v ] && VERBOSE=1
-# Of this run: the directories of the programs. Those of failed runs stay.
-RUN=$(mktemp -d "$OUT/run.XXXXXX") || exit 1
 # Reference output of print.c from the host compiler.
 rm -f "$OUT/print.host.out" "$OUT/locale-wide.host.out"
 ${HOSTCC:-cc} -w -o "$OUT/print.host" "$TS/print.c" && env -i "$OUT/print.host" arg1 > "$OUT/print.host.out"
@@ -1955,11 +2137,73 @@ descriptor_limit_check() {
     [ $rc = 0 ] || { echo "FAIL descriptor-limit $h: exit $rc: $(tail -1 "$D/out")"; fail=$((fail+1)); }
   done
 }
-for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
+# The rows of the table: one for each test and mode, in the order of the table. The number of a row names its directory
+# and result files.
+ROW_ID=(); ROW_MODE=(); ROW_NAME=(); ROW_WANT=(); ROW_OPTS=(); JOB_LABEL=()
+PARALLEL_ROWS=(); TIMED_ROWS=(); ALONE_ROWS=()
+seen=' '; row=0
+while read -r id name want; do
+  [ -n "$id" ] || continue
+  case $seen in *" $id "*) echo "selftest: the table has $id twice" >&2; exit 2;; esac
+  seen="$seen$id "
   [ -n "$MACHO_RUN_ONLY" ] && ! [[ $id =~ $MACHO_RUN_ONLY ]] && continue
-  for mode in $MODES; do check $id $mode; done
+  opts=
+  if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
+  group=PARALLEL_ROWS
+  case " ${TIMED_TESTS[*]} " in *" $id "*) group=TIMED_ROWS;; esac
+  case " ${ALONE_TESTS[*]} " in *" $id "*) group=ALONE_ROWS;; esac
+  for mode in $MODES; do
+    row=$((row+1))
+    ROW_ID[$row]=$id; ROW_MODE[$row]=$mode; ROW_NAME[$row]=$name; ROW_WANT[$row]=$want; ROW_OPTS[$row]=$opts
+    JOB_LABEL[$row]="$id $mode"
+    eval "$group[\${#$group[@]}]=\$row"
+  done
+done <<< "$TABLE"
+# A misspelled id in a list would leave its test in the first group. The ids of all architectures are those of the lines
+# of this script that look like the table.
+known=" $(sed -nE "s/^([a-z0-9][a-z0-9_+.-]*) [a-z0-9_.-]+ [0-9]+([ ~\"'].*)?\$/\1/p" "$0" | tr '\n' ' ') "
+for id in "${ALONE_TESTS[@]}" "${TIMED_TESTS[@]}"; do
+  case $known in *" $id "*) ;; *) echo "selftest: $id in a group list is not in the table" >&2; exit 2;; esac
 done
-rmdir "$RUN" 2> /dev/null
+table_job() { # row
+  check "${ROW_ID[$1]}" "${ROW_MODE[$1]}" "${ROW_NAME[$1]}" "${ROW_WANT[$1]}" "${ROW_OPTS[$1]}" "$1"
+}
+# The CPUs that this script may use; OpenMP variables would change what nproc says.
+HOST_CPUS=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc 2> /dev/null || getconf _NPROCESSORS_ONLN 2> /dev/null || echo 1)
+# The jobs of a group: <default>, at least 1 and at most MACHO_RUN_JOBS. With MACHO_RUN_REPEAT the rows run one at a
+# time, and stress starts the runs that work at the same time.
+jobs_of() { # default
+  local j=$1
+  [ $j -ge 1 ] || j=1
+  [ -z "${MACHO_RUN_JOBS:-}" ] || [ $j -le "$MACHO_RUN_JOBS" ] || j=$MACHO_RUN_JOBS
+  [ "${MACHO_RUN_REPEAT:-1}" -le 1 ] || j=1
+  echo $j
+}
+# Of this run: reports, results and the directories of the programs. Those of failed runs stay.
+JOBDIR=$(mktemp -d "$OUT/run.XXXXXX") || exit 1
+trap 'interrupted 130' INT; trap 'interrupted 143' TERM
+table_done=1
+for group in parallel timed alone; do
+  case $group in
+    parallel) rows=("${PARALLEL_ROWS[@]}"); max=$(jobs_of $((HOST_CPUS / 2 > 16 ? 16 : HOST_CPUS / 2))) ;;
+    timed)    rows=("${TIMED_ROWS[@]}");    max=$(jobs_of $((HOST_CPUS / 4 > 4 ? 4 : HOST_CPUS / 4))) ;;
+    alone)    rows=("${ALONE_ROWS[@]}");    max=1 ;;
+  esac
+  [ ${#rows[@]} != 0 ] || continue
+  run_jobs $max table_job "${rows[@]}" || { table_done=0; break; }
+done
+if [ $INTERRUPTED != 0 ]; then
+  rm -rf "${JOBDIR:?}"
+  echo "selftest: interrupted"
+  exit $INTERRUPTED
+fi
+trap - INT TERM
+# What is left are the directories of failed runs.
+rmdir "${JOBDIR:?}"/stress[0-9]* "${JOBDIR:?}" 2> /dev/null
+if [ $table_done = 0 ]; then
+  echo "selftest: stopped after $n checks, $fail failed"
+  exit 1
+fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ fork-symbols =~ $MACHO_RUN_ONLY ]]; then fork_symbols_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ exec-e2big =~ $MACHO_RUN_ONLY ]]; then exec_stack_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ mem-backings =~ $MACHO_RUN_ONLY ]]; then backings_check; fi

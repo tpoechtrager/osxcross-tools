@@ -2,6 +2,7 @@
 
 - [Running the tests](#running-the-tests)
 - [Selecting tests](#selecting-tests)
+- [Tests that run at the same time](#tests-that-run-at-the-same-time)
 - [Results](#results)
 - [Adding a test](#adding-a-test)
 - [Testing on another host](#testing-on-another-host)
@@ -43,6 +44,7 @@ These variables control it:
 | `MACHO_RUN_GREEN=1` | green threads, together with `MACHO_RUN_NATIVE=1` |
 | `MACHO_RUN_LOADER=<path>` | the loader to test |
 | `MACHO_RUN_HOSTTESTS=1` | also test files, error numbers and processes of the host |
+| `MACHO_RUN_JOBS=<num>` | most tests that run at the same time |
 | `SELFTEST_OUT=<dir>` | output directory |
 
 `-v` also prints the tests that pass.
@@ -57,12 +59,39 @@ MACHO_RUN_ARCH=x86_64 MACHO_RUN_ONLY='^fork' tests/selftest.sh -v
 ```
 
 `MACHO_RUN_REPEAT` runs each test many times, which helps with errors that depend on timing.  
-`MACHO_RUN_JOBS` sets how many run at the same time:
+`MACHO_RUN_JOBS` sets how many of these runs happen at the same time (default 6), and the tests  
+then run one after the other:
 
 ```sh
 MACHO_RUN_ARCH=x86_64 MACHO_RUN_NATIVE=1 MACHO_RUN_ONLY='^thr-' \
   MACHO_RUN_REPEAT=200 MACHO_RUN_JOBS=16 tests/selftest.sh
 ```
+
+## Tests that run at the same time
+
+The script runs the tests of the table in three groups, one after the other:
+
+| Group | Tests | At the same time |
+|---|---|---|
+| parallel | all that are in no list | half of the CPUs, at most 16 |
+| timed | `TIMED_TESTS`: they depend on short delays | a quarter of the CPUs, at most 4 |
+| alone | `ALONE_TESTS`: they measure or use up something of the whole system | 1 |
+
+`MACHO_RUN_JOBS` lowers these numbers. With `MACHO_RUN_JOBS=1` all tests run one at a time, in the same  
+order, so the output can be compared. The report of a test appears when all tests before it have ended.  
+The checks after the table run one at a time.
+
+More than one test at a time needs Bash 5.1 or later. Older versions, such as the Bash 3.2 of macOS,  
+run everything one after the other.
+
+Each run of a program gets a new directory below `run.*` in the output directory, with a copy of the  
+program. It is the current directory of the program. The directory is removed after a successful run  
+and stays after a failure.
+
+Two runs of the script must not share an output directory. Set `SELFTEST_OUT` for the second one.
+
+If the process of a test ends without a result, for example because it was killed, the script starts  
+no more tests, skips the checks after the table and fails. `INT` and `TERM` end the running tests.
 
 ## Results
 
@@ -90,7 +119,15 @@ You can run the program again by hand, for example with `--trace`.
    loop loop 117 -- --timeout 1
    ```
 
-3. If the output matters, save it as `<source>.expected`. The script compares it with the output of the test.  
+3. Make sure that the test can run beside the others:
+   - Create files in the current directory, next to `argv[0]`, or with the process id or a random  
+     part in the name. The same applies to ports, names of semaphores and shared memory, and keys.
+   - Do not set upper time limits.
+   - A test that depends on short delays goes into `TIMED_TESTS`, and one that measures or uses up  
+     something of the whole system into `ALONE_TESTS`, both in `selftest.sh`. When in doubt, take  
+     the later group.
+
+4. If the output matters, save it as `<source>.expected`. The script compares it with the output of the test.  
    Create this file on a Mac, so that the test checks the behavior of macOS and not our own.  
    Add `<source>.expected32` if the output is different for 32-bit programs.
 
