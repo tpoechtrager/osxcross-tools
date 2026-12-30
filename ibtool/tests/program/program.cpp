@@ -15,6 +15,8 @@
 // of Apple's ibtool (report/2026-12-30, options/).
 
 #include "common/base/plist/plist.h"
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "harness/nib-query.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -279,4 +281,32 @@ TEST("companion strings of a XIB go beside its folder") {
   const harness::Result result = runTool(options);
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.out, "does not end with Base.lproj");
+}
+
+TEST("a storyboard with a file for each system is compiled again and linked") {
+  const std::string dir = ut::tmpDir();
+  const std::string input = dir + "/in/Base.lproj/named.storyboard";
+  REQUIRE(ut::writeFile(input, readData("launch/named.storyboard")));
+  const std::string compiled = dir + "/named.storyboardc";
+  for (int run = 0; run < 2; ++run) {
+    const harness::Result result =
+        runTool({"--target-device", "iphone", "--minimum-deployment-target",
+                 "12.0", "--compilation-directory", dir, input});
+    REQUIRE(result.status == 0);
+  }
+  REQUIRE(runTool({"--link", dir + "/app", compiled}).status == 0);
+  size_t folders = 0;
+  std::vector<std::string> entries;
+  REQUIRE(util::listDirectory(dir + "/app/named.storyboardc", entries));
+  for (const std::string &entry : entries) {
+    const std::string nib = dir + "/app/named.storyboardc/" + entry;
+    if (!util::endsWith(entry, ".nib"))
+      continue;
+    ++folders;
+    CHECK_EQ(read(nib + "/runtime.nib"),
+             read(compiled + "/" + entry + "/runtime.nib"));
+    CHECK_EQ(read(nib + "/objects-13.0+.nib"),
+             read(compiled + "/" + entry + "/objects-13.0+.nib"));
+  }
+  CHECK(folders > 0);
 }

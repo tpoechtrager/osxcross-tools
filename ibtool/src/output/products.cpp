@@ -25,14 +25,19 @@ namespace output {
 
 namespace {
 
+std::vector<std::pair<std::string, util::Bytes>>
+sortByName(const std::vector<nib::Nib> &nibs) {
+  std::vector<std::pair<std::string, util::Bytes>> sorted;
+  for (const nib::Nib &nib : nibs)
+    sorted.emplace_back(nib.name, nib.data);
+  std::sort(sorted.begin(), sorted.end());
+  return sorted;
+}
+
 bool isSame(const nib::Result &a, const nib::Result &b) {
-  if (a.nibs.size() != b.nibs.size() ||
-      plist::writeXML(a.info) != plist::writeXML(b.info))
+  if (plist::writeXML(a.info) != plist::writeXML(b.info))
     return false;
-  for (size_t i = 0; i < a.nibs.size(); ++i)
-    if (a.nibs[i].name != b.nibs[i].name || a.nibs[i].data != b.nibs[i].data)
-      return false;
-  return true;
+  return sortByName(a.nibs) == sortByName(b.nibs);
 }
 
 // The name of the file for a system in the folder of a NIB; 'first' for the
@@ -60,7 +65,8 @@ void removeRepeated(std::vector<Compiled> &results) {
   results.swap(kept);
 }
 
-bool checkNames(const std::vector<Compiled> &results, std::string &error) {
+bool checkStoryboard(const std::vector<Compiled> &results,
+                     std::string &error) {
   std::set<std::string> first;
   for (const Compiled &compiled : results) {
     std::set<std::string> names, folded;
@@ -89,16 +95,24 @@ bool checkNames(const std::vector<Compiled> &results, std::string &error) {
     } else if (names != first) {
       error = "the NIBs of the systems have different names";
       return false;
+    } else if (plist::writeXML(compiled.result.info) !=
+               plist::writeXML(results.front().result.info)) {
+      // There is one Info.plist for all of them.
+      error = "internal error: the systems have different Info.plist files";
+      return false;
     }
   }
   return true;
 }
 
-size_t getSize(const std::vector<Compiled> &results) {
+size_t getSize(const std::vector<util::Publisher::File> &files,
+               const std::vector<util::Publisher::Folder> &folders) {
   size_t size = 0;
-  for (const Compiled &compiled : results)
-    for (const nib::Nib &nib : compiled.result.nibs)
-      size += nib.data.size();
+  for (const util::Publisher::File &file : files)
+    size += file.data.size();
+  for (const util::Publisher::Folder &folder : folders)
+    for (const util::Publisher::File &file : folder.files)
+      size += file.data.size();
   return size;
 }
 

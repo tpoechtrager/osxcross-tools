@@ -36,13 +36,14 @@ struct Compiled {
 // Drops each result that equals the one before it.
 void removeRepeated(std::vector<Compiled> &results);
 
-// Whether the NIBs of a storyboard can be files: each name is one, no two
-// differ only in case, and every system has the same ones. False with the
-// reason.
-bool checkNames(const std::vector<Compiled> &results, std::string &error);
+// Whether the results make one storyboard: each name of a NIB is one of a
+// file, no two differ only in case, and every system has the same names and
+// the same Info.plist. False with the reason.
+bool checkStoryboard(const std::vector<Compiled> &results, std::string &error);
 
-// The size of all NIBs.
-size_t getSize(const std::vector<Compiled> &results);
+// The size of the content of all of these.
+size_t getSize(const std::vector<util::Publisher::File> &files,
+               const std::vector<util::Publisher::Folder> &folders);
 
 // The NIB of a XIB at 'path': one file, or with several results a folder with
 // a file for each.

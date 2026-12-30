@@ -198,7 +198,7 @@ void writeProducts(const Options &options, const document::Head &head,
     output::addXib(getAbsolute(options.compile), results, files, folders);
 
   output::Budget budget;
-  bool fits = budget.take(output::getSize(results));
+  bool fits = budget.take(output::getSize(files, folders));
   std::vector<output::StringsFile> strings = options.strings;
   for (output::StringsFile &file : strings) {
     file.path = getAbsolute(file.path);
@@ -224,13 +224,14 @@ void writeProducts(const Options &options, const document::Head &head,
     folders[0].files.push_back(
         util::Publisher::File{"StringsFiles.plist", list});
   }
+  if (!options.partialPlist.empty()) {
+    files.push_back(makePartialPlist(options));
+    fits = fits && budget.take(files.back().data.size());
+  }
   if (!fits) {
     messages.addError(input, "The output is too large.");
     return;
   }
-
-  if (!options.partialPlist.empty())
-    files.push_back(makePartialPlist(options));
 
   // The publisher does not create the folders of the languages.
   if (!head.storyboard)
@@ -293,12 +294,8 @@ void compileDocument(const Options &options, Messages &messages) {
   if (!compileAll(document, target, results, messages))
     return;
   std::string error;
-  if (head.storyboard && !output::checkNames(results, error)) {
+  if (head.storyboard && !output::checkStoryboard(results, error)) {
     messages.addError(input, util::toSentence(error));
-    return;
-  }
-  if (output::getSize(results) > output::MaxOutputSize) {
-    messages.addError(input, "The output is too large.");
     return;
   }
   writeProducts(options, head, results, messages);

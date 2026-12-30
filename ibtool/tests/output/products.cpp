@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
+#include "common/base/plist/plist.h"
 #include "output/folder-check.h"
 #include "output/link.h"
 #include "output/names.h"
@@ -69,6 +70,38 @@ TEST("the files of an iOS NIB are named after the systems") {
   CHECK_EQ(folders[0].files[2].path, "objects-14.0+.nib");
 }
 
+TEST("NIBs of two systems are compared by name") {
+  std::vector<output::Compiled> results(2);
+  results[0].result.nibs = {nib::Nib{"a", util::toBytes("1")},
+                            nib::Nib{"b", util::toBytes("2")}};
+  results[1].result.nibs = {results[0].result.nibs[1],
+                            results[0].result.nibs[0]};
+  output::removeRepeated(results);
+  CHECK_EQ(results.size(), size_t(1));
+}
+
+TEST("the systems of a storyboard have the same Info.plist") {
+  std::vector<output::Compiled> results(2);
+  results[0].result.info = plist::makeDict();
+  results[1].result.info = plist::makeDict();
+  std::string error;
+  CHECK(output::checkStoryboard(results, error));
+  results[1].result.info.set("key", plist::makeString("value"));
+  CHECK(!output::checkStoryboard(results, error));
+  CHECK_CONTAINS(error, "internal error");
+}
+
+TEST("property lists count for the size of the output") {
+  std::vector<output::Compiled> results(1);
+  results[0].result.nibs = {nib::Nib{"a", util::toBytes("1234")}};
+  results[0].result.info = plist::makeDict();
+  results[0].result.info.set("key", plist::makeString("value"));
+  const util::Publisher::Folder folder =
+      output::makeStoryboard("/o/s.storyboardc", results);
+  CHECK_EQ(output::getSize({}, {folder}),
+           4 + plist::writeBinary(results[0].result.info).size());
+}
+
 TEST("names of NIBs are checked as a set") {
   const auto check = [](const std::vector<std::string> &names,
                         const std::vector<std::string> &later) {
@@ -78,7 +111,7 @@ TEST("names of NIBs are checked as a set") {
     for (const std::string &name : later)
       results[1].result.nibs.push_back(nib::Nib{name, util::Bytes()});
     std::string error;
-    return output::checkNames(results, error);
+    return output::checkStoryboard(results, error);
   };
   CHECK(check({"a", "b"}, {"b", "a"}));
   CHECK(!check({"a", "A"}, {"a", "A"}));
