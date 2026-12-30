@@ -129,7 +129,7 @@ private:
       return false;
 
     if (options.puppetStrings)
-      progress.start();
+      progress.report(0, 0);
 
     image::DiskFile type;
 

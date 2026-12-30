@@ -277,7 +277,7 @@ private:
   void setFileSystem(const std::string &value) {
     const std::string name = toLower(value);
 
-    options.fileSystem = create::HFS_PLUS;
+    options.fileSystem = diskimage::HFS_PLUS;
 
     if (name == "hfs+")
       return;
@@ -286,9 +286,9 @@ private:
       warnings.push_back("-fs " + value +
                          ": the volume is written without a journal");
     else if (name == "apfs")
-      options.fileSystem = create::APFS;
+      options.fileSystem = diskimage::APFS;
     else if (name == "case-sensitive apfs")
-      options.fileSystem = create::APFS_CASE_SENSITIVE;
+      options.fileSystem = diskimage::APFS_CASE_SENSITIVE;
     else if (name == "hfsx" || name == "exfat" || name == "ms-dos" ||
              name == "udf")
       fail("-fs " + value + " is not supported; only HFS+ and APFS are");

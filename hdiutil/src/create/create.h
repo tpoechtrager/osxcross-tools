@@ -14,25 +14,22 @@
 #ifndef OSXCROSS_HDIUTIL_CREATE_CREATE_H
 #define OSXCROSS_HDIUTIL_CREATE_CREATE_H
 
-// hdiutil create: collects the sources, if there are any, builds an HFS+ or
-// APFS volume and the disk around it and writes the image.
+// hdiutil create: the options and what is printed; diskimage::create() makes
+// the image.
 
 #include <cstdint>
 #include <ostream>
 #include <string>
 #include <vector>
 
-#include "common/formats/image/gpt-writer.h"
-#include "common/formats/image/udif.h"
+#include "common/formats/diskimage/create.h"
 
 namespace create {
-
-enum FileSystem { HFS_PLUS, APFS, APFS_CASE_SENSITIVE };
 
 struct Options {
   Options()
       : hasVolumeName(false), compression(image::UDIF_ZLIB), level(1),
-        fileSystem(HFS_PLUS), layout(image::LAYOUT_GPT), sectors(0),
+        fileSystem(diskimage::HFS_PLUS), layout(image::LAYOUT_GPT), sectors(0),
         overwrite(false), hasUid(false), hasGid(false), hasMode(false), uid(0),
         gid(0), mode(0), raw(false), quiet(false), plist(false),
         puppetStrings(false) {}
@@ -43,7 +40,7 @@ struct Options {
   std::string volumeName;
   uint32_t compression; // see image::UdifWriterOptions
   int level;
-  FileSystem fileSystem;
+  diskimage::FileSystem fileSystem;
   image::DiskLayout layout;
   uint64_t sectors; // of the disk (-size); 0 for what the sources need
   bool overwrite;

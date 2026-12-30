@@ -14,6 +14,8 @@
 #ifndef OSXCROSS_COMMON_FORMATS_DISKIMAGE_IMAGE_OUTPUT_H
 #define OSXCROSS_COMMON_FORMATS_DISKIMAGE_IMAGE_OUTPUT_H
 
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -22,8 +24,34 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/output-file.h"
 #include "common/formats/compress/sink.h"
+#include "common/formats/image/disk-volume.h"
+#include "common/formats/image/udif.h"
 
 namespace diskimage {
+
+// How the disk is written.
+struct OutputFormat {
+  OutputFormat()
+      : raw(false), compression(image::UDIF_ZLIB), level(1), threads(0) {}
+
+  bool raw;             // the disk without a container
+  uint32_t compression; // of image::UdifWriterOptions
+  int level;
+  unsigned threads; // that compress; 0 for one per processor
+};
+
+// 'threads', or for 0 one per processor, at most 16.
+unsigned getThreadCount(unsigned threads);
+
+// Called while an image is written, and with (0, 0) before work whose length
+// is not known yet. May be empty.
+typedef std::function<void(uint64_t done, uint64_t total)> Progress;
+
+// Whether an image may be made at 'path': a folder never, anything else there
+// only with 'overwrite'. 'exists' and 'info' describe it, without following a
+// link.
+bool checkDestination(const std::string &path, bool overwrite, bool &exists,
+                      platform::FileInfo &info, std::string &error);
 
 // The image, written to a temporary file next to it. SIGINT, SIGTERM, SIGHUP
 // and SIGPIPE are held back while that file exists: the next write fails, and
@@ -55,6 +83,11 @@ private:
   std::unique_ptr<platform::SignalBlock> block;
   util::OutputFile file;
 };
+
+// Writes 'disk' into 'target'.
+bool writeDisk(const image::Disk &disk, const OutputFormat &format,
+               const Progress &progress, ImageOutput &target,
+               std::string &error);
 
 } // namespace diskimage
 

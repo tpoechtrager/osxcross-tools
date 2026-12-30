@@ -36,9 +36,12 @@ std::string addExtension(const std::string &path) {
   return path + extension;
 }
 
-void Progress::start() { out << "PERCENT:-1.000000" << std::endl; }
-
 void Progress::report(uint64_t done, uint64_t total) {
+  if (total == 0) {
+    out << "PERCENT:-1.000000" << std::endl;
+    return;
+  }
+
   const int percent = static_cast<int>(100.0 * done / total);
 
   if (percent == last)
@@ -46,6 +49,10 @@ void Progress::report(uint64_t done, uint64_t total) {
 
   last = percent;
   out << "PERCENT:" << std::to_string(100.0 * done / total) << std::endl;
+}
+
+diskimage::Progress Progress::callback() {
+  return [this](uint64_t done, uint64_t total) { report(done, total); };
 }
 
 void printCreated(std::ostream &out, const std::string &image, bool plist) {

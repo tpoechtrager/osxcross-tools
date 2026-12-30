@@ -20,6 +20,8 @@
 #include <ostream>
 #include <string>
 
+#include "common/formats/diskimage/image-output.h"
+
 namespace output {
 
 // 'path' with ".dmg" added unless it ends in it, in any case.
@@ -30,9 +32,10 @@ class Progress {
 public:
   explicit Progress(std::ostream &out) : out(out), last(-1) {}
 
-  // The line in front of the work whose length is not known yet.
-  void start();
+  // (0, 0): the line in front of the work whose length is not known yet.
   void report(uint64_t done, uint64_t total);
+  // Calls report() of this object.
+  diskimage::Progress callback();
 
 private:
   std::ostream &out;

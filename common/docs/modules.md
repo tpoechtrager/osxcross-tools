@@ -196,10 +196,11 @@ For the images that catalogs are made of:
 
 | Header | Contents |
 |---|---|
+| `create.h` | An image of source folders or of an empty volume (`create()`) |
 | `collector.h` | What source folders and files put into a volume |
 | `collected-file.h` | Reads a file of a source, which must not change meanwhile |
 | `attribute-source.h` | Reads large extended attributes when they are written |
-| `image-output.h` | The image that is written to a temporary file and renamed, with the signals held back |
+| `image-output.h` | The image that is written to a temporary file and renamed, with the signals held back; how it is written and checked |
 
 **`package/`** is what an installer package is, one job per file:
 
