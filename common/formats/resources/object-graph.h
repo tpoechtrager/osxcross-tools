@@ -56,6 +56,8 @@ public:
   // keys separated by spaces. A key is "name:type", with the type i (integer),
   // b (boolean), f (float), d (double), D (data) or r (reference), and a "~"
   // behind a conditional reference.
+  // Only once: the objects of a graph refer to the rules. A call that fails
+  // leaves the rules empty.
   bool parse(const char *const *classes, size_t count, std::string &error);
   const ClassRule *find(const std::string &name) const;
 
@@ -86,7 +88,8 @@ public:
   void setInteger(const std::string &key, int64_t value);
   void setBoolean(const std::string &key, bool value);
   void setNumber(const std::string &key, double value); // FLOAT or DOUBLE
-  void setData(const std::string &key, const util::Bytes &value);
+  // By value: the bytes may be those of a member of this object.
+  void setData(const std::string &key, util::Bytes value);
   void setObject(const std::string &key, Object *value); // null for nil
   void append(Object *item);                             // lists only
   void append(Object *key, Object *value);               // dictionaries only

@@ -16,6 +16,7 @@
 #include <cfloat>
 #include <cmath>
 #include <set>
+#include <utility>
 
 namespace resources {
 
@@ -70,7 +71,11 @@ bool parseKey(const std::string &text, KeyRule &key) {
 
 bool ClassRules::parse(const char *const *classes, size_t count,
                        std::string &error) {
-  rules.clear();
+  if (!rules.empty()) {
+    error = "the class rules are already read";
+    return false;
+  }
+  std::map<std::string, ClassRule> read;
 
   for (size_t i = 0; i < count; ++i) {
     const std::vector<std::string> fields = split(classes[i], '\t');
@@ -105,12 +110,13 @@ bool ClassRules::parse(const char *const *classes, size_t count,
       rule.keys.push_back(key);
     }
 
-    if (!rules.emplace(rule.name, rule).second) {
+    if (!read.emplace(rule.name, rule).second) {
       error = "two rules '" + rule.name + "'";
       return false;
     }
   }
 
+  rules.swap(read);
   return true;
 }
 
@@ -171,19 +177,22 @@ void Object::setNumber(const std::string &key, double value) {
   Member *member = add(key, FLOAT, DOUBLE);
   if (!member)
     return;
-  if (rule->keys[member->key].type == FLOAT && std::isfinite(value) &&
-      std::fabs(value) > FLT_MAX) {
-    graph.fail("number too large for the key '" + key + "' of '" + rule->name +
-               "'");
-    members.pop_back();
-    return;
+  if (rule->keys[member->key].type == FLOAT) {
+    if (std::isfinite(value) && std::fabs(value) > FLT_MAX) {
+      graph.fail("number too large for the key '" + key + "' of '" +
+                 rule->name + "'");
+      members.pop_back();
+      return;
+    }
+    // As the archive has it, so that equal numbers there are equal here.
+    value = static_cast<float>(value);
   }
   member->number = value;
 }
 
-void Object::setData(const std::string &key, const util::Bytes &value) {
+void Object::setData(const std::string &key, util::Bytes value) {
   if (Member *member = add(key, DATA, DATA))
-    member->data = value;
+    member->data = std::move(value);
 }
 
 void Object::setObject(const std::string &key, Object *value) {

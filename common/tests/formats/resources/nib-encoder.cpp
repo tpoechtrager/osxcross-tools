@@ -39,11 +39,16 @@ const char *const Rules[] = {
     "NSString\t-\tshared\tNS.bytes:D",
     "Node\t-\tshared\tnext:r"};
 
-const ClassRules &getRules() {
-  static ClassRules rules;
+ClassRules readRules() {
+  ClassRules rules;
   std::string error;
   REQUIRE(rules.parse(Rules, sizeof(Rules) / sizeof(*Rules), error));
   return rules;
+}
+
+const ClassRules &getRules() {
+  static const ClassRules Parsed = readRules();
+  return Parsed;
 }
 
 util::Bytes encode(const Graph &graph, const Object &root,
@@ -396,5 +401,56 @@ TEST("long chains need no recursion") {
   NibArchive archive;
   std::string error;
   REQUIRE(resources::parseNibArchive(encode(graph, *root), archive, error));
-  CHECK_EQ(archive.objects.size(), 200002u);
+  REQUIRE(archive.objects.size() == 200002u);
+
+  // The keys are sorted, so 'a' comes first: 0 is the root, then its chain of
+  // items as 1 to 100000, then the chain of nodes.
+  const auto isLink = [&](size_t from, size_t value, size_t to) {
+    const auto &values = archive.objects[from].values;
+    return value < values.size() &&
+           values[value].type == NibArchive::OBJECT &&
+           values[value].integer == static_cast<int64_t>(to);
+  };
+  REQUIRE(archive.objects[0].values.size() == 2);
+  CHECK(isLink(0, 0, 1));
+  CHECK(isLink(0, 1, 100001));
+  size_t wrong = 0;
+  for (size_t i = 1; i < 100000; ++i)
+    wrong += !(archive.objects[i].values.size() == 1 && isLink(i, 0, i + 1));
+  for (size_t i = 100001; i < 200001; ++i)
+    wrong += !(archive.objects[i].values.size() == 1 && isLink(i, 0, i + 1));
+  CHECK_EQ(wrong, 0u);
+  CHECK(archive.objects[100000].values.empty());
+  CHECK(archive.objects[200001].values.empty());
+}
+
+TEST("floats that are equal in the archive are shared") {
+  // Item2 as a shared class with a float.
+  const char *const classes[] = {"Size\t-\tshared\twidth:f"};
+  resources::ClassRules rules;
+  std::string error;
+  REQUIRE(rules.parse(classes, 1, error));
+
+  // The next float above 1 is 1 + 2^-23.
+  const double values[] = {1.0, 1.0 + 1e-10, 1.0 + 1.0 / 8388608, 0.0, -0.0};
+  const size_t expected[] = {0, 0, 1, 2, 3};
+  Graph graph(rules);
+  Object *array = graph.list("NSArray");
+  for (const double value : values) {
+    Object *size = graph.make("Size", "Size");
+    size->setNumber("width", value);
+    array->append(size);
+  }
+
+  util::Bytes data;
+  REQUIRE(resources::encodeNib(graph, *array, resources::NIB_APPKIT, data,
+                               error));
+  NibArchive archive;
+  REQUIRE(resources::parseNibArchive(data, archive, error));
+  // The array and four sizes.
+  REQUIRE(archive.objects.size() == 5);
+  REQUIRE(archive.objects[0].values.size() == 6);
+  for (size_t i = 0; i < 5; ++i)
+    CHECK_EQ(archive.objects[0].values[i + 1].integer,
+             static_cast<int64_t>(expected[i] + 1));
 }

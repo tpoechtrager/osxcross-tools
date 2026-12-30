@@ -244,3 +244,41 @@ TEST("texts, numbers, data and lists are kinds of their own") {
   CHECK_EQ(graph.dictionary("NSDictionary")->getKind(), Object::DICTIONARY);
   CHECK_EQ(graph.getError(), "");
 }
+
+TEST("class rules are read once, and graphs keep theirs") {
+  ClassRules rules;
+  std::string error;
+  const char *const first[] = {"A\t-\t-\ta:i"};
+  const char *const second[] = {"A\t-\t-\ta:b"};
+  const char *const damaged[] = {"A\t-\t-\ta"};
+  // A failed call leaves nothing behind.
+  CHECK(!rules.parse(damaged, 1, error));
+  CHECK(!rules.find("A"));
+  REQUIRE(rules.parse(first, 1, error));
+
+  Graph one(rules), two(rules);
+  Object *a = one.make("A", "A");
+  Object *b = two.make("A", "A");
+  for (const char *const *classes : {second, damaged}) {
+    CHECK(!rules.parse(classes, 1, error));
+    CHECK_EQ(error, "the class rules are already read");
+  }
+  a->setInteger("a", 1);
+  b->setInteger("a", 2);
+  CHECK_EQ(one.getError(), "");
+  CHECK_EQ(two.getError(), "");
+}
+
+TEST("data can be copied from one key of an object to another") {
+  const char *const classes[] = {"A\t-\t-\ta:D b:D"};
+  ClassRules rules;
+  std::string error;
+  REQUIRE(rules.parse(classes, 1, error));
+  Graph graph(rules);
+  Object *object = graph.make("A", "A");
+  object->setData("a", util::toBytes("bytes"));
+  // The new member moves the old one.
+  object->setData("b", object->getMembers()[0].data);
+  REQUIRE(object->getMembers().size() == 2);
+  CHECK(object->getMembers()[1].data == util::toBytes("bytes"));
+}
