@@ -20,8 +20,8 @@ jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
 if command -v gmake >/dev/null 2>&1; then gnuMake=gmake; else gnuMake=make; fi
 
 tools="codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil"
-tools="$tools pkgbuild productbuild csreq notarytool stapler hdiutil diskutil actool plutil"
-tools="$tools PlistBuddy ditto"
+tools="$tools pkgbuild productbuild csreq notarytool stapler hdiutil diskutil actool"
+tools="$tools ibtool plutil PlistBuddy ditto"
 toolCount=$(set -- $tools && echo $#)
 
 command -v "${cxx%% *}" >/dev/null 2>&1 || {
@@ -264,9 +264,9 @@ build
 # The copy has no .git, so the tools have no commit. A commit, here the first
 # one, builds only build-info.cpp of each tool again (see check-build-info.sh
 # for the file itself).
-# actool and ditto print the version as Apple's do, without the commit.
+# actool, ibtool and ditto print the version as Apple's do, without the commit.
 versioned=$(for tool in $tools; do
-  case $tool in actool|ditto) ;; *) echo "$tool" ;; esac
+  case $tool in actool|ibtool|ditto) ;; *) echo "$tool" ;; esac
 done)
 for tool in $versioned; do
   case $("$src/$tool/$tool" --version) in
@@ -464,12 +464,12 @@ runFake() {
 for program in xc-sdk-gen/xc-sdk-gen xc-unpack/xc-unpack \
   productsign/productsign pkgutil/pkgutil csreq/csreq \
   notarytool/notarytool hdiutil/hdiutil diskutil/diskutil pkgbuild/pkgbuild \
-  productbuild/productbuild actool/actool \
+  productbuild/productbuild actool/actool ibtool/ibtool \
   xc-sdk-gen/tests/obj/unit-tests xc-unpack/tests/obj/unit-tests \
   productsign/tests/obj/unit-tests pkgutil/tests/obj/unit-tests \
   csreq/tests/obj/unit-tests hdiutil/tests/obj/unit-tests \
   diskutil/tests/obj/unit-tests \
-  actool/tests/obj/unit-tests \
+  actool/tests/obj/unit-tests ibtool/tests/obj/unit-tests \
   pkgbuild/tests/obj/unit-tests productbuild/tests/obj/unit-tests \
   common/obj/unit-tests; do
   case $program in
@@ -652,10 +652,15 @@ else
 fi
 
 # make -j install in the clean tree builds everything and installs all tools.
-# The bin directory does not exist yet. ditto is left out on macOS.
+# The bin directory does not exist yet. ditto and ibtool are left out on macOS.
 dest=$work/dest
 installed="$tools xcodebuild"
-case $(uname -s) in Darwin) installed=${installed% ditto xcodebuild}\ xcodebuild ;; esac
+case $(uname -s) in
+  Darwin)
+    installed=${installed% ditto xcodebuild}\ xcodebuild
+    installed=$(printf '%s\n' "$installed" | sed 's/ ibtool / /')
+    ;;
+esac
 runFake -C "$src" install DESTDIR="$dest" PREFIX=/pre
 missing=
 for tool in $installed; do

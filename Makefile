@@ -1,6 +1,6 @@
 # Builds codesign, xc-project-build, xc-sdk-gen, xc-unpack, productsign, pkgutil,
 # pkgbuild, productbuild, csreq, notarytool, stapler, hdiutil, diskutil, actool,
-# plutil, PlistBuddy and ditto.
+# ibtool, plutil, PlistBuddy and ditto.
 #
 #   make                  builds all of them
 #   make install          installs them into $(DESTDIR)$(PREFIX)/bin
@@ -12,7 +12,8 @@
 #   make clean
 #
 # ditto needs a POSIX system and is left out of a build for Windows. make
-# install leaves it out for macOS, where it would come before Apple's in PATH.
+# install leaves ditto and ibtool out for macOS, where they would come before
+# Apple's in PATH.
 #
 # Variables on the command line (CXX, CXXFLAGS, PREFIX, V=0, PCH=0,
 # ENABLE_OPENSSL, ...) are passed on to the Makefiles of the tools.
@@ -22,7 +23,7 @@
 
 TOOLS = codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil \
         pkgbuild productbuild csreq notarytool stapler hdiutil diskutil actool \
-        plutil PlistBuddy $(if $(FOR_WINDOWS),,ditto)
+        ibtool plutil PlistBuddy $(if $(FOR_WINDOWS),,ditto)
 
 # The libraries of common/ are built once, with the flags of the tools, before
 # the tools start, so that make -j does not build them in several places. The
@@ -65,13 +66,15 @@ $(TOOLS): common-lib
 
 # Each tool is installed by a target of its own, so that make -j installs them
 # at the same time, after the libraries of common/ are built.
-INSTALL_TOOLS = $(filter-out $(if $(FOR_MACOS),ditto),$(TOOLS))
+INSTALL_TOOLS = $(filter-out $(if $(FOR_MACOS),ditto ibtool),$(TOOLS))
 INSTALLS = $(addprefix install-,$(INSTALL_TOOLS))
 
 install: $(INSTALLS)
 ifneq ($(FOR_MACOS),)
 	@echo "ditto is not installed: it would come before Apple's ditto in" \
 	  "PATH and lacks features of it (make -C ditto install)"
+	@echo "ibtool is not installed: it would come before Apple's ibtool in" \
+	  "PATH and compiles only some documents (make -C ibtool install)"
 endif
 
 # Made once: not every mkdir -p can run next to another one.
@@ -109,6 +112,7 @@ check:
 	$(MAKE) -C hdiutil check
 	$(MAKE) -C diskutil check
 	$(MAKE) -C actool check
+	$(MAKE) -C ibtool check
 	$(MAKE) -C plutil check
 	$(MAKE) -C PlistBuddy check
 ifeq ($(FOR_WINDOWS),)
@@ -136,6 +140,7 @@ clean:
 	$(MAKE) -C hdiutil clean
 	$(MAKE) -C diskutil clean
 	$(MAKE) -C actool clean
+	$(MAKE) -C ibtool clean
 	$(MAKE) -C plutil clean
 	$(MAKE) -C PlistBuddy clean
 	$(MAKE) -C ditto clean
