@@ -27,6 +27,7 @@ TEST("the documents of tests/data give Apple's output") {
   } rows[] = {
       {"menus/menu.xib", "menus/menu-xib", false},
       {"menus/main.storyboard", "menus/main-storyboard", true},
+      {"menus/submenus.storyboard", "menus/submenus-storyboard", true},
   };
   for (const auto &row : rows)
     for (const char *target : {"10.13", "14.0", "15.0"}) {
@@ -35,8 +36,7 @@ TEST("the documents of tests/data give Apple's output") {
       ut::Context context(reference);
       const std::string input = ut::tmpDir() + "/in/Base.lproj/" +
                                 std::string(row.document).substr(6);
-      const std::string output = ut::tmpDir() + "/" + target + "/" +
-                                 (row.storyboard ? "s" : "x") + "/Base.lproj";
+      const std::string output = ut::tmpDir() + "/" + reference + "/Base.lproj";
       REQUIRE(ut::writeFile(input, harness::readData(row.document)));
       REQUIRE(ut::writeFile(output + "/.keep", ""));
       ut::removeAll(output + "/.keep");

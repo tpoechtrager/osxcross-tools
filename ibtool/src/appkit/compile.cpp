@@ -80,15 +80,6 @@ void addTree(const document::Node &node, bool reverse, nib::Builder &builder,
             builder, nodes);
 }
 
-bool hasSubmenu(const document::Node &menu) {
-  for (const document::Node *items : menu.getChildren())
-    for (const document::Node *item : items->getChildren())
-      for (const document::Node *child : item->getChildren())
-        if (child->getName() == "menu")
-          return true;
-  return false;
-}
-
 resources::Object *getParent(const document::Node &node,
                              nib::Builder &builder) {
   for (const document::Node *at = node.getParent(); at; at = at->getParent())
@@ -133,11 +124,8 @@ void collectScene(const Contents &contents, nib::Builder &builder,
   std::vector<const document::Node *> nodes, mainMenu;
   for (const document::Node *object : contents.scene.objects) {
     if (object != contents.scene.application) {
-      // The menus of the scene are the other way round than the main menu.
-      // What their submenus do is not measured.
-      if (hasSubmenu(*object))
-        builder.getPass().problems.add(
-            *object, "A menu of a scene with a submenu is not supported.");
+      // The menus of the scene are the other way round than the main menu,
+      // at every level.
       addTree(*object, !reverse, builder, nodes);
       continue;
     }

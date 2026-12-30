@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.Storyboard.XIB" version="3.0" toolsVersion="24506" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+    <dependencies>
+        <deployment identifier="macosx"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="24506"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="sce-1">
+            <objects>
+                <application id="app-1" sceneMemberID="viewController">
+                    <menu key="mainMenu" title="Main Menu" systemMenu="main" id="men-1">
+                        <items>
+                            <menuItem title="App" id="itm-1">
+                                <menu key="submenu" title="App" systemMenu="apple" id="men-2">
+                                    <items>
+                                        <menuItem title="First" id="itm-2">
+                                            <connections>
+                                                <action selector="first:" target="rsp-1" id="con-1"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Second" id="itm-3">
+                                            <connections>
+                                                <action selector="second:" target="del-1" id="con-2"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Help" id="itm-4">
+                                <menu key="submenu" title="Help" systemMenu="help" id="men-3"/>
+                            </menuItem>
+                        </items>
+                    </menu>
+                    <connections>
+                        <outlet property="delegate" destination="del-1" id="con-3"/>
+                    </connections>
+                </application>
+                <customObject id="del-1" customClass="Delegate">
+                    <connections>
+                        <outlet property="statusMenu" destination="men-4" id="con-4"/>
+                    </connections>
+                </customObject>
+                <customObject id="rsp-1" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+                <menu id="men-4">
+                    <items>
+                        <menuItem title="One" id="itm-5"/>
+                        <menuItem title="Sub" id="itm-6"><menu key="submenu" title="Sub" id="sm-1"><items>
+                            <menuItem title="SubA" id="sa"/><menuItem title="SubB" id="sb"/>
+                            <menuItem title="Deeper" id="sc"><menu key="submenu" title="Deeper" id="sm-2"><items>
+                                <menuItem title="D1" id="d1"/><menuItem title="D2" id="d2"/></items></menu></menuItem>
+                        </items></menu></menuItem>
+                        <menuItem title="Three" id="itm-7"/>
+                        <menuItem title="Sub2" id="itm-8"><menu key="submenu" title="Sub2" id="sm-3"><items>
+                            <menuItem title="E1" id="e1"/><menuItem title="E2" id="e2"/></items></menu></menuItem>
+                    </items>
+                </menu>
+            </objects>
+            <point key="canvasLocation" x="1" y="2"/>
+        </scene>
+    </scenes>
+</document>
