@@ -161,7 +161,8 @@ bool Document::parse(const util::Bytes &data, Problems &problems) {
       problems.add(node, "<" + node.name + "> cannot have text.");
     if (!node.id.empty() && !ids.emplace(node.id, &node).second)
       problems.add(node, "The id \"" + node.id + "\" is used twice.");
-    if (!isSupportedID(node.id))
+    // The id of a <device> is its name, as "retina6_1", and of no object.
+    if (node.name != "device" && !isSupportedID(node.id))
       problems.add(node, "The id \"" + node.id + "\" is not supported.");
 
     for (size_t i = element.children.size(); i > 0; --i)

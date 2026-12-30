@@ -109,4 +109,5 @@ TEST("ids that Apple's tool orders like we do") {
   for (const char *id : {"-4", "-a", "007", "00", "1234567890123456789",
                          "a.b", "+1", "a b"})
     CHECK(!accepted(id));
+  CHECK(parse("<device id=\"retina6_1\"/>").empty());
 }
