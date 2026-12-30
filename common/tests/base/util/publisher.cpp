@@ -21,6 +21,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/base/util/publisher.h"
+#include "common/base/util/text.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -332,4 +333,167 @@ TEST("products cannot be one path or inside of each other") {
   CHECK_EQ(error, "the output \"" + path("x/y/z") +
                       "\" is inside of another one");
   CHECK_EQ(list(), "");
+}
+
+TEST("a failed run removes only what it put into place") {
+  // Another process takes the first product away and puts a folder of its own
+  // there, then the second rename fails.
+  for (const bool asFolder : {false, true}) {
+    ut::Context context(asFolder ? "folder" : "file");
+    ut::removeAll(path("first"));
+    util::Publisher publisher = makeFolderPublisher();
+    int renames = 0;
+    publisher.setBeforeRename([&](const std::string &, const std::string &) {
+      if (++renames == 1)
+        return true;
+      ut::removeAll(path("first"));
+      write("first/theirs", "theirs");
+      errno = EPERM;
+      return false;
+    });
+    std::vector<File> files;
+    std::vector<Folder> folders;
+    if (asFolder)
+      folders.push_back(folder("first", "new"));
+    else
+      files.push_back(file(path("first"), "new"));
+    files.push_back(file(path("second"), "new"));
+    // Files are put into place before folders.
+    if (asFolder) {
+      folders.push_back(folder("third", "new"));
+      files.clear();
+    }
+
+    std::string error;
+    CHECK(!publisher.publish(files, folders, error));
+    CHECK_EQ(list(), "first/\nfirst/theirs=theirs\n");
+  }
+}
+
+TEST("an input moved to a destination is not replaced") {
+  // A folder product and a file that replaces a folder, with the input moved
+  // there before the check of the commit and right before the rename.
+  for (const bool asFolder : {true, false}) {
+    for (const bool late : {false, true}) {
+      ut::Context context(std::string(asFolder ? "folder" : "file") +
+                          (late ? ", at the rename" : ", before the commit"));
+      ut::removeAll(path("out"));
+      write("input", "in");
+      if (!asFolder)
+        write("out/old.nib", "old");
+
+      util::Publisher publisher = makeFolderPublisher({path("input")});
+      const auto moveInput = [&] {
+        ut::removeAll(path("out"));
+        REQUIRE(platform::renameFile(path("input"), path("out")));
+      };
+      if (late)
+        publisher.setBeforeRename(
+            [&](const std::string &from, const std::string &) {
+              if (from == path("out") && util::pathExists(path("input")))
+                moveInput();
+              return true;
+            });
+      else
+        publisher.setBeforeCommit(moveInput);
+
+      // Without an old folder, a folder product moves nothing away before the
+      // rename that puts it into place.
+      if (late && asFolder)
+        write("out/old.nib", "old");
+
+      std::string error;
+      std::vector<File> files;
+      std::vector<Folder> folders;
+      if (asFolder)
+        folders.push_back(folder("out", "new"));
+      else
+        files.push_back(file(path("out"), "new"));
+      CHECK(!publisher.publish(files, folders, error));
+      CHECK_CONTAINS(error, late ? "it was replaced by something else"
+                                 : "is an input");
+      CHECK_EQ(list(), "out=in\n");
+    }
+  }
+}
+
+TEST("a link among the products does not hide one inside of another") {
+  write("target/child", "theirs");
+  REQUIRE(util::makeSymlink("target", path("X.nib")));
+  REQUIRE(util::makeSymlink(".", path("alias")));
+  util::Publisher publisher = makeFolderPublisher();
+  const std::string before = list();
+  std::string error;
+
+  for (const char *inner : {"X.nib/child", "alias/X.nib/child"}) {
+    ut::Context context(inner);
+    CHECK(!publisher.publish({file(path(inner), "new")},
+                             {folder("X.nib", "new")}, error));
+    CHECK_EQ(error, "the output \"" + path(inner) +
+                        "\" is inside of another one");
+    CHECK_EQ(list(), before);
+  }
+
+  // The link goes as a whole; what it leads to is not looked at.
+  publisher.removeStale({path("X.nib/child"), path("X.nib")});
+  CHECK_EQ(list(), "alias->.\ntarget/\ntarget/child=theirs\n");
+
+  // The same folder by two names.
+  write("Y.nib/a", "old");
+  CHECK(!publisher.publish({file(path("alias/Y.nib/a"), "new")},
+                           {folder("Y.nib", "new")}, error));
+  CHECK_CONTAINS(error, "is inside of another one");
+}
+
+TEST("an old folder that cannot be deleted fails the run") {
+  write("out/sub/old", "old");
+  REQUIRE(platform::setMode(path("out/sub"), 0500));
+  if (platform::removeFile(path("out/sub/old")))
+    SKIP("permissions do not stop this user");
+
+  util::Publisher publisher = makeFolderPublisher();
+  std::string error;
+  CHECK(!publisher.publish({file(path("first"), "new")},
+                           {folder("out", "new")}, error));
+  CHECK_CONTAINS(error, "cannot remove \"" + ut::tmpDir() + "/.out.old-");
+
+  // What stays is the old folder under its other name, and no new product.
+  std::vector<std::string> names;
+  REQUIRE(util::listDirectory(path(""), names));
+  REQUIRE(names.size() == 1);
+  CHECK(util::startsWith(names[0], ".out.old-"));
+  REQUIRE(platform::setMode(path(names[0] + "/sub"), 0700));
+}
+
+TEST("a new product that cannot be removed is named in the error") {
+  util::Publisher publisher = makeFolderPublisher();
+  int renames = 0;
+  publisher.setBeforeRename([&](const std::string &, const std::string &) {
+    if (++renames == 1)
+      return true;
+    REQUIRE(platform::setMode(path("first/b.nib"), 0500));
+    errno = EPERM;
+    return false;
+  });
+  std::string error;
+  CHECK(!publisher.publish(
+      {}, {folder("first", "new"), folder("second", "new")}, error));
+  CHECK_CONTAINS(error, "cannot write \"" + path("second") + "\": ");
+  if (!util::pathExists(path("first")))
+    SKIP("permissions do not stop this user");
+  CHECK_CONTAINS(error, "; cannot remove \"" + path("first") + "\": ");
+  REQUIRE(platform::setMode(path("first/b.nib"), 0700));
+}
+
+TEST("names with a separator of Windows are refused") {
+  write("sentinel", "kept");
+  util::Publisher publisher = makeFolderPublisher();
+  std::string error;
+  for (const char *name : {"..\\sentinel", "a\\b"}) {
+    ut::Context context(name);
+    CHECK(!publisher.publish(
+        {}, {Folder{path("out"), {file(name, "new")}}}, error));
+    CHECK_CONTAINS(error, "bad file name");
+    CHECK_EQ(list(), "sentinel=kept\n");
+  }
 }

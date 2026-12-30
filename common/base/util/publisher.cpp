@@ -55,6 +55,15 @@ bool hasFolderName(const std::string &path) {
 
 // A relative path whose names stay below the folder.
 bool isNameBelow(const std::string &path) {
+  // A separator on Windows, and refused everywhere, so that a name means the
+  // same on every system. ':' names a drive or a stream there.
+  if (path.find('\\') != std::string::npos)
+    return false;
+#ifdef _WIN32
+  if (path.find(':') != std::string::npos)
+    return false;
+#endif
+
   for (size_t start = 0;;) {
     const size_t end = path.find('/', start);
     const std::string name = path.substr(start, end - start);
@@ -122,17 +131,53 @@ bool writeFolder(const std::string &path,
   return true;
 }
 
+typedef std::pair<uint64_t, uint64_t> FileIdentity;
+
+FileIdentity getIdentity(const platform::FileInfo &info) {
+  return FileIdentity(info.device, info.file);
+}
+
+// Deletes the entry at 'path' if it still is the one that is meant; another one
+// is left alone. False, with a reason, if it cannot be deleted.
+bool removeOwn(const std::string &path, const FileIdentity &identity,
+               platform::FileType type, std::string &reason) {
+  platform::FileInfo info;
+  if (!platform::getFileInfo(path, false, info)) {
+    if (errno == ENOENT)
+      return true;
+  } else {
+    if (getIdentity(info) != identity || info.type != type)
+      return true;
+    if (type == platform::FILE_DIRECTORY ? removeTree(path)
+                                         : platform::removeFile(path))
+      return true;
+  }
+
+  reason = platform::getErrorMessage(errno);
+  return false;
+}
+
+void addRemoveError(const std::string &path, const std::string &reason,
+                    std::string &error) {
+  const std::string name = "\"" + escape(path) + "\"";
+  if (error.find("cannot remove " + name) == std::string::npos)
+    error += "; cannot remove " + name + ": " + escape(reason);
+}
+
 } // unnamed namespace
 
 // A product on its way to its destination. What was not put there and the old
 // product that was moved away are deleted with it.
 struct Publisher::Product {
-  explicit Product(const std::string &path) : path(path), placed(false) {}
+  explicit Product(const std::string &path)
+      : path(path), type(platform::FILE_NONE), oldType(platform::FILE_NONE),
+        placed(false) {}
   ~Product() {
+    std::string reason;
     if (!staged.empty())
       removeTree(staged);
     if (!aside.empty())
-      removeTree(aside);
+      removeOwn(aside, oldIdentity, oldType, reason);
   }
   Product(const Product &) = delete;
   Product &operator=(const Product &) = delete;
@@ -143,6 +188,9 @@ struct Publisher::Product {
   std::unique_ptr<OutputFile> output;
   std::string staged;
   std::string aside; // where the old product is
+  // What was put into place, and what was moved to 'aside'.
+  Identity identity, oldIdentity;
+  platform::FileType type, oldType;
   bool placed;
 };
 
@@ -243,8 +291,7 @@ bool Publisher::holdsNeeded(const std::string &path) const {
 bool Publisher::mayReplace(const std::string &folder,
                            std::string &error) const {
   if (holdsNeeded(folder)) {
-    error = "the output \"" + escape(folder) + "\" has an input or " +
-            protectedName + " inside";
+    error = getHoldsError(folder);
     return false;
   }
   // Without a check, a folder can still appear while the products are written.
@@ -255,32 +302,66 @@ bool Publisher::mayReplace(const std::string &folder,
   return folderCheck(folder, error);
 }
 
+std::vector<bool>
+Publisher::findNested(const std::vector<std::string> &paths) const {
+  // Each path by the name that was given and with the links of its directory
+  // resolved: a link among the products can lead one of them out of another
+  // one. And by the files, as a file system can ignore the case of names.
+  std::set<std::string> names;
+  std::set<Identity> identities;
+  platform::FileInfo info;
+
+  for (const std::string &path : paths) {
+    // "x/.." is no product; it would seem to hold everything beside it.
+    if (isNull(path) || !hasFolderName(path))
+      continue;
+    names.insert(platform::getAbsolutePath(path));
+    names.insert(getRealOutput(path));
+    if (platform::getFileInfo(path, false, info))
+      identities.insert(getIdentity(info));
+  }
+
+  const auto isProduct = [&](const std::string &folder) {
+    if (names.count(folder))
+      return true;
+    for (const bool follow : {false, true})
+      if (platform::getFileInfo(folder, follow, info) &&
+          identities.count(getIdentity(info)))
+        return true;
+    return false;
+  };
+
+  std::vector<bool> nested(paths.size(), false);
+  for (size_t i = 0; i < paths.size(); ++i) {
+    if (isNull(paths[i]))
+      continue;
+    for (std::string folder : {platform::getAbsolutePath(paths[i]),
+                               getRealOutput(paths[i])}) {
+      for (std::string parent = getDirName(folder);
+           !nested[i] && parent != folder; parent = getDirName(folder)) {
+        folder = parent;
+        nested[i] = isProduct(folder);
+      }
+    }
+  }
+
+  return nested;
+}
+
 bool Publisher::checkProducts(const std::vector<std::string> &paths,
                               std::string &error) const {
   if (!checkDistinct(paths, error))
     return false;
 
-  std::set<std::string> names;
-  for (const std::string &path : paths)
-    if (!isNull(path))
-      names.insert(getRealOutput(path));
-
-  for (const std::string &path : paths) {
-    if (isNull(path))
-      continue;
-    for (std::string folder = getRealOutput(path);;) {
-      const std::string parent = getDirName(folder);
-      if (parent == folder)
-        break;
-      folder = parent;
-      if (names.count(folder)) {
-        error = "the output \"" + escape(path) + "\" is inside of another one";
-        return false;
-      }
+  const std::vector<bool> nested = findNested(paths);
+  for (size_t i = 0; i < paths.size(); ++i) {
+    if (nested[i]) {
+      error =
+          "the output \"" + escape(paths[i]) + "\" is inside of another one";
+      return false;
     }
-    if (holdsNeeded(path)) {
-      error = "the output \"" + escape(path) + "\" has an input or " +
-              protectedName + " inside";
+    if (!isNull(paths[i]) && holdsNeeded(paths[i])) {
+      error = getHoldsError(paths[i]);
       return false;
     }
   }
@@ -288,9 +369,63 @@ bool Publisher::checkProducts(const std::vector<std::string> &paths,
   return true;
 }
 
+std::string Publisher::getHoldsError(const std::string &folder) const {
+  return "the output \"" + escape(folder) + "\" has an input or " +
+         protectedName + " inside";
+}
+
 bool Publisher::rename(const std::string &from, const std::string &to) const {
   return (!beforeRename || beforeRename(from, to)) &&
          platform::renameFile(from, to);
+}
+
+bool Publisher::moveAway(Product &product, std::string &error) const {
+  const auto fail = [&](const std::string &reason) {
+    error = "cannot write \"" + escape(product.path) + "\": " + escape(reason);
+    return false;
+  };
+
+  platform::FileInfo info;
+  if (!platform::getFileInfo(product.path, false, info))
+    return errno == ENOENT || fail(platform::getErrorMessage(errno));
+
+  // What is there can have changed since the product was written.
+  if (info.type == platform::FILE_DIRECTORY) {
+    if (!mayReplace(product.path, error))
+      return false;
+  } else if (info.type != platform::FILE_REGULAR &&
+             info.type != platform::FILE_SYMLINK) {
+    return fail("not a file or a folder");
+  }
+  // Again after the folder check, which can take a while.
+  if (!check(product.path, error))
+    return false;
+  if (holdsNeeded(product.path)) {
+    error = getHoldsError(product.path);
+    return false;
+  }
+
+  std::string aside;
+  if (!makeTemporaryName(product.path, "old", aside) ||
+      !rename(product.path, aside))
+    return fail(platform::getErrorMessage(errno));
+
+  // Only what was checked may be deleted later.
+  platform::FileInfo moved;
+  if (!platform::getFileInfo(aside, false, moved) ||
+      getIdentity(moved) != getIdentity(info)) {
+    platform::FileInfo other;
+    if (!platform::getFileInfo(product.path, false, other) &&
+        platform::renameFile(aside, product.path))
+      return fail("it was replaced by something else");
+    return fail("it was replaced by something else, which is now at '" + aside +
+                "'");
+  }
+
+  product.aside = aside;
+  product.oldIdentity = getIdentity(info);
+  product.oldType = info.type;
+  return true;
 }
 
 bool Publisher::putInPlace(Product &product, std::string &error) const {
@@ -304,61 +439,38 @@ bool Publisher::putInPlace(Product &product, std::string &error) const {
     return fail();
   };
 
+  const std::string source =
+      product.output ? product.output->getTemporaryPath() : product.staged;
+  platform::FileInfo info;
+  if (!platform::getFileInfo(source, false, info))
+    return failWithErrno();
+  product.identity = getIdentity(info);
+  product.type = info.type;
+
   if (product.output) {
-    if (beforeRename &&
-        !beforeRename(product.output->getTemporaryPath(), product.path))
+    if (beforeRename && !beforeRename(source, product.path))
       return failWithErrno();
     return product.output->commit(reason) || fail();
   }
 
-  platform::FileInfo info;
-  if (platform::getFileInfo(product.path, false, info)) {
-    // It can have changed since the folder was written.
-    if (info.type == platform::FILE_DIRECTORY) {
-      if (!mayReplace(product.path, error))
-        return false;
-    } else if (info.type != platform::FILE_REGULAR &&
-               info.type != platform::FILE_SYMLINK) {
-      reason = "not a file or a folder";
-      return fail();
-    }
-
-    std::string aside;
-    if (!makeTemporaryName(product.path, "old", aside) ||
-        !rename(product.path, aside))
-      return failWithErrno();
-    product.aside = aside;
-  } else if (errno != ENOENT) {
-    return failWithErrno();
-  }
-
+  if (!moveAway(product, error))
+    return false;
   if (!rename(product.staged, product.path))
     return failWithErrno();
   product.staged.clear();
   return true;
 }
 
-bool Publisher::publish(const std::vector<File> &files,
-                        const std::vector<Folder> &folders,
-                        std::string &error) const {
-  if (folderCheck || !folders.empty()) {
-    std::vector<std::string> paths;
-    for (const File &file : files)
-      paths.push_back(trimSlashes(file.path));
-    for (const Folder &folder : folders)
-      paths.push_back(trimSlashes(folder.path));
-    if (!checkProducts(paths, error))
-      return false;
-  }
-
-  std::vector<std::unique_ptr<Product>> products;
+bool Publisher::stage(const std::vector<File> &files,
+                      const std::vector<Folder> &folders,
+                      std::vector<std::unique_ptr<Product>> &products,
+                      std::string &error) const {
   std::string reason;
 
   const auto fail = [&](const std::string &path) {
     error = "cannot write \"" + escape(path) + "\": " + escape(reason);
     return false;
   };
-
   // The kind of file at the destination; FILE_NONE if there is none.
   const auto getType = [](const std::string &path) {
     platform::FileInfo info;
@@ -371,7 +483,8 @@ bool Publisher::publish(const std::vector<File> &files,
       continue;
     if (!check(file.path, error))
       return false;
-    std::unique_ptr<Product> product(new Product(file.path));
+    products.emplace_back(new Product(file.path));
+    Product *const product = products.back().get();
 
     // A folder in the place of a file is moved away like one of a folder.
     if (folderCheck && getType(trimSlashes(file.path)) ==
@@ -398,7 +511,6 @@ bool Publisher::publish(const std::vector<File> &files,
         return fail(file.path);
       }
     }
-    products.push_back(std::move(product));
   }
 
   for (const Folder &folder : folders) {
@@ -423,7 +535,8 @@ bool Publisher::publish(const std::vector<File> &files,
       return fail(path);
     }
 
-    std::unique_ptr<Product> product(new Product(path));
+    products.emplace_back(new Product(path));
+    Product *const product = products.back().get();
     std::string staged;
     if (!makeTemporaryName(path, "tmp", staged) ||
         !platform::makeDirectory(staged, 0777)) {
@@ -433,40 +546,90 @@ bool Publisher::publish(const std::vector<File> &files,
     product->staged = staged;
     if (!writeFolder(staged, folder.files, reason))
       return fail(path);
-    products.push_back(std::move(product));
   }
 
-  if (beforeCommit)
-    beforeCommit();
+  return true;
+}
 
-  platform::SignalBlock signals;
+bool Publisher::commit(std::vector<std::unique_ptr<Product>> &products,
+                       std::string &error) const {
   std::set<Identity> committed;
-  bool done = true;
   for (const std::unique_ptr<Product> &product : products) {
     // A file system can take two names for one, such as by ignoring case; the
     // second product would replace the first. Hard links and symbolic links are
     // replaced and are no such case.
     platform::FileInfo info;
     if (platform::getFileInfo(product->path, false, info) &&
-        committed.count(Identity(info.device, info.file))) {
+        committed.count(getIdentity(info))) {
       error = "the file system takes \"" + escape(product->path) +
               "\" and another output for one file";
-      done = false;
-    } else {
-      done = putInPlace(*product, error);
+      return false;
     }
-    if (!done)
-      break;
+    if (!putInPlace(*product, error))
+      return false;
     product->placed = true;
-    if (platform::getFileInfo(product->path, false, info))
-      committed.insert(Identity(info.device, info.file));
+    committed.insert(product->identity);
   }
 
-  if (!done) {
-    for (const std::unique_ptr<Product> &product : products)
-      if (product->placed)
-        removeTree(product->path);
+  // The old products go when all new ones are in place.
+  for (const std::unique_ptr<Product> &product : products) {
+    std::string reason;
+    if (product->aside.empty())
+      continue;
+    if (!removeOwn(product->aside, product->oldIdentity, product->oldType,
+                   reason)) {
+      error = "cannot remove \"" + escape(product->aside) + "\": " +
+              escape(reason);
+      return false;
+    }
+    product->aside.clear();
   }
+
+  return true;
+}
+
+void Publisher::discard(std::vector<std::unique_ptr<Product>> &products,
+                        std::string &error) const {
+  for (const std::unique_ptr<Product> &product : products) {
+    std::string reason;
+    if (product->placed && !removeOwn(product->path, product->identity,
+                                      product->type, reason))
+      addRemoveError(product->path, reason, error);
+    if (!product->staged.empty() && !removeTree(product->staged))
+      addRemoveError(product->staged, platform::getErrorMessage(errno), error);
+    if (!product->aside.empty() &&
+        !removeOwn(product->aside, product->oldIdentity, product->oldType,
+                   reason))
+      addRemoveError(product->aside, reason, error);
+  }
+}
+
+bool Publisher::publish(const std::vector<File> &files,
+                        const std::vector<Folder> &folders,
+                        std::string &error) const {
+  if (folderCheck || !folders.empty()) {
+    std::vector<std::string> paths;
+    for (const File &file : files)
+      paths.push_back(trimSlashes(file.path));
+    for (const Folder &folder : folders)
+      paths.push_back(trimSlashes(folder.path));
+    if (!checkProducts(paths, error))
+      return false;
+  }
+
+  std::vector<std::unique_ptr<Product>> products;
+  if (!stage(files, folders, products, error)) {
+    discard(products, error);
+    return false;
+  }
+
+  if (beforeCommit)
+    beforeCommit();
+
+  platform::SignalBlock signals;
+  const bool done = commit(products, error);
+  if (!done)
+    discard(products, error);
 
   // Deletes what is left over while the signals are still held back.
   products.clear();
@@ -474,11 +637,21 @@ bool Publisher::publish(const std::vector<File> &files,
 }
 
 void Publisher::removeStale(const std::vector<std::string> &paths) const {
-  for (const std::string &given : paths) {
-    const std::string path = folderCheck ? trimSlashes(given) : given;
+  std::vector<std::string> trimmed;
+  std::vector<bool> nested(paths.size(), false);
+  if (folderCheck) {
+    for (const std::string &path : paths)
+      trimmed.push_back(trimSlashes(path));
+    // One inside of another product goes with that one, or stays: a link there
+    // could lead to what is no product.
+    nested = findNested(trimmed);
+  }
+
+  for (size_t i = 0; i < paths.size(); ++i) {
+    const std::string &path = folderCheck ? trimmed[i] : paths[i];
     platform::FileInfo info;
     std::string error;
-    if (!platform::getFileInfo(path, false, info))
+    if (nested[i] || !platform::getFileInfo(path, false, info))
       continue;
     // Never a device or another special file, such as /dev/null.
     if ((info.type == platform::FILE_REGULAR ||

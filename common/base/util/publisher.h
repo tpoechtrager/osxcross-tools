@@ -25,6 +25,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -72,7 +73,9 @@ public:
   bool check(const std::string &path, std::string &error) const;
 
   // Writes all files and folders or, if one fails, leaves none of them; old
-  // ones that were moved away by then are not restored. What goes to /dev/null
+  // ones that were moved away by then are not restored. An old product that
+  // cannot be deleted is such a failure, and the error also names what the
+  // clean up could not remove. What goes to /dev/null
   // is not written. With folders or a folder check, two products with one
   // path, a product inside of another one and an input inside of a product are
   // refused before anything is written.
@@ -97,7 +100,8 @@ public:
   }
 
   // Removes the regular files and links at 'paths' that may be written, and
-  // the folders that the folder check allows.
+  // the folders that the folder check allows. With a folder check, a path
+  // inside of another one of 'paths' is not looked at.
   void removeStale(const std::vector<std::string> &paths) const;
 
 private:
@@ -109,8 +113,23 @@ private:
   // Whether an input or a protected folder is inside of the folder at 'path'.
   bool holdsNeeded(const std::string &path) const;
   bool mayReplace(const std::string &folder, std::string &error) const;
+  std::string getHoldsError(const std::string &folder) const;
+  // For each of 'paths' whether it is inside of another one.
+  std::vector<bool> findNested(const std::vector<std::string> &paths) const;
   bool checkProducts(const std::vector<std::string> &paths,
                      std::string &error) const;
+  // Writes each product beside its destination.
+  bool stage(const std::vector<File> &files, const std::vector<Folder> &folders,
+             std::vector<std::unique_ptr<Product>> &products,
+             std::string &error) const;
+  // Puts all products into place and deletes the old ones.
+  bool commit(std::vector<std::unique_ptr<Product>> &products,
+              std::string &error) const;
+  // Removes what a failed run wrote; adds to 'error' what stays.
+  void discard(std::vector<std::unique_ptr<Product>> &products,
+               std::string &error) const;
+  // Moves what is at the destination of 'product' to another name.
+  bool moveAway(Product &product, std::string &error) const;
   bool putInPlace(Product &product, std::string &error) const;
   bool rename(const std::string &from, const std::string &to) const;
 
