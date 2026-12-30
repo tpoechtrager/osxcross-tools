@@ -14,7 +14,7 @@
 #ifndef OSXCROSS_IBTOOL_NIB_CLASS_RULES_H
 #define OSXCROSS_IBTOOL_NIB_CLASS_RULES_H
 
-// The generated class rules (class-rules-appkit.cpp).
+// The generated class rules (class-rules-<platform>.cpp).
 
 #include <cstddef>
 
@@ -22,6 +22,8 @@ namespace nib {
 
 extern const char *const AppKitClassRules[];
 extern const size_t AppKitClassRuleCount;
+extern const char *const UIKitClassRules[];
+extern const size_t UIKitClassRuleCount;
 
 } // namespace nib
 

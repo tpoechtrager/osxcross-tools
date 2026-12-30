@@ -15,6 +15,7 @@ LIB_SRCS = \
   document/reader.cpp \
   nib/builder.cpp \
   nib/class-rules-appkit.cpp \
+  nib/class-rules-uikit.cpp \
   nib/localized-text.cpp \
   nib/properties.cpp \
   output/folder-check.cpp \
