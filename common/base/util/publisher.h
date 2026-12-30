@@ -14,8 +14,14 @@
 #ifndef OSXCROSS_COMMON_BASE_UTIL_PUBLISHER_H
 #define OSXCROSS_COMMON_BASE_UTIL_PUBLISHER_H
 
-// Writes the output files of a run, all or none, and removes the old ones of a
-// run that failed, so that they are not taken for new ones.
+// Writes the outputs of a run, files and folders, all or none, and removes the
+// old ones of a run that failed, so that they are not taken for new ones.
+//
+// A folder is one product: it is written under a temporary name beside its
+// destination, the old one (a file, a link or a folder) is moved away, the new
+// one is renamed to the destination and the old one is deleted when all
+// products are in place. An existing folder is replaced or removed only if the
+// function of setFolderCheck() allows it. Links are never followed.
 
 #include <cstdint>
 #include <functional>
@@ -34,12 +40,27 @@ public:
     Bytes data;
   };
 
+  // A folder and the files in it. Their paths are relative to the folder and
+  // may name folders in it, as in "MainMenu.nib/runtime.nib".
+  struct Folder {
+    std::string path; // absolute
+    std::vector<File> files;
+  };
+
+  // Whether the existing folder at 'path' may be replaced or removed, because
+  // this tool wrote it. If not, 'error' says why.
+  typedef std::function<bool(const std::string &path, std::string &error)>
+      FolderCheck;
+
   // Nothing is written into or removed from 'protectedFolders', and no input
   // is replaced. 'protectedName' names one of these folders in messages, as
   // in "a catalog".
   Publisher(const std::vector<std::string> &protectedFolders,
             const std::vector<std::string> &inputs,
             const std::string &protectedName);
+
+  // Without this function, no folder is replaced or removed.
+  void setFolderCheck(const FolderCheck &check) { folderCheck = check; }
 
   // Whether two of 'paths' name one file; says which. Names that only the file
   // system takes for one are found by publish(). /dev/null may be given more
@@ -50,28 +71,57 @@ public:
   // Whether 'path' may be written; says why not.
   bool check(const std::string &path, std::string &error) const;
 
-  // Writes all files or, if one fails, leaves none of them. What goes to
-  // /dev/null is not written.
-  bool publish(const std::vector<File> &files, std::string &error) const;
+  // Writes all files and folders or, if one fails, leaves none of them; old
+  // ones that were moved away by then are not restored. What goes to /dev/null
+  // is not written. With folders or a folder check, two products with one
+  // path, a product inside of another one and an input inside of a product are
+  // refused before anything is written.
+  bool publish(const std::vector<File> &files,
+               const std::vector<Folder> &folders, std::string &error) const;
+  bool publish(const std::vector<File> &files, std::string &error) const {
+    return publish(files, std::vector<Folder>(), error);
+  }
 
   // Called between writing and renaming the files; for tests.
   void setBeforeCommit(const std::function<void()> &hook) {
     beforeCommit = hook;
   }
 
-  // Removes the regular files and links at 'paths' that may be written.
+  // Called before each rename that puts a product in place or moves an old one
+  // away; if it returns false, the rename fails with the errno it set. For
+  // tests.
+  void setBeforeRename(
+      const std::function<bool(const std::string &from, const std::string &to)>
+          &hook) {
+    beforeRename = hook;
+  }
+
+  // Removes the regular files and links at 'paths' that may be written, and
+  // the folders that the folder check allows.
   void removeStale(const std::vector<std::string> &paths) const;
 
 private:
   typedef std::pair<uint64_t, uint64_t> Identity; // device and file
 
+  struct Product; // one that publish() writes
+
   bool isSafe(const std::string &path) const;
+  // Whether an input or a protected folder is inside of the folder at 'path'.
+  bool holdsNeeded(const std::string &path) const;
+  bool mayReplace(const std::string &folder, std::string &error) const;
+  bool checkProducts(const std::vector<std::string> &paths,
+                     std::string &error) const;
+  bool putInPlace(Product &product, std::string &error) const;
+  bool rename(const std::string &from, const std::string &to) const;
 
   std::vector<std::string> protectedFolders; // with links resolved
   std::vector<Identity> protectedIdentities;
   std::vector<Identity> inputs;
+  std::vector<std::string> neededPaths; // of the inputs and protected folders
   std::string protectedName;
   std::function<void()> beforeCommit;
+  std::function<bool(const std::string &, const std::string &)> beforeRename;
+  FolderCheck folderCheck;
 };
 
 } // namespace util
