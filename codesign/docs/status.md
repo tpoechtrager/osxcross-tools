@@ -127,7 +127,7 @@ In practice this is hardly a drawback:
 |---|---|---|
 | Signature with Developer ID, hardened runtime and timestamp | ✅ | |
 | Notarization | ❔ | [notarytool](../../notarytool/README.md) checks if the software meets the requirements, and submits it. Submitting was never tried with Apple's service |
-| Attaching the ticket | ⚠️ | [`stapler`](../../stapler/README.md), with a ticket that you have; it does not fetch one |
+| Attaching the ticket | ⚠️ | [`stapler`](../../stapler/README.md). Fetching the ticket was not tried with Apple's service by `stapler` itself |
 | Provisioning profiles | ✅ | `-v --check-profiles` checks them (extension)<br>System extensions are not covered |
 
 ## Options of Apple's codesign

@@ -94,12 +94,11 @@ The request for a new submission is never repeated, because Apple may have got t
 you try again.
 
 After a successful submission, Gatekeeper finds the ticket online. To let it also work offline, attach the ticket  
-with [`stapler`](../../stapler/README.md). It cannot fetch tickets from Apple, so you have to get the ticket  
-elsewhere, for example from a copy of the same build that was stapled on a Mac:
+with [`stapler`](../../stapler/README.md#fetching-the-ticket):
 
 ```sh
 notarytool wait "$ID" --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer "$ISSUER" &&
-  stapler staple --ticket Stapled.app/Contents/CodeResources Example.app
+  stapler staple Example.app
 ```
 
 A ZIP archive cannot be stapled. Staple the app that is in it, or submit a disk image or a package.
