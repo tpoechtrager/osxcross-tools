@@ -5,12 +5,18 @@
 run and prints for each one whether the output is the same as Apple's, the
 document is refused (with the first reason) or the output is different.
 
-    corpus.py <corpus> <reference> [--targets] [--jobs N] [--list]
+    corpus.py <corpus> <reference> [--targets] [--expect <file>] [--jobs N]
+              [--list]
 
 <corpus> and <reference> are the unpacked archives of the corpus and of Apple's
 outputs. Build ibtool and its tests first. --targets compiles the files with
-several targets for each of these. --list prints every file, not only the
-different ones. Exits with 1 if an output is different."""
+several targets for each of these. --expect names a file with one name per line
+(the first column of the reference's lists) that must be "same". --list prints
+every file, not only the different ones.
+
+A file that Apple's ibtool refused in the reference run is "apple-refused" if
+ibtool refuses it too and "different" if it does not. Exits with 1 if an output
+is different or an expected file is not the same."""
 
 import argparse
 import collections
@@ -67,7 +73,12 @@ def listFiles(directory):
 
 
 def check(job, options, work):
-    name, devices, target, document, reference = job
+    name, devices, target, document, reference, status = job
+    # The reference run left out watchOS and tvOS, which have no status.
+    apple = None
+    if os.path.exists(status):
+        with open(status, encoding="utf-8") as handle:
+            apple = int(handle.read())
     output = os.path.join(work, name)
     os.makedirs(output)
     result = subprocess.run(
@@ -80,10 +91,14 @@ def check(job, options, work):
             return name, document, "different", "refused, but wrote a file"
         if not reasons:
             return name, document, "different", "refused without a reason"
-        return name, document, "refused", reasons[0]
+        state = "apple-refused" if apple else "refused"
+        return name, document, state, reasons[0]
     if result.returncode:
         return name, document, "different", \
             "exit status %d" % result.returncode
+    if apple != 0:
+        return name, document, "different", "Apple refused this document" \
+            if apple else "Apple's ibtool did not compile this document"
 
     expected = sorted(entry for entry in os.listdir(reference)
                       if entry not in NOT_PRODUCTS)
@@ -95,8 +110,10 @@ def check(job, options, work):
             [options.compare, os.path.join(reference, entry),
              os.path.join(output, entry)], capture_output=True)
         lines = compared.stdout.decode("utf-8", "replace").splitlines()
-        if compared.returncode:
-            differences += lines
+        errors = compared.stderr.decode("utf-8", "replace").splitlines()
+        if compared.returncode or errors:
+            differences += ["nib-compare: exit status %d" %
+                            compared.returncode] + errors[:3] + lines
         else:
             differences += [line for line in lines
                             if line.startswith("tolerance ")]
@@ -110,6 +127,7 @@ def main():
     parser.add_argument("corpus")
     parser.add_argument("reference")
     parser.add_argument("--targets", action="store_true")
+    parser.add_argument("--expect")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     parser.add_argument("--ibtool",
@@ -127,15 +145,23 @@ def main():
         for name, devices, target, document in \
                 readList(os.path.join(reference, "targets.tsv")):
             devices = {"mac": "mac", "cat": "cat"}.get(devices, devices)
-            jobs.append((name, devices, target, document,
-                         os.path.join(reference, "targets", name)))
+            output = os.path.join(reference, "targets", name)
+            jobs.append((name, devices, target, document, output,
+                         os.path.join(output, "status")))
     else:
         for number, runtime, document in \
                 readList(os.path.join(reference, "list.tsv")):
             mac = runtime.startswith("MacOSX")
+            output = os.path.join(reference, "pass1", number)
             jobs.append((number, "mac" if mac else "iphone,ipad",
-                         "14.0" if mac else "17.0", document,
-                         os.path.join(reference, "pass1", number)))
+                         "14.0" if mac else "17.0", document, output,
+                         os.path.join(output, "status")))
+
+    expected = []
+    if options.expect:
+        expected = [row[0] for row in readList(options.expect)]
+        if not expected:
+            parser.error("--expect names no file")
 
     with tempfile.TemporaryDirectory() as work:
         with concurrent.futures.ThreadPoolExecutor(options.jobs) as pool:
@@ -149,12 +175,20 @@ def main():
             print("%s\t%s\t%s\t%s" % (name, state, document, detail))
         if state == "refused":
             reasons[re.sub(r'"[^"<>]*"', '"..."', detail)] += 1
-    print("%d files: %d same, %d refused, %d different" %
+    print("%d files: %d same, %d refused, %d apple-refused, %d different" %
           (len(results), counts["same"], counts["refused"],
-           counts["different"]))
+           counts["apple-refused"], counts["different"]))
     for reason, count in reasons.most_common(15):
         print("%6d  %s" % (count, reason))
-    return 1 if counts["different"] else 0
+    for name, document, state, _ in results:
+        if state == "apple-refused":
+            print("apple-refused: %s %s" % (name, document))
+    states = {result[0]: result[2] for result in results}
+    missing = [name for name in expected if states.get(name) != "same"]
+    for name in missing:
+        print("expected to be same: %s is %s" %
+              (name, states.get(name, "not in the reference")))
+    return 1 if counts["different"] or missing else 0
 
 
 if __name__ == "__main__":

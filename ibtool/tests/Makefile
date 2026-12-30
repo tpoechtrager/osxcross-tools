@@ -19,6 +19,8 @@
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)..)
 COMMON_MODULES = resources
+# The corpus script is tested with Python 3.
+HARNESS_SRCS = $(HARNESS)/python.cpp
 # The programs in tools/ have a main() of their own.
 TEST_SRCS := $(filter-out $(HERE)tools/%, \
                $(wildcard $(HERE)*.cpp $(HERE)*/*.cpp $(HERE)*/*/*.cpp))
