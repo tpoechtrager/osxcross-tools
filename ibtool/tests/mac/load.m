@@ -26,7 +26,8 @@
 // Outlets of classes that only the app has.
 static NSMutableArray *outlets;
 
-static void setUndefinedKey(id self, SEL cmd, id value, NSString *key) {
+static void setUndefinedKey(id self, __unused SEL cmd, id value,
+                            NSString *key) {
   [outlets addObject:@[ self, key, value ?: [NSNull null] ]];
 }
 
@@ -40,6 +41,12 @@ static NSString *describe(id object) {
   return NSStringFromClass([object class]);
 }
 
+// The identifiers that AppKit makes up follow the order in which it connects
+// the objects, which changes between runs of Apple's ibtool.
+static NSString *describeIdentifier(NSString *identifier) {
+  return [identifier hasPrefix:@"_NS:"] ? @"_NS" : identifier;
+}
+
 static void dump(id object, int depth, NSMutableString *out) {
   [out appendFormat:@"%*s%@", depth * 2, "", describe(object)];
   if ([object isKindOfClass:[NSMenuItem class]]) {
@@ -48,7 +55,8 @@ static void dump(id object, int depth, NSMutableString *out) {
                       @"alternate=%d separator=%d action=%@ target=%@",
                       item.keyEquivalent,
                       (unsigned long)item.keyEquivalentModifierMask,
-                      (long)item.tag, item.identifier, item.enabled,
+                      (long)item.tag,
+                      describeIdentifier(item.identifier), item.enabled,
                       item.alternate, item.separatorItem,
                       item.action ? NSStringFromSelector(item.action) : @"nil",
                       describe(item.target)];

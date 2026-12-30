@@ -16,7 +16,8 @@ Not supported: windows, views and controls, iOS documents, and macOS deployment 
 
 The output has the same classes, keys, values and object numbers as that of Apple's ibtool 27.3,  
 apart from the order of connections in storyboards, which Apple's tool changes from run to run.  
-Whether macOS loads the output has not been checked yet.
+macOS 27 creates the same menus from both for the documents that were checked  
+(`tests/mac/load.m`). Older systems have not been checked.
 
 ## Compiling
 
