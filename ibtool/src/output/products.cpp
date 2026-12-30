@@ -1,0 +1,93 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#include "output/products.h"
+
+#include <algorithm>
+
+#include "common/base/plist/plist.h"
+#include "common/base/util/file.h"
+
+namespace output {
+
+namespace {
+
+bool isSame(const nib::Result &a, const nib::Result &b) {
+  if (a.nibs.size() != b.nibs.size() ||
+      plist::writeXML(a.info) != plist::writeXML(b.info))
+    return false;
+  for (size_t i = 0; i < a.nibs.size(); ++i)
+    if (a.nibs[i].name != b.nibs[i].name || a.nibs[i].data != b.nibs[i].data)
+      return false;
+  return true;
+}
+
+std::string getVersionedName(const target::Version &runtime) {
+  // The number of the first file is at least that of macOS 10.13.
+  const int number = std::max(
+      101300,
+      runtime.major * 10000 + runtime.minor * 100 + runtime.patch);
+  return "keyedobjects-" + std::to_string(number) + ".nib";
+}
+
+} // unnamed namespace
+
+void removeRepeated(std::vector<Compiled> &results) {
+  std::vector<Compiled> kept;
+  for (Compiled &compiled : results)
+    if (kept.empty() || !isSame(kept.back().result, compiled.result))
+      kept.push_back(std::move(compiled));
+  results.swap(kept);
+}
+
+size_t getSize(const std::vector<Compiled> &results) {
+  size_t size = 0;
+  for (const Compiled &compiled : results)
+    for (const nib::Nib &nib : compiled.result.nibs)
+      size += nib.data.size();
+  return size;
+}
+
+void addXib(const std::string &path, const std::vector<Compiled> &results,
+            std::vector<util::Publisher::File> &files,
+            std::vector<util::Publisher::Folder> &folders) {
+  if (results.size() == 1) {
+    files.push_back(
+        util::Publisher::File{path, results[0].result.nibs[0].data});
+    return;
+  }
+  util::Publisher::Folder folder{path, {}};
+  for (const Compiled &compiled : results)
+    folder.files.push_back(util::Publisher::File{
+        getVersionedName(compiled.runtime), compiled.result.nibs[0].data});
+  folders.push_back(folder);
+}
+
+util::Publisher::Folder
+makeStoryboard(const std::string &path, const std::vector<Compiled> &results) {
+  util::Publisher::Folder folder{path, {}};
+  const std::string info = plist::writeBinary(results[0].result.info);
+  folder.files.push_back(
+      util::Publisher::File{"Info.plist", util::toBytes(info)});
+  for (const Compiled &compiled : results) {
+    for (const nib::Nib &nib : compiled.result.nibs) {
+      std::string name = nib.name + ".nib";
+      if (results.size() > 1)
+        name = util::joinPath(name, getVersionedName(compiled.runtime));
+      folder.files.push_back(util::Publisher::File{name, nib.data});
+    }
+  }
+  return folder;
+}
+
+} // namespace output

@@ -1,0 +1,111 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_IBTOOL_NIB_BUILDER_H
+#define OSXCROSS_IBTOOL_NIB_BUILDER_H
+
+// One NIB in the making: which elements belong to it and their objects.
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "common/base/util/bytes.h"
+#include "common/formats/resources/object-graph.h"
+#include "document/document.h"
+#include "document/head.h"
+#include "document/problems.h"
+#include "document/reader.h"
+#include "target/target.h"
+
+namespace nib {
+
+// The elements that go into one NIB: 'roots' and everything below them.
+struct Part {
+  std::vector<const document::Node *> roots;
+};
+
+struct Element;
+
+// What all NIBs of one pass share.
+struct Pass {
+  const document::Document &document;
+  const document::Head &head;
+  const target::Target &target;
+  const resources::ClassRules &rules;
+  const Element *elements;
+  size_t elementCount;
+  document::Problems &problems;
+};
+
+class Builder;
+
+// How an element becomes an object.
+struct Element {
+  const char *name;      // "menuItem"
+  const char *className; // "NSMenuItem"
+  // Makes the object. Reads only what decides its class.
+  resources::Object *(*create)(document::Reader &reader,
+                               const Element &element, Builder &builder);
+  // Null if create() does everything.
+  void (*fill)(document::Reader &reader, resources::Object &object,
+               Builder &builder);
+};
+
+// An object of 'className'; a custom class is a problem.
+resources::Object *makePlain(document::Reader &reader, const Element &element,
+                             Builder &builder);
+
+class Builder {
+public:
+  Builder(const Pass &pass, const Part &part);
+
+  const Pass &getPass() const { return pass; }
+  resources::Graph &getGraph() { return graph; }
+  bool contains(const document::Node &node) const;
+  // The object of a node of this NIB, null for others. Calls 'create' on
+  // first use, so the order of uses does not matter.
+  resources::Object *getObject(const document::Node &node);
+  // Calls 'fill' the first time. An element without a function is a
+  // problem. Every object is filled by the function that
+  // puts it into the archive.
+  resources::Object *compile(const document::Node &node);
+  // The nodes that have an object, in the order of the document.
+  std::vector<const document::Node *> getNodes() const;
+  // An object of this NIB that no element stands for, by name; null at
+  // first.
+  resources::Object *&getNamed(const std::string &name) { return named[name]; }
+  // Reports objects that were used and never filled, then writes the
+  // archive. False if there are problems.
+  bool finish(const resources::Object &root, util::Bytes &data);
+
+private:
+  struct Entry {
+    const document::Node *node;
+    const Element *element;
+    resources::Object *object;
+    bool filled;
+  };
+
+  Entry *getEntry(const document::Node &node);
+
+  const Pass &pass;
+  const Part &part;
+  resources::Graph graph;
+  std::map<size_t, Entry> entries; // by the position in the document
+  std::map<std::string, resources::Object *> named;
+};
+
+} // namespace nib
+
+#endif // OSXCROSS_IBTOOL_NIB_BUILDER_H

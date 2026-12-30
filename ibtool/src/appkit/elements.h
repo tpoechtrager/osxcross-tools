@@ -1,0 +1,52 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_IBTOOL_APPKIT_ELEMENTS_H
+#define OSXCROSS_IBTOOL_APPKIT_ELEMENTS_H
+
+// The elements of macOS documents that become objects, and their functions.
+
+#include <cstddef>
+
+#include "nib/builder.h"
+
+namespace appkit {
+
+extern const nib::Element Elements[];
+extern const size_t ElementCount;
+
+// objects.cpp
+resources::Object *createApplication(document::Reader &reader,
+                                     const nib::Element &element,
+                                     nib::Builder &builder);
+void fillApplication(document::Reader &reader, resources::Object &object,
+                     nib::Builder &builder);
+resources::Object *createCustomObject(document::Reader &reader,
+                                      const nib::Element &element,
+                                      nib::Builder &builder);
+resources::Object *createUserDefaultsController(document::Reader &reader,
+                                                const nib::Element &element,
+                                                nib::Builder &builder);
+
+// menus.cpp
+resources::Object *createMenuItem(document::Reader &reader,
+                                  const nib::Element &element,
+                                  nib::Builder &builder);
+void fillMenu(document::Reader &reader, resources::Object &object,
+              nib::Builder &builder);
+void fillMenuItem(document::Reader &reader, resources::Object &object,
+                  nib::Builder &builder);
+
+} // namespace appkit
+
+#endif // OSXCROSS_IBTOOL_APPKIT_ELEMENTS_H

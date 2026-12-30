@@ -1,0 +1,39 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_IBTOOL_DOCUMENT_HEAD_H
+#define OSXCROSS_IBTOOL_DOCUMENT_HEAD_H
+
+// The attributes of <document> and its <dependencies>.
+
+#include "document/document.h"
+#include "document/problems.h"
+
+namespace document {
+
+struct Head {
+  Head() : storyboard(false), ios(false), direct(false) {}
+
+  bool storyboard;
+  bool ios;
+  // customObjectInstantitationMethod="direct"
+  bool direct;
+};
+
+// False if this is not an interface document. Of an iOS document only the
+// type is checked.
+bool readHead(const Document &document, Problems &problems, Head &head);
+
+} // namespace document
+
+#endif // OSXCROSS_IBTOOL_DOCUMENT_HEAD_H

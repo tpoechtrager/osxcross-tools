@@ -1,0 +1,150 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#include "document/reader.h"
+
+namespace document {
+
+namespace {
+
+// A decimal number with an optional "-" that fits int64_t.
+bool parseInteger(const std::string &text, int64_t &value) {
+  const bool negative = !text.empty() && text[0] == '-';
+  const size_t start = negative ? 1 : 0;
+  // Every number of 18 digits fits.
+  if (text.size() == start || text.size() - start > 18)
+    return false;
+  value = 0;
+  for (size_t i = start; i < text.size(); ++i) {
+    if (text[i] < '0' || text[i] > '9')
+      return false;
+    value = value * 10 + (text[i] - '0');
+  }
+  if (negative)
+    value = -value;
+  return true;
+}
+
+} // unnamed namespace
+
+std::string describe(const Node &node) {
+  std::string text = "<" + node.getName();
+  if (!node.getKey().empty())
+    text += " key=\"" + node.getKey() + "\"";
+  return text + ">";
+}
+
+Reader::Reader(const Node &node, Problems &problems)
+    : node(node), problems(problems) {
+  node.read = true;
+  find("id");
+}
+
+const std::string *Reader::find(const char *attribute) {
+  for (size_t i = 0; i < node.attributes.size(); ++i) {
+    if (node.attributes[i].first == attribute) {
+      node.readAttributes[i] = true;
+      return &node.attributes[i].second;
+    }
+  }
+  return nullptr;
+}
+
+bool Reader::has(const char *attribute) const {
+  for (const auto &entry : node.attributes)
+    if (entry.first == attribute)
+      return true;
+  return false;
+}
+
+void Reader::refuse(const char *attribute) {
+  const std::string *value = find(attribute);
+  problems.add(node, "The value \"" + (value ? *value : std::string()) +
+                         "\" of the attribute \"" + attribute + "\" of " +
+                         describe(node) + " is not supported.");
+}
+
+void Reader::refuseElement(const std::string &reason) {
+  problems.add(node, describe(node) + " " + reason + ".");
+}
+
+std::string Reader::text(const char *attribute, const char *missing) {
+  const std::string *value = find(attribute);
+  return value ? *value : std::string(missing);
+}
+
+bool Reader::flag(const char *attribute, bool missing) {
+  const std::string *value = find(attribute);
+  if (!value)
+    return missing;
+  if (*value != "YES" && *value != "NO")
+    refuse(attribute);
+  return *value == "YES";
+}
+
+int64_t Reader::integer(const char *attribute, int64_t missing) {
+  const std::string *value = find(attribute);
+  int64_t number = missing;
+  if (value && !parseInteger(*value, number)) {
+    refuse(attribute);
+    return missing;
+  }
+  return number;
+}
+
+int64_t Reader::choice(const char *attribute, const Choice *choices,
+                       int64_t missing) {
+  const std::string *value = find(attribute);
+  if (!value)
+    return missing;
+  for (; choices->name; ++choices)
+    if (*value == choices->name)
+      return choices->value;
+  refuse(attribute);
+  return missing;
+}
+
+std::string Reader::content() {
+  node.readText = true;
+  return node.text;
+}
+
+const Node *Reader::reference(const char *attribute) {
+  const std::string *id = find(attribute);
+  if (!id)
+    return nullptr;
+  if (const Node *found = node.owner->find(*id))
+    return found;
+  refuse(attribute);
+  return nullptr;
+}
+
+const Node *Reader::child(const char *element, const char *key) {
+  const Node *found = nullptr;
+  for (const Node *candidate : node.getChildren()) {
+    if (candidate->getName() != element || candidate->getKey() != key)
+      continue;
+    if (found) {
+      problems.add(*candidate, describe(node) + " has two " +
+                                   describe(*candidate) + ".");
+      return found;
+    }
+    found = candidate;
+    for (size_t i = 0; i < candidate->attributes.size(); ++i)
+      if (candidate->attributes[i].first == "key")
+        candidate->readAttributes[i] = true;
+  }
+  return found;
+}
+
+} // namespace document
