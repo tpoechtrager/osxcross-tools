@@ -204,6 +204,27 @@ TEST("what is not supported is refused and writes nothing") {
   }
 }
 
+TEST("a second action or outlet of a property is refused") {
+  const std::string document = readData("menus/menu.xib");
+  const struct {
+    const char *element, *message;
+  } rows[] = {
+      {"<action selector=", "is a second action"},
+      {"<outlet property=", "is a second outlet"},
+  };
+  for (const auto &row : rows) {
+    ut::Context context(row.element);
+    const size_t at = document.find(row.element);
+    REQUIRE(at != std::string::npos);
+    std::string twice = document;
+    twice.insert(at, change(document.substr(at, document.find("/>", at) + 2 - at),
+                            " id=\"", " id=\"x"));
+    const harness::Result result = compile("menu.xib", twice, Options);
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, row.message);
+  }
+}
+
 TEST("an AppKit class that the NIB would create itself is refused") {
   const std::string xib =
       change(change(readData("menus/menu.xib"), "useAutolayout=\"YES\"",

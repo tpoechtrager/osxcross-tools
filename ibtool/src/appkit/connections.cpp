@@ -14,6 +14,7 @@
 #include "appkit/connections.h"
 
 #include <algorithm>
+#include <set>
 #include <string>
 #include <tuple>
 
@@ -104,6 +105,10 @@ void readConnections(const document::Node &source,
   if (!list)
     return;
 
+  // Apple's tool keeps only the last action of an object and the last outlet
+  // of a property.
+  bool hasAction = false;
+  std::set<std::string> properties;
   document::Reader reader(*list, problems);
   for (const document::Node *child : list->getChildren()) {
     const bool action = child->getName() == "action";
@@ -115,8 +120,15 @@ void readConnections(const document::Node &source,
     connection.connector =
         action ? makeAction(entry, source, firstResponder, builder)
                : makeOutlet(entry, source, connection.label, builder);
-    if (connection.connector)
-      connections.push_back(connection);
+    if (!connection.connector)
+      continue;
+    if (action ? hasAction : !properties.insert(connection.label).second)
+      entry.refuseElement("is a second " +
+                          (action ? std::string("action")
+                                  : "outlet \"" + connection.label + "\"") +
+                          " of one object, which is not supported");
+    hasAction = hasAction || action;
+    connections.push_back(connection);
   }
 }
 
