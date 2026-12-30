@@ -175,8 +175,23 @@ std::string getRuntime(const std::string &path) {
   return old ? "10" : "";
 }
 
+// Whether the product at 'path', or one that it is in, is a storyboard.
+bool isStoryboard(const std::string &path, bool inner) {
+  return inner || util::endsWith(util::getBaseName(path), ".storyboardc");
+}
+
+// Whether the archive of a NIB has the form that the encoder gives it.
+bool checkRebuild(const Tree &tree, const std::string &path,
+                  std::string &error) {
+  if (canRebuild(tree, getRuntime(path), error))
+    return true;
+  error = "cannot be rebuilt with the class rules " + error;
+  return false;
+}
+
 void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
-                 const std::string &path, const std::string &name, Run &run) {
+                 const std::string &path, const std::string &name,
+                 bool storyboard, Run &run) {
   Comparison &comparison = run.comparison;
   Tree a, b, x, y;
   std::string error;
@@ -186,13 +201,11 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
     return;
   }
 
-  if (!canRebuild(b, getRuntime(path), error)) {
-    comparison.differences.push_back(
-        name + ": cannot be rebuilt with the class rules " + error);
+  if (!checkRebuild(b, path, error)) {
+    comparison.differences.push_back(name + ": " + error);
     return;
   }
 
-  const bool storyboard = path.find(".storyboardc") != std::string::npos;
   const bool strict = compareArchives(a, b, "").empty();
   // The reason why no tolerance of the order applies.
   std::string problem;
@@ -266,14 +279,14 @@ plist::Value normalizePlist(const plist::Value &value, const std::string &file,
 }
 
 void compareFiles(const std::string &reference, const std::string &ours,
-                  const std::string &name, Run &run) {
+                  const std::string &name, bool storyboard, Run &run) {
   util::Bytes a, b;
   if (!util::readFile(reference, a) || !util::readFile(ours, b)) {
     run.comparison.differences.push_back(name + ": cannot be read");
     return;
   }
   if (isNibArchive(a) && isNibArchive(b)) {
-    compareNibs(a, b, reference, name, run);
+    compareNibs(a, b, reference, name, storyboard, run);
     return;
   }
   if (util::endsWith(reference, ".plist")) {
@@ -291,7 +304,8 @@ void compareFiles(const std::string &reference, const std::string &ours,
 }
 
 void compareTrees(const std::string &reference, const std::string &ours,
-                  const std::string &name, Run &run) {
+                  const std::string &name, bool inStoryboard, Run &run) {
+  const bool storyboard = isStoryboard(reference, inStoryboard);
   const bool folder = util::isDirectory(reference);
   if (!util::pathExists(reference) || !util::pathExists(ours) ||
       folder != util::isDirectory(ours)) {
@@ -299,7 +313,7 @@ void compareTrees(const std::string &reference, const std::string &ours,
     return;
   }
   if (!folder) {
-    compareFiles(reference, ours, name, run);
+    compareFiles(reference, ours, name, storyboard, run);
     return;
   }
 
@@ -312,12 +326,14 @@ void compareTrees(const std::string &reference, const std::string &ours,
                                            ": additional");
   for (const std::string &entry : names)
     compareTrees(util::joinPath(reference, entry), util::joinPath(ours, entry),
-                 name + "/" + entry, run);
+                 name + "/" + entry, storyboard, run);
 }
 
 bool writeProduct(const std::string &path, const std::string &name,
+                  bool inStoryboard,
                   std::map<std::string, std::string> &uuids,
                   std::string &text) {
+  const bool storyboard = isStoryboard(path, inStoryboard);
   if (util::isDirectory(path)) {
     std::vector<std::string> entries;
     if (!util::listDirectory(path, entries))
@@ -325,8 +341,8 @@ bool writeProduct(const std::string &path, const std::string &name,
     std::sort(entries.begin(), entries.end());
     for (const std::string &entry : entries)
       if (!writeProduct(util::joinPath(path, entry),
-                        name.empty() ? entry : name + "/" + entry, uuids,
-                        text))
+                        name.empty() ? entry : name + "/" + entry, storyboard,
+                        uuids, text))
         return false;
     return true;
   }
@@ -339,9 +355,9 @@ bool writeProduct(const std::string &path, const std::string &name,
   std::string error;
   plist::Value value;
   if (isNibArchive(data)) {
-    const bool storyboard = path.find(".storyboardc") != std::string::npos;
     Sorting sorting;
-    if (!loadTree(data, tree, error))
+    // Before anything is sorted, which would hide wrong numbers.
+    if (!loadTree(data, tree, error) || !checkRebuild(tree, path, error))
       return false;
     sortConnections(tree, storyboard, sorting);
     if (!sorting.distinct || !sorting.keysFollow)
@@ -369,13 +385,14 @@ bool writeProduct(const std::string &path, const std::string &name,
 bool writeProductsText(const std::string &path, std::string &text) {
   std::map<std::string, std::string> uuids;
   text.clear();
-  return writeProduct(path, "", uuids, text);
+  return writeProduct(path, "", /*inStoryboard=*/false, uuids, text);
 }
 
 void compareProducts(const std::string &reference, const std::string &ours,
                      Comparison &comparison) {
   Run run{comparison, {}};
-  compareTrees(reference, ours, util::getBaseName(reference), run);
+  compareTrees(reference, ours, util::getBaseName(reference),
+               /*inStoryboard=*/false, run);
 }
 
 bool readList(const std::string &path,

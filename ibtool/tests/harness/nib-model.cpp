@@ -67,6 +67,8 @@ size_t follow(const NibArchive &archive, size_t object,
 }
 
 std::string getText(const NibArchive &archive, size_t object) {
+  if (object == SIZE_MAX)
+    return std::string();
   const NibArchive::Value *value = findValue(archive, object, "NS.bytes");
   return value ? util::toString(value->data) : std::string();
 }
@@ -90,13 +92,29 @@ void setItems(NibArchive &archive, size_t list,
       value.integer = items[next++];
 }
 
+// The key of a class swapper with the name of the class that it stands for,
+// or null.
+const char *getSwapperKey(const std::string &name) {
+  if (name == "NSClassSwapper")
+    return "NSOriginalClassName";
+  return name == "UIClassSwapper" ? "UIOriginalClassName" : nullptr;
+}
+
 std::string getRuleClass(const NibArchive &archive, size_t object) {
   const std::string &name = getClass(archive, object);
-  if (name == "NSClassSwapper")
-    return getText(archive, follow(archive, object, "NSOriginalClassName"));
-  if (name == "UIClassSwapper")
-    return getText(archive, follow(archive, object, "UIOriginalClassName"));
-  return name;
+  const char *const key = getSwapperKey(name);
+  return key ? getText(archive, follow(archive, object, key)) : name;
+}
+
+// Whether a class swapper refers to a string with the name of a class.
+bool hasOriginalClass(const NibArchive &archive, size_t object,
+                      const char *key) {
+  const size_t text = follow(archive, object, key);
+  if (text == SIZE_MAX || (getClass(archive, text) != "NSString" &&
+                           getClass(archive, text) != "NSMutableString"))
+    return false;
+  const NibArchive::Value *bytes = findValue(archive, text, "NS.bytes");
+  return bytes && bytes->type == NibArchive::DATA && !bytes->data.empty();
 }
 
 bool isConditional(const NibArchive &archive, size_t object,
@@ -467,6 +485,12 @@ bool load(const util::Bytes &data, size_t depth, Tree &tree,
   }
   for (size_t i = 0; i < archive.objects.size(); ++i) {
     const std::string &name = getClass(archive, i);
+    if (const char *const key = getSwapperKey(name)) {
+      if (!hasOriginalClass(archive, i, key)) {
+        error = "a " + name + " without its original class";
+        return false;
+      }
+    }
     if (name != "NSNib" && name != "UINib")
       continue;
     const size_t object = follow(

@@ -38,7 +38,7 @@ void compareProducts(const std::string &reference, const std::string &ours,
 
 // The files at 'path' as text, for the expected outputs in tests/data/. What
 // differs between runs of Apple's tool is normalized as compareProducts()
-// tolerates it. False if a file cannot be read.
+// tolerates it. False if a file cannot be read or a NIB cannot be rebuilt.
 bool writeProductsText(const std::string &path, std::string &text);
 
 // The rows of a list of pairs: "<reference> TAB <ours>". False for a file that
