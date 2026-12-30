@@ -111,6 +111,7 @@ Only the tools that need `https` use this module, because it links `libssl` or d
 | `verify/` | Checks signatures, and selects the architectures and the CodeDirectory to show |
 | `bundle/` | Reads the layout of apps and frameworks, and checks their signature with all resources and nested code |
 | `distribution/` | Checks software for macOS against Apple's rules for Developer ID and notarization, and returns the findings |
+| `dmg/` | Reads the trailer of a UDIF disk image and the signature that it names |
 | `ticket/` | Reads the tickets of Apple's notary service and checks their signature |
 
 The signing process and the options are in the tool `codesign`.
@@ -252,7 +253,7 @@ The [coding style](../../CODING_STYLE.md#layers-and-includes) has the complete r
 - `base`: the directories `platform`, `plist`, `json`, `xml`, `http` and `util` form the lowest layer.  
   `macho`, `hmap` and `udif` can use them. `xml` only uses `util`.
 - `tls`: only uses `platform`, `http` and `util`.
-- `codesign`: `requirements` can use `blob`, `signature` can use both, `verify` can use these three, `bundle` can use all of these, and `distribution` also `bundle`. `ticket` uses none of them.
+- `codesign`: `requirements` can use `blob`, `signature` can use both, `dmg` can use these three, `verify` can use these four, `bundle` can use all of these, and `distribution` also `bundle`. `ticket` uses none of them.
 - `formats`: `archive` can use `compress`. `image` can use both. `extract` can use `compress` and `archive`. `package` (installer packages) can use `compress` and `archive`, and they do not use it.
 
 Only one place includes the headers of an external library:

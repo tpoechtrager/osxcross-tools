@@ -20,7 +20,7 @@
 | `src/verify/` | Checking disk images. |
 | `src/display/` | The output of `codesign -d`. |
 | `src/bundle/` | Signing bundles: `_CodeSignature/CodeResources`, nested code and replacing the files. |
-| `src/dmg/` | The trailer of disk images (UDIF), the header of encrypted images and the place of their signature. |
+| `src/dmg/` | The header of encrypted images and writing the signature of a disk image. |
 | `src/identity/` | Which files are searched for an identity, passwords and signing with an identity. |
 | `src/policy/` | The names of flags and hash types. |
 

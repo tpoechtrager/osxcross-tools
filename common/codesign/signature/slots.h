@@ -39,6 +39,8 @@ constexpr uint32_t SlotAlternateCodeDirectories = 0x1000;
 constexpr uint32_t AlternateCodeDirectoryLimit = 5;
 constexpr uint32_t SlotSignature = 0x10000;
 constexpr uint32_t SlotIdentification = 0x10001;
+// The ticket of the notary service in the signature of a disk image.
+constexpr uint32_t SlotTicket = 0x10002;
 
 } // namespace signature
 

@@ -256,7 +256,8 @@ report "files without a license header" "${missing%$'\n'}"
 # not include them. crypto/ includes only itself
 # and the base. codesign/ includes itself, crypto/ and the base. In it, blob/
 # includes only itself and the base, requirements/ also blob/, signature/
-# both, verify/ all three, bundle/ all four, and distribution/ all five.
+# both, dmg/ and verify/ all three (verify/ also dmg/), bundle/ all four, and
+# distribution/ all five.
 # ticket/ stands alone. tls/ includes only itself and the base.
 # formats/ may include crypto/, and in it compress uses nothing of the other
 # directories, archive may use compress, image both, and package compress and
@@ -296,8 +297,10 @@ check_layer codesign/requirements \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements)"
 check_layer codesign/signature \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature)"
+check_layer codesign/dmg \
+  "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|dmg)"
 check_layer codesign/verify \
-  "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify)"
+  "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|dmg|verify)"
 check_layer codesign/bundle \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify|bundle)"
 check_layer codesign/distribution \
@@ -338,6 +341,8 @@ check_layer tests/formats/compress \
 check_layer tests/formats/archive \
   "$BASE|$CRYPTO|common/formats/(compress|archive)|$TESTS"
 check_layer tests/codesign/blob "$BASE|$CRYPTO|common/codesign/blob|$TESTS"
+check_layer tests/codesign/dmg \
+  "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|dmg)|$TESTS"
 check_layer tests/codesign/requirements \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements)|$TESTS"
 check_layer tests/codesign/signature \

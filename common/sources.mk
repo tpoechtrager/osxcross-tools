@@ -160,6 +160,7 @@ MODULE_SRCS_codesign = \
   codesign/distribution/code.cpp \
   codesign/distribution/entitlements.cpp \
   codesign/distribution/report.cpp \
+  codesign/dmg/image.cpp \
   codesign/profile/check.cpp \
   codesign/profile/match.cpp \
   codesign/profile/profile.cpp \
@@ -178,6 +179,7 @@ MODULE_SRCS_codesign = \
   codesign/verify/arch.cpp \
   codesign/verify/cms.cpp \
   codesign/verify/directory.cpp \
+  codesign/verify/disk-image.cpp \
   codesign/verify/macho.cpp \
   codesign/verify/requirement.cpp \
   codesign/verify/signature.cpp
