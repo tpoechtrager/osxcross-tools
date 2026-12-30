@@ -20,7 +20,7 @@ jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
 if command -v gmake >/dev/null 2>&1; then gnuMake=gmake; else gnuMake=make; fi
 
 tools="codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil"
-tools="$tools pkgbuild productbuild csreq notarytool hdiutil actool plutil"
+tools="$tools pkgbuild productbuild csreq notarytool stapler hdiutil actool plutil"
 tools="$tools PlistBuddy ditto"
 toolCount=$(set -- $tools && echo $#)
 

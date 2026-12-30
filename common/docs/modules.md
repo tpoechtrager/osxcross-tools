@@ -112,7 +112,7 @@ Only the tools that need `https` use this module, because it links `libssl` or d
 | `bundle/` | Reads the layout of apps and frameworks, and checks their signature with all resources and nested code |
 | `distribution/` | Checks software for macOS against Apple's rules for Developer ID and notarization, and returns the findings |
 | `dmg/` | Reads the trailer of a UDIF disk image and the signature that it names |
-| `ticket/` | Reads the tickets of Apple's notary service and checks their signature |
+| `ticket/` | Reads the tickets of Apple's notary service and checks their signature. `verify/notarization.h` checks which code a ticket names |
 
 The signing process and the options are in the tool `codesign`.
 
@@ -133,7 +133,7 @@ The signing process and the options are in the tool `codesign`.
 | `bom.h` | Writes the Bom files of installer packages (`writeBom`) |
 | `bom-reader.h` | Reads them, for `lsbom` (`BomReader`) |
 | `bom-store.h` | The container of Bom files and compiled asset catalogs: blocks, variables and trees (`BomStoreWriter`, `BomStoreReader`) |
-| `xar-ticket.h` | Finds the ticket of Apple's notary service at the end of a package |
+| `xar-ticket.h` | Finds and writes the ticket of Apple's notary service at the end of a package |
 | `pkg.h` | Finds the payloads of an installer package and reads their cpio archives |
 | `cpio.h`, `gzip-cpio.h`, `stream-cpio.h`, `cpio-links.h` | cpio archives, also compressed ones, and their hard links |
 | `pbzx.h`, `aar.h`, `macbinary.h` | pbzx (reads and writes), Apple Archive and MacBinary |

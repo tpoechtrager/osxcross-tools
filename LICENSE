@@ -1,6 +1,6 @@
 The tools (actool, codesign, csreq, ditto, hdiutil, notarytool, pkgbuild, pkgutil,
-PlistBuddy, plutil, productbuild, productsign, xc-project-build, xc-sdk-gen,
-xc-unpack), test-framework and common are under
+PlistBuddy, plutil, productbuild, productsign, stapler, xc-project-build,
+xc-sdk-gen, xc-unpack), test-framework and common are under
 the GNU General Public License version 2 only (GPL-2.0-only), with an exception that allows
 linking with OpenSSL and LibreSSL. See the COPYING file in each directory.
 

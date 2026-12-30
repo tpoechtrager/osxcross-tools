@@ -37,10 +37,12 @@ On macOS, it can also use Xcode's toolchain.
 | [PlistBuddy](PlistBuddy/README.md) | Reads and edits entries of property lists. |
 | [ditto](ditto/README.md) | Copies files and trees, creates and extracts CPIO and PKZip archives. |
 | [notarytool](notarytool/README.md) | Finds what Apple's notary service would refuse, and submits software to it. |
+| [stapler](stapler/README.md) | Attaches the ticket of Apple's notary service to apps, disk images and packages. |
 | [macho-run](macho-run/README.md) | Runs command-line programs for macOS, iOS and other Apple platforms on Linux. |
 
-`codesign`, `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `pkgutil`, `csreq`, `actool`, `plutil`,  
-`PlistBuddy` and `ditto` have the options of Apple's tools; `ditto` does not have all of them.  
+`codesign`, `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `pkgutil`, `csreq`, `stapler`, `actool`,  
+`plutil`, `PlistBuddy` and `ditto` have the options of Apple's tools; `ditto` does not have all of them,  
+and `stapler` does not fetch tickets.  
 `xc-project-build` has the same options as `xcodebuild`.
 
 ## Building
@@ -109,6 +111,7 @@ All libraries are optional:
 - [Make a disk image](hdiutil/README.md#making-an-image)
 - [Make a signed installer of a program](productbuild/README.md#from-a-program-to-a-signed-installer)
 - [Sign an installer package](productsign/README.md#signing-a-package)
+- [Attach a notary ticket](stapler/README.md#stapling-and-validating)
 - [Compile and run a small macOS program](macho-run/README.md#compiling-a-first-test)
 
 ## Development

@@ -1,6 +1,6 @@
 # Builds codesign, xc-project-build, xc-sdk-gen, xc-unpack, productsign, pkgutil,
-# pkgbuild, productbuild, csreq, notarytool, hdiutil, actool, plutil, PlistBuddy
-# and ditto.
+# pkgbuild, productbuild, csreq, notarytool, stapler, hdiutil, actool, plutil,
+# PlistBuddy and ditto.
 #
 #   make                  builds all of them
 #   make install          installs them into $(DESTDIR)$(PREFIX)/bin
@@ -21,8 +21,8 @@
 # Makefile.
 
 TOOLS = codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil \
-        pkgbuild productbuild csreq notarytool hdiutil actool plutil PlistBuddy \
-        $(if $(FOR_WINDOWS),,ditto)
+        pkgbuild productbuild csreq notarytool stapler hdiutil actool plutil \
+        PlistBuddy $(if $(FOR_WINDOWS),,ditto)
 
 # The libraries of common/ are built once, with the flags of the tools, before
 # the tools start, so that make -j does not build them in several places. The
@@ -105,6 +105,7 @@ check:
 	$(MAKE) -C productbuild check
 	$(MAKE) -C csreq check
 	$(MAKE) -C notarytool check
+	$(MAKE) -C stapler check
 	$(MAKE) -C hdiutil check
 	$(MAKE) -C actool check
 	$(MAKE) -C plutil check
@@ -130,6 +131,7 @@ clean:
 	$(MAKE) -C productbuild clean
 	$(MAKE) -C csreq clean
 	$(MAKE) -C notarytool clean
+	$(MAKE) -C stapler clean
 	$(MAKE) -C hdiutil clean
 	$(MAKE) -C actool clean
 	$(MAKE) -C plutil clean
