@@ -174,8 +174,11 @@ bool compile(const document::Document &document, const target::Target &target,
     readXib(document, problems, contents);
   }
 
-  const nib::Pass pass = {document, head,     target,       rules,
-                          Elements, ElementCount, problems};
+  const nib::Pass pass = {document,     head,
+                          target,       rules,
+                          resources::NIB_APPKIT,
+                          Elements,     ElementCount,
+                          problems};
   nib::Builder builder(pass, contents.part);
   for (const document::Node *root : contents.part.roots)
     builder.compile(*root);

@@ -51,6 +51,48 @@ TEST("equal results give one file, different ones a folder") {
   CHECK_EQ(folders[0].files[1].path, "keyedobjects-101400.nib");
 }
 
+TEST("the files of an iOS NIB are named after the systems") {
+  std::vector<output::Compiled> results = {makeCompiled(12, 0, "a"),
+                                           makeCompiled(12, 3, "a"),
+                                           makeCompiled(13, 0, "b"),
+                                           makeCompiled(14, 0, "c")};
+  for (output::Compiled &compiled : results)
+    compiled.platform = target::IOS;
+  output::removeRepeated(results);
+  std::vector<util::Publisher::File> files;
+  std::vector<util::Publisher::Folder> folders;
+  output::addXib("/o/x.nib", results, files, folders);
+  REQUIRE(folders.size() == 1);
+  REQUIRE(folders[0].files.size() == 3);
+  CHECK_EQ(folders[0].files[0].path, "runtime.nib");
+  CHECK_EQ(folders[0].files[1].path, "objects-13.0+.nib");
+  CHECK_EQ(folders[0].files[2].path, "objects-14.0+.nib");
+}
+
+TEST("names of NIBs are checked as a set") {
+  const auto check = [](const std::vector<std::string> &names,
+                        const std::vector<std::string> &later) {
+    std::vector<output::Compiled> results(2);
+    for (const std::string &name : names)
+      results[0].result.nibs.push_back(nib::Nib{name, util::Bytes()});
+    for (const std::string &name : later)
+      results[1].result.nibs.push_back(nib::Nib{name, util::Bytes()});
+    std::string error;
+    return output::checkNames(results, error);
+  };
+  CHECK(check({"a", "b"}, {"b", "a"}));
+  CHECK(!check({"a", "A"}, {"a", "A"}));
+  CHECK(!check({"a", "a"}, {"a", "a"}));
+  CHECK(!check({"a/b"}, {"a/b"}));
+  CHECK(!check({"a\\b"}, {"a\\b"}));
+  CHECK(!check({std::string("a\0b", 3)}, {std::string("a\0b", 3)}));
+  CHECK(!check({".a"}, {".a"}));
+  CHECK(!check({""}, {""}));
+  CHECK(!check({"\xc3\xa9"}, {"\xc3\xa9"}));
+  CHECK(!check({"a"}, {"b"}));
+  CHECK(!check({"a"}, {"a", "b"}));
+}
+
 TEST("names of files from outside") {
   CHECK(output::isFileName("de"));
   CHECK(!output::isFileName(""));

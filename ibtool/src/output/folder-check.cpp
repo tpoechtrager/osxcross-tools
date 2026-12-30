@@ -32,7 +32,8 @@ bool hasStoryboardInfo(const std::string &path) {
   return util::readRegularFile(util::joinPath(path, "Info.plist"), data,
                                MaxInfoSize, false) &&
          plist::parse(util::toString(data), info) &&
-         info["NSStoryboardVersion"].type == plist::Value::INTEGER;
+         (info["NSStoryboardVersion"].type == plist::Value::INTEGER ||
+          info["UIStoryboardVersion"].type == plist::Value::INTEGER);
 }
 
 // Whether all in the folder is what ibtool writes; 'inner' for a folder

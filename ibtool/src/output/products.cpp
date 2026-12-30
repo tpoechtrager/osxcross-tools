@@ -14,9 +14,12 @@
 #include "output/products.h"
 
 #include <algorithm>
+#include <set>
 
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
+#include "output/names.h"
 
 namespace output {
 
@@ -32,7 +35,14 @@ bool isSame(const nib::Result &a, const nib::Result &b) {
   return true;
 }
 
-std::string getVersionedName(const target::Version &runtime) {
+// The name of the file for a system in the folder of a NIB; 'first' for the
+// deployment target.
+std::string getVersionedName(const Compiled &compiled, bool first) {
+  const target::Version &runtime = compiled.runtime;
+  if (compiled.platform == target::IOS)
+    return first ? "runtime.nib"
+                 : "objects-" + std::to_string(runtime.major) + "." +
+                       std::to_string(runtime.minor) + "+.nib";
   // The number of the first file is at least that of macOS 10.13.
   const int number = std::max(
       101300,
@@ -48,6 +58,40 @@ void removeRepeated(std::vector<Compiled> &results) {
     if (kept.empty() || !isSame(kept.back().result, compiled.result))
       kept.push_back(std::move(compiled));
   results.swap(kept);
+}
+
+bool checkNames(const std::vector<Compiled> &results, std::string &error) {
+  std::set<std::string> first;
+  for (const Compiled &compiled : results) {
+    std::set<std::string> names, folded;
+    for (const nib::Nib &nib : compiled.result.nibs) {
+      // Names come from ids of the document, which are ASCII; how a file
+      // system folds others is not known.
+      std::string lower = nib.name;
+      for (char &c : lower) {
+        if (static_cast<unsigned char>(c) >= 0x80) {
+          error = "the name \"" + util::clean(nib.name) +
+                  "\" of a NIB is not supported";
+          return false;
+        }
+        if (c >= 'A' && c <= 'Z')
+          c = static_cast<char>(c - 'A' + 'a');
+      }
+      if (!isFileName(nib.name) || !folded.insert(lower).second) {
+        error = "the name \"" + util::clean(nib.name) +
+                "\" of a NIB is not supported or used twice";
+        return false;
+      }
+      names.insert(nib.name);
+    }
+    if (&compiled == &results.front()) {
+      first = names;
+    } else if (names != first) {
+      error = "the NIBs of the systems have different names";
+      return false;
+    }
+  }
+  return true;
 }
 
 size_t getSize(const std::vector<Compiled> &results) {
@@ -69,7 +113,8 @@ void addXib(const std::string &path, const std::vector<Compiled> &results,
   util::Publisher::Folder folder{path, {}};
   for (const Compiled &compiled : results)
     folder.files.push_back(util::Publisher::File{
-        getVersionedName(compiled.runtime), compiled.result.nibs[0].data});
+        getVersionedName(compiled, &compiled == &results.front()),
+        compiled.result.nibs[0].data});
   folders.push_back(folder);
 }
 
@@ -83,7 +128,8 @@ makeStoryboard(const std::string &path, const std::vector<Compiled> &results) {
     for (const nib::Nib &nib : compiled.result.nibs) {
       std::string name = nib.name + ".nib";
       if (results.size() > 1)
-        name = util::joinPath(name, getVersionedName(compiled.runtime));
+        name = util::joinPath(
+            name, getVersionedName(compiled, &compiled == &results.front()));
       folder.files.push_back(util::Publisher::File{name, nib.data});
     }
   }

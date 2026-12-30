@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "common/base/util/bytes.h"
+#include "common/formats/resources/nib-encoder.h"
 #include "common/formats/resources/object-graph.h"
 #include "document/document.h"
 #include "document/head.h"
@@ -42,7 +43,8 @@ struct Pass {
   const document::Document &document;
   const document::Head &head;
   const target::Target &target;
-  const resources::ClassRules &rules;
+  const resources::ClassRules &rules; // of the platform
+  resources::NibVariant variant;
   const Element *elements;
   size_t elementCount;
   document::Problems &problems;

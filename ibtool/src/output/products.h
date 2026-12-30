@@ -26,12 +26,20 @@
 namespace output {
 
 struct Compiled {
+  Compiled() : platform(target::MACOS) {}
+
+  target::Platform platform;
   target::Version runtime;
   nib::Result result;
 };
 
 // Drops each result that equals the one before it.
 void removeRepeated(std::vector<Compiled> &results);
+
+// Whether the NIBs of a storyboard can be files: each name is one, no two
+// differ only in case, and every system has the same ones. False with the
+// reason.
+bool checkNames(const std::vector<Compiled> &results, std::string &error);
 
 // The size of all NIBs.
 size_t getSize(const std::vector<Compiled> &results);

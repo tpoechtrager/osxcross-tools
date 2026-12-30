@@ -160,6 +160,7 @@ bool compileAll(document::Document &document, target::Target &target,
     target.runtime = runtime;
     document.beginPass();
     output::Compiled compiled;
+    compiled.platform = target.platform;
     compiled.runtime = runtime;
     if (appkit::compile(document, target, compiled.result, problems))
       document.reportUnread(problems);
@@ -275,6 +276,11 @@ void compileDocument(const Options &options, Messages &messages) {
   std::vector<output::Compiled> results;
   if (!compileAll(document, target, results, messages))
     return;
+  std::string error;
+  if (head.storyboard && !output::checkNames(results, error)) {
+    messages.addError(input, util::toSentence(error));
+    return;
+  }
   if (output::getSize(results) > output::MaxOutputSize) {
     messages.addError(input, "The output is too large.");
     return;

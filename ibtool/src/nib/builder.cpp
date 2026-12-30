@@ -15,8 +15,6 @@
 
 #include <algorithm>
 
-#include "common/formats/resources/nib-encoder.h"
-
 namespace nib {
 
 resources::Object *makePlain(document::Reader &reader, const Element &element,
@@ -105,7 +103,7 @@ bool Builder::finish(const resources::Object &root, util::Bytes &data) {
     return false;
 
   std::string error;
-  if (!resources::encodeNib(graph, root, resources::NIB_APPKIT, data, error)) {
+  if (!resources::encodeNib(graph, root, pass.variant, data, error)) {
     pass.problems.add("Internal error: " + error + ".");
     return false;
   }

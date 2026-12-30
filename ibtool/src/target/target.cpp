@@ -45,10 +45,14 @@ bool parseVersion(const std::string &text, Version &version) {
 
 std::vector<Version> getRuntimes(const Target &target) {
   std::vector<Version> runtimes(1, target.deployment);
-  if (target.platform == MACOS)
-    for (const Version &later : {Version(10, 14), Version(11, 0)})
-      if (target.deployment < later)
-        runtimes.push_back(later);
+  const std::vector<Version> changes =
+      target.platform == MACOS
+          ? std::vector<Version>{Version(10, 14), Version(11, 0)}
+          : std::vector<Version>{Version(12, 3), Version(13, 0),
+                                 Version(14, 0)};
+  for (const Version &later : changes)
+    if (target.deployment < later)
+      runtimes.push_back(later);
   return runtimes;
 }
 
