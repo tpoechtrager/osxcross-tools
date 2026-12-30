@@ -39,7 +39,7 @@ FOR_WINDOWS := $(findstring mingw,$(TARGET_MACHINE))
 FOR_MACOS := $(findstring apple,$(TARGET_MACHINE))
 # Only the tools that use https need TLS, which may be downloaded.
 TLS_GOALS = all codesign notarytool productsign pkgbuild productbuild \
-  common-lib install check
+  stapler common-lib install check
 COMMON_MODULES = formats resources codesign \
   $(if $(or $(if $(MAKECMDGOALS),,1),$(filter $(TLS_GOALS),$(MAKECMDGOALS))),tls)
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
