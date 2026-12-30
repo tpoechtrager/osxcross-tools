@@ -197,6 +197,7 @@ For the images that catalogs are made of:
 | Header | Contents |
 |---|---|
 | `create.h` | An image of source folders or of an empty volume (`create()`) |
+| `convert.h` | The disk of a UDIF image or raw disk written again (`convert()`) |
 | `collector.h` | What source folders and files put into a volume |
 | `collected-file.h` | Reads a file of a source, which must not change meanwhile |
 | `attribute-source.h` | Reads large extended attributes when they are written |

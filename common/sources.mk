@@ -70,6 +70,7 @@ MODULE_SRCS_formats = \
   formats/diskimage/attribute-source.cpp \
   formats/diskimage/collected-file.cpp \
   formats/diskimage/collector.cpp \
+  formats/diskimage/convert.cpp \
   formats/diskimage/create.cpp \
   formats/diskimage/image-output.cpp \
   formats/extract/cpio-extraction.cpp \

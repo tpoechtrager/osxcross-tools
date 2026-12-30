@@ -14,8 +14,8 @@
 #ifndef OSXCROSS_HDIUTIL_CONVERT_CONVERT_H
 #define OSXCROSS_HDIUTIL_CONVERT_CONVERT_H
 
-// hdiutil convert: writes the disk of a UDIF image or of a raw disk image in
-// another format. The sectors are copied as they are.
+// hdiutil convert: the options, the warnings and what is printed;
+// diskimage::convert() writes the image.
 
 #include <cstdint>
 #include <ostream>
