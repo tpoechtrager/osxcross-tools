@@ -17,92 +17,28 @@
 
 namespace storyboard {
 
-namespace {
-
-// The First Responder is not archived; connections to it have no target.
-void readFirstResponder(const document::Node &node,
-                        document::Problems &problems) {
-  document::Reader reader(node, problems);
-  if (reader.text("customClass", "") != "NSResponder")
-    reader.refuse("customClass");
-  if (reader.text("sceneMemberID", "") != "firstResponder")
-    reader.refuse("sceneMemberID");
-}
-
-bool isFirstResponder(const document::Node &node,
-                      document::Problems &problems) {
-  document::Reader reader(node, problems);
-  return reader.has("sceneMemberID");
-}
-
-void readObjects(const document::Node &node, document::Problems &problems,
-                 Scene &scene) {
-  document::Reader objects(node, problems);
-  for (const document::Node *child : node.getChildren()) {
-    if (child->getName() == "application") {
-      if (!scene.objects.empty())
-        problems.add(*child, "<application> has to be the first object.");
-      scene.application = child;
-      scene.objects.push_back(child);
-    } else if (child->getName() == "customObject" &&
-               isFirstResponder(*child, problems)) {
-      if (scene.firstResponder)
-        problems.add(*child, "The scene has two First Responders.");
-      scene.firstResponder = child;
-      readFirstResponder(*child, problems);
-    } else if (child->getName() == "customObject" ||
-               child->getName() == "menu") {
-      // Menus of the scene, such as those of status items.
-      scene.objects.push_back(child);
-    } else {
-      document::Reader reader(*child, problems);
-      reader.refuseElement("is not supported in a scene");
-    }
-  }
-}
-
-} // unnamed namespace
-
-bool readScene(const document::Document &document,
-               document::Problems &problems, Scene &scene) {
+bool readScenes(const document::Document &document,
+                document::Problems &problems, std::vector<Scene> &scenes) {
   document::Reader root(document.getRoot(), problems);
-  const document::Node *scenes = root.child("scenes", "");
-  if (!scenes) {
+  const document::Node *list = root.child("scenes", "");
+  if (!list) {
     problems.add("The storyboard has no scenes.");
     return false;
   }
 
-  document::Reader list(*scenes, problems);
-  size_t count = 0;
-  for (const document::Node *child : scenes->getChildren()) {
+  document::Reader reader(*list, problems);
+  for (const document::Node *child : list->getChildren()) {
     if (child->getName() != "scene")
       continue;
-    if (++count > 1) {
-      problems.add(*child, "Only storyboards with one scene, that of the "
-                           "application, are supported.");
-      return false;
+    Scene scene{child, {}};
+    document::Reader entry(*child, problems);
+    if (const document::Node *objects = entry.child("objects", "")) {
+      document::Reader all(*objects, problems);
+      scene.objects = objects->getChildren();
     }
-    document::Reader reader(*child, problems);
-    if (const document::Node *objects = reader.child("objects", ""))
-      readObjects(*objects, problems, scene);
-  }
-
-  if (!scene.application || !scene.firstResponder) {
-    problems.add("Only storyboards whose scene has an application and a "
-                 "First Responder are supported.");
-    return false;
+    scenes.push_back(scene);
   }
   return true;
-}
-
-plist::Value makeInfo() {
-  plist::Value nibs = plist::makeDict();
-  nibs.set(MainMenuName, plist::makeString(MainMenuName));
-  plist::Value info = plist::makeDict();
-  info.set("NSStoryboardMainMenu", plist::makeString(MainMenuName));
-  info.set("NSViewControllerIdentifiersToNibNames", nibs);
-  info.set("NSStoryboardVersion", plist::makeInteger(1));
-  return info;
 }
 
 } // namespace storyboard

@@ -7,6 +7,7 @@ LIB_SRCS = \
   appkit/menus.cpp \
   appkit/object-data.cpp \
   appkit/objects.cpp \
+  appkit/scene.cpp \
   document/design-names.cpp \
   document/document.cpp \
   document/head.cpp \

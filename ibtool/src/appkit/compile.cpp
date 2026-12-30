@@ -20,10 +20,10 @@
 #include "appkit/connections.h"
 #include "appkit/elements.h"
 #include "appkit/object-data.h"
+#include "appkit/scene.h"
 #include "document/head.h"
 #include "document/reader.h"
 #include "nib/class-rules.h"
-#include "storyboard/scene.h"
 
 namespace appkit {
 
@@ -35,7 +35,7 @@ struct Contents {
 
   nib::Part part;
   const document::Node *firstResponder;
-  storyboard::Scene scene; // of a storyboard
+  Scene scene; // of a storyboard
 };
 
 void readXib(const document::Document &document, document::Problems &problems,
@@ -166,7 +166,7 @@ bool compile(const document::Document &document, const target::Target &target,
 
   Contents contents;
   if (head.storyboard) {
-    if (!storyboard::readScene(document, problems, contents.scene))
+    if (!readScene(document, problems, contents.scene))
       return false;
     contents.part.roots = contents.scene.objects;
     contents.firstResponder = contents.scene.firstResponder;
@@ -197,8 +197,8 @@ bool compile(const document::Document &document, const target::Target &target,
     return false;
 
   if (head.storyboard) {
-    result.nibs.push_back(nib::Nib{storyboard::MainMenuName, std::move(bytes)});
-    result.info = storyboard::makeInfo();
+    result.nibs.push_back(nib::Nib{MainMenuName, std::move(bytes)});
+    result.info = makeStoryboardInfo();
   } else {
     result.nibs.push_back(nib::Nib{std::string(), std::move(bytes)});
   }

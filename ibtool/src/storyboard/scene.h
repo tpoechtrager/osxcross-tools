@@ -14,35 +14,26 @@
 #ifndef OSXCROSS_IBTOOL_STORYBOARD_SCENE_H
 #define OSXCROSS_IBTOOL_STORYBOARD_SCENE_H
 
-// The scene of a macOS storyboard with the main menu, which is all that can
-// be compiled: an application, custom objects, menus and the First Responder.
+// The scenes of a storyboard and their objects. What a scene may have is up
+// to the platform.
 
 #include <vector>
 
-#include "common/base/plist/plist.h"
 #include "document/document.h"
 #include "document/problems.h"
 
 namespace storyboard {
 
-// The name of the NIB with the application and the main menu.
-const char *const MainMenuName = "MainMenu";
-
 struct Scene {
-  Scene() : application(nullptr), firstResponder(nullptr) {}
-
-  // The application first, then the custom objects and menus, in the order
-  // of the document.
+  const document::Node *node;
+  // The children of <objects>, in the order of the document. They count as
+  // read only when somebody reads them.
   std::vector<const document::Node *> objects;
-  const document::Node *application;
-  const document::Node *firstResponder;
 };
 
-bool readScene(const document::Document &document,
-               document::Problems &problems, Scene &scene);
-
-// The Info.plist of a storyboard with only the main menu.
-plist::Value makeInfo();
+// False without <scenes>.
+bool readScenes(const document::Document &document,
+                document::Problems &problems, std::vector<Scene> &scenes);
 
 } // namespace storyboard
 
