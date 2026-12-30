@@ -28,14 +28,22 @@ using resources::Object;
 
 namespace {
 
-const resources::ClassRules &getRules() {
+// Only the archives of UIKit have a trailer.
+bool isUIKit(const NibArchive &archive) { return !archive.trailer.empty(); }
+
+const resources::ClassRules &getRules(const NibArchive &archive) {
   // Without rules, nothing can be rebuilt, which the tests would see.
-  static resources::ClassRules rules;
+  static resources::ClassRules appKit, uiKit;
   std::string error;
-  if (!rules.find("NSObject"))
-    rules.parse(nib::AppKitClassRules, nib::AppKitClassRuleCount, error);
-  return rules;
+  if (!appKit.find("NSObject"))
+    appKit.parse(nib::AppKitClassRules, nib::AppKitClassRuleCount, error);
+  if (!uiKit.find("NSObject"))
+    uiKit.parse(nib::UIKitClassRules, nib::UIKitClassRuleCount, error);
+  return isUIKit(archive) ? uiKit : appKit;
 }
+
+// The class whose rules an object follows.
+std::string getRuleClass(const NibArchive &archive, size_t object);
 
 const std::string &getClass(const NibArchive &archive, size_t object) {
   return archive.classes[archive.objects[object].classIndex].name;
@@ -82,20 +90,23 @@ void setItems(NibArchive &archive, size_t list,
       value.integer = items[next++];
 }
 
+std::string getRuleClass(const NibArchive &archive, size_t object) {
+  const std::string &name = getClass(archive, object);
+  if (name == "NSClassSwapper")
+    return getText(archive, follow(archive, object, "NSOriginalClassName"));
+  if (name == "UIClassSwapper")
+    return getText(archive, follow(archive, object, "UIOriginalClassName"));
+  return name;
+}
+
 bool isConditional(const NibArchive &archive, size_t object,
                    const std::string &key) {
-  std::string name = getClass(archive, object);
-  if (name == "NSClassSwapper")
-    name = getText(archive,
-                   follow(archive, object, "NSOriginalClassName"));
-  if (const resources::ClassRule *rule = getRules().find(name)) {
+  if (const resources::ClassRule *rule =
+          getRules(archive).find(getRuleClass(archive, object)))
     for (const resources::KeyRule &entry : rule->keys)
       if (entry.name == key)
         return entry.conditional;
-    return false;
-  }
-  // The only one of UIKit, whose rules ibtool does not have yet.
-  return name == "UINavigationItem" && key == "UINavigationBar";
+  return false;
 }
 
 bool isList(const std::string &name) {
@@ -113,7 +124,7 @@ class Rebuilder {
 public:
   Rebuilder(const Tree &tree, const std::string &runtime)
       : tree(tree), archive(tree.archive), runtime(runtime),
-        graph(getRules()), made(archive.objects.size(), nullptr),
+        graph(getRules(tree.archive)), made(archive.objects.size(), nullptr),
         skipped(archive.objects.size()) {}
 
   bool run(util::Bytes &data, std::string &error) {
@@ -129,8 +140,10 @@ public:
     for (const size_t index : reached)
       if (!fill(index, error))
         return false;
-    return resources::encodeNib(graph, *made[0], resources::NIB_APPKIT, data,
-                                error);
+    return resources::encodeNib(graph, *made[0],
+                                isUIKit(archive) ? resources::NIB_UIKIT
+                                                 : resources::NIB_APPKIT,
+                                data, error);
   }
 
 private:
@@ -156,10 +169,7 @@ private:
                                      : graph.real(first->number);
       skipped[index] = key;
     } else {
-      std::string rule = name;
-      if (name == "NSClassSwapper")
-        rule = getText(archive,
-                       follow(archive, index, "NSOriginalClassName"));
+      std::string rule = getRuleClass(archive, index);
       if (!runtime.empty() &&
           (rule == "NSTableView" || rule == "NSOutlineView"))
         rule += "@10";

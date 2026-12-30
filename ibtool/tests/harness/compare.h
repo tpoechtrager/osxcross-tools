@@ -28,8 +28,6 @@ struct Comparison {
   std::vector<std::string> differences; // the first ones of each file
   // How often each tolerance was needed, by its name.
   std::map<std::string, size_t> tolerated;
-  // NIBs of UIKit, for which there are no class rules to rebuild them with.
-  size_t notRebuilt = 0;
 
   bool same() const { return differences.empty(); }
 };

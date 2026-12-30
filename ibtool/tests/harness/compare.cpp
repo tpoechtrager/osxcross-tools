@@ -186,9 +186,7 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
     return;
   }
 
-  if (!b.archive.trailer.empty()) {
-    ++comparison.notRebuilt;
-  } else if (!canRebuild(b, getRuntime(path), error)) {
+  if (!canRebuild(b, getRuntime(path), error)) {
     comparison.differences.push_back(
         name + ": cannot be rebuilt with the class rules " + error);
     return;

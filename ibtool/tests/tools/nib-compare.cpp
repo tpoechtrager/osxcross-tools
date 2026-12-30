@@ -40,7 +40,6 @@ int compare(const std::string &reference, const std::string &ours,
     std::cout << "  " << difference << "\n";
   for (const auto &entry : comparison.tolerated)
     total.tolerated[entry.first] += entry.second;
-  total.notRebuilt += comparison.notRebuilt;
   return comparison.same() ? 0 : 1;
 }
 
@@ -66,7 +65,5 @@ int main(int argc, char **argv) {
   }
   for (const auto &entry : total.tolerated)
     std::cout << "tolerance " << entry.first << ": " << entry.second << "\n";
-  if (total.notRebuilt)
-    std::cout << "not rebuilt (UIKit): " << total.notRebuilt << "\n";
   return status;
 }

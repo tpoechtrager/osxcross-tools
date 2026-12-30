@@ -27,26 +27,58 @@ using resources::NibArchive;
 
 namespace {
 
-// An archive of UIKit, which is not rebuilt with class rules: a root with
-// two objects, one of them with a list.
+// An archive of UIKit that its class rules rebuild: a root with a list of two
+// views and a constraint.
 NibArchive makeArchive() {
+  resources::ClassRules rules;
+  std::string error;
+  REQUIRE(rules.parse(nib::UIKitClassRules, nib::UIKitClassRuleCount, error));
+  resources::Graph graph(rules, 1000);
+  resources::Object *views[2];
+  for (int i = 0; i < 2; ++i) {
+    views[i] = graph.make("UIView", "UIView");
+    views[i]->setInteger("UIViewSemanticContentAttribute", i + 1);
+  }
+  views[0]->setData("UIBounds", util::toBytes("{{1, 2}, {3, 4}}"));
+  resources::Object *constraint =
+      graph.make("NSLayoutConstraint", "NSLayoutConstraint");
+  constraint->setObject("NSFirstItem", views[0]);
+  constraint->setNumber("NSMultiplier", 0);
+  resources::Object *top = graph.list("NSArray");
+  top->append(views[0]);
+  top->append(views[1]);
+  resources::Object *root = graph.make("NSObject", "NSObject");
+  root->setObject("UINibTopLevelObjectsKey", top);
+  root->setObject("UINibObjectsKey", constraint);
+  util::Bytes data;
+  REQUIRE(resources::encodeNib(graph, *root, resources::NIB_UIKIT, data,
+                               error));
   NibArchive archive;
-  archive.classes = {{"NSObject", {}}, {"NSArray", {}}, {"UIView", {}}};
-  archive.keys = {"a", "b", "UINibEncoderEmptyKey", "name", "x"};
-  archive.trailer = {'L', 'N', 'E', 0};
-  const auto value = [](uint32_t key, NibArchive::Type type, int64_t integer) {
-    return NibArchive::Value{key, type, integer, 0, {}};
-  };
-  archive.objects = {
-      {0, {value(0, NibArchive::OBJECT, 1), value(1, NibArchive::OBJECT, 2),
-           value(4, NibArchive::DOUBLE, 0)}},
-      {1, {value(2, NibArchive::OBJECT, 3), value(2, NibArchive::OBJECT, 4)}},
-      {2, {value(3, NibArchive::INT8, 1)}},
-      {2, {value(3, NibArchive::INT8, 2)}},
-      {2, {value(3, NibArchive::DATA, 0)}},
-  };
-  archive.objects[4].values[0].data = util::toBytes("{{1, 2}, {3, 4}}");
+  REQUIRE(resources::parseNibArchive(data, archive, error));
   return archive;
+}
+
+// The object of this class, the second one if 'second'.
+size_t find(const NibArchive &archive, const std::string &name,
+            bool second = false) {
+  for (size_t i = 0; i < archive.objects.size(); ++i)
+    if (archive.classes[archive.objects[i].classIndex].name == name) {
+      if (!second)
+        return i;
+      second = false;
+    }
+  FAIL("no such object");
+  return 0;
+}
+
+// The value of 'key' in the object.
+NibArchive::Value &get(NibArchive &archive, size_t object,
+                       const std::string &key) {
+  for (NibArchive::Value &value : archive.objects[object].values)
+    if (archive.keys[value.key] == key)
+      return value;
+  FAIL("no such key");
+  return archive.objects[object].values[0];
 }
 
 void write(const std::string &path, const NibArchive &archive) {
@@ -114,18 +146,21 @@ void writeInfo(const std::string &dir, const std::string &one,
   REQUIRE(ut::writeFile(dir + "/Info.plist", plist::writeBinary(info)));
 }
 
-// An archive of UIKit whose object 1 is an NSNib with 'inner' as its data.
-NibArchive embed(const util::Bytes &inner) {
-  NibArchive archive;
-  archive.classes = {{"NSObject", {}}, {"NSNib", {}}, {"NSData", {}}};
-  archive.keys = {"a", "NSNibFileData", "NS.bytes"};
-  archive.trailer = {'L', 'N', 'E', 0};
-  archive.objects = {
-      {0, {{0, NibArchive::OBJECT, 1, 0, {}}}},
-      {1, {{1, NibArchive::OBJECT, 2, 0, {}}}},
-      {2, {{2, NibArchive::DATA, 0, 0, inner}}},
-  };
-  return archive;
+// An archive of AppKit with an NSNib that has 'inner' as its data.
+util::Bytes embed(const util::Bytes &inner) {
+  resources::ClassRules rules;
+  std::string error;
+  REQUIRE(rules.parse(nib::AppKitClassRules, nib::AppKitClassRuleCount,
+                      error));
+  resources::Graph graph(rules, 1000);
+  resources::Object *nib = graph.make("NSNib", "NSNib");
+  nib->setObject("NSNibFileData", graph.data("NSData", inner));
+  resources::Object *root = graph.make("NSObject", "NSObject");
+  root->setObject("IB.objectdata", nib);
+  util::Bytes data;
+  REQUIRE(resources::encodeNib(graph, *root, resources::NIB_APPKIT, data,
+                               error));
+  return data;
 }
 
 util::Bytes toBytes(const NibArchive &archive) {
@@ -149,40 +184,72 @@ TEST("each kind of difference in an archive") {
     const char *name;
     Change change;
   } rows[] = {
-      {"class", [](NibArchive &a) { a.classes[2].name = "UILabel"; }},
-      {"fallback", [](NibArchive &a) { a.classes[2].fallbacks = {0}; }},
+      {"class",
+       [](NibArchive &a) {
+         a.classes[a.objects[find(a, "UIView")].classIndex].name = "UILabel";
+       }},
+      {"fallback",
+       [](NibArchive &a) {
+         a.classes[a.objects[find(a, "UIView")].classIndex].fallbacks = {0};
+       }},
       {"key order",
        [](NibArchive &a) {
          std::swap(a.objects[0].values[0], a.objects[0].values[1]);
        }},
-      {"name", [](NibArchive &a) { a.keys[3] = "other"; }},
+      {"name", [](NibArchive &a) { a.keys[0] = "other"; }},
       {"type",
-       [](NibArchive &a) { a.objects[2].values[0].type = NibArchive::INT16; }},
-      {"value", [](NibArchive &a) { a.objects[2].values[0].integer = 9; }},
+       [](NibArchive &a) {
+         get(a, find(a, "UIView"), "UIViewSemanticContentAttribute").type =
+             NibArchive::INT16;
+       }},
+      {"value",
+       [](NibArchive &a) {
+         get(a, find(a, "UIView"), "UIViewSemanticContentAttribute").integer =
+             9;
+       }},
       {"missing key", [](NibArchive &a) { a.objects[0].values.pop_back(); }},
-      // The same graph with other numbers.
+      // The same graph with other numbers: the two views change places.
       {"exchanged numbers",
        [](NibArchive &a) {
-         std::swap(a.objects[2], a.objects[3]);
-         a.objects[0].values[1].integer = 3;
-         a.objects[1].values[0].integer = 2;
+         const size_t one = find(a, "UIView"),
+                      two = find(a, "UIView", /*second=*/true);
+         std::swap(a.objects[one], a.objects[two]);
+         for (NibArchive::Object &object : a.objects)
+           for (NibArchive::Value &value : object.values)
+             if (value.type == NibArchive::OBJECT) {
+               if (value.integer == static_cast<int64_t>(one))
+                 value.integer = two;
+               else if (value.integer == static_cast<int64_t>(two))
+                 value.integer = one;
+             }
        }},
       {"shared object",
-       [](NibArchive &a) { a.objects[1].values[1].integer = 3; }},
+       [](NibArchive &a) {
+         a.objects[find(a, "NSArray")].values.back().integer =
+             find(a, "UIView");
+       }},
       {"trailer", [](NibArchive &a) { a.trailer.clear(); }},
       {"order of a list",
        [](NibArchive &a) {
-         std::swap(a.objects[1].values[0].integer,
-                   a.objects[1].values[1].integer);
+         std::vector<NibArchive::Value> &items =
+             a.objects[find(a, "NSArray")].values;
+         std::swap(items[items.size() - 1].integer,
+                   items[items.size() - 2].integer);
        }},
       {"target",
-       [](NibArchive &a) { a.objects[0].values[1].integer = 3; }},
+       [](NibArchive &a) {
+         get(a, find(a, "NSLayoutConstraint"), "NSFirstItem").integer =
+             find(a, "UIView", /*second=*/true);
+       }},
       {"frame of zeros",
        [](NibArchive &a) {
-         a.objects[4].values[0].data = util::toBytes("{{0, 0}, {0, 0}}");
+         get(a, find(a, "UIView"), "UIBounds").data =
+             util::toBytes("{{0, 0}, {0, 0}}");
        }},
       {"negative zero",
-       [](NibArchive &a) { a.objects[0].values[2].number = -0.0; }},
+       [](NibArchive &a) {
+         get(a, find(a, "NSLayoutConstraint"), "NSMultiplier").number = -0.0;
+       }},
   };
   for (const auto &row : rows) {
     ut::Context context(row.name);
@@ -271,24 +338,27 @@ TEST("the list of ids follows only a permitted permutation") {
 
 TEST("text that starts like an archive is only text") {
   NibArchive archive = makeArchive();
-  archive.objects[4].values[0].data = util::toBytes("NIBArchive");
+  get(archive, find(archive, "UIView"), "UIBounds").data =
+      util::toBytes("NIBArchive");
   const std::string a = ut::tmpDir() + "/a.nib", b = ut::tmpDir() + "/b.nib";
   write(a, archive);
   write(b, archive);
   CHECK(compare(a, b).same());
-  archive.objects[4].values[0].data = util::toBytes("NIBArchive?");
+  get(archive, find(archive, "UIView"), "UIBounds").data =
+      util::toBytes("NIBArchive?");
   write(b, archive);
   CHECK_CONTAINS(compare(a, b).differences.at(0), "NIBArchive?");
 }
 
 TEST("embedded archives have to be archives, at most 8 deep") {
   const std::string a = ut::tmpDir() + "/a.nib";
-  write(a, embed(util::toBytes("NIBArchive and no more")));
+  REQUIRE(ut::writeFile(
+      a, util::toString(embed(util::toBytes("NIBArchive and no more")))));
   CHECK(!compare(a, a).same());
 
   util::Bytes data = toBytes(makeArchive());
   for (int depth = 1; depth <= 9; ++depth) {
-    data = toBytes(embed(data));
+    data = embed(data);
     REQUIRE(ut::writeFile(a, util::toString(data)));
     CHECK_EQ(compare(a, a).same(), depth <= 8);
   }
@@ -297,22 +367,21 @@ TEST("embedded archives have to be archives, at most 8 deep") {
 TEST("long chains and shared objects take one walk") {
   const int length = 100000;
   NibArchive archive;
-  archive.classes = {{"NSObject", {}}, {"NSSet", {}}};
-  archive.keys = {"UINibEncoderEmptyKey", "UINibObjectsKey", "name"};
+  archive.classes = {{"NSObject", {}}, {"NSArray", {}}, {"NSNumber", {}}};
+  archive.keys = {"UINibObjectsKey", "NSInlinedValue",
+                  "UINibEncoderEmptyKey", "NS.intval"};
   archive.trailer = {'L', 'N', 'E', 0};
-  archive.objects = {{0, {{0, NibArchive::OBJECT, 1, 0, {}}}},
-                     {1,
-                      {{0, NibArchive::OBJECT, 2, 0, {}},
-                       {0, NibArchive::OBJECT, 3, 0, {}}}},
-                     {0, {{0, NibArchive::OBJECT, 3, 0, {}}}}};
-  // Each object refers twice to the next one.
-  for (int i = 3; i < length; ++i) {
-    const NibArchive::Value next = {0, NibArchive::OBJECT, i + 1, 0, {}};
-    archive.objects.push_back({0, {next, next}});
+  archive.objects = {{0, {{0, NibArchive::OBJECT, 1, 0, {}}}}};
+  // Each list has the next object twice.
+  for (int i = 1; i < length; ++i) {
+    const NibArchive::Value next = {2, NibArchive::OBJECT, i + 1, 0, {}};
+    archive.objects.push_back(
+        {1, {{1, NibArchive::BOOL_TRUE, 0, 0, {}}, next, next}});
   }
-  archive.objects.push_back({0, {{2, NibArchive::INT8, 1, 0, {}}}});
+  archive.objects.push_back({2, {{3, NibArchive::INT8, 1, 0, {}}}});
   const std::string a = ut::tmpDir() + "/a.nib", b = ut::tmpDir() + "/b.nib";
   write(a, archive);
+  CHECK(compare(a, a).same());
   archive.objects.back().values[0].integer = 2;
   write(b, archive);
   CHECK(!compare(a, b).same());
