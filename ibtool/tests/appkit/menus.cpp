@@ -217,8 +217,8 @@ TEST("a second action or outlet of a property is refused") {
     const size_t at = document.find(row.element);
     REQUIRE(at != std::string::npos);
     std::string twice = document;
-    twice.insert(at, change(document.substr(at, document.find("/>", at) + 2 - at),
-                            " id=\"", " id=\"x"));
+    const size_t length = document.find("/>", at) + 2 - at;
+    twice.insert(at, change(document.substr(at, length), " id=\"", " id=\"x"));
     const harness::Result result = compile("menu.xib", twice, Options);
     CHECK_EQ(result.status, 1);
     CHECK_CONTAINS(result.out, row.message);

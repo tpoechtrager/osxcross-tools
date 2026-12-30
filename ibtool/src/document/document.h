@@ -38,7 +38,8 @@ public:
   const std::string &getID() const { return id; }
   const std::string &getKey() const { return key; }
   const Node *getParent() const { return parent; }
-  const std::vector<std::pair<std::string, std::string>> &getAttributes() const {
+  const std::vector<std::pair<std::string, std::string>> &
+  getAttributes() const {
     return attributes;
   }
   // In the order of the document.

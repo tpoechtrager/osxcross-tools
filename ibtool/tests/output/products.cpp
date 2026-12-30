@@ -106,6 +106,21 @@ TEST("linking counts all inputs against one limit") {
   linked.budget = output::Budget(700);
   std::string error;
   CHECK(output::addLinked(dir + "/a.storyboardc", dir + "/app", linked, error));
-  CHECK(!output::addLinked(dir + "/b.storyboardc", dir + "/app", linked, error));
+  const std::string second = dir + "/b.storyboardc";
+  CHECK(!output::addLinked(second, dir + "/app", linked, error));
   CHECK_EQ(error, "the output is too large");
+}
+
+TEST("StringsFiles.plist names only absolute paths") {
+  std::vector<output::StringsFile> files;
+  const auto read = [&](const std::string &path) {
+    files.clear();
+    return output::readStringsList("<plist><dict><key>de</key><string>" + path +
+                                       "</string></dict></plist>",
+                                   files);
+  };
+  CHECK(read("/a/de.strings"));
+  CHECK(!read("a/de.strings"));
+  CHECK(!read(""));
+  CHECK(!read(std::string("/a\0b.strings", 12)));
 }
