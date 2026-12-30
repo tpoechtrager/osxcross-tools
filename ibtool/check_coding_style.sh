@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Checks the sources (src/) and the tests (tests/) against ../CODING_STYLE.md:
+# Checks the sources (src/), the tests (tests/) and the fuzz target (fuzz/)
+# against ../CODING_STYLE.md:
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
 #     in src/.clang-tidy)
@@ -36,12 +37,12 @@ done < <(find src -name '*.cpp' -o -name '*.h' | LC_ALL=C sort)
 
 while IFS= read -r f; do
   TEST_SOURCES+=("$f")
-done < <(find tests -path tests/obj -prune -o -name '*.cpp' -print |
+done < <(find tests fuzz -name obj -prune -o -name '*.cpp' -print |
          LC_ALL=C sort)
 
 while IFS= read -r f; do
   TEST_FILES+=("$f")
-done < <(find tests -path tests/obj -prune -o \( -name '*.cpp' -o \
+done < <(find tests fuzz -name obj -prune -o \( -name '*.cpp' -o \
          -name '*.h' \) -print | LC_ALL=C sort)
 
 status=0

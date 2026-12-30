@@ -74,3 +74,5 @@ tests/tools/corpus.py <files> <outputs of Apple's ibtool>
 ```
 
 `tests/obj/nib-compare <Apple's> <ours>` compares two products, and `tests/obj/nib-text` prints a NIB.
+
+`fuzz/` has a libFuzzer target for the whole compilation; its `Makefile` says how to run it.
