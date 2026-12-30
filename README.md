@@ -1,12 +1,13 @@
 # osxcross-tools
 
-These tools work with files of Apple's developer platforms on Linux, \*BSD and other systems. You do not need a Mac.  
-For example, you can extract an SDK from Xcode, build an Xcode project, sign an app or run a macOS program.
+osxcross-tools brings Apple development and packaging tools to Linux, \*BSD and other systems.  
+Use it to extract SDKs, build Xcode projects, sign software and create installers without a Mac.  
+On Linux, `macho-run` also runs command-line programs built for macOS, iOS and other Apple platforms.
 
-Most of the tools work on their own.  
-`xc-project-build` runs the compiler and linker of [OSXCross](https://github.com/tpoechtrager/osxcross), or those of Xcode on a Mac.
+Most tools work on their own.
 
-**Fast:** `xc-sdk-gen` extracts all 9 SDKs of `Xcode_27.3.aea` in [**1.9 seconds**](xc-sdk-gen/README.md).
+`xc-project-build` uses the compiler and linker from [OSXCross](https://github.com/tpoechtrager/osxcross).
+On macOS, it can also use Xcode's toolchain.
 
 ## Contents
 
@@ -14,6 +15,7 @@ Most of the tools work on their own.
 - [Building](#building)
 - [First steps](#first-steps)
 - [Development](#development)
+- [Built with](#built-with)
 - [License](#license)
 
 ## Tools
@@ -124,6 +126,11 @@ make check
 | [common](common/README.md) | The code that the tools share. |
 | [test-framework](test-framework/README.md) | Writing and running tests. |
 | [CODING_STYLE.md](CODING_STYLE.md) | Rules for the C++ code. |
+
+## Built with
+
+- **Claude:** Planning and implementation
+- **Codex Astra:** Plan and code reviews
 
 ## License
 
