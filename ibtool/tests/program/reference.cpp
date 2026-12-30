@@ -16,6 +16,7 @@
 
 #include <vector>
 
+#include "documents.h"
 #include "harness/compare.h"
 #include "harness/run.h"
 #include "harness/nib-query.h"
@@ -24,23 +25,21 @@
 
 namespace {
 
-struct Row {
-  const char *document, *reference;
-  bool storyboard;
-};
-
 // Compiles the document for each target and compares.
-void compare(const Row &row, const char *device,
-             const std::vector<const char *> &targets) {
+void compare(const TestDocument &row) {
+  const std::vector<const char *> targets =
+      row.ios ? std::vector<const char *>{"12.0", "13.0", "17.0"}
+              : std::vector<const char *>{"10.13", "14.0", "15.0"};
+  const char *const device = row.ios ? "iphone" : "mac";
   for (const char *target : targets) {
     const std::string reference =
         std::string(row.reference) + "@" + target + ".txt";
     ut::Context context(reference);
-    const std::string document = row.document;
+    const std::string document = row.path;
     const std::string input = ut::tmpDir() + "/in/Base.lproj/" +
                               document.substr(document.find('/') + 1);
     const std::string output = ut::tmpDir() + "/" + reference + "/Base.lproj";
-    REQUIRE(ut::writeFile(input, harness::readData(row.document)));
+    REQUIRE(ut::writeFile(input, harness::readData(row.path)));
     REQUIRE(ut::writeFile(output + "/.keep", ""));
     ut::removeAll(output + "/.keep");
 
@@ -59,23 +58,6 @@ void compare(const Row &row, const char *device,
 } // unnamed namespace
 
 TEST("the documents of tests/data give Apple's output") {
-  const Row rows[] = {
-      {"menus/menu.xib", "menus/menu-xib", false},
-      {"menus/main.storyboard", "menus/main-storyboard", true},
-      {"menus/submenus.storyboard", "menus/submenus-storyboard", true},
-  };
-  for (const Row &row : rows)
-    compare(row, "mac", {"10.13", "14.0", "15.0"});
-}
-
-TEST("the launch screens of tests/data give Apple's output") {
-  const Row rows[] = {
-      {"launch/safearea.storyboard", "launch/safearea-storyboard", true},
-      {"launch/guides.storyboard", "launch/guides-storyboard", true},
-      {"launch/named.storyboard", "launch/named-storyboard", true},
-      {"launch/colors.storyboard", "launch/colors-storyboard", true},
-      {"launch/shared.storyboard", "launch/shared-storyboard", true},
-  };
-  for (const Row &row : rows)
-    compare(row, "iphone", {"12.0", "13.0", "17.0"});
+  for (const TestDocument &document : TestDocuments)
+    compare(document);
 }

@@ -13,132 +13,23 @@
 
 // Every document in tests/data/ with one thing changed at a time: unknown
 // attributes and elements and wrong values are refused, other valid values
-// change the output. A new attribute in a document needs an entry here.
+// change the output. A new attribute in a document needs an entry in one of
+// changes-*.cpp.
 
 #include <functional>
 #include <set>
 
 #include "appkit/compile.h"
+#include "changes.h"
 #include "common/base/xml/element.h"
+#include "common/base/plist/plist.h"
 #include "document/design-names.h"
+#include "documents.h"
 #include "harness/nib-query.h"
 #include "test-framework/test.h"
 #include "uikit/compile.h"
 
 namespace {
-
-const char *const Documents[] = {
-    "menus/menu.xib",           "menus/main.storyboard",
-    "launch/safearea.storyboard", "launch/guides.storyboard",
-    "launch/named.storyboard",  "launch/colors.storyboard",
-    "launch/shared.storyboard"};
-
-// Stands for removing the attribute.
-const char *const Removed = nullptr;
-
-struct Attribute {
-  const char *element, *attribute;
-  // A value that has to be refused; null if every text is valid.
-  const char *wrong;
-  // Another valid value, or Removed; NoOther if there is only one.
-  const char *other;
-};
-
-const char *const NoOther = "";
-// The id of another object of the document.
-const char *const AnotherObject = "@";
-
-// The second exception list of the plan (only one value is supported) are the
-// rows with NoOther.
-const Attribute Attributes[] = {
-    {"document", "type", "x", NoOther},
-    {"document", "version", "2.0", NoOther},
-    {"document", "targetRuntime", "x", NoOther},
-    {"document", "useAutolayout", "NO", NoOther},
-    {"document", "propertyAccessControl", "x", NoOther}, // no effect: sweep
-    {"deployment", "identifier", "x", NoOther},
-    {"plugIn", "identifier", "x", NoOther},
-    {"capability", "name", "x", NoOther},
-    {"capability", "minToolsVersion", "x", NoOther},
-    {"application", "id", nullptr, NoOther},
-    {"customObject", "customClass", nullptr, "Other"},
-    {"customObject", "customModule", nullptr, "Other"},
-    {"customObject", "customModuleProvider", "x", Removed},
-    {"customObject", "sceneMemberID", "x", NoOther},
-    {"userDefaultsController", "representsSharedInstance", "NO", NoOther},
-    {"menu", "title", nullptr, "Other"},
-    {"menu", "systemMenu", "x", "window"},
-    {"menu", "key", "x", NoOther},
-    {"modifierMask", "key", "x", NoOther},
-    {"string", "key", "x", NoOther},
-    {"modifierMask", "shift", "NO", Removed},
-    {"modifierMask", "control", "NO", Removed},
-    {"modifierMask", "option", "NO", Removed},
-    {"modifierMask", "command", "NO", Removed},
-    {"menuItem", "title", nullptr, "Other"},
-    {"menuItem", "keyEquivalent", nullptr, "z"},
-    {"menuItem", "identifier", "", "other"},
-    {"menuItem", "tag", "x", "8"},
-    {"menuItem", "enabled", "YES", Removed},
-    {"menuItem", "alternate", "NO", Removed},
-    {"menuItem", "isSeparatorItem", "NO", Removed},
-    {"outlet", "property", nullptr, "other"},
-    {"outlet", "destination", "x", AnotherObject},
-    {"action", "selector", nullptr, "other:"},
-    {"action", "target", "x", AnotherObject},
-    // Of iOS.
-    {"document", "useTraitCollections", "NO", NoOther},
-    {"document", "useSafeAreas", "x", NoOther},
-    {"document", "colorMatched", "x", NoOther},
-    {"document", "initialViewController", "x", NoOther},
-    {"document", "launchScreen", "x", NoOther}, // no effect: measured
-    {"device", "orientation", "landscape", NoOther},
-    {"device", "appearance", "x", NoOther}, // no effect: Apple's outputs
-    {"viewController", "sceneMemberID", "x", NoOther},
-    {"placeholder", "placeholderIdentifier", "x", NoOther},
-    {"placeholder", "sceneMemberID", "x", NoOther},
-    {"viewControllerLayoutGuide", "type", "x", NoOther},
-    {"viewLayoutGuide", "key", "x", NoOther},
-    {"view", "key", "x", NoOther},
-    {"view", "contentMode", "x", NoOther},
-    {"imageView", "clipsSubviews", "x", Removed},
-    {"imageView", "userInteractionEnabled", "YES", NoOther},
-    {"imageView", "contentMode", "x", "scaleAspectFit"},
-    {"imageView", "horizontalHuggingPriority", "250", NoOther},
-    {"imageView", "verticalHuggingPriority", "250", NoOther},
-    {"imageView", "image", "", NoOther},
-    {"imageView", "translatesAutoresizingMaskIntoConstraints", "YES",
-     NoOther},
-    {"rect", "key", "x", NoOther},
-    {"rect", "x", "a", "7"},
-    {"rect", "y", "a", "7"},
-    {"rect", "width", "0", "7"},
-    {"rect", "height", "0", "7"},
-    {"autoresizingMask", "key", "x", NoOther},
-    {"autoresizingMask", "widthSizable", "NO", NoOther},
-    {"autoresizingMask", "heightSizable", "NO", NoOther},
-    {"color", "key", "x", NoOther},
-    {"color", "name", "x", NoOther},
-    {"color", "systemColor", "x", NoOther},
-    {"color", "colorSpace", "x", NoOther},
-    {"color", "customColorSpace", "x", NoOther},
-    {"color", "white", "2", "0.25"},
-    {"color", "red", "2", "0.25"},
-    {"color", "green", "2", "0.25"},
-    {"color", "blue", "2", "0.25"},
-    {"color", "alpha", "2", "0.25"},
-    {"constraint", "firstItem", "x", NoOther},
-    {"constraint", "secondItem", "x", NoOther},
-    {"constraint", "firstAttribute", "x", NoOther},
-    {"constraint", "secondAttribute", "x", NoOther},
-    {"constraint", "multiplier", "x", "0.625"},
-    {"constraint", "constant", "x", "11"},
-    {"constraint", "priority", "1001", "999"},
-    {"constraint", "relation", "x", Removed},
-    {"image", "name", "x", NoOther},
-    {"namedColor", "name", "x", NoOther},
-    {"systemColor", "name", "x", NoOther},
-};
 
 // Ids are names: references and localized texts show them, and these changes
 // would only break references.
@@ -175,20 +66,34 @@ void write(const xml::Element &element, std::string &out) {
   out += "</" + element.name + ">";
 }
 
-// The NIBs of the document, "" if it is refused.
-std::string compile(const xml::Element &root) {
+bool isIos(const xml::Element &root) {
+  for (const auto &attribute : root.attributes)
+    if (attribute.first == "targetRuntime")
+      return attribute.second == "iOS.CocoaTouch";
+  return false;
+}
+
+// The macOS deployment target, and those of iOS, between which named colors
+// and the files for later systems change.
+std::vector<target::Version> getDeployments(bool ios) {
+  if (ios)
+    return {target::Version(12, 0), target::Version(17, 0)};
+  return {target::Version(14, 0)};
+}
+
+// The names and contents of the files that the document gives for one system,
+// "" if it is refused.
+std::string compile(const xml::Element &root, target::Version deployment) {
   std::string text;
   write(root, text);
   document::Problems problems;
   document::Document document;
   if (!document.parse(util::toBytes(text), problems))
     return std::string();
-  const bool ios =
-      text.find("targetRuntime=\"iOS.CocoaTouch\"") != std::string::npos;
+  const bool ios = isIos(root);
   target::Target target;
   target.platform = ios ? target::IOS : target::MACOS;
-  // Below iOS 13.0, named colors have a second form.
-  target.deployment = target.runtime = target::Version(ios ? 12 : 14, 0);
+  target.deployment = target.runtime = deployment;
   target.localized = true;
   nib::Result result;
   if (!(ios ? uikit::compile : appkit::compile)(document, target, result,
@@ -197,10 +102,42 @@ std::string compile(const xml::Element &root) {
   document.reportUnread(problems);
   if (!problems.empty())
     return std::string();
-  std::string output;
+  std::string output = plist::writeXML(result.info);
   for (const nib::Nib &nib : result.nibs)
-    output += util::toString(nib.data);
+    output += "\n" + nib.name + "\n" + util::toString(nib.data);
   return output;
+}
+
+// compile() for each deployment target of the document's platform.
+std::vector<std::string> compileAll(const xml::Element &root) {
+  std::vector<std::string> outputs;
+  for (const target::Version &deployment : getDeployments(isIos(root)))
+    outputs.push_back(compile(root, deployment));
+  return outputs;
+}
+
+// Every system refuses it.
+void checkRefused(const xml::Element &root) {
+  for (const std::string &output : compileAll(root))
+    CHECK_EQ(output, "");
+}
+
+// Every system accepts it, and gives something else than 'original'.
+void checkChanged(const xml::Element &root,
+                  const std::vector<std::string> &original) {
+  const std::vector<std::string> outputs = compileAll(root);
+  for (size_t i = 0; i < outputs.size(); ++i) {
+    CHECK(outputs[i] != "");
+    CHECK(outputs[i] != original[i]);
+  }
+}
+
+// Every system accepts it.
+bool isAccepted(const std::vector<std::string> &outputs) {
+  for (const std::string &output : outputs)
+    if (output.empty())
+      return false;
+  return true;
 }
 
 // Calls 'check' for every element.
@@ -230,24 +167,14 @@ bool isFixedPlaceholder(const xml::Element &element) {
   return false;
 }
 
-// The first of these objects that the document has and that 'value' does not
-// name.
-std::string getAnotherObject(const xml::Element &root,
-                             const std::string &value) {
-  std::string text;
-  write(root, text);
-  for (const char *id : {"fnt-1", "del-1", "app-1"})
-    if (value != id && text.find(" id=\"" + std::string(id) + "\"") !=
-                           std::string::npos)
-      return id;
-  return std::string();
-}
-
 const Attribute *findAttribute(const std::string &element,
                                const std::string &attribute) {
-  for (const Attribute &entry : Attributes)
-    if (element == entry.element && attribute == entry.attribute)
-      return &entry;
+  for (const std::vector<Attribute> *group :
+       {&DocumentAttributes, &MenuAttributes, &ViewAttributes,
+        &ConstraintAttributes})
+    for (const Attribute &entry : *group)
+      if (element == entry.element && attribute == entry.attribute)
+        return &entry;
   return nullptr;
 }
 
@@ -270,8 +197,8 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
 
 TEST("a screen's frame and a system color's value allow one value") {
   xml::Element root = load("launch/safearea.storyboard");
-  const std::string original = compile(root);
-  REQUIRE(original != "");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
   for (const xml::Element *element : findFixed(root)) {
     xml::Element &target = const_cast<xml::Element &>(*element);
     for (auto &attribute : target.attributes) {
@@ -279,39 +206,68 @@ TEST("a screen's frame and a system color's value allow one value") {
       const std::string value = attribute.second;
       if (attribute.first == "width" || attribute.first == "height") {
         attribute.second = "300"; // no effect with a device
-        CHECK_EQ(compile(root), original);
+        CHECK(compileAll(root) == original);
       } else if (attribute.first != "key") {
         attribute.second = "0.5";
-        CHECK_EQ(compile(root), "");
+        checkRefused(root);
       }
       attribute.second = value;
     }
   }
 }
 
-TEST("unknown attributes and elements are refused") {
-  for (const char *name : Documents) {
-    xml::Element root = load(name);
-    REQUIRE(compile(root) != "");
+TEST("an outlet and an action to another object change the output") {
+  const struct {
+    const char *element, *attribute;
+  } rows[] = {{"outlet", "destination"}, {"action", "target"}};
+  xml::Element root = load("menus/menu.xib");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  for (const auto &row : rows) {
+    int count = 0;
     visit(root, [&](xml::Element &element) {
-      ut::Context context(std::string(name) + " " + element.name);
+      if (element.name != row.element)
+        return;
+      for (auto &attribute : element.attributes) {
+        if (attribute.first != row.attribute)
+          continue;
+        ut::Context context(std::string(row.element) + " " +
+                            attribute.second);
+        const std::string value = attribute.second;
+        // The font manager and the delegate are both in the document.
+        attribute.second = value == "fnt-1" ? "del-1" : "fnt-1";
+        checkChanged(root, original);
+        attribute.second = value;
+        ++count;
+      }
+    });
+    CHECK(count > 0);
+  }
+}
+
+TEST("unknown attributes and elements are refused") {
+  for (const TestDocument &document : TestDocuments) {
+    xml::Element root = load(document.path);
+    REQUIRE(isAccepted(compileAll(root)));
+    visit(root, [&](xml::Element &element) {
+      ut::Context context(std::string(document.path) + " " + element.name);
       element.attributes.emplace_back("unknown", "1");
-      CHECK_EQ(compile(root), "");
+      checkRefused(root);
       element.attributes.pop_back();
 
       element.children.push_back(xml::Element());
       element.children.back().name = "unknown";
-      CHECK_EQ(compile(root), "");
+      checkRefused(root);
       element.children.pop_back();
     });
   }
 }
 
 TEST("wrong values are refused and other ones change the output") {
-  for (const char *name : Documents) {
-    xml::Element root = load(name);
-    const std::string original = compile(root);
-    REQUIRE(original != "");
+  for (const TestDocument &document : TestDocuments) {
+    xml::Element root = load(document.path);
+    const std::vector<std::string> original = compileAll(root);
+    REQUIRE(isAccepted(original));
     const std::set<const xml::Element *> fixed = findFixed(root);
     visit(root, [&](xml::Element &element) {
       // The place on the canvas, which changes nothing.
@@ -324,8 +280,8 @@ TEST("wrong values are refused and other ones change the output") {
             document::isDesignAttribute(element.name, "resources", true,
                                          attribute))
           continue;
-        ut::Context context(std::string(name) + " " + element.name + " " +
-                            attribute + "=" + value);
+        ut::Context context(std::string(document.path) + " " +
+                            element.name + " " + attribute + "=" + value);
         const Attribute *entry = findAttribute(element.name, attribute);
         CHECK(entry);
         if (!entry)
@@ -334,29 +290,23 @@ TEST("wrong values are refused and other ones change the output") {
         if (element.name == "customObject" && attribute == "customClass" &&
             isFixedPlaceholder(element)) {
           element.attributes[i].second = "Other";
-          CHECK_EQ(compile(root), "");
+          checkRefused(root);
           element.attributes[i].second = value;
           continue;
         }
         if (entry->wrong) {
           element.attributes[i].second = entry->wrong;
-          CHECK_EQ(compile(root), "");
+          checkRefused(root);
           element.attributes[i].second = value;
         }
         if (entry->other == Removed) {
           const auto removed = element.attributes[i];
           element.attributes.erase(element.attributes.begin() + i);
-          const std::string output = compile(root);
-          CHECK(output != "");
-          CHECK(output != original);
+          checkChanged(root, original);
           element.attributes.insert(element.attributes.begin() + i, removed);
         } else if (*entry->other && value != entry->other) {
-          element.attributes[i].second =
-              entry->other == AnotherObject ? getAnotherObject(root, value)
-                                            : entry->other;
-          const std::string output = compile(root);
-          CHECK(output != "");
-          CHECK(output != original);
+          element.attributes[i].second = entry->other;
+          checkChanged(root, original);
           element.attributes[i].second = value;
         }
       }
