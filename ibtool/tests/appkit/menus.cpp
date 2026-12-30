@@ -225,6 +225,14 @@ TEST("a second action or outlet of a property is refused") {
   }
 }
 
+TEST("an object without an id is refused") {
+  const harness::Result result = compile(
+      "menu.xib",
+      change(readData("menus/menu.xib"), " id=\"fnt-1\"", ""), Options);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "without an id is not supported");
+}
+
 TEST("an AppKit class that the NIB would create itself is refused") {
   const std::string xib =
       change(change(readData("menus/menu.xib"), "useAutolayout=\"YES\"",
