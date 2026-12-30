@@ -137,26 +137,6 @@ FileIdentity getIdentity(const platform::FileInfo &info) {
   return FileIdentity(info.device, info.file);
 }
 
-// Deletes the entry at 'path' if it still is the one that is meant; another one
-// is left alone. False, with a reason, if it cannot be deleted.
-bool removeOwn(const std::string &path, const FileIdentity &identity,
-               platform::FileType type, std::string &reason) {
-  platform::FileInfo info;
-  if (!platform::getFileInfo(path, false, info)) {
-    if (errno == ENOENT)
-      return true;
-  } else {
-    if (getIdentity(info) != identity || info.type != type)
-      return true;
-    if (type == platform::FILE_DIRECTORY ? removeTree(path)
-                                         : platform::removeFile(path))
-      return true;
-  }
-
-  reason = platform::getErrorMessage(errno);
-  return false;
-}
-
 void addRemoveError(const std::string &path, const std::string &reason,
                     std::string &error) {
   const std::string name = "\"" + escape(path) + "\"";
@@ -166,18 +146,54 @@ void addRemoveError(const std::string &path, const std::string &reason,
 
 } // unnamed namespace
 
+// A file system can give the number of a removed file to the next one, so the
+// time of modification counts too. Renaming a file or a folder does not change
+// it.
+struct Publisher::Stamp {
+  Stamp() : type(platform::FILE_NONE), time(0) {}
+  explicit Stamp(const platform::FileInfo &info)
+      : identity(getIdentity(info)), type(info.type),
+        time(info.modificationTime) {}
+
+  bool matches(const platform::FileInfo &info) const {
+    return identity == getIdentity(info) && type == info.type &&
+           time == info.modificationTime;
+  }
+
+  // Deletes the entry at 'path' if it still is the one that is meant; another
+  // one is left alone. False, with a reason, if it cannot be deleted.
+  bool remove(const std::string &path, std::string &reason) const {
+    platform::FileInfo info;
+    if (!platform::getFileInfo(path, false, info)) {
+      if (errno == ENOENT)
+        return true;
+    } else {
+      if (!matches(info))
+        return true;
+      if (type == platform::FILE_DIRECTORY ? removeTree(path)
+                                           : platform::removeFile(path))
+        return true;
+    }
+
+    reason = platform::getErrorMessage(errno);
+    return false;
+  }
+
+  Identity identity;
+  platform::FileType type;
+  int64_t time; // of the last modification, in nanoseconds
+};
+
 // A product on its way to its destination. What was not put there and the old
 // product that was moved away are deleted with it.
 struct Publisher::Product {
-  explicit Product(const std::string &path)
-      : path(path), type(platform::FILE_NONE), oldType(platform::FILE_NONE),
-        placed(false) {}
+  explicit Product(const std::string &path) : path(path), placed(false) {}
   ~Product() {
     std::string reason;
     if (!staged.empty())
       removeTree(staged);
     if (!aside.empty())
-      removeOwn(aside, oldIdentity, oldType, reason);
+      old.remove(aside, reason);
   }
   Product(const Product &) = delete;
   Product &operator=(const Product &) = delete;
@@ -189,8 +205,7 @@ struct Publisher::Product {
   std::string staged;
   std::string aside; // where the old product is
   // What was put into place, and what was moved to 'aside'.
-  Identity identity, oldIdentity;
-  platform::FileType type, oldType;
+  Stamp stamp, old;
   bool placed;
 };
 
@@ -413,7 +428,7 @@ bool Publisher::moveAway(Product &product, std::string &error) const {
   // Only what was checked may be deleted later.
   platform::FileInfo moved;
   if (!platform::getFileInfo(aside, false, moved) ||
-      getIdentity(moved) != getIdentity(info)) {
+      !Stamp(info).matches(moved)) {
     platform::FileInfo other;
     if (!platform::getFileInfo(product.path, false, other) &&
         platform::renameFile(aside, product.path))
@@ -423,8 +438,7 @@ bool Publisher::moveAway(Product &product, std::string &error) const {
   }
 
   product.aside = aside;
-  product.oldIdentity = getIdentity(info);
-  product.oldType = info.type;
+  product.old = Stamp(info);
   return true;
 }
 
@@ -444,20 +458,27 @@ bool Publisher::putInPlace(Product &product, std::string &error) const {
   platform::FileInfo info;
   if (!platform::getFileInfo(source, false, info))
     return failWithErrno();
-  product.identity = getIdentity(info);
-  product.type = info.type;
+  product.stamp = Stamp(info);
 
   if (product.output) {
     if (beforeRename && !beforeRename(source, product.path))
       return failWithErrno();
-    return product.output->commit(reason) || fail();
+    if (!product.output->commit(reason))
+      return fail();
+  } else {
+    if (!moveAway(product, error))
+      return false;
+    if (!rename(product.staged, product.path))
+      return failWithErrno();
+    product.staged.clear();
   }
 
-  if (!moveAway(product, error))
-    return false;
-  if (!rename(product.staged, product.path))
-    return failWithErrno();
-  product.staged.clear();
+  // Closing the file can set the time once more, on Windows and on some
+  // network file systems.
+  platform::FileInfo placed;
+  if (platform::getFileInfo(product.path, false, placed) &&
+      getIdentity(placed) == product.stamp.identity)
+    product.stamp = Stamp(placed);
   return true;
 }
 
@@ -568,7 +589,7 @@ bool Publisher::commit(std::vector<std::unique_ptr<Product>> &products,
     if (!putInPlace(*product, error))
       return false;
     product->placed = true;
-    committed.insert(product->identity);
+    committed.insert(product->stamp.identity);
   }
 
   // The old products go when all new ones are in place.
@@ -576,8 +597,7 @@ bool Publisher::commit(std::vector<std::unique_ptr<Product>> &products,
     std::string reason;
     if (product->aside.empty())
       continue;
-    if (!removeOwn(product->aside, product->oldIdentity, product->oldType,
-                   reason)) {
+    if (!product->old.remove(product->aside, reason)) {
       error = "cannot remove \"" + escape(product->aside) + "\": " +
               escape(reason);
       return false;
@@ -592,14 +612,12 @@ void Publisher::discard(std::vector<std::unique_ptr<Product>> &products,
                         std::string &error) const {
   for (const std::unique_ptr<Product> &product : products) {
     std::string reason;
-    if (product->placed && !removeOwn(product->path, product->identity,
-                                      product->type, reason))
+    if (product->placed && !product->stamp.remove(product->path, reason))
       addRemoveError(product->path, reason, error);
     if (!product->staged.empty() && !removeTree(product->staged))
       addRemoveError(product->staged, platform::getErrorMessage(errno), error);
     if (!product->aside.empty() &&
-        !removeOwn(product->aside, product->oldIdentity, product->oldType,
-                   reason))
+        !product->old.remove(product->aside, reason))
       addRemoveError(product->aside, reason, error);
   }
 }

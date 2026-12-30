@@ -15,7 +15,9 @@
 // through the command line.
 
 #include <cerrno>
+#include <ctime>
 #include <string>
+#include <utime.h>
 #include <vector>
 
 #include "common/base/platform/platform.h"
@@ -44,6 +46,11 @@ Folder folder(const std::string &name, const std::string &content) {
 
 void write(const std::string &name, const std::string &content) {
   REQUIRE(ut::writeFile(path(name), content));
+}
+
+void setTime(const std::string &name, time_t seconds) {
+  const utimbuf times = {seconds, seconds};
+  REQUIRE(utime(path(name).c_str(), &times) == 0);
 }
 
 // Every entry below the directory on a line of its own: "name/" of a folder,
@@ -336,37 +343,52 @@ TEST("products cannot be one path or inside of each other") {
 }
 
 TEST("a failed run removes only what it put into place") {
-  // Another process takes the first product away and puts a folder of its own
-  // there, then the second rename fails.
+  // Before the second rename fails, another process replaces the first product
+  // with a folder of its own, or writes into the product itself. The new time
+  // is set by hand: a file system can give the new folder the number of the
+  // removed one, and its clock can be too coarse to tell the two apart.
   for (const bool asFolder : {false, true}) {
-    ut::Context context(asFolder ? "folder" : "file");
-    ut::removeAll(path("first"));
-    util::Publisher publisher = makeFolderPublisher();
-    int renames = 0;
-    publisher.setBeforeRename([&](const std::string &, const std::string &) {
-      if (++renames == 1)
-        return true;
+    for (const bool inPlace : {false, true}) {
+      ut::Context context(std::string(asFolder ? "folder" : "file") +
+                          (inPlace ? ", written into" : ", replaced"));
       ut::removeAll(path("first"));
-      write("first/theirs", "theirs");
-      errno = EPERM;
-      return false;
-    });
-    std::vector<File> files;
-    std::vector<Folder> folders;
-    if (asFolder)
-      folders.push_back(folder("first", "new"));
-    else
-      files.push_back(file(path("first"), "new"));
-    files.push_back(file(path("second"), "new"));
-    // Files are put into place before folders.
-    if (asFolder) {
-      folders.push_back(folder("third", "new"));
-      files.clear();
-    }
+      ut::removeAll(path("third"));
+      util::Publisher publisher = makeFolderPublisher();
+      int renames = 0;
+      publisher.setBeforeRename([&](const std::string &, const std::string &) {
+        if (++renames == 1)
+          return true;
+        if (inPlace) {
+          write(asFolder ? "first/theirs" : "first", "theirs");
+        } else {
+          ut::removeAll(path("first"));
+          write("first/theirs", "theirs");
+        }
+        setTime("first", 1000000000);
+        errno = EPERM;
+        return false;
+      });
+      std::vector<File> files;
+      std::vector<Folder> folders;
+      // Files are put into place before folders.
+      if (asFolder) {
+        folders.push_back(folder("first", "new"));
+        folders.push_back(folder("third", "new"));
+      } else {
+        files.push_back(file(path("first"), "new"));
+        files.push_back(file(path("second"), "new"));
+      }
 
-    std::string error;
-    CHECK(!publisher.publish(files, folders, error));
-    CHECK_EQ(list(), "first/\nfirst/theirs=theirs\n");
+      std::string error;
+      CHECK(!publisher.publish(files, folders, error));
+      if (!inPlace)
+        CHECK_EQ(list(), "first/\nfirst/theirs=theirs\n");
+      else if (!asFolder)
+        CHECK_EQ(list(), "first=theirs\n");
+      else
+        CHECK_EQ(list(), "first/\nfirst/a.nib=new\nfirst/b.nib/\n"
+                         "first/b.nib/c.nib=new\nfirst/theirs=theirs\n");
+    }
   }
 }
 

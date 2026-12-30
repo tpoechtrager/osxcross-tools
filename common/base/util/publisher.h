@@ -107,6 +107,10 @@ public:
 private:
   typedef std::pair<uint64_t, uint64_t> Identity; // device and file
 
+  // What tells a product of this run or an old one that it moved away from
+  // something that another process put there later.
+  struct Stamp;
+
   struct Product; // one that publish() writes
 
   bool isSafe(const std::string &path) const;
