@@ -44,6 +44,7 @@ the others have a file `fuzz-<target>.cpp` with a comment at the start that desc
 | `hfsplus`, `partitions` | an HFS+ or HFSX volume; a disk with a partition table |
 | `sparse` | a `.sparseimage` |
 | `zip` | a ZIP archive: its structure and the data of its entries |
+| `ticket` | a notary ticket, a package with the records of a ticket behind it, or a disk image with its signature; a mode byte first |
 | `apfs` | changes of a small APFS container whose checksums and hashes are computed again: the checkpoints, the trees, the files, their content and resource forks; a mode byte first |
 | `png`, `icc`, `jpeg` | a PNG, a mode byte first, through the color conversion and scaling; an ICC profile; the markers of a JPEG file |
 | `car` | changes of a small compiled asset catalog, or a whole one: its structure and the data of its renditions; a mode byte first |

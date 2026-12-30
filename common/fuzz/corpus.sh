@@ -494,6 +494,28 @@ if "plist" in targets:
     for name, body in cases_text.items():
         with open(os.path.join(out, "plist", name + ".plist"), "w") as f:
             f.write(head + body + rules + "</dict></plist>\n")
+
+# A ticket, the XAR cases with the records of a ticket behind them, and disk
+# images with a signature that holds one (see fuzz-ticket.cpp).
+if "ticket" in targets:
+    ticket = (b"s8ch" + struct.pack("<III", 1, 0, 24) + b"g8tk" +
+              struct.pack("<HHIIQ", 2, 20, 1, 0, 1700000000) + b"\x02" +
+              bytes(20))
+    records = (b"t8lr" + struct.pack("<HHII", 1, 1, 0, 0) + ticket +
+               b"t8lr" + struct.pack("<HHII", 1, 2, len(ticket), 0))
+    wrapper = struct.pack(">II", 0xfade0b01, 8 + len(ticket)) + ticket
+    superblob = struct.pack(">IIIII", 0xfade0cc0, 20 + len(wrapper), 1,
+                            0x10002, 20) + wrapper
+    koly = bytearray(512)
+    koly[0:12] = struct.pack(">4sII", b"koly", 4, 512)
+    koly[296:312] = struct.pack(">QQ", 16, len(superblob))
+    seeds = {"ticket": b"\x00" + ticket,
+             "image": b"\x02" + bytes(16) + superblob + bytes(koly)}
+    for name, fmt, raw in cases("xar", 100000):
+        seeds["package-" + name] = b"\x01" + raw + records
+    for name, content in seeds.items():
+        with open(os.path.join(out, "ticket", name), "wb") as f:
+            f.write(content)
 PYTHON
 
 if "$root/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then
