@@ -305,6 +305,11 @@ std::string getExecutablePath() {
   std::vector<char> path(4096);
   uint32_t size = static_cast<uint32_t>(path.size());
 
+  if (_NSGetExecutablePath(path.data(), &size) == 0)
+    return path.data();
+
+  // It put the size that is needed into 'size'.
+  path.resize(size);
   return _NSGetExecutablePath(path.data(), &size) == 0 ? path.data() : "";
 #else
   return std::string();
