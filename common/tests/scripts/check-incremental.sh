@@ -68,9 +68,11 @@ EOF
 cat >> "$work/cxx" <<'EOF'
 case $1 in
 --version)
+  echo "$1" >> "$work/asked-compiler"
   [ ! -f "$work/version" ] || cat "$work/version"
   exec $real "$@" ;;
 -dumpmachine)
+  echo "$1" >> "$work/asked-compiler"
   [ ! -f "$work/machine" ] || exec cat "$work/machine" ;;
 esac
 compile= output= source= previous=
@@ -225,6 +227,39 @@ for tool in $tools; do
 done
 build
 expectNothing "no change after make in the tools"
+
+# The make in the root asks the compiler and hands the answers to those of the
+# tools.
+rm -f "$work/asked-compiler"
+build
+for option in --version -dumpmachine; do
+  number=$(grep -cx -e "$option" "$work/asked-compiler")
+  if [ "$number" = 1 ]; then
+    echo "ok   the compiler is asked once for $option"
+  else
+    fail "the compiler was asked $number times for $option"
+  fi
+done
+
+# Handed on values count only for their input: another one is ignored.
+runMake -C "$src/csreq" OSXCROSS_TOOLS_IN_target=other \
+  OSXCROSS_TOOLS_OUT_target=other-unknown-linux-gnu \
+  OSXCROSS_TOOLS_IN_cxx_id=other OSXCROSS_TOOLS_OUT_cxx_id=1-2 \
+  OSXCROSS_TOOLS_IN_sum_key_base=other OSXCROSS_TOOLS_OUT_sum_key_base=1-2
+expectNothing "handed on values of another input are ignored"
+
+# The libraries that the root has built are not checked again, but only in the
+# directory that it names.
+libraries=$(find "$src/common/obj" -name '*.a' | tr '\n' ' ')
+change
+touch "$src/common/base/util/text.cpp"
+runMake -C "$src/csreq" OSXCROSS_TOOLS_BUILT="$libraries" \
+  OSXCROSS_TOOLS_BUILT_IN="$src/csreq"
+expect "libraries that the root has built" 0 ""
+runMake -C "$src/csreq" OSXCROSS_TOOLS_BUILT="$libraries" \
+  OSXCROSS_TOOLS_BUILT_IN="$src/codesign"
+expect "libraries built for another directory" 1 "csreq"
+build
 
 # The copy has no .git, so the tools have no commit. A commit, here the first
 # one, builds only build-info.cpp of each tool again (see check-build-info.sh

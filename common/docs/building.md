@@ -27,6 +27,10 @@ The files go into `common/obj/<target>/<key>/`. The key is a checksum of the com
 **Parallel builds:** `make` in the root builds the libraries once before the tools.  
 If two builds need the same library at the same time, one waits for the other (`lock.sh`).
 
+**Answers of the system:** `make` in the root asks the compiler and `pkg-config` once.  
+It hands the answers to the makes of the tools ([once.mk](../once.mk)), which also leave out the libraries that it has just built.  
+A tool takes an answer only if it was found for the same compiler, flags and `PATH`. Nothing is kept for the next build.
+
 **Checks of the system:** the first build checks OpenSSL  
 and the compression libraries of the system, all at the same time.  
 The results for the compression libraries are kept for the next build. OpenSSL and Mbed TLS are checked  
