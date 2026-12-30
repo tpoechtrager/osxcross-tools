@@ -184,8 +184,46 @@ TEST("storyboard, strings files and --link") {
   CHECK_EQ(bad.status, 1);
   CHECK_CONTAINS(bad.out, "is not a strings file");
   CHECK(!ut::pathExists(app + "/Base.lproj/main.storyboardc"));
+  CHECK(!ut::pathExists(app + "/de.lproj/main.strings"));
 
   CHECK_EQ(runTool({"--link", app, dir + "/none.storyboardc"}).status, 1);
+}
+
+TEST("a failed run keeps what it only read") {
+  const std::string dir = ut::tmpDir();
+  const std::string app = dir + "/app";
+  const std::string in = dir + "/Main.storyboardc";
+  REQUIRE(ut::writeFile(dir + "/Base.lproj/Main.storyboard",
+                        readData("menus/main.storyboard")));
+  std::vector<std::string> options = Target;
+  options.insert(options.end(), {"--compilation-directory", dir,
+                                 dir + "/Base.lproj/Main.storyboard"});
+  REQUIRE(runTool(options).status == 0);
+
+  // What the name of an input that is no storyboard points to stays.
+  REQUIRE(ut::writeFile(app + "/notes.txt", "keep"));
+  REQUIRE(ut::writeFile(dir + "/bad/notes.txt", "x"));
+  CHECK_EQ(runTool({"--link", app, dir + "/bad/notes.txt"}).status, 1);
+  CHECK_EQ(read(app + "/notes.txt"), "keep");
+
+  const std::string info = read(in + "/Info.plist");
+  CHECK_EQ(runTool({"--link", app, "--output-partial-info-plist",
+                    in + "/Info.plist", in})
+               .status,
+           1);
+  CHECK_EQ(read(in + "/Info.plist"), info);
+
+  REQUIRE(ut::writeFile(dir + "/de.strings", "x"));
+  REQUIRE(ut::writeFile(dir + "/menu.xib", "not a document"));
+  REQUIRE(ut::makeDirs(dir + "/out/Base.lproj"));
+  options = Target;
+  options.insert(options.end(),
+                 {"--companion-strings-file", "de:" + dir + "/de.strings",
+                  "--output-partial-info-plist", dir + "/de.strings",
+                  "--compile", dir + "/out/Base.lproj/menu.nib",
+                  dir + "/menu.xib"});
+  CHECK_EQ(runTool(options).status, 1);
+  CHECK_EQ(read(dir + "/de.strings"), "x");
 }
 
 TEST("companion strings of a XIB go beside its folder") {

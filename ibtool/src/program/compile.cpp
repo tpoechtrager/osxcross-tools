@@ -25,6 +25,7 @@
 #include "common/base/util/text.h"
 #include "document/document.h"
 #include "document/head.h"
+#include "output/budget.h"
 #include "output/folder-check.h"
 #include "output/link.h"
 #include "output/names.h"
@@ -33,8 +34,6 @@
 namespace program {
 
 namespace {
-
-const size_t MaxOutputSize = 256 * 1024 * 1024;
 
 std::string getAbsolute(const std::string &path) {
   return path.empty() ? path : platform::getAbsolutePath(path);
@@ -57,8 +56,11 @@ std::string getStringsPath(const std::string &nib,
       output::getStem(nib) + ".strings");
 }
 
-util::Publisher makePublisher(const std::vector<std::string> &inputs) {
-  util::Publisher publisher(std::vector<std::string>(), inputs, "a folder");
+util::Publisher
+makePublisher(const std::vector<std::string> &inputs,
+              const std::vector<std::string> &protectedFolders =
+                  std::vector<std::string>()) {
+  util::Publisher publisher(protectedFolders, inputs, "an input");
   publisher.setFolderCheck(output::isCompiledFolder);
   return publisher;
 }
@@ -183,6 +185,8 @@ void writeProducts(const Options &options, const document::Head &head,
   else
     output::addXib(getAbsolute(options.compile), results, files, folders);
 
+  output::Budget budget;
+  bool fits = budget.take(output::getSize(results));
   std::vector<output::StringsFile> strings = options.strings;
   for (output::StringsFile &file : strings) {
     file.path = getAbsolute(file.path);
@@ -194,15 +198,24 @@ void writeProducts(const Options &options, const document::Head &head,
       return;
     }
     if (!head.storyboard) {
+      fits = fits && budget.take(data.size());
       const std::string copy =
           getStringsPath(getAbsolute(options.compile), file.language);
-      files.push_back(util::Publisher::File{copy, data});
+      if (fits)
+        files.push_back(util::Publisher::File{copy, std::move(data)});
     }
   }
-  if (head.storyboard && !strings.empty())
-    folders[0].files.push_back(util::Publisher::File{
-        "StringsFiles.plist",
-        util::toBytes(output::writeStringsList(strings))});
+  if (head.storyboard && !strings.empty()) {
+    const util::Bytes list =
+        util::toBytes(output::writeStringsList(strings));
+    fits = fits && budget.take(list.size());
+    folders[0].files.push_back(
+        util::Publisher::File{"StringsFiles.plist", list});
+  }
+  if (!fits) {
+    messages.addError(input, "The output is too large.");
+    return;
+  }
 
   if (!options.partialPlist.empty())
     files.push_back(makePartialPlist(options));
@@ -260,7 +273,7 @@ void compileDocument(const Options &options, Messages &messages) {
   std::vector<output::Compiled> results;
   if (!compileAll(document, target, results, messages))
     return;
-  if (output::getSize(results) > MaxOutputSize) {
+  if (output::getSize(results) > output::MaxOutputSize) {
     messages.addError(input, "The output is too large.");
     return;
   }
@@ -293,14 +306,18 @@ void linkStoryboards(const Options &options, Messages &messages) {
     util::makeDirectories(util::getDirName(folder.path));
   for (const auto &file : linked.files)
     util::makeDirectories(util::getDirName(file.path));
-  publish(makePublisher(linked.inputs), linked.files, linked.folders,
-          messages);
+  publish(makePublisher(linked.inputs, linked.protectedFolders), linked.files,
+          linked.folders, messages);
 }
 
 void removeProducts(const Options &options) {
-  std::vector<std::string> paths, inputs;
-  for (const std::string &input : options.inputs)
-    inputs.push_back(platform::getAbsolutePath(input));
+  std::vector<std::string> paths, inputs, protectedFolders;
+  for (const std::string &input : options.inputs) {
+    const std::string path = platform::getAbsolutePath(input);
+    inputs.push_back(path);
+    if (util::isDirectory(path))
+      protectedFolders.push_back(path);
+  }
   if (!options.compile.empty())
     paths.push_back(getAbsolute(options.compile));
   if (!getStoryboardPath(options).empty())
@@ -313,15 +330,19 @@ void removeProducts(const Options &options) {
       paths.push_back(
           getStringsPath(getAbsolute(options.compile), file.language));
   }
-  if (!options.link.empty())
-    for (const std::string &input : inputs) {
-      const std::string parent = util::getBaseName(util::getDirName(input));
-      std::string directory = getAbsolute(options.link);
-      if (util::endsWith(parent, ".lproj"))
-        directory = util::joinPath(directory, parent);
-      paths.push_back(util::joinPath(directory, util::getBaseName(input)));
+  // What linking writes follows from the compiled storyboards, not from the
+  // names of the inputs.
+  if (!options.link.empty()) {
+    output::Linked linked;
+    for (const std::string &input : options.inputs) {
+      std::string ignored;
+      output::addLinked(platform::getAbsolutePath(input),
+                        getAbsolute(options.link), linked, ignored);
     }
-  makePublisher(inputs).removeStale(paths);
+    paths.insert(paths.end(), linked.products.begin(), linked.products.end());
+    inputs.insert(inputs.end(), linked.inputs.begin(), linked.inputs.end());
+  }
+  makePublisher(inputs, protectedFolders).removeStale(paths);
 }
 
 } // namespace program

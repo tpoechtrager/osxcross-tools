@@ -40,7 +40,12 @@ bool readStringsList(const std::string &data,
   if (!plist::parse(data, list) || !list.isDict())
     return false;
   for (size_t i = 0; i < list.size(); ++i) {
-    if (!list.values[i].isString() || !isFileName(list.keys[i]))
+    // The compile step notes absolute paths, so that the folder of the link
+    // does not matter.
+    const std::string &path = list.values[i].string;
+    if (!list.values[i].isString() || !isFileName(list.keys[i]) ||
+        path.empty() || path[0] != '/' ||
+        path.find('\0') != std::string::npos)
       return false;
     files.push_back(StringsFile{list.keys[i], list.values[i].string});
   }

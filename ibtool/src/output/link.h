@@ -21,17 +21,26 @@
 #include <vector>
 
 #include "common/base/util/publisher.h"
+#include "output/budget.h"
 
 namespace output {
 
 struct Linked {
   std::vector<util::Publisher::Folder> folders;
   std::vector<util::Publisher::File> files;
-  std::vector<std::string> inputs; // every file that was read
+  // What a run must not replace or remove: the files that are read, and the
+  // compiled storyboards with everything in them.
+  std::vector<std::string> inputs;
+  std::vector<std::string> protectedFolders;
+  // What a run with the storyboards writes; a failed run removes it.
+  std::vector<std::string> products;
+  Budget budget;
 };
 
 // Reads the compiled storyboard at 'path' (absolute) for the folder
 // 'directory' (absolute). It stays in an ".lproj" folder of the same name.
+// After a failure, 'inputs' and the other lists of paths have what is known
+// by then.
 bool addLinked(const std::string &path, const std::string &directory,
                Linked &linked, std::string &error);
 

@@ -13,6 +13,8 @@
 
 #include "output/link.h"
 
+#include <utility>
+
 #include "common/base/plist/load.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
@@ -25,6 +27,7 @@ namespace output {
 namespace {
 
 const size_t MaxFileSize = 64 * 1024 * 1024;
+const size_t MaxListSize = 1024 * 1024; // of StringsFiles.plist
 
 bool readInput(const std::string &path, bool followLinks, Linked &linked,
                util::Bytes &data, std::string &error) {
@@ -33,6 +36,10 @@ bool readInput(const std::string &path, bool followLinks, Linked &linked,
     return false;
   }
   linked.inputs.push_back(path);
+  if (!linked.budget.take(data.size())) {
+    error = "the output is too large";
+    return false;
+  }
   return true;
 }
 
@@ -61,22 +68,31 @@ bool readFolder(const std::string &path, const std::string &folder,
     util::Publisher::File file{relative, {}};
     if (!readInput(entry, false, linked, file.data, error))
       return false;
-    copy.files.push_back(file);
+    copy.files.push_back(std::move(file));
   }
   return true;
 }
 
-// The strings files that the compile step noted. They can be anywhere, so
-// only files that are strings files are copied.
-bool readStrings(const std::string &path, const std::string &directory,
-                 Linked &linked, std::string &error) {
+// A strings file that the compile step noted, and its place in the app.
+struct Translation {
+  std::string source, destination;
+};
+
+// Reads StringsFiles.plist. All sources and destinations are noted in
+// 'linked' before any of them is read.
+bool listStrings(const std::string &path, const std::string &directory,
+                 Linked &linked, std::vector<Translation> &translations,
+                 std::string &error) {
   const std::string list = util::joinPath(path, "StringsFiles.plist");
   if (!util::pathExists(list))
     return true;
   util::Bytes data;
   std::vector<StringsFile> files;
-  if (!readInput(list, false, linked, data, error))
+  if (!util::readRegularFile(list, data, MaxListSize, false)) {
+    error = "cannot read '" + list + "'";
     return false;
+  }
+  linked.inputs.push_back(list);
   if (!readStringsList(util::toString(data), files)) {
     error = "'" + list + "' is damaged";
     return false;
@@ -84,24 +100,35 @@ bool readStrings(const std::string &path, const std::string &directory,
 
   for (const StringsFile &file : files) {
     const bool dictionary = util::endsWith(file.path, ".stringsdict");
-    plist::Loaded loaded;
-    util::Bytes content;
     if (!dictionary && !util::endsWith(file.path, ".strings")) {
       error = "'" + file.path + "' is not a strings file";
       return false;
     }
-    if (!readInput(file.path, true, linked, content, error))
+    const std::string destination = util::joinPath(
+        util::joinPath(directory, file.language + ".lproj"),
+        getStem(path) + (dictionary ? ".stringsdict" : ".strings"));
+    translations.push_back(Translation{file.path, destination});
+    linked.inputs.push_back(file.path);
+    linked.products.push_back(destination);
+  }
+  return true;
+}
+
+// The strings files can be anywhere, so only files that are strings files are
+// copied.
+bool readStrings(const std::vector<Translation> &translations, Linked &linked,
+                 std::string &error) {
+  for (const Translation &translation : translations) {
+    util::Publisher::File file{translation.destination, {}};
+    if (!readInput(translation.source, true, linked, file.data, error))
       return false;
-    if (!plist::load(util::toString(content), false, loaded) ||
+    plist::Loaded loaded;
+    if (!plist::load(util::toString(file.data), false, loaded) ||
         !loaded.value.isDict()) {
-      error = "'" + file.path + "' is not a strings file";
+      error = "'" + translation.source + "' is not a strings file";
       return false;
     }
-    linked.files.push_back(util::Publisher::File{
-        util::joinPath(util::joinPath(directory, file.language + ".lproj"),
-                       getStem(path) +
-                           (dictionary ? ".stringsdict" : ".strings")),
-        content});
+    linked.files.push_back(std::move(file));
   }
   return true;
 }
@@ -124,10 +151,14 @@ bool addLinked(const std::string &path, const std::string &directory,
 
   util::Publisher::Folder folder{
       util::joinPath(destination, util::getBaseName(path)), {}};
-  if (!readFolder(path, std::string(), folder, linked, error))
+  linked.protectedFolders.push_back(path);
+  linked.products.push_back(folder.path);
+  std::vector<Translation> translations;
+  if (!listStrings(path, directory, linked, translations, error) ||
+      !readFolder(path, std::string(), folder, linked, error))
     return false;
-  linked.folders.push_back(folder);
-  return readStrings(path, directory, linked, error);
+  linked.folders.push_back(std::move(folder));
+  return readStrings(translations, linked, error);
 }
 
 } // namespace output
