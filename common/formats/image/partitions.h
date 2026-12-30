@@ -45,8 +45,13 @@ struct Partition {
 // the disk are left out. Fails only if the disk cannot be read. A table that
 // is damaged is not an error, as then the disk may still hold a file system
 // at its start: the result is the whole disk as "none".
+//
+// The hybrid discs of "UNIVERSAL CD" have two Apple partition maps: in blocks
+// of 2048 bytes as the driver descriptor says, and in blocks of 512 bytes.
+// 'smallApmBlocks' takes the second one if there is one, as diskutil does.
 bool readPartitions(const archive::Source &disk,
-                    std::vector<Partition> &partitions, std::string &error);
+                    std::vector<Partition> &partitions, std::string &error,
+                    bool smallApmBlocks = false);
 
 } // namespace image
 

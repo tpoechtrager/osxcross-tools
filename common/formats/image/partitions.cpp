@@ -102,11 +102,14 @@ bool fits(uint64_t offset, uint64_t size, uint64_t diskSize) {
 
 // The Apple partition map. The entries are at block 1 and on, in blocks of
 // the size that the driver descriptor in block 0 gives (512 if it has none).
+// 'first' is the first 1024 bytes.
 bool readApm(const archive::Source &disk, const uint8_t *first,
-             std::vector<Partition> &out, std::string &error) {
+             std::vector<Partition> &out, bool smallBlocks,
+             std::string &error) {
   uint32_t blockSize = 512;
 
-  if (first[0] == 'E' && first[1] == 'R') {
+  if (first[0] == 'E' && first[1] == 'R' &&
+      !(smallBlocks && first[512] == 'P' && first[513] == 'M')) {
     const uint32_t declared = util::readBE16(first + 2);
 
     if (declared >= 512 && declared <= 65536 &&
@@ -241,7 +244,8 @@ void readMbr(const uint8_t *sector, uint64_t diskSize,
 } // unnamed namespace
 
 bool readPartitions(const archive::Source &disk,
-                    std::vector<Partition> &partitions, std::string &error) {
+                    std::vector<Partition> &partitions, std::string &error,
+                    bool smallApmBlocks) {
   partitions.clear();
   const uint64_t diskSize = disk.size();
   std::vector<Partition> found;
@@ -258,10 +262,10 @@ bool readPartitions(const archive::Source &disk,
       if (!readGpt(disk, head + 512, found, error))
         return false;
     } else if (head[0] == 'E' && head[1] == 'R') {
-      if (!readApm(disk, head, found, error))
+      if (!readApm(disk, head, found, smallApmBlocks, error))
         return false;
     } else if (head[512] == 'P' && head[513] == 'M') {
-      if (!readApm(disk, head, found, error))
+      if (!readApm(disk, head, found, smallApmBlocks, error))
         return false;
     } else if (head[510] == 0x55 && head[511] == 0xaa) {
       readMbr(head, diskSize, found);

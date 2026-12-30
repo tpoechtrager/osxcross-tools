@@ -27,7 +27,7 @@ struct VolumeInfo {
   VolumeInfo()
       : index(0), id(0), role(0), caseSensitive(false), hashedNames(false),
         encrypted(false), sealed(false), files(0), directories(0), symlinks(0),
-        others(0), snapshots(0), modified(0), revertTransaction(0),
+        others(0), snapshots(0), allocatedBlocks(0), modified(0), revertTransaction(0),
         revertSuperblock(0), rootTransaction(0), mapBlock(0), rootType(0),
         rootId(0), integrityId(0), extentTreeType(0), extentTreeId(0) {}
 
@@ -54,6 +54,7 @@ struct VolumeInfo {
   uint64_t symlinks;
   uint64_t others;
   uint64_t snapshots;
+  uint64_t allocatedBlocks; // of the container that the volume uses
   uint64_t modified; // nanoseconds since 1970
 
   // Not 0 if the next mount reverts the volume to a snapshot, or uses the

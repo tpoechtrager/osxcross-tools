@@ -97,6 +97,7 @@ bool parseVolumeInfo(const std::vector<uint8_t> &superblock, uint32_t index,
   const uint64_t features = util::readLE64(data + 56);
   info.index = index;
   info.id = parseObjectHeader(data).id;
+  info.allocatedBlocks = util::readLE64(data + 88);
   info.mapBlock = util::readLE64(data + 128);
   info.rootType = util::readLE32(data + 116);
   info.rootId = util::readLE64(data + 136);

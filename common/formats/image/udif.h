@@ -67,6 +67,7 @@ struct UdifBlock {
   uint64_t offset;
   uint64_t length;
   uint32_t table; // the index in tables()
+  uint32_t comment; // the second field of the entry
 };
 
 // One block table, which belongs to one partition of the disk (or to the
@@ -78,6 +79,9 @@ struct UdifTable {
   uint64_t sectors;
   // Of its blocks, see udif-checksum.h.
   udif::Checksum checksum;
+  // All entries as stored, with those that end the table: 'sector' counts
+  // from the start of the table and 'offset' from the data of the image.
+  std::vector<UdifBlock> entries;
 };
 
 class UdifImage : public archive::Source {
@@ -105,6 +109,8 @@ public:
   // What the property list has besides the block tables and "plst", such as
   // the licence of an image that asks to accept one: the names of the kinds.
   const std::vector<std::string> &otherResources() const { return others; }
+  // The 16 bytes of the "uuid" resource, or empty.
+  const std::string &uuid() const { return uuidBytes; }
   // The checksums of the trailer and the place of the data fork in the file.
   udif::Checksum getMasterChecksum() const { return masterChecksum; }
   udif::Checksum getDataChecksum() const { return dataChecksum; }
@@ -139,6 +145,7 @@ private:
   std::vector<UdifTable> tableList;
   std::vector<UdifBlock> blockList; // sorted by sector
   std::vector<std::string> others;
+  std::string uuidBytes;
   uint64_t diskSize;
   uint64_t cacheLimit;
   udif::Checksum masterChecksum;

@@ -66,6 +66,7 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
   tableList.clear();
   blockList.clear();
   others.clear();
+  uuidBytes.clear();
   cache.clear();
   order.clear();
   cached = 0;
@@ -132,6 +133,11 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
       others.push_back(key);
   }
 
+  const plist::Value &uuid = root["resource-fork"]["uuid"][0]["Data"];
+
+  if (uuid.type == plist::Value::DATA && uuid.string.size() == 16)
+    uuidBytes = uuid.string;
+
   for (size_t t = 0; t < list.size(); t++) {
     const plist::Value &item = list[static_cast<int>(t)];
     const plist::Value &data = item["Data"];
@@ -174,6 +180,8 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
       block.sectors = util::readBE64(entry + 16);
       block.offset = util::readBE64(entry + 24);
       block.length = util::readBE64(entry + 32);
+      block.comment = util::readBE32(entry + 4);
+      info.entries.push_back(block);
 
       if (block.type == UDIF_COMMENT || block.type == UDIF_END)
         continue;
