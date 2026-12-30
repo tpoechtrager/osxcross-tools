@@ -114,8 +114,12 @@ TEST("from a folder makes an APFS volume of what Apple's tool takes") {
   CHECK_EQ(result.out, "\na.dmg created\n");
   CHECK_CONTAINS(result.err, "[100\xc2\xa0% completed] ");
 
-  CHECK_CONTAINS(harness::listImage("a.dmg"),
-                 compress::lzfseAvailable() ? "lzfse" : "zlib");
+  CHECK_CONTAINS(
+      (harness::runTool({"image", "info", "a.dmg"}).out),
+      compress::lzfseAvailable() ? "Type: lzfse" : "Type: zlib");
+  // The checker of the tests does not read LZFSE.
+  succeed({"from", "a.dmg", "c", "-f", "UDZO"});
+  harness::listImage("c.dmg");
   const harness::Volume volume(ut::tmpDir() + "/volume.raw");
   CHECK_EQ(volume.info.name, "src");
   std::string names;
