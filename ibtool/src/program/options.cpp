@@ -114,6 +114,12 @@ bool apply(Option option, const std::string &value, Options &options,
       error = "'" + value + "' is not \"<language>:<path>\".";
       return false;
     }
+    // Like Apple's tool: of two files for one language the last one counts.
+    for (size_t i = 0; i < options.strings.size(); ++i)
+      if (options.strings[i].language == file.language) {
+        options.strings.erase(options.strings.begin() + i);
+        break;
+      }
     options.strings.push_back(file);
     break;
   }

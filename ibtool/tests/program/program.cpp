@@ -189,6 +189,21 @@ TEST("storyboard, strings files and --link") {
   CHECK_EQ(runTool({"--link", app, dir + "/none.storyboardc"}).status, 1);
 }
 
+TEST("of two strings files for one language the last one counts") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/second.strings", "second"));
+  REQUIRE(ut::writeFile(dir + "/menu.xib", readData("menus/menu.xib")));
+  REQUIRE(ut::makeDirs(dir + "/out/Base.lproj"));
+  std::vector<std::string> options = Target;
+  options.insert(options.end(),
+                 {"--companion-strings-file", "de:" + dir + "/none.strings",
+                  "--companion-strings-file", "de:" + dir + "/second.strings",
+                  "--compile", dir + "/out/Base.lproj/menu.nib",
+                  dir + "/menu.xib"});
+  REQUIRE(runTool(options).status == 0);
+  CHECK_EQ(read(dir + "/out/de.lproj/menu.strings"), "second");
+}
+
 TEST("a failed run keeps what it only read") {
   const std::string dir = ut::tmpDir();
   const std::string app = dir + "/app";
