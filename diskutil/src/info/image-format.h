@@ -26,6 +26,10 @@ enum ImageFormat { RAW, UDRO, UDCO, UDZO, UDBZ, ULFO, ULMO };
 // Of a UDIF image: by the compression of its blocks; UDRO without one.
 ImageFormat getUdifFormat(const image::UdifImage &image);
 
+// What Apple's diskutil reads and ours does not, or null: "ASIF images" or
+// "sparse bundle images".
+const char *getUnsupportedContainer(const std::string &path);
+
 // Of a UDIF image or a raw disk in a file.
 bool getImageFormat(const std::string &path, ImageFormat &format,
                     std::string &error);

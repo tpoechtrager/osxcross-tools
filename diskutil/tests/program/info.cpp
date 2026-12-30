@@ -17,6 +17,7 @@
 
 #include "common/base/plist/plist.h"
 #include "common/base/udif/trailer.h"
+#include "common/formats/image/apfs/object.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -87,6 +88,12 @@ void addUuid(const std::string &path, const std::string &uuid) {
         static_cast<uint64_t>(xml.size()) >> (8 * (7 - i)));
 
   REQUIRE(ut::writeFile(path, image.substr(0, offset) + xml + koly));
+}
+
+// Writes 'bytes' as a little endian number into 'text'.
+void put(std::string &text, size_t at, uint64_t number, int bytes) {
+  for (int i = 0; i < bytes; ++i)
+    text[at + i] = static_cast<char>(number >> (8 * i));
 }
 
 } // unnamed namespace
@@ -187,4 +194,65 @@ TEST("info fails as Apple's tool does") {
   CHECK_EQ(failure("odd"), prefix + "The disk image is corrupted\n");
   CHECK_CONTAINS(failure("missing"), "Error: Disk Image /");
   CHECK_CONTAINS(failure("missing"), "/info/missing doesn't exist\n");
+}
+
+TEST("info escapes what the names of an image hold") {
+  const Setup setup;
+  make({"from", "src", "v", "--format", "UDZO", "--volumeName",
+        "a\x1b\x01\t\n\x7f\xc2\x85\\b"});
+  CHECK_CONTAINS(info({"v.dmg"}), "volume-name: a\\x1b\\x01\\x09\\x0a\\x7f"
+                                  "\\xc2\\x85\\b\n");
+  const std::string name =
+      facts("v.dmg")["Partitions"][3]["volume-name"].string;
+  CHECK_EQ(name, "a\xef\xbf\xbd\xef\xbf\xbd\t\n\x7f\xc2\x85\\b");
+
+  // The type of an Apple partition map is any 32 bytes.
+  std::string disk(8192, 0);
+  disk.replace(0, 4, std::string("ER\x02\x00", 4));
+  disk.replace(512, 2, "PM");
+  disk[512 + 7] = 1;
+  disk[512 + 11] = 1;
+  disk[512 + 15] = 1;
+  disk.replace(512 + 48, 4, "x\n\xff<");
+  REQUIRE(ut::writeFile("apm", disk));
+  CHECK_CONTAINS(info({"apm"}), "content-hint: x\\x0a\\xff<\n");
+  CHECK_EQ(facts("apm")["Partitions"][1]["content-hint"].string,
+           "x\n\xef\xbf\xbd<");
+}
+
+TEST("info refuses block tables that do not fit the trailer") {
+  const Setup setup;
+  make({"from", "src", "v", "--format", "UDRO"});
+  std::string image;
+  REQUIRE(ut::readFile("v.dmg", image));
+  image[image.size() - udif::TrailerSize + udif::SectorCountField + 7] ^= 1;
+  REQUIRE(ut::writeFile("v.dmg", image));
+  CHECK_CONTAINS(failure("v.dmg"), "The disk image is corrupted (the number "
+                                   "of sectors does not match");
+}
+
+TEST("info leaves out used space that the container cannot hold") {
+  const Setup setup;
+  make({"blank", "--size", "20m", "b"});
+  std::string disk;
+  REQUIRE(ut::readFile("b.dmg", disk));
+  int changed = 0;
+
+  for (size_t at = 0; at + 4096 <= disk.size(); at += 512) {
+    if (disk.compare(at + 32, 4, "APSB") != 0)
+      continue;
+
+    put(disk, at + 88, uint64_t(1) << 52, 8);
+    put(disk, at,
+        image::apfs::computeChecksum(
+            reinterpret_cast<const uint8_t *>(disk.data()) + at, 4096),
+        8);
+    ++changed;
+  }
+
+  REQUIRE(changed > 0);
+  REQUIRE(ut::writeFile("b.dmg", disk));
+  const plist::Value volume = facts("b.dmg")["Partitions"][3];
+  CHECK_EQ(volume["volume-name"].string, "untitled");
+  CHECK(volume["used-space"].type == plist::Value::NONE);
 }

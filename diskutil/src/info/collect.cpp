@@ -17,6 +17,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 #include <vector>
 
 #include "common/base/platform/platform.h"
@@ -189,6 +190,10 @@ bool addContainer(plist::Value &partitions, const archive::Source &source) {
     const plist::Value used =
         makeNumber(volume.allocatedBlocks * container.blockSize());
     addPartition(partitions, "Apple_APFS_Volume", size, &used, &volume.name);
+
+    // A damaged volume can claim more than there is.
+    if (volume.allocatedBlocks > container.blockCount())
+      partitions.values.back().remove("used-space");
   }
 
   return true;
@@ -318,10 +323,21 @@ bool collectUdif(const archive::Source &file, bool runs, plist::Value &facts,
   image::UdifImage udif;
   bool unsupported = false;
 
+  if (runs)
+    udif.keepEntries();
+
   if (!udif.open(file, error, &unsupported)) {
     if (!unsupported)
       error = std::string(Corrupted) + " (" + error + ")";
 
+    return false;
+  }
+
+  // The checks of a conversion; the disk itself is not needed.
+  image::Disk disk;
+
+  if (!image::getUdifDisk(file, udif, disk, error)) {
+    error = std::string(Corrupted) + " (" + error + ")";
     return false;
   }
 
@@ -387,8 +403,11 @@ bool collectUdif(const archive::Source &file, bool runs, plist::Value &facts,
     facts.set("Master Checksum Info", checksum);
   }
 
-  if (runs)
-    facts.set("Runs", makeRuns(udif));
+  if (runs) {
+    // Moved, as the list can be large.
+    facts.keys.push_back("Runs");
+    facts.values.push_back(makeRuns(udif));
+  }
 
   plist::Value partitions = plist::makeArray();
 
@@ -404,6 +423,12 @@ bool collectUdif(const archive::Source &file, bool runs, plist::Value &facts,
 bool collect(const std::string &path, bool runs, plist::Value &facts,
              std::string &error) {
   facts = plist::makeDict();
+
+  if (const char *what = getUnsupportedContainer(path)) {
+    error = std::string(what) + " are not supported";
+    return false;
+  }
+
   platform::FileInfo type;
 
   if (platform::getFileInfo(path, true, type) &&

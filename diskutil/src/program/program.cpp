@@ -228,7 +228,7 @@ private:
       return fail("Failed to retrieve info for disk image: " + error);
 
     if (parsed.has("--plist"))
-      out << plist::writeXML(facts) << std::endl;
+      out << plist::writeXML(info::cleanForXML(facts)) << std::endl;
     else
       info::printText(facts, out);
 

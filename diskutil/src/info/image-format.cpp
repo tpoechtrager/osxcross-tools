@@ -13,6 +13,9 @@
 
 #include "info/image-format.h"
 
+#include "common/base/plist/plist.h"
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/image/disk-copy.h"
 
@@ -35,6 +38,31 @@ ImageFormat getUdifFormat(const image::UdifImage &image) {
   }
 
   return UDRO;
+}
+
+const char *getUnsupportedContainer(const std::string &path) {
+  if (util::isDirectory(path)) {
+    util::Bytes bytes;
+    plist::Value list;
+
+    if (util::endsWith(util::asciiLower(path), ".sparsebundle") ||
+        (util::readRegularFile(util::joinPath(path, "Info.plist"), bytes,
+                               1u << 16, /*followLinks=*/true) &&
+         plist::parse(std::string(bytes.begin(), bytes.end()), list) &&
+         list["diskimage-bundle-type"].string ==
+             "com.apple.diskimage.sparsebundle"))
+      return "sparse bundle images";
+
+    return nullptr;
+  }
+
+  util::Bytes start;
+
+  if (util::readRegularFileStart(path, start, 4, /*followLinks=*/true) &&
+      start.size() == 4 && std::string(start.begin(), start.end()) == "shdw")
+    return "ASIF images";
+
+  return nullptr;
 }
 
 bool getImageFormat(const std::string &path, ImageFormat &format,
