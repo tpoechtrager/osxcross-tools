@@ -248,6 +248,8 @@ does not build the compression libraries.
 | `app-icon.h` | Reads app icon sets of asset catalogs and chooses the images of a platform |
 | `icns.h` | Writes `.icns` files and reads the size of a PNG file |
 | `nib-archive.h` | Reads and writes the NIBArchive container of compiled Interface Builder files (`.nib`) |
+| `object-graph.h` | Objects as `NSCoder` sees them: typed values, references, lists, dictionaries, strings, numbers and data, with the keys of each class from a table of class rules |
+| `nib-encoder.h` | Turns an object graph into a NIB archive: the order and the numbers of the objects, equal objects and the encodings |
 
 ## Other directories
 
