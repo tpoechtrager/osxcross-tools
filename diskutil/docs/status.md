@@ -29,6 +29,7 @@ Images and output were compared with Apple's `diskutil` of macOS 27.3.1.
 | The image exists inside the source folder | In the volume as an empty file | Refused |
 | The image is a hard link of the source | Replaced | Refused |
 | Flags of files such as `hidden` | Kept | Not kept |
+| Setuid and sticky bits | Dropped | Kept |
 | `--fs None` and large empty images | Sparse file | Written fully |
 | Messages | In the language of the system | English; other wording where Apple's text was not measured |
 
