@@ -30,13 +30,10 @@ TOOLS = codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil \
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 COMMON := $(ROOT)/common
 
-# GNU make predefines CXX as g++, so ?= would never assign.
-ifeq ($(origin CXX),default)
-CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
-endif
+include $(COMMON)/compiler.mk
+
 V ?= 1
 CXXFLAGS ?= -O2
-TARGET_MACHINE := $(shell $(CXX) -dumpmachine 2>/dev/null)
 FOR_WINDOWS := $(findstring mingw,$(TARGET_MACHINE))
 FOR_MACOS := $(findstring apple,$(TARGET_MACHINE))
 # Only the tools that use https need TLS, which may be downloaded.

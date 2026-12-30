@@ -20,10 +20,7 @@ COMMON := $(abspath $(ROOT)/../common)
 OBJ := $(ROOT)/obj
 PREFIX ?= /usr/local
 
-# GNU make predefines CXX as g++, so ?= would never assign.
-ifeq ($(origin CXX),default)
-CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
-endif
+include $(COMMON)/compiler.mk
 
 include $(COMMON)/sources.mk
 include $(ROOT)/sources.mk
