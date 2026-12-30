@@ -72,7 +72,7 @@ void readXib(const document::Document &document, document::Problems &problems,
 // below, those of one parent from the last to the first if 'reverse'.
 void addTree(const document::Node &node, bool reverse, nib::Builder &builder,
              std::vector<const document::Node *> &nodes) {
-  if (builder.getObject(node))
+  if (builder.findObject(node))
     nodes.push_back(&node);
   const auto &children = node.getChildren();
   for (size_t i = 0; i < children.size(); ++i)
@@ -84,13 +84,13 @@ resources::Object *getParent(const document::Node &node,
                              nib::Builder &builder) {
   for (const document::Node *at = node.getParent(); at; at = at->getParent())
     if (at->getName() == "menu" || at->getName() == "menuItem")
-      return builder.getObject(*at);
+      return builder.findObject(*at);
   return nullptr; // the File's Owner
 }
 
 void addObject(const document::Node &node, nib::Builder &builder,
                ObjectData &data) {
-  data.objects.push_back(builder.getObject(node));
+  data.objects.push_back(builder.findObject(node));
   data.parents.push_back(getParent(node, builder));
 }
 
@@ -106,7 +106,7 @@ resources::Object *makeStandIn(nib::Builder &builder, const char *className) {
 void collectXib(nib::Builder &builder, ObjectData &data) {
   for (const document::Node *node : builder.getNodes()) {
     if (node->getID() == "-2" && node->getName() == "customObject")
-      data.owner = builder.getObject(*node);
+      data.owner = builder.findObject(*node);
     else
       addObject(*node, builder, data);
   }
@@ -129,7 +129,7 @@ void collectScene(const Contents &contents, nib::Builder &builder,
       addTree(*object, !reverse, builder, nodes);
       continue;
     }
-    if (builder.getObject(*object))
+    if (builder.findObject(*object))
       nodes.push_back(object);
     for (const document::Node *child : object->getChildren())
       if (child->getName() == "menu")
@@ -174,11 +174,12 @@ bool compile(const document::Document &document, const target::Target &target,
     readXib(document, problems, contents);
   }
 
+  const nib::Frames frames; // menus have none
   const nib::Pass pass = {document,     head,
                           target,       rules,
                           resources::NIB_APPKIT,
                           Elements,     ElementCount,
-                          problems};
+                          problems,     frames};
   nib::Builder builder(pass, contents.part);
   for (const document::Node *root : contents.part.roots)
     builder.compile(*root);

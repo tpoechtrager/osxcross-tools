@@ -64,8 +64,9 @@ is accepted. Any other option is an error.
 | `src/target/` | Versions, localization, names of custom classes | - |
 | `src/nib/` | One NIB in the making, class rules, localized texts | `document`, `target` |
 | `src/storyboard/` | The scenes of a storyboard | `nib` and below |
-| `src/appkit/` | AppKit objects and storyboards | `storyboard` and below |
-| `src/uikit/` | UIKit objects and storyboards, colors | `storyboard` and below |
+| `src/shared/` | What AppKit and UIKit objects share: constraints | `nib` and below |
+| `src/appkit/` | AppKit objects and storyboards | `shared`, `storyboard` and below |
+| `src/uikit/` | UIKit objects and storyboards, colors | `shared`, `storyboard` and below |
 | `src/output/` | Products, strings files, link | `nib` and below |
 | `src/program/` | Options, messages, the steps of a run | all |
 

@@ -23,19 +23,13 @@ namespace uikit {
 
 namespace {
 
-void expect(document::Reader &reader, const char *attribute,
-            const char *only) {
-  if (reader.text(attribute, "") != only)
-    reader.refuse(attribute);
-}
-
 void readFirstResponder(const document::Node &node,
                         document::Problems &problems) {
   document::Reader reader(node, problems);
-  expect(reader, "placeholderIdentifier", "IBFirstResponder");
-  expect(reader, "sceneMemberID", "firstResponder");
+  reader.expect("placeholderIdentifier", "IBFirstResponder");
+  reader.expect("sceneMemberID", "firstResponder");
   if (reader.has("customClass"))
-    expect(reader, "customClass", "UIResponder");
+    reader.expect("customClass", "UIResponder");
   reader.requireID();
 }
 
@@ -63,7 +57,7 @@ void readLayoutGuides(document::Reader &controller,
   }
   for (size_t i = 0; i < 2; ++i) {
     document::Reader guide(*guides[i], problems);
-    expect(guide, "type", types[i]);
+    guide.expect("type", types[i]);
     guide.requireID();
   }
 }
@@ -71,7 +65,7 @@ void readLayoutGuides(document::Reader &controller,
 void readController(const document::Node &node, const document::Head &head,
                     document::Problems &problems, Scene &scene) {
   document::Reader reader(node, problems);
-  expect(reader, "sceneMemberID", "viewController");
+  reader.expect("sceneMemberID", "viewController");
   if (node.getID().empty())
     reader.refuseElement("without an id is not supported");
   readLayoutGuides(reader, head, problems);

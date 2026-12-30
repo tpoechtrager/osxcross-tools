@@ -156,6 +156,20 @@ TEST("design names count only where they were measured") {
   });
 }
 
+TEST("references between a controller and the views of its view") {
+  check({
+      {Safe,
+       {{"secondItem=\"saf-00-001\" secondAttribute=\"centerY\"",
+         "secondItem=\"vc0-00-001\" secondAttribute=\"centerY\""}},
+       "<constraint> is not of a supported kind"},
+      {Safe,
+       {{"</viewController>",
+         "<connections><outlet property=\"logo\" destination=\"img-00-001\" "
+         "id=\"out-00-001\"/></connections></viewController>"}},
+       "connections"},
+  });
+}
+
 TEST("a compiler that fails without a reason") {
   document::Problems problems;
   CHECK(!program::takeOutcome(false, problems));

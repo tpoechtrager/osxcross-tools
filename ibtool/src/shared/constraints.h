@@ -1,0 +1,60 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_IBTOOL_SHARED_CONSTRAINTS_H
+#define OSXCROSS_IBTOOL_SHARED_CONSTRAINTS_H
+
+// What NSLayoutConstraint has on both platforms. The order of the constraints
+// in an archive is each platform's.
+
+#include "common/formats/resources/object-graph.h"
+#include "document/reader.h"
+
+namespace shared {
+
+enum Attribute {
+  NONE = 0,
+  LEFT = 1,
+  RIGHT = 2,
+  TOP = 3,
+  BOTTOM = 4,
+  LEADING = 5,
+  TRAILING = 6,
+  WIDTH = 7,
+  HEIGHT = 8,
+  CENTER_X = 9,
+  CENTER_Y = 10
+};
+
+// An NSLayoutConstraint with the usual values left out. 'second' may be null.
+struct Constraint {
+  resources::Object *first;
+  Attribute firstAttribute;
+  resources::Object *second;
+  Attribute secondAttribute;
+  int relation; // -1 at most, 0 equal, 1 at least
+  double multiplier;
+  double constant;
+  int priority;
+};
+
+// Reads everything but the items. False if the constraint is not supported; a
+// refused multiplier is a problem already, the rest is the caller's.
+bool readConstraint(document::Reader &reader, Constraint &constraint);
+
+void setConstraint(resources::Object &object, const Constraint &constraint,
+                   bool archived);
+
+} // namespace shared
+
+#endif // OSXCROSS_IBTOOL_SHARED_CONSTRAINTS_H

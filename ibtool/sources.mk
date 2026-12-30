@@ -17,6 +17,7 @@ LIB_SRCS = \
   nib/builder.cpp \
   nib/class-rules-appkit.cpp \
   nib/class-rules-uikit.cpp \
+  nib/frames.cpp \
   nib/localized-text.cpp \
   nib/properties.cpp \
   output/folder-check.cpp \
@@ -28,6 +29,7 @@ LIB_SRCS = \
   program/messages.cpp \
   program/options.cpp \
   program/program.cpp \
+  shared/constraints.cpp \
   storyboard/scene.cpp \
   target/class-names.cpp \
   target/target.cpp \
@@ -35,6 +37,10 @@ LIB_SRCS = \
   uikit/colors.cpp \
   uikit/compile.cpp \
   uikit/constraints.cpp \
+  uikit/controllers.cpp \
   uikit/elements.cpp \
   uikit/guides.cpp \
-  uikit/scene.cpp
+  uikit/image-views.cpp \
+  uikit/layout.cpp \
+  uikit/scene.cpp \
+  uikit/views.cpp

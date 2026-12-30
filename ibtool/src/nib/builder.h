@@ -27,6 +27,7 @@
 #include "document/head.h"
 #include "document/problems.h"
 #include "document/reader.h"
+#include "nib/frames.h"
 #include "target/target.h"
 
 namespace nib {
@@ -50,6 +51,7 @@ struct Pass {
   const Element *elements;
   size_t elementCount;
   document::Problems &problems;
+  const Frames &frames;
 };
 
 class Builder;
@@ -80,6 +82,8 @@ public:
   // The object of a node of this NIB, null for others. Calls 'create' on
   // first use, so the order of uses does not matter.
   resources::Object *getObject(const document::Node &node);
+  // The object that the node already has, or null. Makes none.
+  resources::Object *findObject(const document::Node &node) const;
   // Calls 'fill' the first time. An element without a function is a
   // problem. Every object is filled by the function that
   // puts it into the archive.
@@ -89,6 +93,10 @@ public:
   // An object of this NIB that no element stands for, by name; null at
   // first.
   resources::Object *&getNamed(const std::string &name) { return named[name]; }
+  // The constraints that belong to a view of this NIB.
+  std::vector<resources::Object *> &getConstraints(const document::Node &view) {
+    return constraints[view.getIndex()];
+  }
   // Reports objects that were used and never filled, then writes the
   // archive. False if there are problems.
   bool finish(const resources::Object &root, util::Bytes &data);
@@ -108,6 +116,7 @@ private:
   resources::Graph graph;
   std::map<size_t, Entry> entries; // by the position in the document
   std::map<std::string, resources::Object *> named;
+  std::map<size_t, std::vector<resources::Object *>> constraints;
 };
 
 } // namespace nib

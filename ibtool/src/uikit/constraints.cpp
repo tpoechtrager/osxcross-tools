@@ -14,33 +14,25 @@
 #include "uikit/constraints.h"
 
 #include <algorithm>
-#include <cstdint>
-#include <cstdio>
 #include <string>
 #include <tuple>
 
 #include "document/reader.h"
+#include "shared/constraints.h"
 
 namespace uikit {
 
 namespace {
 
-const document::Choice Attributes[] = {
-    {"centerX", CENTER_X}, {"centerY", CENTER_Y}, {"width", WIDTH},
-    {"height", HEIGHT},    {nullptr, 0}};
-
-const document::Choice Relations[] = {
-    {"lessThanOrEqual", -1}, {"greaterThanOrEqual", 1}, {nullptr, 0}};
-
-int getRank(Attribute attribute) {
+int getRank(shared::Attribute attribute) {
   switch (attribute) {
-  case CENTER_X:
+  case shared::CENTER_X:
     return 1;
-  case CENTER_Y:
+  case shared::CENTER_Y:
     return 2;
-  case WIDTH:
+  case shared::WIDTH:
     return 3;
-  case HEIGHT:
+  case shared::HEIGHT:
     return 4;
   default:
     return 0;
@@ -51,7 +43,7 @@ int getRank(Attribute attribute) {
 struct Entry {
   const document::Node *node;
   const document::Node *first, *second;
-  Constraint constraint;
+  shared::Constraint constraint;
   // The order of Apple's ibtool: the constraints that begin with the safe
   // area, those between views, those that end with it; then the attributes,
   // the priority, and at most, at least, equal.
@@ -66,43 +58,18 @@ bool isSame(const Entry &a, const Entry &b) {
          a.order == b.order;
 }
 
-// A number of a multiplier. Apple's ibtool keeps the six significant digits
-// that "%g" prints, and ignores the multiplier if the document or that form
-// has an exponent.
-bool parsePart(const std::string &text, double &value) {
-  if (text.find_first_not_of("0123456789.") != std::string::npos ||
-      !document::parseNumber(text, value))
-    return false;
-  char rounded[32];
-  std::snprintf(rounded, sizeof(rounded), "%g", value);
-  return document::parseNumber(rounded, value) &&
-         std::string(rounded).find('e') == std::string::npos && value > 0;
-}
-
-// "0.75" or "32:35", with the precision of a float.
-bool readMultiplier(document::Reader &reader, double &multiplier) {
-  const std::string text = reader.text("multiplier", "1");
-  const size_t colon = text.find(':');
-  double value = 0, divisor = 1;
-  if (!parsePart(text.substr(0, colon), value) ||
-      (colon != std::string::npos &&
-       !parsePart(text.substr(colon + 1), divisor))) {
-    reader.refuse("multiplier");
-    return false;
-  }
-  // Positive and finite: both parts are from 0.0001 to 999999.
-  multiplier = static_cast<float>(value / divisor);
-  return true;
-}
-
 // Which items and attributes are measured.
 bool isMeasured(const Entry &entry, const document::Node &holder,
-                const document::Node *child, const document::Node *guide) {
-  const Constraint &constraint = entry.constraint;
-  const bool size = constraint.firstAttribute == WIDTH ||
-                    constraint.firstAttribute == HEIGHT;
-  const bool secondSize = constraint.secondAttribute == WIDTH ||
-                          constraint.secondAttribute == HEIGHT;
+                const std::vector<const document::Node *> &subviews,
+                const document::Node *guide) {
+  const auto isSubview = [&](const document::Node *node) {
+    return std::find(subviews.begin(), subviews.end(), node) != subviews.end();
+  };
+  const shared::Constraint &constraint = entry.constraint;
+  const bool size = constraint.firstAttribute == shared::WIDTH ||
+                    constraint.firstAttribute == shared::HEIGHT;
+  const bool secondSize = constraint.secondAttribute == shared::WIDTH ||
+                          constraint.secondAttribute == shared::HEIGHT;
   // Of the subview itself: its width and height.
   if (entry.first == &holder && holder.getName() == "imageView") {
     if (!size)
@@ -112,51 +79,39 @@ bool isMeasured(const Entry &entry, const document::Node &holder,
     return entry.second == &holder && secondSize &&
            constraint.secondAttribute != constraint.firstAttribute;
   }
-  // Between the subview and the view or its safe area.
-  if (!child || !entry.second || entry.first == entry.second)
+  // Between a subview and the view or its safe area.
+  if (!entry.second || entry.first == entry.second)
     return false;
-  const document::Node *other =
-      entry.first == child ? entry.second : entry.first;
-  if (entry.first != child && entry.second != child)
+  const bool firstIsSubview = isSubview(entry.first);
+  if (!firstIsSubview && !isSubview(entry.second))
     return false;
+  const document::Node *other = firstIsSubview ? entry.second : entry.first;
   if (other != &holder && other != guide)
     return false;
   return size ? secondSize
               : constraint.firstAttribute == constraint.secondAttribute;
 }
 
-bool readConstraint(const document::Node &node, const document::Node &holder,
-                    const document::Node *child, const document::Node *guide,
-                    nib::Builder &builder, Entry &entry) {
-  document::Problems &problems = builder.getPass().problems;
+bool readEntry(const document::Node &node, const document::Node &holder,
+               const std::vector<const document::Node *> &subviews,
+               const document::Node *guide, document::Problems &problems,
+               Entry &entry) {
   document::Reader reader(node, problems);
-  if (!reader.requireID())
-    return false;
   entry.node = &node;
-  Constraint &constraint = entry.constraint;
+  shared::Constraint &constraint = entry.constraint;
 
   entry.first = reader.has("firstItem") ? reader.reference("firstItem")
                                         : &holder;
   entry.second = reader.reference("secondItem");
-  constraint.firstAttribute = static_cast<Attribute>(
-      reader.choice("firstAttribute", Attributes, NONE));
-  constraint.secondAttribute = static_cast<Attribute>(
-      reader.choice("secondAttribute", Attributes, NONE));
-  constraint.relation = static_cast<int>(
-      reader.choice("relation", Relations, 0));
-  if (!readMultiplier(reader, constraint.multiplier))
-    return false;
-  constraint.constant = reader.number("constant", 0);
-  const int64_t priority = reader.integer("priority", 1000);
+  const bool supported = shared::readConstraint(reader, constraint);
 
-  if (!entry.first || constraint.firstAttribute == NONE ||
-      (entry.second == nullptr) != (constraint.secondAttribute == NONE) ||
-      priority < 1 || priority > 1000 ||
-      !isMeasured(entry, holder, child, guide)) {
+  if (!supported || !entry.first ||
+      (entry.second == nullptr) !=
+          (constraint.secondAttribute == shared::NONE) ||
+      !isMeasured(entry, holder, subviews, guide)) {
     reader.refuseElement("is not of a supported kind");
     return false;
   }
-  constraint.priority = static_cast<int>(priority);
 
   const int group = guide && entry.first == guide    ? 0
                     : guide && entry.second == guide ? 2
@@ -172,32 +127,9 @@ bool readConstraint(const document::Node &node, const document::Node &holder,
 
 } // unnamed namespace
 
-void setConstraint(resources::Object &object, const Constraint &constraint,
-                   bool archived) {
-  object.setObject("NSFirstItem", constraint.first);
-  object.setInteger("NSFirstAttributeV2", constraint.firstAttribute);
-  object.setInteger("NSFirstAttribute", constraint.firstAttribute);
-  if (constraint.relation)
-    object.setInteger("NSRelation", constraint.relation);
-  if (constraint.multiplier != 1)
-    object.setNumber("NSMultiplier", constraint.multiplier);
-  if (constraint.second)
-    object.setObject("NSSecondItem", constraint.second);
-  if (constraint.secondAttribute != NONE) {
-    object.setInteger("NSSecondAttributeV2", constraint.secondAttribute);
-    object.setInteger("NSSecondAttribute", constraint.secondAttribute);
-  }
-  if (constraint.constant != 0) {
-    object.setNumber("NSConstantV2", constraint.constant);
-    object.setNumber("NSConstant", constraint.constant);
-  }
-  object.setBoolean("NSShouldBeArchived", archived);
-  if (constraint.priority != 1000)
-    object.setInteger("NSPriority", constraint.priority);
-}
-
 std::vector<resources::Object *>
-makeConstraints(const document::Node &holder, const document::Node *child,
+makeConstraints(const document::Node &holder,
+                const std::vector<const document::Node *> &subviews,
                 const document::Node *guide, nib::Builder &builder,
                 std::vector<const document::Node *> &named) {
   std::vector<resources::Object *> objects;
@@ -212,14 +144,14 @@ makeConstraints(const document::Node &holder, const document::Node *child,
     if (node->getName() != "constraint")
       continue;
     Entry entry = Entry();
-    if (readConstraint(*node, holder, child, guide, builder, entry))
+    if (readEntry(*node, holder, subviews, guide,
+                  builder.getPass().problems, entry))
       entries.push_back(entry);
   }
   std::stable_sort(
       entries.begin(), entries.end(),
       [](const Entry &a, const Entry &b) { return a.order < b.order; });
 
-  resources::Graph &graph = builder.getGraph();
   for (size_t i = 0; i < entries.size(); ++i) {
     Entry &entry = entries[i];
     if (i && entry.order == entries[i - 1].order &&
@@ -240,10 +172,10 @@ makeConstraints(const document::Node &holder, const document::Node *child,
           *entry.node, "A constraint with this item is not supported.");
       continue;
     }
-    resources::Object *object =
-        graph.make("NSLayoutConstraint", "NSLayoutConstraint");
-    setConstraint(*object, entry.constraint, true);
-    objects.push_back(object);
+    if (resources::Object *object = builder.compile(*entry.node)) {
+      shared::setConstraint(*object, entry.constraint, true);
+      objects.push_back(object);
+    }
   }
   return objects;
 }

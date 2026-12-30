@@ -24,6 +24,10 @@ namespace uikit {
 void fillSafeArea(resources::Object &guide, resources::Object &view,
                   nib::Builder &builder);
 
+// The fill function of <viewLayoutGuide>.
+void fillSafeAreaGuide(document::Reader &reader, resources::Object &object,
+                       nib::Builder &builder);
+
 // The guide without a view that a view with a safe area has among its
 // objects.
 resources::Object *makeEmptyGuide(nib::Builder &builder);

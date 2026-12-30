@@ -79,6 +79,11 @@ bool Reader::has(const char *attribute) const {
   return false;
 }
 
+void Reader::expect(const char *attribute, const char *only) {
+  if (text(attribute, "") != only)
+    refuse(attribute);
+}
+
 bool Reader::requireID() {
   if (!node.getID().empty())
     return true;

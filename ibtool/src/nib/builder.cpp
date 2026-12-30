@@ -73,6 +73,11 @@ resources::Object *Builder::getObject(const document::Node &node) {
   return entry ? entry->object : nullptr;
 }
 
+resources::Object *Builder::findObject(const document::Node &node) const {
+  const auto at = entries.find(node.getIndex());
+  return at == entries.end() ? nullptr : at->second.object;
+}
+
 resources::Object *Builder::compile(const document::Node &node) {
   Entry *entry = getEntry(node);
   if (!entry && contains(node))

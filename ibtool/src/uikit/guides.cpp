@@ -15,7 +15,7 @@
 
 #include <string>
 
-#include "uikit/constraints.h"
+#include "shared/constraints.h"
 
 namespace uikit {
 
@@ -34,18 +34,21 @@ void fillGuide(resources::Object &guide, resources::Object *view,
 }
 
 // An equality of one attribute of two items.
-Constraint makeEqual(resources::Object &first, resources::Object *second,
-                     Attribute attribute) {
-  return Constraint{&first,    attribute, second, second ? attribute : NONE,
-                    /*relation=*/0, /*multiplier=*/1, /*constant=*/0,
-                    /*priority=*/1000};
+shared::Constraint makeEqual(resources::Object &first,
+                             resources::Object *second,
+                             shared::Attribute attribute) {
+  return shared::Constraint{&first,    attribute,
+                            second,    second ? attribute : shared::NONE,
+                            /*relation=*/0, /*multiplier=*/1,
+                            /*constant=*/0,
+                            /*priority=*/1000};
 }
 
-resources::Object *make(const Constraint &constraint, bool archived,
+resources::Object *make(const shared::Constraint &constraint, bool archived,
                         const char *className, nib::Builder &builder) {
   resources::Object *object =
       builder.getGraph().make(className, className);
-  setConstraint(*object, constraint, archived);
+  shared::setConstraint(*object, constraint, archived);
   return object;
 }
 
@@ -58,12 +61,12 @@ void fillSafeArea(resources::Object &guide, resources::Object &view,
   resources::Object *constraints = graph.list("NSArray");
   const struct {
     const char *name;
-    Attribute attribute;
+    shared::Attribute attribute;
     bool guideFirst;
-  } sides[] = {{"-top", TOP, true},
-               {"-left", LEFT, true},
-               {"-bottom", BOTTOM, false},
-               {"-right", RIGHT, false}};
+  } sides[] = {{"-top", shared::TOP, true},
+               {"-left", shared::LEFT, true},
+               {"-bottom", shared::BOTTOM, false},
+               {"-right", shared::RIGHT, false}};
   for (const auto &side : sides) {
     resources::Object &first = side.guideFirst ? guide : view;
     resources::Object &second = side.guideFirst ? view : guide;
@@ -76,6 +79,13 @@ void fillSafeArea(resources::Object &guide, resources::Object &view,
     constraints->append(constraint);
   }
   guide.setObject("UILayoutGuideSystemConstraints", constraints);
+}
+
+void fillSafeAreaGuide(document::Reader &reader, resources::Object &object,
+                       nib::Builder &builder) {
+  if (resources::Object *view =
+          builder.getObject(*reader.getNode().getParent()))
+    fillSafeArea(object, *view, builder);
 }
 
 resources::Object *makeEmptyGuide(nib::Builder &builder) {
@@ -102,7 +112,7 @@ makeSupportGuides(resources::Object &view, resources::Object &constraints,
 
     resources::Object *height = graph.list("NSMutableArray");
     // Apple gives this one the attribute of the width.
-    Constraint support = makeEqual(*guide, nullptr, WIDTH);
+    shared::Constraint support = makeEqual(*guide, nullptr, shared::WIDTH);
     support.priority = 999;
     height->append(
         make(support, true, "_UILayoutSupportConstraint", builder));
@@ -114,16 +124,16 @@ makeSupportGuides(resources::Object &view, resources::Object &constraints,
                                                 : "_UIViewControllerBottom"));
 
     resources::Object *remove = graph.list("NSArray");
-    std::vector<Constraint> toView;
-    toView.push_back(makeEqual(*guide, &view, LEADING));
+    std::vector<shared::Constraint> toView;
+    toView.push_back(makeEqual(*guide, &view, shared::LEADING));
     if (top) {
-      toView.push_back(makeEqual(*guide, &view, TOP));
-      toView.push_back(makeEqual(*guide, nullptr, HEIGHT));
+      toView.push_back(makeEqual(*guide, &view, shared::TOP));
+      toView.push_back(makeEqual(*guide, nullptr, shared::HEIGHT));
     } else {
-      toView.push_back(makeEqual(*guide, nullptr, HEIGHT));
-      toView.push_back(makeEqual(view, guide, BOTTOM));
+      toView.push_back(makeEqual(*guide, nullptr, shared::HEIGHT));
+      toView.push_back(makeEqual(view, guide, shared::BOTTOM));
     }
-    for (const Constraint &constraint : toView) {
+    for (const shared::Constraint &constraint : toView) {
       resources::Object *object =
           make(constraint, true, "NSLayoutConstraint", builder);
       remove->append(object);

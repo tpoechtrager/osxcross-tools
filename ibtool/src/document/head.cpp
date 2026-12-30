@@ -21,12 +21,6 @@ namespace document {
 
 namespace {
 
-// The value of 'attribute' has to be 'only'.
-void expect(Reader &reader, const char *attribute, const char *only) {
-  if (reader.text(attribute, "") != only)
-    reader.refuse(attribute);
-}
-
 // What a document says it needs; nothing of it changes the output.
 void readCapability(const Node &node, Problems &problems, bool ios) {
   Reader capability(node, problems);
@@ -40,7 +34,7 @@ void readCapability(const Node &node, Problems &problems, bool ios) {
   else if (ios && name == "System colors in document resources")
     version = "11.0";
   if (version)
-    expect(capability, "minToolsVersion", version);
+    capability.expect("minToolsVersion", version);
   else
     capability.refuse("name");
 }
@@ -50,10 +44,10 @@ void readDependencies(const Node &node, Problems &problems, bool ios) {
   for (const Node *child : node.getChildren()) {
     if (child->getName() == "deployment") {
       Reader deployment(*child, problems);
-      expect(deployment, "identifier", ios ? "iOS" : "macosx");
+      deployment.expect("identifier", ios ? "iOS" : "macosx");
     } else if (child->getName() == "plugIn") {
       Reader plugIn(*child, problems);
-      expect(plugIn, "identifier",
+      plugIn.expect("identifier",
              ios ? "com.apple.InterfaceBuilder.IBCocoaTouchPlugin"
                  : "com.apple.InterfaceBuilder.CocoaPlugin");
     } else if (child->getName() == "capability") {
@@ -63,11 +57,11 @@ void readDependencies(const Node &node, Problems &problems, bool ios) {
 }
 
 void readIos(Reader &reader, Problems &problems, Head &head) {
-  expect(reader, "version", "3.0");
-  expect(reader, "targetRuntime", "iOS.CocoaTouch");
-  expect(reader, "useAutolayout", "YES");
-  expect(reader, "useTraitCollections", "YES");
-  expect(reader, "propertyAccessControl", "none");
+  reader.expect("version", "3.0");
+  reader.expect("targetRuntime", "iOS.CocoaTouch");
+  reader.expect("useAutolayout", "YES");
+  reader.expect("useTraitCollections", "YES");
+  reader.expect("propertyAccessControl", "none");
   reader.flag("launchScreen", false); // changes nothing
   head.safeAreas = reader.flag("useSafeAreas", false);
   head.colorMatched = reader.flag("colorMatched", false);
@@ -101,14 +95,14 @@ bool readHead(const Document &document, Problems &problems, Head &head) {
     return true;
   }
 
-  expect(reader, "version", "3.0");
-  expect(reader, "targetRuntime", "MacOSX.Cocoa");
-  expect(reader, "useAutolayout", "YES");
+  reader.expect("version", "3.0");
+  reader.expect("targetRuntime", "MacOSX.Cocoa");
+  reader.expect("useAutolayout", "YES");
   // Both give the same output (sweep: no change).
   const Choice access[] = {{"none", 0}, {"localizable", 1}, {nullptr, 0}};
   reader.choice("propertyAccessControl", access, 0);
   if (reader.has("customObjectInstantitationMethod")) {
-    expect(reader, "customObjectInstantitationMethod", "direct");
+    reader.expect("customObjectInstantitationMethod", "direct");
     head.direct = true;
   }
 

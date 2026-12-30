@@ -49,9 +49,11 @@ TEST("a controller and its view are in two NIBs") {
                       error));
   const document::Head head;
   const target::Target target;
+  const nib::Frames frames;
   const nib::Pass pass = {document, head,     target,
                           rules,    resources::NIB_APPKIT,
-                          Elements, 2,        problems};
+                          Elements, 2,        problems,
+                          frames};
 
   const document::Node &controller = *document.find("c");
   const document::Node &view = *document.find("v");

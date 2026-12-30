@@ -21,12 +21,6 @@ namespace uikit {
 extern const nib::Element Elements[];
 extern const size_t ElementCount;
 
-// What the view of a controller puts into its NIB besides itself, by the names
-// for nib::Builder::getNamed(). Both lists are made before the view is
-// compiled.
-extern const char *const ObjectsName;       // UINibObjectsKey
-extern const char *const TraitStoragesName; // UINibTraitStorageListsKey
-
 } // namespace uikit
 
 #endif // OSXCROSS_IBTOOL_UIKIT_ELEMENTS_H

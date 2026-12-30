@@ -20,8 +20,11 @@
 #include "document/head.h"
 #include "nib/builder.h"
 #include "nib/class-rules.h"
+#include "uikit/controllers.h"
 #include "uikit/elements.h"
+#include "uikit/layout.h"
 #include "uikit/scene.h"
+#include "uikit/views.h"
 
 namespace uikit {
 
@@ -66,23 +69,21 @@ resources::Object *makeRoot(resources::Graph &graph,
 }
 
 // The NIB of the view controller, which loads the NIB of its view.
-bool makeControllerNib(const nib::Pass &pass, const std::string &viewNib,
+bool makeControllerNib(const nib::Pass &pass, const Scene &scene,
                        util::Bytes &data) {
-  resources::Graph graph(pass.rules);
+  nib::Part part;
+  part.roots.push_back(scene.controller);
+  part.excluded.push_back(scene.view);
+  nib::Builder builder(pass, part);
+  resources::Graph &graph = builder.getGraph();
+
   resources::Object *owner = makeProxy(graph, "IBFilesOwner");
   resources::Object *responder = makeProxy(graph, "IBFirstResponder");
   resources::Object *storyboard =
       makeProxy(graph, "UIStoryboardPlaceholder");
-
-  resources::Object *controller =
-      graph.make("UIClassSwapper", "UIViewController");
-  controller->setObject("UIExternalObjectsTableForViewLoading",
-                        graph.dictionary("NSDictionary"));
-  controller->setObject("UINibName", graph.text("NSString", viewNib));
-  resources::Object *className =
-      graph.text("NSString", "UIViewController");
-  controller->setObject("UIClassName", className);
-  controller->setObject("UIOriginalClassName", className);
+  resources::Object *controller = builder.compile(*scene.controller);
+  if (!controller)
+    return false;
 
   resources::Object *topLevel = graph.list("NSArray");
   resources::Object *objects = graph.list("NSArray");
@@ -96,15 +97,8 @@ bool makeControllerNib(const nib::Pass &pass, const std::string &viewNib,
       makeOutlet(graph, "storyboard", *controller, *storyboard));
   connections->append(
       makeOutlet(graph, "sceneViewController", *owner, *controller));
-
-  std::string error;
-  if (resources::encodeNib(
-          graph,
-          *makeRoot(graph, *topLevel, *objects, *connections, nullptr),
-          pass.variant, data, error))
-    return true;
-  pass.problems.add("Internal error: " + error + ".");
-  return false;
+  return builder.finish(
+      *makeRoot(graph, *topLevel, *objects, *connections, nullptr), data);
 }
 
 bool makeViewNib(const nib::Pass &pass, const document::Node &view,
@@ -166,18 +160,20 @@ bool compile(const document::Document &document, const target::Target &target,
   if (!readScene(document, head, problems, scene))
     return false;
 
+  nib::Frames frames;
+  layOut(document, target, *scene.view, problems, frames);
   const nib::Pass pass = {document,     head,
                           target,       rules,
                           resources::NIB_UIKIT,
                           Elements,     ElementCount,
-                          problems};
+                          problems,     frames};
   const std::string controllerName =
       "UIViewController-" + scene.controller->getID();
   const std::string viewName =
-      scene.controller->getID() + "-view-" + scene.view->getID();
+      getViewNibName(*scene.controller, *scene.view);
   util::Bytes controller, view;
   if (!makeViewNib(pass, *scene.view, view) || !problems.empty() ||
-      !makeControllerNib(pass, viewName, controller))
+      !makeControllerNib(pass, scene, controller))
     return false;
 
   result.nibs.push_back(nib::Nib{controllerName, std::move(controller)});
