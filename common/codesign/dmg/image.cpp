@@ -140,6 +140,12 @@ bool parseUdifImage(const Source &source, Image &image, std::string &error) {
   return true;
 }
 
+bool readDiskImageSignature(const util::Bytes &data, const Image &image,
+                            signature::EmbeddedSignature &signature,
+                            std::string &error) {
+  return readDiskImageSignature(MemorySource(data), image, signature, error);
+}
+
 bool readDiskImageSignature(const Source &source, const Image &image,
                             signature::EmbeddedSignature &signature,
                             std::string &error) {
