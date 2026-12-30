@@ -1,0 +1,6 @@
+/obj/
+/stapler
+/stapler.exe
+/tests/obj/
+__pycache__/
+/obj-coverage/

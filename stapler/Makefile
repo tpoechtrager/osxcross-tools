@@ -1,0 +1,92 @@
+# Builds stapler.
+#
+#   make                  builds ./stapler
+#   make install          installs it into $(DESTDIR)$(PREFIX)/bin
+#   make check            builds and runs the tests (tests/run.sh)
+#   make clean
+#
+#   CXX, CXXFLAGS, LDFLAGS   the compiler and additional flags; the objects
+#                            of each target of the compiler (x86_64-w64-mingw32,
+#                            x86_64-unknown-linux-gnu) are in obj/<target>/
+#   ENABLE_OPENSSL=auto|1|0  use OpenSSL (see
+#                            ../common/crypto/crypto.mk), default: auto
+#   PREFIX=<dir>             default: /usr/local
+#   V=0                      print "CXX <file>" instead of the whole commands
+#   PCH=0                    build without the precompiled header (see
+#                            ../common/README.md)
+
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+COMMON := $(abspath $(ROOT)/../common)
+OBJ_ROOT := $(ROOT)/obj
+PREFIX ?= /usr/local
+
+include $(COMMON)/compiler.mk
+
+# One directory of objects for each target of the compiler, so that a build with
+# another compiler (MinGW after a Linux build, in the same tree) does not link
+# the objects of the first. The programs and the data are in OBJ_ROOT.
+OBJ_TARGET := $(or $(strip $(TARGET_MACHINE)),unknown)
+OBJ := $(OBJ_ROOT)/$(OBJ_TARGET)
+
+include $(COMMON)/sources.mk
+include $(ROOT)/sources.mk
+
+V ?= 1
+Q = $(if $(filter 1,$(V)),,@)
+show = $(if $(filter 1,$(V)),,@echo "  $(1)")
+
+CXXFLAGS ?= -O2
+ALL_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(ROOT)/src -I$(ROOT)/.. \
+            $(THREAD_FLAGS) $(LARGEFILE_FLAGS) $(CXXFLAGS) \
+            $(COMMON_PCH_FLAGS)
+OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
+
+# The libraries of common/, built into common/obj/.
+COMMON_MODULES = formats codesign
+COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
+PCH ?= 1
+COMMON_PCH = $(PCH)
+include $(COMMON)/library.mk
+
+.PHONY: all install check clean FORCE
+all: $(ROOT)/stapler$(EXE)
+
+include $(COMMON)/build-info.mk
+
+# Objects are rebuilt if the compiler or its flags change.
+$(OBJ)/.config: export PT_CONFIG = $(CXX)|$(CXX_ID)|$(ALL_FLAGS)
+$(OBJ)/.config: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$PT_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$PT_CONFIG" > $@
+
+$(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config $(COMMON_PCH_FILE)
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
+
+# Switching back to a cached library can make it older than the tool. The file
+# is not in obj/<target>/: the program of another target has the same name,
+# except for .exe.
+$(OBJ_ROOT)/.link$(EXE): export LINK_CONFIG = $(OBJS)|$(COMMON_LIBS)|$(COMMON_LIB_LIBS)|$(PLATFORM_LIBS)|$(LDFLAGS)
+$(OBJ_ROOT)/.link$(EXE): FORCE
+	@mkdir -p $(OBJ_ROOT)
+	@printf '%s\n' "$$LINK_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$LINK_CONFIG" > $@
+
+$(ROOT)/stapler$(EXE): $(OBJS) $(COMMON_LIBS) $(OBJ_ROOT)/.link$(EXE)
+	$(call show,LD  $(notdir $@))
+	$(Q)$(COMMON_LINK)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
+
+install: all
+	mkdir -p $(DESTDIR)$(PREFIX)/bin
+	cp $(ROOT)/stapler$(EXE) $(DESTDIR)$(PREFIX)/bin/stapler$(EXE)
+
+check:
+	$(ROOT)/tests/run.sh
+
+clean:
+	rm -rf $(OBJ_ROOT) $(ROOT)/stapler $(ROOT)/stapler.exe
+
+-include $(OBJS:.o=.d)
