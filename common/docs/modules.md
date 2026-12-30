@@ -192,7 +192,7 @@ For the images that catalogs are made of:
 - `TreeWriter` creates directories and writes files in parallel.
 - `CpioExtraction` extracts a cpio archive in two passes, also into a subdirectory such as `Payload`.
 
-**`diskimage/`** makes disk images, above the formats. `hdiutil` uses it; it knows nothing of a command line.
+**`diskimage/`** makes disk images, above the formats. `hdiutil` and `diskutil` use it; it knows nothing of a command line.
 
 | Header | Contents |
 |---|---|
