@@ -141,11 +141,9 @@ std::string compile(const xml::Element &root) {
   return output;
 }
 
-// Calls 'check' for every element that is not one of the editor.
+// Calls 'check' for every element.
 void visit(xml::Element &element,
            const std::function<void(xml::Element &)> &check) {
-  if (element.name == "point")
-    return;
   check(element);
   for (size_t i = 0; i < element.children.size(); ++i)
     visit(element.children[i], check);
@@ -217,6 +215,9 @@ TEST("wrong values are refused and other ones change the output") {
     const std::string original = compile(root);
     REQUIRE(original != "");
     visit(root, [&](xml::Element &element) {
+      // The place on the canvas, which changes nothing.
+      if (element.name == "point")
+        return;
       for (size_t i = 0; i < element.attributes.size(); ++i) {
         const std::string attribute = element.attributes[i].first;
         const std::string value = element.attributes[i].second;

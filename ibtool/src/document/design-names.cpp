@@ -46,8 +46,18 @@ bool isDesignAttribute(const std::string &element,
 
 bool isDesignElement(const Node &node) {
   // The place of an object on the canvas of the editor (sweep: no change).
-  return node.getName() == "point" && node.getKey() == "canvasLocation" &&
-         node.getChildren().empty();
+  // It was only seen in a scene and in a menu of the document itself.
+  if (node.getName() != "point" || node.getKey() != "canvasLocation" ||
+      !node.getChildren().empty())
+    return false;
+  for (const auto &attribute : node.getAttributes())
+    if (attribute.first != "key" && attribute.first != "x" &&
+        attribute.first != "y")
+      return false;
+  const Node *parent = node.getParent();
+  return parent && (parent->getName() == "scene" ||
+                    (parent->getName() == "menu" && parent->getParent() &&
+                     parent->getParent()->getName() == "objects"));
 }
 
 } // namespace document

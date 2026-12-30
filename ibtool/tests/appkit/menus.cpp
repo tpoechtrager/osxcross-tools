@@ -179,8 +179,6 @@ TEST("what is not supported is refused and writes nothing") {
       {"tag=\"7\"", "tag=\"7\" hidden=\"YES\"", "\"hidden\""},
       {"tag=\"7\"", "tag=\"0\"", "\"tag\""},
       {"<items>", "<items><window id=\"w\"/>", "<window>"},
-      {"customClass=\"Delegate\"", "customClass=\"NSThing\" "
-       "customObjectInstantitationMethod=\"direct\"", "not supported"},
       {"title=\"Disabled\"", "title=\"Disabled\" customClass=\"X\"",
        "custom class"},
       {"identifier=\"macosx\"", "identifier=\"ios\"", "identifier"},
@@ -188,6 +186,9 @@ TEST("what is not supported is refused and writes nothing") {
        "isSeparatorItem=\"YES\" title=\"x\" id=\"itm-3\"", "title"},
       {"target=\"del-1\"", "target=\"nothing\"", "target"},
       {"<point key=\"canvasLocation\"", "<point key=\"other\"", "<point"},
+      {"<point key=\"canvasLocation\"",
+       "<point key=\"canvasLocation\" z=\"1\"", "<point"},
+      {"<items>", "<items><point key=\"canvasLocation\"/>", "<point"},
       {"<objects>", "<objects><menuItem id=\"loose\"/>", "in a menu"},
       {"<menu title=\"Main\"", "<menu title=\"Main\" autoenablesItems=\"NO\"",
        "autoenablesItems"},
@@ -200,6 +201,24 @@ TEST("what is not supported is refused and writes nothing") {
     CHECK_CONTAINS(result.out, "document.errors");
     CHECK_CONTAINS(result.out, row.message);
     CHECK(!ut::pathExists(ut::tmpDir() + "/out/menu.nib"));
+  }
+}
+
+TEST("an AppKit class that the NIB would create itself is refused") {
+  const std::string xib =
+      change(change(readData("menus/menu.xib"), "useAutolayout=\"YES\"",
+                    "useAutolayout=\"YES\" "
+                    "customObjectInstantitationMethod=\"direct\""),
+             "customClass=\"Delegate\"", "customClass=\"NSThing\"");
+  const std::string storyboard =
+      change(readData("menus/main.storyboard"), "customClass=\"Delegate\"",
+             "customClass=\"NSThing\"");
+  for (const bool scene : {false, true}) {
+    const harness::Result result =
+        compile(scene ? "main.storyboard" : "menu.xib",
+                scene ? storyboard : xib, Options);
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "with the class \"NSThing\" is not supported");
   }
 }
 

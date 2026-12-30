@@ -38,6 +38,9 @@ public:
   const std::string &getID() const { return id; }
   const std::string &getKey() const { return key; }
   const Node *getParent() const { return parent; }
+  const std::vector<std::pair<std::string, std::string>> &getAttributes() const {
+    return attributes;
+  }
   // In the order of the document.
   const std::vector<const Node *> &getChildren() const { return children; }
   // The position of the node in the document.

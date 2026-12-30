@@ -48,9 +48,9 @@ TEST("what nobody read is reported") {
   document::Problems problems;
   document::Document document;
   REQUIRE(document.parse(
-      util::toBytes("<a used=\"1\" unused=\"2\" userLabel=\"x\">"
+      util::toBytes("<scene used=\"1\" unused=\"2\" userLabel=\"x\">"
                     "<point key=\"canvasLocation\" x=\"1\"/>"
-                    "<b><c/></b><string key=\"k\">t</string></a>"),
+                    "<b><c/></b><string key=\"k\">t</string></scene>"),
       problems));
   document::Reader reader(document.getRoot(), problems);
   CHECK_EQ(reader.integer("used", 0), 1);
