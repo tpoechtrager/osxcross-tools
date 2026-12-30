@@ -164,6 +164,18 @@ private:
                     : source.mode | ((source.mode & 0444) >> 2);
     root.uid = source.uid;
     root.gid = source.gid;
+
+    if (options.rules.rootAttributes)
+      setTime(root, source);
+  }
+
+  // A later time is lowered as a whole, with its nanoseconds.
+  void setTime(image::VolumeInputEntry &entry,
+               const platform::TreeEntry &source) const {
+    const bool late = source.modificationTime >= options.latestTime;
+    entry.modificationTime =
+        late ? options.latestTime : source.modificationTime;
+    entry.modificationNanoseconds = late ? 0 : source.nanoseconds;
   }
 
   // Whether the entry is another name of a file that is in the volume
@@ -284,11 +296,7 @@ private:
     entry.mode = source.mode;
     entry.uid = source.uid;
     entry.gid = source.gid;
-    // A later time is lowered as a whole, with its nanoseconds.
-    const bool late = source.modificationTime >= options.latestTime;
-    entry.modificationTime =
-        late ? options.latestTime : source.modificationTime;
-    entry.modificationNanoseconds = late ? 0 : source.nanoseconds;
+    setTime(entry, source);
     entries.push_back(entry);
     return entries.size() - 1;
   }

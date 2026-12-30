@@ -259,3 +259,20 @@ TEST("the attributes of the root folder are kept on request") {
   REQUIRE(collection.entries[0].attributes.size() == 1);
   CHECK_EQ(collection.entries[0].attributes[0].name, "root");
 }
+
+TEST("the root has the time of its folder only with its attributes") {
+  const std::string dir = ut::tmpDir();
+  setTime(dir, 1000000000, 5);
+
+  diskimage::CollectOptions options;
+  options.sources.push_back({dir, true, ""});
+  diskimage::Collection collection;
+  std::string error;
+  REQUIRE(diskimage::collect(options, collection, error));
+  CHECK_EQ(collection.entries[0].modificationTime, 0);
+  options.rules.rootAttributes = true;
+  options.latestTime = 900000000;
+  REQUIRE(diskimage::collect(options, collection, error));
+  CHECK_EQ(collection.entries[0].modificationTime, 900000000);
+  CHECK_EQ(collection.entries[0].modificationNanoseconds, 0u);
+}

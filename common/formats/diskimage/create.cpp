@@ -159,7 +159,9 @@ private:
       return false;
 
     image::VolumeInputEntry &root = collection.entries[0];
-    root.modificationTime = time;
+    // With its attributes the root also has the time of its folder.
+    if (!request.rules.rootAttributes || request.sources.empty())
+      root.modificationTime = time;
 
     if (request.hasUid)
       root.uid = request.uid;

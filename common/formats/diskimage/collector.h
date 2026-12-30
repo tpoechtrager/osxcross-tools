@@ -43,7 +43,7 @@ struct CollectRules {
         refuseImage(false) {}
 
   bool hardLinks;        // several names of a file stay names of one file
-  bool rootAttributes;   // of a folder whose contents are the volume
+  bool rootAttributes;   // and time, of a folder that is the volume
   bool skipSpecialFiles; // FIFOs, sockets and devices in folders; else an error
   bool refuseImage;      // an error also where the image could be left out
   std::vector<std::string> excluded; // names left out of the top of the volume
