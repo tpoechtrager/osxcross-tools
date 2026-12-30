@@ -12,7 +12,7 @@
 #     which are not written again without a change; an invalid name, a missing
 #     file and an empty list stop it
 #   - apple-roots/update-certs.sh, with a fake curl: unchanged, changed, new,
-#     removed and expiring certificates, and --write
+#     removed and expiring certificates, a page without names, and --write
 #   - common/tools/shasum.cpp gives the digests of Python's hashlib
 #   - system-probe.sh: each failure mode of the system libraries
 #     (a missing header, a missing library, a header that does not match the
@@ -277,10 +277,14 @@ else
   bad "update-certs: wrong report without a change"
 fi
 
+cp "$work/apple/page" "$work/page-known"
 echo '<a href="/Three.cer">' >> "$work/apple/page"
-expect_ok "update-certs: new certificate" update
-grep -q -F "Three.cer: new on" "$work/out" && pass ||
-  bad "update-certs: a new certificate is not reported"
+expect_fail "update-certs: new certificate" "Three.cer: new on" update
+expect_fail "update-certs: new certificate, --write" "Three.cer: new on" \
+  update --write
+echo '<html>' > "$work/apple/page"
+expect_fail "update-certs: page without names" "no .cer names" update
+cp "$work/page-known" "$work/apple/page"
 
 cp "$work/apple/One.cer" "$work/apple/Two.cer"
 expect_fail "update-certs: changed file" "Two.cer: differs from" update

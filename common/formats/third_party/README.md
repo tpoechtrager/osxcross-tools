@@ -79,4 +79,5 @@ the checksum tool, and each failure mode of the probe. It needs the network and 
 `make check`.  
 A [weekly GitHub Actions workflow](../../../.github/workflows/weekly.yml) runs it,  
 and also checks every pinned URL with `check-urls.sh`.  
+It compares Apple's certificates with [update-certs.sh](apple-roots/README.md#updating) as well.  
 `common/tests/scripts/check-shasum.sh` tests our checksum tool there, without network.

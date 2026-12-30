@@ -9,7 +9,10 @@
 #   --write   replace the changed files; review them before you commit them
 #
 # It needs openssl and curl, wget, fetch or ftp. The exit status is 1 if a
-# file differs and was not replaced, or if a download failed.
+# file differs and was not replaced, if a download failed, or if Apple's page
+# has a certificate that is in no list and not ignored, or no certificate name
+# at all. --write does not add certificates. A certificate that expires soon
+# does not change the exit status.
 
 set -eu
 
@@ -113,11 +116,21 @@ if get "$page" "$work/page"; then
   # shellcheck disable=SC2086
   known="$known$(echo $ignored) "
 
-  for file in $(grep -o '[A-Za-z0-9._-]*\.cer"' "$work/page" | tr -d '"' |
-                sort -u); do
+  files=$(grep -o '[A-Za-z0-9._-]*\.cer"' "$work/page" | tr -d '"' | sort -u)
+
+  if [ -z "$files" ]; then
+    echo "no .cer names on $page; adjust the search in update-certs.sh"
+    status=1
+  fi
+
+  for file in $files; do
     case $known in
       *" $file "*) ;;
-      *) echo "$file: new on $page" ;;
+      *)
+        echo "$file: new on $page; add it to roots.txt or intermediates.txt," \
+             "or to 'ignored' in update-certs.sh"
+        status=1
+        ;;
     esac
   done
 else

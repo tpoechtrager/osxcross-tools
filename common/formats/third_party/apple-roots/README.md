@@ -24,6 +24,10 @@ It shows the subject, the dates and the SHA-256 of a changed certificate.
 It also reports certificates that expire within 90 days, files that cannot be downloaded,  
 and new certificates on Apple's page. The script needs `openssl`.
 
+The exit status is 1 for a changed file that was not replaced, a failed download, a new  
+certificate, or a page without certificate names. An expiry notice does not change it.  
+The [weekly GitHub Actions workflow](../../../../.github/workflows/weekly.yml) runs the script without `--write`.
+
 Before you commit a changed or new root, compare its SHA-256 with a second source, such as the keychain of a Mac:
 
 ```sh

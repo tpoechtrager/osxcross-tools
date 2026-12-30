@@ -32,3 +32,7 @@ jobs:
       - name: Check the pinned URLs
         if: ${{ !cancelled() }}
         run: sh common/formats/third_party/check-urls.sh
+
+      - name: Check Apple's certificates
+        if: ${{ !cancelled() }}
+        run: sh common/formats/third_party/apple-roots/update-certs.sh
