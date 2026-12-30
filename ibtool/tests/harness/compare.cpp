@@ -15,7 +15,6 @@
 
 #include <algorithm>
 #include <cstring>
-#include <regex>
 
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
@@ -149,12 +148,25 @@ void replaceUUIDs(NibArchive &archive,
             getPlaceholder(uuids, util::toString(value.data)));
 }
 
+// True if 'path' has 'prefix', a digit and one of 'ends' somewhere. Without
+// std::regex, which GCC 16 warns about with sanitizers.
+bool hasVersion(const std::string &path, const std::string &prefix,
+                const std::string &ends) {
+  for (size_t at = path.find(prefix); at != std::string::npos;
+       at = path.find(prefix, at + 1)) {
+    const size_t digit = at + prefix.size();
+    if (digit < path.size() && path[digit] >= '0' && path[digit] <= '9' &&
+        (ends.empty() || (digit + 1 < path.size() &&
+                          ends.find(path[digit + 1]) != std::string::npos)))
+      return true;
+  }
+  return false;
+}
+
 // The macOS version of a NIB for an old system, "" for the others.
 std::string getRuntime(const std::string &path) {
-  std::smatch match;
-  const bool old =
-      std::regex_search(path, match, std::regex("keyedobjects-10[0-9]+")) ||
-      std::regex_search(path, match, std::regex("-10\\.1[0-9][/.]"));
+  const bool old = hasVersion(path, "keyedobjects-10", "") ||
+                   hasVersion(path, "-10.1", "/.");
   return old ? "10" : "";
 }
 
