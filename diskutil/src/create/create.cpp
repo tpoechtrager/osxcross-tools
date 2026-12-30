@@ -67,13 +67,12 @@ std::string systemMessage(int number) {
   return "The operation couldn\xe2\x80\x99t be completed. " +
          platform::getErrorMessage(number);
 }
+#endif
 
 bool fail(Failure &failure, const std::string &message) {
   failure.message = message;
   return false;
 }
-
-#endif
 
 bool refuse(Failure &failure, const std::string &message) {
   failure.unsupported = true;
@@ -128,6 +127,27 @@ bool checkImage(const std::string &path, bool &exists,
     return fail(failure, path + " is not a file");
 
   return true;
+}
+
+// Whether 'path' is the folder 'folder' or lies in it. The identities are
+// compared, as a file system can ignore case.
+bool isInside(const std::string &path, const platform::FileInfo &folder) {
+  std::string at = platform::getRealPath(path);
+
+  for (;;) {
+    platform::FileInfo info;
+
+    if (platform::getFileInfo(at, true, info) && info.device == folder.device &&
+        info.file == folder.file)
+      return true;
+
+    const std::string parent = util::getDirName(at);
+
+    if (parent == at)
+      return false;
+
+    at = parent;
+  }
 }
 
 // Spaces around the name are dropped and it is cut at a character.
@@ -269,6 +289,10 @@ bool fromImage(const FromRequest &request, const std::string &image,
     convert.replaceSource = true;
   }
 
+  if (request.verbose)
+    err << "Creating disk image: " << image << "\nSource disk image: "
+        << request.source << std::endl;
+
   diskimage::ConvertNotes notes;
   const diskimage::ConvertResult result =
       diskimage::convert(convert, notes, error);
@@ -322,7 +346,7 @@ bool parseFormat(const std::string &name, diskimage::OutputFormat &format) {
 bool parseSize(const std::string &text, uint64_t &bytes) {
   size_t at = 0;
   uint64_t whole = 0;
-  double fraction = 0;
+  std::string fraction; // the digits behind the point
   bool large = false;
 
   for (; at < text.size() && text[at] >= '0' && text[at] <= '9'; ++at) {
@@ -338,14 +362,10 @@ bool parseSize(const std::string &text, uint64_t &bytes) {
     return false;
 
   if (at < text.size() && text[at] == '.') {
-    const size_t start = ++at;
+    for (++at; at < text.size() && text[at] >= '0' && text[at] <= '9'; ++at)
+      fraction += text[at];
 
-    for (double place = 0.1;
-         at < text.size() && text[at] >= '0' && text[at] <= '9';
-         ++at, place /= 10)
-      fraction += (text[at] - '0') * place;
-
-    if (at == start)
+    if (fraction.empty())
       return false;
   }
 
@@ -368,10 +388,17 @@ bool parseSize(const std::string &text, uint64_t &bytes) {
       factor *= base;
   }
 
+  // The fraction of the unit rounded down, from its last digit on. No step
+  // passes 10 times the largest factor, which fits.
+  uint64_t part = 0;
+
+  for (size_t i = fraction.size(); i-- > 0;)
+    part = (static_cast<uint64_t>(fraction[i] - '0') * factor + part) / 10;
+
   if (large || whole > (UINT64_MAX - factor) / factor)
     bytes = UINT64_MAX;
   else
-    bytes = whole * factor + static_cast<uint64_t>(fraction * factor);
+    bytes = whole * factor + part;
 
   return true;
 }
@@ -392,6 +419,10 @@ bool from(const FromRequest &request, std::ostream &out, std::ostream &err,
                            "source, not devices and other files");
 
   const bool folder = source.type == platform::FILE_DIRECTORY;
+
+  // Apple's tool converts these.
+  if (const char *what = info::getUnsupportedContainer(request.source))
+    return refuse(failure, std::string(what) + " are not supported");
 
   if (request.hasShadow) {
     if (folder)
@@ -425,6 +456,11 @@ bool from(const FromRequest &request, std::ostream &out, std::ostream &err,
   if (!checkImage(image, exists, info, failure))
     return false;
 
+  // Also in a folder that is left out: the file would be gone, and no
+  // option says that it may.
+  if (folder && exists && isInside(util::getDirName(image), source))
+    return fail(failure, image + ": the image is a file of the source folder");
+
   int last = -1;
   const diskimage::Progress progress = showProgress(err, last);
 
@@ -438,12 +474,14 @@ bool from(const FromRequest &request, std::ostream &out, std::ostream &err,
 #endif
 }
 
-bool blank(const BlankRequest &request, std::ostream &out, Failure &failure) {
+bool blank(const BlankRequest &request, std::ostream &out, std::ostream &err,
+           Failure &failure) {
   if (!request.hasFormat && !checkExtension(request.image, failure))
     return false;
 
 #ifdef _WIN32
   static_cast<void>(out);
+  static_cast<void>(err);
   return fail(failure, "creating disk images is not supported on Windows");
 #else
   const std::string image = addExtension(request.image);
@@ -464,6 +502,9 @@ bool blank(const BlankRequest &request, std::ostream &out, Failure &failure) {
     return false;
 
   std::string error;
+
+  if (request.verbose)
+    err << "Creating disk image: " << image << std::endl;
 
   if (request.noFileSystem) {
     // A raw disk of zeros.

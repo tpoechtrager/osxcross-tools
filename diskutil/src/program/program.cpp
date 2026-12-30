@@ -413,8 +413,9 @@ private:
 
     request.image = parsed.positionals[0];
     request.plist = parsed.has("--plist");
+    request.verbose = parsed.has("--verbose");
     create::Failure failure;
-    return finish(create::blank(request, out, failure), failure);
+    return finish(create::blank(request, out, err, failure), failure);
   }
 
   int finish(bool done, const create::Failure &failure) {

@@ -43,7 +43,8 @@ struct FromRequest {
 
 struct BlankRequest {
   BlankRequest()
-      : size(0), noFileSystem(false), hasFormat(false), plist(false) {}
+      : size(0), noFileSystem(false), hasFormat(false), plist(false),
+        verbose(false) {}
 
   std::string image; // as given
   uint64_t size;     // in bytes
@@ -51,6 +52,7 @@ struct BlankRequest {
   bool hasFormat; // "RAW", the only one
   std::string volumeName;
   bool plist;
+  bool verbose;
 };
 
 struct Failure {
@@ -72,7 +74,8 @@ bool parseSize(const std::string &text, uint64_t &bytes);
 bool from(const FromRequest &request, std::ostream &out, std::ostream &err,
           Failure &failure);
 
-bool blank(const BlankRequest &request, std::ostream &out, Failure &failure);
+bool blank(const BlankRequest &request, std::ostream &out, std::ostream &err,
+           Failure &failure);
 
 } // namespace create
 

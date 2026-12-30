@@ -203,10 +203,23 @@ TEST("from replaces only a file that is not in the source") {
   CHECK_CONTAINS(failure({"from", "src", "none/x"}),
                  "No such file or directory");
 
-  write("src/inside.dmg", "inside");
-  CHECK_CONTAINS(failure({"from", "src", "src/inside"}),
-                 "the image is also a source");
-  CHECK_EQ(read("src/inside.dmg"), "inside");
+  // In the source folder, also where it is left out or reached by a link.
+  REQUIRE(ut::makeDirs("src/.Trashes"));
+  REQUIRE(ut::makeSymlink("src/.Trashes", "way"));
+
+  for (const char *path :
+       {"src/inside.dmg", "src/.Trashes/old.dmg", "way/old.dmg"}) {
+    write(path, "inside");
+    REQUIRE(chmod(path, 0640) == 0);
+    CHECK_CONTAINS(failure({"from", "src", path}),
+                   "the image is a file of the source folder");
+    CHECK_EQ(read(path), "inside");
+    platform::FileInfo info;
+    REQUIRE(platform::getFileInfo(path, false, info));
+    CHECK_EQ(info.mode, 0640u);
+    CHECK_EQ(info.linkCount, 1u);
+  }
+
   // A new image inside the folder is not part of itself.
   succeed({"from", "src", "src/new"});
 }
@@ -215,14 +228,25 @@ TEST("from an image converts it, also in place where Apple's tool does") {
   harness::requirePython();
   const Setup setup;
   succeed({"from", "src", "a", "--format", "UDRO"});
+  const std::string disk = harness::readDisk("a.dmg");
+  REQUIRE(chmod("a.dmg", 0600) == 0);
   succeed({"from", "a.dmg", "a.dmg", "--format", "UDZO", "--volumeName", "no"});
   CHECK_EQ(volumeName("a.dmg"), "src");
+  CHECK(harness::readDisk("a.dmg") == disk);
+  platform::FileInfo info;
+  REQUIRE(platform::getFileInfo("a.dmg", false, info));
+  CHECK_EQ(info.mode, 0600u);
+  const std::string converted = read("a.dmg");
   CHECK_EQ(failure({"from", "a.dmg", "a.dmg"}),
            Failed + "in-place conversion from this image format is not "
                     "supported\n");
   CHECK_EQ(failure({"from", "a.dmg", "./a.dmg", "--format", "RAW"}),
            Failed + "in-place conversion into this image format is not "
                     "supported\n");
+  CHECK(read("a.dmg") == converted);
+  REQUIRE(platform::getFileInfo("a.dmg", false, info));
+  CHECK_EQ(info.mode, 0600u);
+  CHECK_EQ(info.linkCount, 1u);
 
   succeed({"from", "a.dmg", "r", "--format", "RAW"});
   REQUIRE(link("r.dmg", "hard.dmg") == 0);
@@ -232,6 +256,8 @@ TEST("from an image converts it, also in place where Apple's tool does") {
   REQUIRE(unlink("hard.dmg") == 0);
   succeed({"from", "r.dmg", "r.dmg", "--format", "UDZO"});
   harness::listImage("r.dmg");
+  CHECK(harness::readDisk("r.dmg") == raw);
+  CHECK(raw == disk);
 
   // Every file of whole sectors is a raw disk, others are not.
   write("zeros", std::string(4096, 0));
@@ -302,4 +328,63 @@ TEST("sizes are decimal unless the unit has an i") {
     uint64_t bytes = 0;
     CHECK(!create::parseSize(text, bytes));
   }
+}
+
+TEST("sizes are computed without rounding errors") {
+  uint64_t bytes = 0;
+  const struct {
+    const char *text;
+    uint64_t bytes;
+  } sizes[] = {
+      {"0.041984m", 41984},
+      {"0.0419839999m", 41983},
+      {"0.041983999999999999999m", 41983},
+      {"0.0400390625mi", 41984},
+      {"1.000000000000000000001m", 1000000},
+      {"81.99999999999999999999s", 41983},
+      {"7.999999999999999999eib", UINT64_C(9223372036854775806)},
+  };
+
+  for (const auto &size : sizes) {
+    REQUIRE(create::parseSize(size.text, bytes));
+    CHECK_EQ(bytes, size.bytes);
+  }
+}
+
+TEST("from refuses the images that only Apple's tool reads") {
+  const Setup setup;
+  REQUIRE(ut::makeDirs("bundle"));
+  write("bundle/Info.plist",
+        "<plist version=\"1.0\"><dict><key>diskimage-bundle-type</key>"
+        "<string>com.apple.diskimage.sparsebundle</string></dict></plist>");
+  REQUIRE(ut::makeDirs("empty.sparsebundle"));
+  write("sparse", std::string("shdw") + std::string(4092, 0));
+
+  for (const char *source : {"bundle", "empty.sparsebundle"}) {
+    CHECK_CONTAINS(runCreate({"from", source, "x"}).err,
+                   "sparse bundle images are not supported");
+    CHECK_CONTAINS((harness::runTool({"image", "info", source}).err),
+                   "sparse bundle images are not supported");
+  }
+
+  CHECK_CONTAINS(runCreate({"from", "sparse", "x"}).err,
+                 "ASIF images are not supported");
+  CHECK_CONTAINS((harness::runTool({"image", "info", "sparse"}).err),
+                 "ASIF images are not supported");
+  CHECK(!exists("x.dmg"));
+}
+
+TEST("--verbose names what is made, other options change nothing") {
+  const Setup setup;
+  harness::Result result =
+      runCreate({"blank", "--verbose", "--size", "1m", "b"});
+  CHECK_EQ(result.err, "Creating disk image: b.dmg\n");
+  result = runCreate(
+      {"blank", "--fs", "None", "--volumeName", "x", "--size", "1m", "n"});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  result = runCreate({"from", "--verbose", "b.dmg", "c", "--volumeName", "x"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err,
+                 "Creating disk image: c.dmg\nSource disk image: b.dmg\n");
 }
