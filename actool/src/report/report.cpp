@@ -14,7 +14,6 @@
 #include "report/report.h"
 
 #include <algorithm>
-#include <cstdint>
 
 #include "common/base/plist/plist.h"
 #include "common/base/util/text.h"
@@ -26,66 +25,26 @@ const char *const Keys[] = {
     "com.apple.actool.errors", "com.apple.actool.notices",
     "com.apple.actool.document.errors", "com.apple.actool.document.warnings"};
 
-// The code point at 'i' and the length of its UTF-8 sequence, or 0 for bytes
-// that are no UTF-8.
-size_t decode(const std::string &text, size_t i, uint32_t &code) {
-  const unsigned char first = static_cast<unsigned char>(text[i]);
-  const size_t length = first < 0x80   ? 1
-                        : first < 0xc2 ? 0
-                        : first < 0xe0 ? 2
-                        : first < 0xf0 ? 3
-                        : first < 0xf5 ? 4
-                                       : 0;
-  if (!length || length > text.size() - i ||
-      !util::isUTF8(text.substr(i, length)))
-    return 0;
-  code = first & (length == 1 ? 0x7f : 0x3f >> (length - 1));
-  for (size_t j = 1; j < length; ++j)
-    code = code << 6 | (static_cast<unsigned char>(text[i + j]) & 0x3f);
-  return length;
-}
-
-// Text goes into one line and into XML. Controls, also those that change the
-// direction of text, and bytes that are no UTF-8 become '?'.
-std::string clean(const std::string &text) {
-  std::string result;
-  for (size_t i = 0; i < text.size();) {
-    uint32_t code = 0;
-    const size_t length = decode(text, i, code);
-    const bool control = code < 0x20 || (code >= 0x7f && code < 0xa0) ||
-                         (code >= 0x200e && code <= 0x200f) ||
-                         (code >= 0x202a && code <= 0x202e) ||
-                         (code >= 0x2066 && code <= 0x2069) ||
-                         code == 0xfffe || code == 0xffff;
-    if (!length || control)
-      result += '?';
-    else
-      result.append(text, i, length);
-    i += length ? length : 1;
-  }
-  return result;
-}
-
 bool isDocument(Section section) { return section >= DOCUMENT_ERRORS; }
 
 plist::Value toValue(const Message &message) {
   plist::Value value = plist::makeDict();
   if (isDocument(message.section)) {
     plist::Value items = plist::makeArray();
-    items.append(plist::makeString(clean(message.item)));
+    items.append(plist::makeString(util::clean(message.item)));
     value.set("affected-items", items);
-    value.set("catalog", plist::makeString(clean(message.catalog)));
-    value.set("message", plist::makeString(clean(message.text)));
+    value.set("catalog", plist::makeString(util::clean(message.catalog)));
+    value.set("message", plist::makeString(util::clean(message.text)));
     value.set("type", plist::makeString(message.type));
   } else {
-    value.set("description", plist::makeString(clean(message.text)));
+    value.set("description", plist::makeString(util::clean(message.text)));
     // The text of an error need not name its place.
     std::string reason = message.reason;
     if (!message.catalog.empty())
       reason += (reason.empty() ? "" : " in ") + message.catalog +
                 (message.item.empty() ? "" : ":" + message.item);
     if (!reason.empty())
-      value.set("failure-reason", plist::makeString(clean(reason)));
+      value.set("failure-reason", plist::makeString(util::clean(reason)));
   }
   return value;
 }
@@ -105,7 +64,7 @@ std::string toLine(const Message &message) {
   line += message.text;
   if (!message.reason.empty())
     line += " (" + message.reason + ")";
-  return clean(line);
+  return util::clean(line);
 }
 
 } // unnamed namespace
@@ -161,8 +120,8 @@ std::string Report::format(const Format &format, bool compiled,
     plist::Value files = plist::makeArray();
     text += "/* com.apple.actool.compilation-results */\n";
     for (const std::string &path : outputs) {
-      files.append(plist::makeString(clean(path)));
-      text += clean(path) + "\n";
+      files.append(plist::makeString(util::clean(path)));
+      text += util::clean(path) + "\n";
     }
     text += "\n";
     plist::Value results = plist::makeDict();

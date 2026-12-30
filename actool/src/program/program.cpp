@@ -19,9 +19,9 @@
 #include "common/base/plist/plist.h"
 #include "common/base/util/build-info.h"
 #include "common/base/util/file.h"
+#include "common/base/util/publisher.h"
 #include "common/base/util/text.h"
 #include "compile/compile.h"
-#include "output/publish.h"
 #include "program/options.h"
 #include "report/report.h"
 
@@ -148,6 +148,33 @@ bool hasSymbolOutputs(const Options &options) {
          !options.symbolIndex.empty();
 }
 
+// Nothing is written into or removed from a catalog.
+util::Publisher makePublisher(const std::vector<std::string> &catalogs,
+                              const std::vector<std::string> &inputs) {
+  return util::Publisher(catalogs, inputs, "a catalog");
+}
+
+// Writes all files or none, and reports why.
+bool publish(const util::Publisher &publisher,
+             const std::vector<util::Publisher::File> &files,
+             report::Report &report) {
+  std::string error;
+  if (publisher.publish(files, error))
+    return true;
+  report.error(util::toSentence(error));
+  return false;
+}
+
+bool checkDistinct(const util::Publisher &publisher,
+                   const std::vector<std::string> &paths,
+                   report::Report &report) {
+  std::string error;
+  if (publisher.checkDistinct(paths, error))
+    return true;
+  report.error(util::toSentence(error));
+  return false;
+}
+
 // Writes the files with the asset symbols, which actool does instead of
 // compiling.
 void writeSymbols(const Options &options,
@@ -156,14 +183,14 @@ void writeSymbols(const Options &options,
   compile::Compilation compilation;
   compile::compileCatalogs(options, catalogs, report, compilation);
 
-  const output::Publisher publisher(catalogs, compilation.inputs);
+  const util::Publisher publisher = makePublisher(catalogs, compilation.inputs);
   const std::vector<std::string> &names = options.symbolFrameworks;
   const auto has = [&](const char *name) {
     return names.empty() ||
            std::find(names.begin(), names.end(), name) != names.end();
   };
 
-  std::vector<output::File> files;
+  std::vector<util::Publisher::File> files;
   std::vector<std::string> paths;
   const auto add = [&](const std::string &path, const std::string &text) {
     paths.push_back(platform::getAbsolutePath(path));
@@ -196,8 +223,8 @@ void writeSymbols(const Options &options,
                             "same name.");
   }
 
-  if (!report.failed() && publisher.checkDistinct(paths, report) &&
-      publisher.publish(files, report))
+  if (!report.failed() && checkDistinct(publisher, paths, report) &&
+      publish(publisher, files, report))
     written = paths;
   if (report.failed())
     publisher.removeStale(paths);
@@ -224,7 +251,7 @@ void compileAndWrite(Options &options, report::Report &report,
   if (!util::isDirectory(directory)) {
     report.error("The output directory \"" + util::escape(directory) +
                  "\" does not exist.");
-    output::Publisher(catalogs, {}).removeStale(getOutputPaths(options));
+    makePublisher(catalogs, {}).removeStale(getOutputPaths(options));
     return;
   }
 
@@ -238,7 +265,7 @@ void compileAndWrite(Options &options, report::Report &report,
   compile::Compilation compilation;
   compile::compileCatalogs(options, catalogs, report, compilation);
 
-  const output::Publisher publisher(catalogs, compilation.inputs);
+  const util::Publisher publisher = makePublisher(catalogs, compilation.inputs);
   std::vector<std::string> paths = {car};
   if (!partial.empty())
     paths.push_back(partial);
@@ -247,8 +274,8 @@ void compileAndWrite(Options &options, report::Report &report,
   for (const compile::LooseFile &file : compilation.loose)
     all.push_back(util::joinPath(directory, file.name));
 
-  if (!report.failed() && publisher.checkDistinct(all, report)) {
-    std::vector<output::File> files;
+  if (!report.failed() && checkDistinct(publisher, all, report)) {
+    std::vector<util::Publisher::File> files;
     if (!partial.empty()) {
       const std::string text = plist::writeXML(compilation.partialPlist);
       files.push_back({partial, util::Bytes(text.begin(), text.end())});
@@ -289,7 +316,7 @@ void compileAndWrite(Options &options, report::Report &report,
     if (!dependencies.empty())
       files.push_back(
           {dependencies, makeDependencies(compilation.inputs, written)});
-    publisher.publish(files, report);
+    publish(publisher, files, report);
   }
 
   if (report.failed()) {
@@ -328,7 +355,7 @@ int run(const std::vector<std::string> &args, std::istream &, std::ostream &out,
     compileAndWrite(options, report, written);
   else
     // The files of an earlier run are not those of this one.
-    output::Publisher(getCatalogPaths(options), {})
+    makePublisher(getCatalogPaths(options), {})
         .removeStale(getOutputPaths(options));
 
   out << report.format({options.xml, options.warnings}, compiled, written);

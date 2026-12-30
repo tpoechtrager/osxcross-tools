@@ -14,7 +14,6 @@ LIB_SRCS = \
   compile/symbol-names.cpp \
   compile/symbols.cpp \
   compile/system-colors.cpp \
-  output/publish.cpp \
   program/options.cpp \
   program/program.cpp \
   report/report.cpp

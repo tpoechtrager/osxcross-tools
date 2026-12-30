@@ -14,7 +14,8 @@
 #ifndef OSXCROSS_ACTOOL_COMPILE_COMPILE_H
 #define OSXCROSS_ACTOOL_COMPILE_COMPILE_H
 
-// Compiles asset catalogs in memory; output/publish.h writes the files.
+// Compiles asset catalogs in memory; common/base/util/publisher.h writes the
+// files.
 
 #include <string>
 #include <vector>

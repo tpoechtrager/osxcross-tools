@@ -11,12 +11,8 @@
  *  exception for OpenSSL; see actool/COPYING.                         *
  ***********************************************************************/
 
-#include <sys/stat.h>
-
 #include "compile/context.h"
 #include "harness/catalog.h"
-#include "output/publish.h"
-#include "test-framework/files.h"
 #include "test-framework/test.h"
 
 using harness::path;
@@ -39,15 +35,4 @@ TEST("the files of all sets have a limit together") {
   context.bytesRead = compile::MaxTotalSize - 1;
   CHECK(!context.readFile(set, entry, data));
   CHECK(report.failed());
-}
-
-TEST("a file that cannot be renamed leaves none of the others") {
-  output::Publisher publisher({}, {});
-  publisher.setBeforeCommit(
-      [] { REQUIRE(ut::makeDirs(path("second/in the way"))); });
-  report::Report report;
-  CHECK(!publisher.publish({{path("first"), {1}}, {path("second"), {2}}},
-                           report));
-  CHECK(report.failed());
-  CHECK(!ut::pathExists(path("first")));
 }
