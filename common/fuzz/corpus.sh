@@ -518,6 +518,60 @@ if "ticket" in targets:
             f.write(content)
 PYTHON
 
+# A complete ticket for the target "ticket", signed by a made-up authority with
+# the marker extensions of Apple's.
+makeSignedTicket() {
+  local name curve
+  openssl ecparam -name secp384r1 -genkey -noout -out root.key &&
+    openssl req -x509 -new -key root.key -days 3650 -subj "/CN=Fuzz Root" \
+      -out root.pem || return 1
+  printf '%s\n' 'basicConstraints=critical,CA:TRUE' \
+    'keyUsage=critical,keyCertSign' '1.2.840.113635.100.6.2.17=ASN1:NULL' \
+    > ca.ext
+  printf '%s\n' 'keyUsage=critical,digitalSignature' \
+    '1.2.840.113635.100.6.1.30=ASN1:NULL' > signer.ext
+
+  for name in ca:root signer:ca; do
+    curve=prime256v1
+    openssl ecparam -name "$curve" -genkey -noout -out "${name%:*}.key" &&
+      openssl req -new -key "${name%:*}.key" -subj "/CN=Fuzz ${name%:*}" \
+        -out "${name%:*}.csr" &&
+      openssl x509 -req -in "${name%:*}.csr" -CA "${name#*:}.pem" \
+        -CAkey "${name#*:}.key" -set_serial 2 -days 3650 \
+        -extfile "${name%:*}.ext" -out "${name%:*}.pem" &&
+      openssl x509 -in "${name%:*}.pem" -outform der \
+        -out "${name%:*}.der" || return 1
+  done
+
+  "$python" -I - <<'PYTHON' &&
+import struct
+import time
+
+def sequence(content):
+    size = len(content).to_bytes(2, "big")
+    return b"\x30\x82" + size + content
+
+with open("signer.der", "rb") as signer, open("ca.der", "rb") as ca:
+    chain = sequence(signer.read() + ca.read())
+
+payload = (b"g8tk" + struct.pack("<HHIIQ", 2, 20, 1, 0, int(time.time())) +
+           b"\x02" + bytes(20))
+
+with open("ticket", "wb") as f:
+    f.write(b"s8ch" + struct.pack("<III", 1, len(chain), len(payload)) + chain +
+            payload)
+PYTHON
+    openssl dgst -sha256 -sign signer.key -out signature ticket &&
+    { printf '\0'; cat ticket signature; } > "$out/ticket/signed"
+}
+
+if [[ " ${targets[*]} " == *" ticket "* ]] && command -v openssl > /dev/null
+then
+  mkdir -p "$work/ticket"
+  (cd "$work/ticket" && makeSignedTicket > /dev/null 2>&1) ||
+    echo "the ticket corpus has no signed ticket" 1>&2
+fi
+
 if "$root/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then
   for pem in "$work"/pki/*.pem; do
     cp "$pem" "$out/x509/$(basename "$pem")"
