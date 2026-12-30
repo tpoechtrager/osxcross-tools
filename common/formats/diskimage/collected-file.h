@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#ifndef OSXCROSS_HDIUTIL_SOURCE_FILE_SOURCE_H
-#define OSXCROSS_HDIUTIL_SOURCE_FILE_SOURCE_H
+#ifndef OSXCROSS_COMMON_FORMATS_DISKIMAGE_COLLECTED_FILE_H
+#define OSXCROSS_COMMON_FORMATS_DISKIMAGE_COLLECTED_FILE_H
 
 #include <cstdint>
 #include <memory>
@@ -20,7 +20,7 @@
 
 #include "common/formats/archive/source.h"
 
-namespace source {
+namespace diskimage {
 
 // What tells whether a file is still the one that was collected.
 struct FileState {
@@ -38,11 +38,11 @@ struct FileState {
 // link below 'root' is followed, so that no descriptor is kept and several
 // threads may read. A read fails if the file is not as it was collected,
 // before or after it was read.
-class FileSource : public archive::Source {
+class CollectedFile : public archive::Source {
 public:
   // The file 'path' below the folder 'root', or the file 'root' itself if
   // 'path' is empty.
-  FileSource(const std::shared_ptr<const std::string> &root,
+  CollectedFile(const std::shared_ptr<const std::string> &root,
              const std::string &path, const FileState &state)
       : root(root), path(path), state(state) {}
 
@@ -59,6 +59,6 @@ private:
   FileState state;
 };
 
-} // namespace source
+} // namespace diskimage
 
-#endif // OSXCROSS_HDIUTIL_SOURCE_FILE_SOURCE_H
+#endif // OSXCROSS_COMMON_FORMATS_DISKIMAGE_COLLECTED_FILE_H

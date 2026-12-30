@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#include "source/collector.h"
+#include "common/formats/diskimage/collector.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -23,10 +23,10 @@
 #include "common/base/platform/platform.h"
 #include "common/base/platform/tree.h"
 #include "common/base/util/file.h"
-#include "source/attribute-source.h"
-#include "source/file-source.h"
+#include "common/formats/diskimage/attribute-source.h"
+#include "common/formats/diskimage/collected-file.h"
 
-namespace source {
+namespace diskimage {
 
 namespace {
 
@@ -352,8 +352,8 @@ private:
     state.size = source.size;
     state.seconds = source.modificationTime;
     state.nanoseconds = source.nanoseconds;
-    const std::shared_ptr<const FileSource> file =
-        std::make_shared<FileSource>(root, path, state);
+    const std::shared_ptr<const CollectedFile> file =
+        std::make_shared<CollectedFile>(root, path, state);
 
     if (source.size == 0)
       emptyFiles.push_back(file);
@@ -402,7 +402,7 @@ private:
 
   const CollectOptions &options;
   std::vector<image::VolumeInputEntry> &entries;
-  std::vector<std::shared_ptr<const FileSource> > &emptyFiles;
+  std::vector<std::shared_ptr<const CollectedFile> > &emptyFiles;
   std::string &error;
   // Of the walk: the entry of the folder, its path and the entries of the
   // folders below it.
@@ -426,7 +426,7 @@ bool collect(const CollectOptions &options, Collection &collection,
 bool checkEmptyFiles(const Collection &collection, std::string &error) {
   uint8_t none = 0;
 
-  for (const std::shared_ptr<const FileSource> &file :
+  for (const std::shared_ptr<const CollectedFile> &file :
        collection.emptyFiles) {
     if (!file->read(0, &none, 0, error))
       return false;
@@ -435,4 +435,4 @@ bool checkEmptyFiles(const Collection &collection, std::string &error) {
   return true;
 }
 
-} // namespace source
+} // namespace diskimage

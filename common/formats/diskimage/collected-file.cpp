@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#include "source/file-source.h"
+#include "common/formats/diskimage/collected-file.h"
 
 #include <cerrno>
 
@@ -19,7 +19,7 @@
 #include "common/base/platform/tree.h"
 #include "common/base/util/civil-time.h"
 
-namespace source {
+namespace diskimage {
 
 namespace {
 
@@ -35,7 +35,7 @@ bool isUnchanged(const platform::FileReader &reader, const FileState &state) {
 
 } // unnamed namespace
 
-bool FileSource::read(uint64_t offset, uint8_t *buffer, size_t count,
+bool CollectedFile::read(uint64_t offset, uint8_t *buffer, size_t count,
                       std::string &error) const {
   platform::FileReader reader;
 
@@ -61,8 +61,8 @@ bool FileSource::read(uint64_t offset, uint8_t *buffer, size_t count,
   return false;
 }
 
-std::string FileSource::getName() const {
+std::string CollectedFile::getName() const {
   return path.empty() ? *root : *root + "/" + path;
 }
 
-} // namespace source
+} // namespace diskimage

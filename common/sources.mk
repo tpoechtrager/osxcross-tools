@@ -67,6 +67,10 @@ MODULE_SRCS_formats = \
   formats/compress/lzvn.cpp \
   formats/compress/xz.cpp \
   formats/compress/zlib.cpp \
+  formats/diskimage/attribute-source.cpp \
+  formats/diskimage/collected-file.cpp \
+  formats/diskimage/collector.cpp \
+  formats/diskimage/image-output.cpp \
   formats/extract/cpio-extraction.cpp \
   formats/extract/extractor.cpp \
   formats/extract/names.cpp \

@@ -22,11 +22,11 @@
 #include "common/base/platform/platform.h"
 #include "common/base/udif/trailer.h"
 #include "common/formats/archive/file-source.h"
+#include "common/formats/diskimage/image-output.h"
 #include "common/formats/image/disk-copy.h"
 #include "common/formats/image/raw-writer.h"
 #include "common/formats/image/udif-checksum.h"
 #include "common/formats/image/udif-writer.h"
-#include "output/image-output.h"
 #include "output/report.h"
 
 namespace convert {
@@ -235,7 +235,7 @@ private:
   }
 
   bool write() {
-    output::ImageOutput target;
+    diskimage::ImageOutput target;
 
     if (!target.open(options.image, options.overwrite,
                      {{sourceInfo.device, sourceInfo.file}}, error))
@@ -288,7 +288,7 @@ private:
   }
 
   // Reads the new image back before it gets its name.
-  bool checkResult(const output::ImageOutput &target) {
+  bool checkResult(const diskimage::ImageOutput &target) {
     archive::FileSource result;
 
     if (!result.open(target.getTemporaryPath(), error))

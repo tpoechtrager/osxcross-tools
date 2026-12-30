@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#ifndef OSXCROSS_HDIUTIL_SOURCE_ATTRIBUTE_SOURCE_H
-#define OSXCROSS_HDIUTIL_SOURCE_ATTRIBUTE_SOURCE_H
+#ifndef OSXCROSS_COMMON_FORMATS_DISKIMAGE_ATTRIBUTE_SOURCE_H
+#define OSXCROSS_COMMON_FORMATS_DISKIMAGE_ATTRIBUTE_SOURCE_H
 
 #include <cstdint>
 #include <memory>
@@ -22,7 +22,7 @@
 #include "common/base/platform/platform.h"
 #include "common/formats/archive/source.h"
 
-namespace source {
+namespace diskimage {
 
 // The last value of a large attribute that was read. An extended attribute
 // can only be read as a whole, so one value is kept for all of them while it
@@ -56,6 +56,6 @@ private:
   std::vector<uint8_t> digest; // of the value that was collected
 };
 
-} // namespace source
+} // namespace diskimage
 
-#endif // OSXCROSS_HDIUTIL_SOURCE_ATTRIBUTE_SOURCE_H
+#endif // OSXCROSS_COMMON_FORMATS_DISKIMAGE_ATTRIBUTE_SOURCE_H

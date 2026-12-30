@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#include "output/image-output.h"
+#include "common/formats/diskimage/image-output.h"
 
-namespace output {
+namespace diskimage {
 
 bool ImageOutput::open(
     const std::string &path, bool overwrite,
@@ -27,4 +27,4 @@ bool ImageOutput::write(const uint8_t *data, size_t size) {
   return !block->isPending() && file.write(data, size);
 }
 
-} // namespace output
+} // namespace diskimage

@@ -23,14 +23,14 @@
 #include "common/base/util/civil-time.h"
 #include "common/base/util/signing-time.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/diskimage/collector.h"
+#include "common/formats/diskimage/image-output.h"
 #include "common/formats/image/apfs/apfs-writer.h"
 #include "common/formats/image/apfs/volume-writer.h"
 #include "common/formats/image/hfsplus-writer.h"
 #include "common/formats/image/raw-writer.h"
 #include "common/formats/image/udif-writer.h"
-#include "output/image-output.h"
 #include "output/report.h"
-#include "source/collector.h"
 
 namespace create {
 
@@ -173,7 +173,7 @@ private:
     if (options.fileSystem != HFS_PLUS)
       collect.maxEmbeddedAttribute = image::apfs::MaxEmbeddedAttributeBytes;
 
-    if (!source::collect(collect, collection, error))
+    if (!diskimage::collect(collect, collection, error))
       return false;
 
     image::VolumeInputEntry &root = collection.entries[0];
@@ -273,7 +273,7 @@ private:
         progress.report(done, total);
       };
 
-    output::ImageOutput target;
+    diskimage::ImageOutput target;
 
     // The sources were checked against the path when they were collected.
     if (!target.open(options.image, options.overwrite, {}, error))
@@ -286,7 +286,8 @@ private:
       return false;
     }
 
-    return source::checkEmptyFiles(collection, error) && target.commit(error);
+    return diskimage::checkEmptyFiles(collection, error) &&
+           target.commit(error);
   }
 
   bool writeDisk(const image::Disk &disk,
@@ -314,8 +315,8 @@ private:
   std::ostream &out;
   std::string &error;
   int64_t time;
-  source::CollectOptions collect;
-  source::Collection collection;
+  diskimage::CollectOptions collect;
+  diskimage::Collection collection;
   Ids ids;
   // The writer of options.fileSystem, and what it made.
   image::HfsPlusWriter hfsPlus;

@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#include "source/attribute-source.h"
+#include "common/formats/diskimage/attribute-source.h"
 
 #include <cerrno>
 #include <cstring>
@@ -19,7 +19,7 @@
 #include "common/base/platform/attributes.h"
 #include "common/crypto/crypto.h"
 
-namespace source {
+namespace diskimage {
 
 namespace {
 
@@ -75,4 +75,4 @@ bool AttributeSource::read(uint64_t offset, uint8_t *buffer, size_t count,
   return true;
 }
 
-} // namespace source
+} // namespace diskimage

@@ -192,6 +192,15 @@ For the images that catalogs are made of:
 - `TreeWriter` creates directories and writes files in parallel.
 - `CpioExtraction` extracts a cpio archive in two passes, also into a subdirectory such as `Payload`.
 
+**`diskimage/`** makes disk images, above the formats. `hdiutil` uses it; it knows nothing of a command line.
+
+| Header | Contents |
+|---|---|
+| `collector.h` | What source folders and files put into a volume |
+| `collected-file.h` | Reads a file of a source, which must not change meanwhile |
+| `attribute-source.h` | Reads large extended attributes when they are written |
+| `image-output.h` | The image that is written to a temporary file and renamed, with the signals held back |
+
 **`package/`** is what an installer package is, one job per file:
 
 | Header | Contents |
@@ -254,7 +263,7 @@ The [coding style](../../CODING_STYLE.md#layers-and-includes) has the complete r
   `macho`, `hmap` and `udif` can use them. `xml` only uses `util`.
 - `tls`: only uses `platform`, `http` and `util`.
 - `codesign`: `requirements` can use `blob`, `signature` can use both, `dmg` can use these three, `verify` can use these four and `ticket`, `bundle` can use all of these, and `distribution` also `bundle`. `ticket` uses none of them.
-- `formats`: `archive` can use `compress`. `image` can use both. `extract` can use `compress` and `archive`. `package` (installer packages) can use `compress` and `archive`, and they do not use it.
+- `formats`: `archive` can use `compress`. `image` can use both. `extract` can use `compress` and `archive`. `package` (installer packages) can use `compress` and `archive`, and they do not use it. `diskimage` can use `compress`, `archive` and `image`, and none of them uses it.
 
 Only one place includes the headers of an external library:
 

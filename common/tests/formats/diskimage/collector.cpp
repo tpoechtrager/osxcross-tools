@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#include "source/collector.h"
+#include "common/formats/diskimage/collector.h"
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -24,12 +24,12 @@
 namespace {
 
 // Collects the folder 'path'.
-source::Collection collectFolder(const std::string &path) {
-  source::CollectOptions options;
+diskimage::Collection collectFolder(const std::string &path) {
+  diskimage::CollectOptions options;
   options.sources.push_back(path);
-  source::Collection collection;
+  diskimage::Collection collection;
   std::string error;
-  REQUIRE(source::collect(options, collection, error));
+  REQUIRE(diskimage::collect(options, collection, error));
   return collection;
 }
 
@@ -45,12 +45,12 @@ void setTime(const std::string &path, long seconds, long nanoseconds) {
 TEST("an empty file is checked against its state when it was collected") {
   const std::string dir = ut::tmpDir();
   REQUIRE(ut::writeFile(dir + "/empty", ""));
-  const source::Collection collection = collectFolder(dir);
+  const diskimage::Collection collection = collectFolder(dir);
   std::string error;
-  REQUIRE(source::checkEmptyFiles(collection, error));
+  REQUIRE(diskimage::checkEmptyFiles(collection, error));
 
   REQUIRE(ut::writeFile(dir + "/empty", "new"));
-  CHECK(!source::checkEmptyFiles(collection, error));
+  CHECK(!diskimage::checkEmptyFiles(collection, error));
   CHECK_EQ(error,
            dir + "/empty: the file changed while the image was made");
 }
@@ -61,21 +61,21 @@ TEST("collecting stops when the metadata passes its limit") {
   for (char name = 'a'; name < 'e'; ++name)
     REQUIRE(ut::writeFile(dir + "/" + std::string(100, name), ""));
 
-  source::CollectOptions options;
+  diskimage::CollectOptions options;
   options.sources.push_back(dir);
   options.metadataLimit = 300;
-  source::Collection collection;
+  diskimage::Collection collection;
   std::string error;
-  CHECK(!source::collect(options, collection, error));
+  CHECK(!diskimage::collect(options, collection, error));
   CHECK_EQ(error,
            "the names and attributes need more than 300 bytes of memory");
 
   options.metadataLimit = 1000;
-  REQUIRE(source::collect(options, collection, error));
+  REQUIRE(diskimage::collect(options, collection, error));
 
   if (platform::writeEntryAttribute(dir + "/" + std::string(100, 'a'), "value",
                                     std::vector<uint8_t>(1000, 1)))
-    CHECK(!source::collect(options, collection, error));
+    CHECK(!diskimage::collect(options, collection, error));
 }
 
 // Linux has no attributes for the users on links.
@@ -88,7 +88,7 @@ TEST("the Finder information of a symbolic link is kept") {
                                      info))
     SKIP("no extended attributes of links here");
 
-  const source::Collection collection = collectFolder(dir);
+  const diskimage::Collection collection = collectFolder(dir);
   REQUIRE(collection.entries.size() == 2);
   CHECK(collection.entries[1].finderInfo == info);
 }
@@ -104,15 +104,15 @@ TEST("attributes that the file system does not embed are not kept") {
       SKIP("no extended attributes here");
   }
 
-  source::CollectOptions options;
+  diskimage::CollectOptions options;
   options.sources.push_back(dir);
   options.metadataLimit = 6000;
-  source::Collection collection;
+  diskimage::Collection collection;
   std::string error;
-  CHECK(!source::collect(options, collection, error));
+  CHECK(!diskimage::collect(options, collection, error));
 
   options.maxEmbeddedAttribute = 3800;
-  CHECK(source::collect(options, collection, error));
+  CHECK(diskimage::collect(options, collection, error));
 }
 
 TEST("a large attribute that changed is not read") {
@@ -123,7 +123,7 @@ TEST("a large attribute that changed is not read") {
   if (!platform::writeEntryAttribute(dir + "/file", "large", value))
     SKIP("no extended attributes here");
 
-  const source::Collection collection = collectFolder(dir);
+  const diskimage::Collection collection = collectFolder(dir);
   REQUIRE(collection.entries.size() == 2);
   REQUIRE(collection.entries[1].attributes.size() == 1);
   // Of the same size as before.
@@ -147,12 +147,12 @@ TEST("an attribute that passes the metadata limit is not read") {
                                      std::vector<uint8_t>(3900, 1)))
     SKIP("no extended attributes here");
 
-  source::CollectOptions options;
+  diskimage::CollectOptions options;
   options.sources.push_back(dir);
   options.metadataLimit = 1000;
-  source::Collection collection;
+  diskimage::Collection collection;
   std::string error;
-  CHECK(!source::collect(options, collection, error));
+  CHECK(!diskimage::collect(options, collection, error));
   CHECK_EQ(error, dir + "/file: com.apple.ResourceFork: the names and "
                         "attributes need more than 1000 bytes of memory");
 }
@@ -177,12 +177,12 @@ TEST("times keep their nanoseconds up to the latest time") {
   if (entry.nanoseconds != 750000000)
     SKIP("the file system has no nanoseconds");
 
-  source::CollectOptions options;
+  diskimage::CollectOptions options;
   options.sources.push_back(dir);
   options.latestTime = 1000000000;
-  source::Collection collection;
+  diskimage::Collection collection;
   std::string error;
-  REQUIRE(source::collect(options, collection, error));
+  REQUIRE(diskimage::collect(options, collection, error));
   REQUIRE(collection.entries.size() == 5);
   const std::vector<image::VolumeInputEntry> &list = collection.entries;
   CHECK_EQ(list[1].modificationTime, 999999999);

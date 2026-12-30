@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#include "source/file-source.h"
+#include "common/formats/diskimage/collected-file.h"
 
 #include <sys/time.h>
 
@@ -21,10 +21,10 @@
 
 namespace {
 
-source::FileState stateOf(const std::string &path) {
+diskimage::FileState stateOf(const std::string &path) {
   platform::TreeEntry entry;
   REQUIRE(platform::getTreeEntry(path, false, entry));
-  source::FileState state;
+  diskimage::FileState state;
   state.device = entry.device;
   state.file = entry.file;
   state.size = entry.size;
@@ -40,7 +40,7 @@ TEST("a file of a source is read while it is as collected") {
   REQUIRE(ut::writeFile(dir + "/file", "0123456789"));
   const std::shared_ptr<const std::string> root =
       std::make_shared<const std::string>(dir);
-  const source::FileSource file(root, "file", stateOf(dir + "/file"));
+  const diskimage::CollectedFile file(root, "file", stateOf(dir + "/file"));
   uint8_t buffer[4];
   std::string error;
   REQUIRE(file.read(3, buffer, sizeof(buffer), error));
@@ -65,8 +65,8 @@ TEST("a file dated after 2262 is read") {
   if (utimes(path.c_str(), times) != 0 || stateOf(path).seconds < 10000000000)
     SKIP("the file system has no such dates");
 
-  const source::FileSource file(std::make_shared<const std::string>(path), "",
-                                stateOf(path));
+  const diskimage::CollectedFile file(
+      std::make_shared<const std::string>(path), "", stateOf(path));
   uint8_t buffer[4];
   std::string error;
   CHECK(file.read(0, buffer, sizeof(buffer), error));

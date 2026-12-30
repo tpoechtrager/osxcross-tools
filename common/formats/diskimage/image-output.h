@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#ifndef OSXCROSS_HDIUTIL_OUTPUT_IMAGE_OUTPUT_H
-#define OSXCROSS_HDIUTIL_OUTPUT_IMAGE_OUTPUT_H
+#ifndef OSXCROSS_COMMON_FORMATS_DISKIMAGE_IMAGE_OUTPUT_H
+#define OSXCROSS_COMMON_FORMATS_DISKIMAGE_IMAGE_OUTPUT_H
 
 #include <memory>
 #include <string>
@@ -23,7 +23,7 @@
 #include "common/base/util/output-file.h"
 #include "common/formats/compress/sink.h"
 
-namespace output {
+namespace diskimage {
 
 // The image, written to a temporary file next to it. SIGINT, SIGTERM, SIGHUP
 // and SIGPIPE are held back while that file exists: the next write fails, and
@@ -56,6 +56,6 @@ private:
   util::OutputFile file;
 };
 
-} // namespace output
+} // namespace diskimage
 
-#endif // OSXCROSS_HDIUTIL_OUTPUT_IMAGE_OUTPUT_H
+#endif // OSXCROSS_COMMON_FORMATS_DISKIMAGE_IMAGE_OUTPUT_H

@@ -8,14 +8,14 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                        *
  ***********************************************************************/
 
-#ifndef OSXCROSS_HDIUTIL_SOURCE_COLLECTOR_H
-#define OSXCROSS_HDIUTIL_SOURCE_COLLECTOR_H
+#ifndef OSXCROSS_COMMON_FORMATS_DISKIMAGE_COLLECTOR_H
+#define OSXCROSS_COMMON_FORMATS_DISKIMAGE_COLLECTOR_H
 
-// What the sources of -srcfolder put into a volume, as hdiutil of macOS 27
-// does:
+// What source folders and files put into a volume, by the rules of hdiutil
+// of macOS 27:
 //
 //   - one folder (or a link to one): its contents
 //   - one folder with the extension .app, .bundle, .kext or .pkg: the folder
@@ -32,10 +32,10 @@
 #include <string>
 #include <vector>
 
+#include "common/formats/diskimage/collected-file.h"
 #include "common/formats/image/hfsplus-writer.h"
-#include "source/file-source.h"
 
-namespace source {
+namespace diskimage {
 
 struct CollectOptions {
   CollectOptions()
@@ -63,7 +63,7 @@ struct Collection {
   // sources.
   std::vector<image::VolumeInputEntry> entries;
   // The empty files. They have no data that a writer would read.
-  std::vector<std::shared_ptr<const FileSource> > emptyFiles;
+  std::vector<std::shared_ptr<const CollectedFile> > emptyFiles;
 };
 
 bool collect(const CollectOptions &options, Collection &collection,
@@ -73,6 +73,6 @@ bool collect(const CollectOptions &options, Collection &collection,
 // be asked once the image is written.
 bool checkEmptyFiles(const Collection &collection, std::string &error);
 
-} // namespace source
+} // namespace diskimage
 
-#endif // OSXCROSS_HDIUTIL_SOURCE_COLLECTOR_H
+#endif // OSXCROSS_COMMON_FORMATS_DISKIMAGE_COLLECTOR_H
