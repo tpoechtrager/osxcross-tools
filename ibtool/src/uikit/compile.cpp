@@ -154,6 +154,10 @@ bool compile(const document::Document &document, const target::Target &target,
   document::Head head;
   if (!document::readHead(document, problems, head))
     return false;
+  if (!head.ios) {
+    problems.add("This is not a document of iOS.");
+    return false;
+  }
   if (!head.storyboard) {
     problems.add("XIB documents of iOS are not supported yet.");
     return false;

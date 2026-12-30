@@ -12,26 +12,30 @@
  ***********************************************************************/
 
 // libFuzzer target of the whole compilation: parsing a XIB or storyboard and
-// writing its NIBs in memory, for an old and a new deployment target.
+// writing its NIBs in memory, for an old and a new deployment target of macOS
+// and iOS.
 
 #include <cstddef>
 #include <cstdint>
 
 #include "appkit/compile.h"
+#include "uikit/compile.h"
 
 namespace {
 
 void compile(const util::Bytes &data, const target::Version &version,
-             bool localized) {
+             bool localized, bool ios) {
   document::Problems problems;
   document::Document document;
   if (!document.parse(data, problems))
     return;
   target::Target target;
+  target.platform = ios ? target::IOS : target::MACOS;
   target.deployment = target.runtime = version;
   target.localized = localized;
   nib::Result result;
-  if (appkit::compile(document, target, result, problems))
+  if (ios ? uikit::compile(document, target, result, problems)
+          : appkit::compile(document, target, result, problems))
     document.reportUnread(problems);
 }
 
@@ -40,7 +44,9 @@ void compile(const util::Bytes &data, const target::Version &version,
 // NOLINTNEXTLINE(readability-identifier-naming): the name libFuzzer calls
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   const util::Bytes bytes(data, data + size);
-  compile(bytes, target::Version(10, 13), false);
-  compile(bytes, target::Version(15, 0), true);
+  compile(bytes, target::Version(10, 13), false, false);
+  compile(bytes, target::Version(15, 0), true, false);
+  compile(bytes, target::Version(12, 0), false, true);
+  compile(bytes, target::Version(17, 0), true, true);
   return 0;
 }
