@@ -189,6 +189,26 @@ TEST("storyboard, strings files and --link") {
   CHECK_EQ(runTool({"--link", app, dir + "/none.storyboardc"}).status, 1);
 }
 
+TEST("strings are localizable if the document or the NIB is in Base.lproj") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::makeDirs(dir + "/out/Base.lproj"));
+  const std::string xib = readData("menus/menu.xib");
+  REQUIRE(ut::writeFile(dir + "/Base.lproj/menu.xib", xib));
+  REQUIRE(ut::writeFile(dir + "/menu.xib", xib));
+  for (const bool base : {false, true})
+    for (const bool output : {false, true}) {
+      const std::string nib =
+          dir + (output ? "/out/Base.lproj/menu.nib" : "/out/menu.nib");
+      std::vector<std::string> options = Target;
+      options.insert(options.end(),
+                     {"--compile", nib,
+                      dir + (base ? "/Base.lproj/menu.xib" : "/menu.xib")});
+      REQUIRE(runTool(options).status == 0);
+      CHECK_EQ(read(nib).find("NSLocalizableString") != std::string::npos,
+               base || output);
+    }
+}
+
 TEST("of two strings files for one language the last one counts") {
   const std::string dir = ut::tmpDir();
   REQUIRE(ut::writeFile(dir + "/second.strings", "second"));

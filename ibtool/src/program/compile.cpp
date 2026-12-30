@@ -123,25 +123,27 @@ bool checkOptions(const Options &options, const document::Head &head,
       !util::isDirectory(options.compilationDirectory))
     error = "The compilation directory does not exist.";
 
-  // A document of Base.lproj has localizable strings. Other language folders
-  // are not measured.
+  // With the document or the output in Base.lproj the strings are
+  // localizable. Documents of other language folders are not measured.
   const std::string folder =
       util::getBaseName(util::getDirName(platform::getAbsolutePath(input)));
-  target.localized = folder == "Base.lproj";
-  if (error.empty() && !target.localized && util::endsWith(folder, ".lproj"))
+  std::string outputFolder;
+  if (head.storyboard && !options.compilationDirectory.empty())
+    outputFolder =
+        util::getBaseName(getAbsolute(options.compilationDirectory));
+  else if (!head.storyboard && !options.compile.empty())
+    outputFolder =
+        util::getBaseName(util::getDirName(getAbsolute(options.compile)));
+  target.localized = folder == "Base.lproj" || outputFolder == "Base.lproj";
+  if (error.empty() && folder != "Base.lproj" &&
+      util::endsWith(folder, ".lproj"))
     error = "Documents in " + folder + " are not supported.";
 
-  if (error.empty() && !options.strings.empty()) {
-    const std::string output = getAbsolute(head.storyboard
-                                               ? options.compilationDirectory
-                                               : options.compile);
-    const std::string outputFolder = util::getBaseName(
-        head.storyboard ? output : util::getDirName(output));
-    if (!target.localized || outputFolder != "Base.lproj")
-      error = "Companion strings files can only be specified for "
-              "base-localized documents.  The output path directory does not "
-              "end with Base.lproj.";
-  }
+  if (error.empty() && !options.strings.empty() &&
+      outputFolder != "Base.lproj")
+    error = "Companion strings files can only be specified for "
+            "base-localized documents.  The output path directory does not "
+            "end with Base.lproj.";
 
   if (error.empty())
     return true;
