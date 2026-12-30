@@ -1,0 +1,166 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+// Documents that are refused because not all of them is understood.
+
+#include <utility>
+#include <vector>
+
+#include "harness/nib-query.h"
+#include "program/compile.h"
+#include "test-framework/test.h"
+
+using harness::change;
+using harness::readData;
+
+namespace {
+
+struct Refusal {
+  const char *document;
+  // Changes of the document, one after the other.
+  std::vector<std::pair<std::string, std::string>> changes;
+  const char *message;
+};
+
+void check(const std::vector<Refusal> &rows) {
+  for (const Refusal &row : rows) {
+    std::string text = readData(row.document);
+    for (const auto &entry : row.changes)
+      text = change(text, entry.first, entry.second);
+    ut::Context context(std::string(row.document) + ": " + row.message +
+                        " after " + row.changes[0].second);
+    const std::string name(row.document);
+    const bool ios = name.compare(0, 7, "launch/") == 0;
+    const harness::Result result = harness::compile(
+        name.substr(name.find('/') + 1), text,
+        {"--target-device", ios ? "iphone" : "mac",
+         "--minimum-deployment-target", ios ? "12.0" : "14.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, row.message);
+  }
+}
+
+const char *const Guides = "launch/guides.storyboard";
+const char *const Colors = "launch/colors.storyboard";
+const char *const Named = "launch/named.storyboard";
+const char *const Safe = "launch/safearea.storyboard";
+
+const char *const Multiplier = "multiplier=\"0.75\" id=\"con-00-003\"";
+
+std::pair<std::string, std::string> setMultiplier(const std::string &value) {
+  return {Multiplier, "multiplier=\"" + value + "\" id=\"con-00-003\""};
+}
+
+} // unnamed namespace
+
+TEST("numbers that are not what they seem") {
+  check({
+      {Guides, {setMultiplier("1e-100")}, "\"multiplier\""},
+      {Guides, {setMultiplier("1:1e-100")}, "\"multiplier\""},
+      // Apple's ibtool ignores a multiplier with an exponent.
+      {Guides, {setMultiplier("1e2")}, "\"multiplier\""},
+      {Guides, {setMultiplier("1000000")}, "\"multiplier\""},
+      {Guides, {setMultiplier("0.00001")}, "\"multiplier\""},
+      {Guides,
+       {{"constant=\"72\"", "constant=\"1e-400\""}},
+       "\"constant\""},
+      // A frame whose centre is not a number.
+      {Colors,
+       {{"x=\"10\" y=\"20\" width=\"50\"",
+         "x=\"1.7e308\" y=\"20\" width=\"1.7e308\""}},
+       "frame this large"},
+      {Colors,
+       {{"y=\"20\" width=\"50\" height=\"60\"",
+         "y=\"1.7e308\" width=\"50\" height=\"1.7e308\""}},
+       "frame this large"},
+      // Above 1 before the rounding to ten digits.
+      {Colors,
+       {{"green=\"0.5\"", "green=\"1.00000000001\""}},
+       "\"green\""},
+      // A gray that Apple's ibtool takes for black.
+      {Guides,
+       {{"white=\"0.14728124936421713\"", "white=\"1e-11\""}},
+       "\"white\""},
+      {Guides,
+       {{"white=\"0.14728124936421713\"", "white=\"0.9999999999\""},
+        {"colorSpace=\"calibratedWhite\"",
+         "colorSpace=\"custom\" "
+         "customColorSpace=\"genericGamma22GrayColorSpace\""}},
+       "\"white\""},
+  });
+}
+
+TEST("names and kinds of resources") {
+  check({
+      {Named,
+       {{"name=\"Background\"/>", "name=\"\"/>"},
+        {"<namedColor name=\"Background\">", "<namedColor name=\"\">"}},
+       "\"name\""},
+      // Apple's ibtool converts the components then.
+      {Named, {{" colorMatched=\"YES\"", ""}}, "\"name\""},
+      {Safe,
+       {{"<image name=\"Logo\" width=\"130\" height=\"130\"/>",
+         "<image name=\"Logo\" width=\"130\" height=\"130\"/>"
+         "<image name=\"Logo\" width=\"5\" height=\"5\"/>"}},
+       "two resources \"Logo\""},
+  });
+}
+
+TEST("layout guides are two, each with its type") {
+  check({
+      {Guides,
+       {{"<viewControllerLayoutGuide type=\"top\" id=\"top-00-001\"/>", ""},
+        {"type=\"bottom\"", "type=\"top bottom\""}},
+       "the top and the bottom guide"},
+      {Guides,
+       {{"type=\"bottom\"", "type=\"top\""}},
+       "\"type\""},
+  });
+}
+
+TEST("objects need an id") {
+  check({
+      {Guides, {{" id=\"con-00-001\"", ""}}, "<constraint> without an id"},
+      {Guides,
+       {{" id=\"top-00-001\"", ""}},
+       "<viewControllerLayoutGuide> without an id"},
+      {Guides,
+       {{" id=\"bot-00-001\"", ""}},
+       "<viewControllerLayoutGuide> without an id"},
+      {Guides,
+       {{" id=\"fr0-00-001\"", ""}},
+       "<placeholder> without an id"},
+      // No constraint names this safe area.
+      {Named, {{" id=\"saf-00-001\"", ""}}, "without an id"},
+  });
+}
+
+TEST("design names count only where they were measured") {
+  check({
+      {"menus/menu.xib",
+       {{"<document ", "<document launchScreen=\"YES\" "}},
+       "\"launchScreen\""},
+      {Named,
+       {{"launchScreen=\"YES\"", "launchScreen=\"anything\""}},
+       "\"launchScreen\""},
+  });
+}
+
+TEST("a compiler that fails without a reason") {
+  document::Problems problems;
+  CHECK(!program::takeOutcome(false, problems));
+  CHECK(!problems.empty());
+  document::Problems none;
+  CHECK(program::takeOutcome(true, none));
+  CHECK(none.empty());
+}

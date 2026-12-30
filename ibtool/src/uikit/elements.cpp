@@ -14,9 +14,11 @@
 #include "uikit/elements.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <string>
 
+#include "document/resources.h"
 #include "uikit/colors.h"
 #include "uikit/constraints.h"
 #include "uikit/guides.h"
@@ -115,11 +117,14 @@ util::Bytes packDoubles(std::initializer_list<double> values) {
   return data;
 }
 
-void setGeometry(resources::Object &view, const Rect &rect) {
+void setGeometry(document::Reader &reader, resources::Object &view,
+                 const Rect &rect) {
   const Size &size = rect.size;
+  const double x = rect.x + size.width / 2, y = rect.y + size.height / 2;
+  if (!std::isfinite(x) || !std::isfinite(y))
+    reader.refuseElement("with a frame this large is not supported");
   view.setData("UIBounds", packDoubles({0, 0, size.width, size.height}));
-  view.setData("UICenter", packDoubles({rect.x + size.width / 2,
-                                        rect.y + size.height / 2}));
+  view.setData("UICenter", packDoubles({x, y}));
 }
 
 // What all views of a document have.
@@ -161,33 +166,13 @@ void addTraitStorage(resources::Object &view, resources::Object &color,
   builder.getNamed(TraitStoragesName)->append(entry);
 }
 
-void readImageResource(const std::string &name, nib::Builder &builder) {
-  const nib::Pass &pass = builder.getPass();
-  document::Reader root(pass.document.getRoot(), pass.problems);
-  const document::Node *resources = root.child("resources", "");
-  if (!resources)
-    return;
-  document::Reader list(*resources, pass.problems);
-  // The size that the editor knows of the image changes nothing.
-  for (const document::Node *child : resources->getChildren()) {
-    if (child->getName() != "image")
-      continue;
-    for (const auto &attribute : child->getAttributes()) {
-      if (attribute.first == "name" && attribute.second == name) {
-        document::Reader image(*child, pass.problems);
-        image.text("name", "");
-      }
-    }
-  }
-}
-
 void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   Rect rect;
   if (!readRect(reader, builder, rect))
     return;
-  setGeometry(object, rect);
+  setGeometry(reader, object, rect);
   setCommon(object);
 
   // Only views that the constraints lay out are measured.
@@ -216,7 +201,10 @@ void fillImageView(document::Reader &reader, resources::Object &object,
   const std::string name = reader.text("image", "");
   if (name.empty())
     reader.refuseElement("without an image is not supported");
-  readImageResource(name, builder);
+  // Apple's output is the same without the resource, and its size changes
+  // nothing.
+  document::findResource(builder.getPass().document, "image", name,
+                         builder.getPass().problems);
   resources::Graph &graph = builder.getGraph();
   resources::Object *image =
       graph.make("UIImageNibPlaceholder", "UIImageNibPlaceholder");
@@ -229,11 +217,12 @@ void fillImageView(document::Reader &reader, resources::Object &object,
   object.setObject("UIImage", image);
 
   if (const document::Node *color = reader.child("color", "backgroundColor")) {
-    if (!getColorName(*color).empty())
+    const Color background = makeColor(*color, builder);
+    if (background.kind == Color::NAMED)
       builder.getPass().problems.add(
           *color, "A named color is only supported in the view of a "
                   "controller.");
-    object.setObject("UIBackgroundColor", makeColor(*color, builder));
+    object.setObject("UIBackgroundColor", background.object);
   }
 
   std::vector<const document::Node *> named;
@@ -274,9 +263,8 @@ const document::Node *findSafeArea(document::Reader &reader,
   if (builder.getPass().head.safeAreas != (guide != nullptr))
     reader.refuseElement("needs a safe area if and only if the document uses "
                          "safe areas");
-  // Its "id" counts as read.
   if (guide)
-    document::Reader entry(*guide, builder.getPass().problems);
+    document::Reader(*guide, builder.getPass().problems).requireID();
   return guide;
 }
 
@@ -285,11 +273,11 @@ void fillBackground(document::Reader &reader, resources::Object &view,
   const document::Node *node = reader.child("color", "backgroundColor");
   if (!node)
     return;
-  resources::Object *color = makeColor(*node, builder);
-  view.setObject("UIBackgroundColor", color);
-  if (color && !getColorName(*node).empty() &&
+  const Color color = makeColor(*node, builder);
+  view.setObject("UIBackgroundColor", color.object);
+  if (color.object && color.kind == Color::NAMED &&
       builder.getPass().target.runtime < target::Version(13, 0))
-    addTraitStorage(view, *color, builder);
+    addTraitStorage(view, *color.object, builder);
 }
 
 void fillView(document::Reader &reader, resources::Object &object,
@@ -303,7 +291,7 @@ void fillView(document::Reader &reader, resources::Object &object,
   if (rect.x != 0 || rect.y != 0)
     reader.refuseElement("away from the origin is not supported");
   const Size size = getViewSize(rect, builder);
-  setGeometry(object, Rect{0, 0, size});
+  setGeometry(reader, object, Rect{0, 0, size});
   setCommon(object);
 
   if (const document::Node *mask =

@@ -61,12 +61,9 @@ Builder::Entry *Builder::getEntry(const document::Node &node) {
 
   Entry &entry = entries[node.getIndex()];
   entry = Entry{&node, element, nullptr, false};
-  if (node.getID().empty()) {
-    pass.problems.add(node, document::describe(node) +
-                                " without an id is not supported.");
-    return &entry;
-  }
   document::Reader reader(node, pass.problems);
+  if (!reader.requireID())
+    return &entry;
   entry.object = element->create(reader, *element, *this);
   return &entry;
 }

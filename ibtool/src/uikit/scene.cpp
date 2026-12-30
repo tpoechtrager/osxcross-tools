@@ -36,6 +36,7 @@ void readFirstResponder(const document::Node &node,
   expect(reader, "sceneMemberID", "firstResponder");
   if (reader.has("customClass"))
     expect(reader, "customClass", "UIResponder");
+  reader.requireID();
 }
 
 // The top and the bottom layout guide, which only a document without safe
@@ -52,15 +53,19 @@ void readLayoutGuides(document::Reader &controller,
   if (!list)
     return;
   document::Reader all(*list, problems);
-  std::string types;
-  for (const document::Node *child : list->getChildren()) {
-    if (child->getName() != "viewControllerLayoutGuide")
-      continue;
-    document::Reader guide(*child, problems);
-    types += guide.text("type", "") + " ";
-  }
-  if (types != "top bottom ")
+  const std::vector<const document::Node *> &guides = list->getChildren();
+  const char *const types[] = {"top", "bottom"};
+  if (guides.size() != 2 ||
+      guides[0]->getName() != "viewControllerLayoutGuide" ||
+      guides[1]->getName() != "viewControllerLayoutGuide") {
     all.refuseElement("has to have the top and the bottom guide");
+    return;
+  }
+  for (size_t i = 0; i < 2; ++i) {
+    document::Reader guide(*guides[i], problems);
+    expect(guide, "type", types[i]);
+    guide.requireID();
+  }
 }
 
 void readController(const document::Node &node, const document::Head &head,

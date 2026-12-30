@@ -171,7 +171,7 @@ bool compileAll(document::Document &document, target::Target &target,
         target.platform == target::IOS
             ? uikit::compile(document, target, compiled.result, problems)
             : appkit::compile(document, target, compiled.result, problems);
-    if (compiledAll)
+    if (takeOutcome(compiledAll, problems))
       document.reportUnread(problems);
     if (!problems.empty()) {
       messages.addProblems(problems.get());
@@ -242,6 +242,13 @@ void writeProducts(const Options &options, const document::Head &head,
 }
 
 } // unnamed namespace
+
+bool takeOutcome(bool compiled, document::Problems &problems) {
+  if (!compiled && problems.empty())
+    problems.add("Internal error: the document was not compiled, without a "
+                 "reason.");
+  return compiled;
+}
 
 void compileDocument(const Options &options, Messages &messages) {
   if (options.inputs.size() != 1) {

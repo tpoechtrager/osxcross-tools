@@ -30,7 +30,8 @@ namespace {
 const char *const Documents[] = {
     "menus/menu.xib",           "menus/main.storyboard",
     "launch/safearea.storyboard", "launch/guides.storyboard",
-    "launch/named.storyboard",  "launch/colors.storyboard"};
+    "launch/named.storyboard",  "launch/colors.storyboard",
+    "launch/shared.storyboard"};
 
 // Stands for removing the attribute.
 const char *const Removed = nullptr;
@@ -90,6 +91,7 @@ const Attribute Attributes[] = {
     {"document", "useSafeAreas", "x", NoOther},
     {"document", "colorMatched", "x", NoOther},
     {"document", "initialViewController", "x", NoOther},
+    {"document", "launchScreen", "x", NoOther}, // no effect: measured
     {"device", "orientation", "landscape", NoOther},
     {"device", "appearance", "x", NoOther}, // no effect: Apple's outputs
     {"viewController", "sceneMemberID", "x", NoOther},
@@ -319,7 +321,8 @@ TEST("wrong values are refused and other ones change the output") {
         const std::string attribute = element.attributes[i].first;
         const std::string value = element.attributes[i].second;
         if (isIdentity(element.name, attribute) ||
-            document::isDesignAttribute(element.name, attribute))
+            document::isDesignAttribute(element.name, "resources", true,
+                                         attribute))
           continue;
         ut::Context context(std::string(name) + " " + element.name + " " +
                             attribute + "=" + value);

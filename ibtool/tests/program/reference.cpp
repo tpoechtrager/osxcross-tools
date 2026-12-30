@@ -74,6 +74,7 @@ TEST("the launch screens of tests/data give Apple's output") {
       {"launch/guides.storyboard", "launch/guides-storyboard", true},
       {"launch/named.storyboard", "launch/named-storyboard", true},
       {"launch/colors.storyboard", "launch/colors-storyboard", true},
+      {"launch/shared.storyboard", "launch/shared-storyboard", true},
   };
   for (const Row &row : rows)
     compare(row, "iphone", {"12.0", "13.0", "17.0"});

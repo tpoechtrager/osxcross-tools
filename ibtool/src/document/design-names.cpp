@@ -20,30 +20,33 @@ namespace {
 struct DesignAttribute {
   const char *element; // "*": of any element
   const char *attribute;
+  // Only of an element with this parent in a document of iOS; null for any
+  // element of any platform.
+  const char *iosParent;
 };
 
 // "sweep" is report/2026-12-27/ibtool-gen/sweep.md, "options" a pair of
 // documents in the reference of 2026-12-30.
 const DesignAttribute DesignAttributes[] = {
-    {"*", "userLabel"},                // sweep: no change
-    {"document", "toolsVersion"},      // sweep: no change
-    {"document", "systemVersion"},     // sweep: no change
-    {"plugIn", "version"},             // sweep: no change
-    {"scene", "sceneID"},              // sweep: no change
-    {"application", "sceneMemberID"},  // no id of a scene in any archive
+    {"*", "userLabel", nullptr},               // sweep: no change
+    {"document", "toolsVersion", nullptr},     // sweep: no change
+    {"document", "systemVersion", nullptr},    // sweep: no change
+    {"plugIn", "version", nullptr},            // sweep: no change
+    {"scene", "sceneID", nullptr},             // sweep: no change
+    {"application", "sceneMemberID", nullptr}, // no id of a scene in any NIB
     // Measured on documents of iOS with Xcode 27.3.
-    {"document", "launchScreen"},      // no change
-    {"image", "width"},                // no change
-    {"image", "height"},               // no change
+    {"image", "width", "resources"},  // no change
+    {"image", "height", "resources"}, // no change
 };
 
 } // unnamed namespace
 
-bool isDesignAttribute(const std::string &element,
-                       const std::string &attribute) {
+bool isDesignAttribute(const std::string &element, const std::string &parent,
+                       bool ios, const std::string &attribute) {
   for (const DesignAttribute &design : DesignAttributes)
     if (attribute == design.attribute &&
-        (element == design.element || std::string("*") == design.element))
+        (element == design.element || std::string("*") == design.element) &&
+        (!design.iosParent || (ios && parent == design.iosParent)))
       return true;
   return false;
 }

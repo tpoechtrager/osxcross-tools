@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
+#include <string>
 #include <tuple>
 
 #include "document/reader.h"
@@ -64,18 +66,31 @@ bool isSame(const Entry &a, const Entry &b) {
          a.order == b.order;
 }
 
+// A number of a multiplier. Apple's ibtool keeps the six significant digits
+// that "%g" prints, and ignores the multiplier if the document or that form
+// has an exponent.
+bool parsePart(const std::string &text, double &value) {
+  if (text.find_first_not_of("0123456789.") != std::string::npos ||
+      !document::parseNumber(text, value))
+    return false;
+  char rounded[32];
+  std::snprintf(rounded, sizeof(rounded), "%g", value);
+  return document::parseNumber(rounded, value) &&
+         std::string(rounded).find('e') == std::string::npos && value > 0;
+}
+
 // "0.75" or "32:35", with the precision of a float.
 bool readMultiplier(document::Reader &reader, double &multiplier) {
   const std::string text = reader.text("multiplier", "1");
   const size_t colon = text.find(':');
   double value = 0, divisor = 1;
-  if (!document::parseNumber(text.substr(0, colon), value) ||
+  if (!parsePart(text.substr(0, colon), value) ||
       (colon != std::string::npos &&
-       !document::parseNumber(text.substr(colon + 1), divisor)) ||
-      value <= 0 || divisor <= 0 || value > 1e6 || divisor > 1e6) {
+       !parsePart(text.substr(colon + 1), divisor))) {
     reader.refuse("multiplier");
     return false;
   }
+  // Positive and finite: both parts are from 0.0001 to 999999.
   multiplier = static_cast<float>(value / divisor);
   return true;
 }
@@ -115,6 +130,8 @@ bool readConstraint(const document::Node &node, const document::Node &holder,
                     nib::Builder &builder, Entry &entry) {
   document::Problems &problems = builder.getPass().problems;
   document::Reader reader(node, problems);
+  if (!reader.requireID())
+    return false;
   entry.node = &node;
   Constraint &constraint = entry.constraint;
 

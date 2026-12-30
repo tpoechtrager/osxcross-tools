@@ -18,13 +18,18 @@
 
 namespace uikit {
 
-// The UIColor of a <color> element; null if it is refused. A named color is
-// taken from the resources of the document.
-resources::Object *makeColor(const document::Node &color,
-                             nib::Builder &builder);
+struct Color {
+  enum Kind { VALUES, NAMED, SYSTEM };
 
-// The name of a named color; empty for other colors.
-std::string getColorName(const document::Node &color);
+  Color() : object(nullptr), kind(VALUES) {}
+
+  resources::Object *object; // the UIColor; null if the color is refused
+  Kind kind;
+};
+
+// The UIColor of a <color> element. A named color is taken from the resources
+// of the document.
+Color makeColor(const document::Node &color, nib::Builder &builder);
 
 } // namespace uikit
 

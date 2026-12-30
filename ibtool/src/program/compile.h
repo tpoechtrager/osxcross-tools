@@ -16,6 +16,7 @@
 
 // The two things that ibtool does: compile a document and link storyboards.
 
+#include "document/problems.h"
 #include "program/messages.h"
 #include "program/options.h"
 
@@ -24,6 +25,10 @@ namespace program {
 // Writes the products of the run, or nothing. The reasons go into 'messages'.
 void compileDocument(const Options &options, Messages &messages);
 void linkStoryboards(const Options &options, Messages &messages);
+
+// What the compiler of a platform returned: a failure without a reason is a
+// problem of its own, so that nothing is written.
+bool takeOutcome(bool compiled, document::Problems &problems);
 
 // Removes the products that an earlier run may have left.
 void removeProducts(const Options &options);

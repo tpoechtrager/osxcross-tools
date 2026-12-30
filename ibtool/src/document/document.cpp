@@ -187,6 +187,11 @@ void Document::beginPass() {
 }
 
 void Document::reportUnread(Problems &problems) const {
+  bool ios = false;
+  for (const auto &attribute : getRoot().getAttributes())
+    if (attribute.first == "targetRuntime")
+      ios = attribute.second == "iOS.CocoaTouch";
+
   std::vector<const Node *> stack(1, &getRoot());
   while (!stack.empty()) {
     const Node &node = *stack.back();
@@ -200,7 +205,11 @@ void Document::reportUnread(Problems &problems) const {
 
     for (size_t i = 0; i < node.attributes.size(); ++i) {
       const std::string &name = node.attributes[i].first;
-      if (!node.readAttributes[i] && !isDesignAttribute(node.name, name))
+      const Node *parent = node.getParent();
+      if (!node.readAttributes[i] &&
+          !isDesignAttribute(node.name,
+                             parent ? parent->getName() : std::string(), ios,
+                             name))
         problems.add(node, "The attribute \"" + name + "\" of " +
                                describe(node) + " with the value \"" +
                                node.attributes[i].second +

@@ -23,8 +23,10 @@
 
 namespace document {
 
-bool isDesignAttribute(const std::string &element,
-                       const std::string &attribute);
+// 'parent' is the name of the parent of the element, "" for the root; 'ios'
+// for a document of iOS.
+bool isDesignAttribute(const std::string &element, const std::string &parent,
+                       bool ios, const std::string &attribute);
 // An element that is left out with everything in it.
 bool isDesignElement(const Node &node);
 

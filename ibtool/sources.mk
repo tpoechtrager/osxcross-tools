@@ -13,6 +13,7 @@ LIB_SRCS = \
   document/head.cpp \
   document/problems.cpp \
   document/reader.cpp \
+  document/resources.cpp \
   nib/builder.cpp \
   nib/class-rules-appkit.cpp \
   nib/class-rules-uikit.cpp \

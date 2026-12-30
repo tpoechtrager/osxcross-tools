@@ -13,6 +13,7 @@
 
 #include "document/reader.h"
 
+#include <cerrno>
 #include <cmath>
 #include <cstdlib>
 
@@ -41,8 +42,11 @@ bool parseNumber(const std::string &text, double &value) {
       text.find_first_not_of("0123456789+-.eE") != std::string::npos)
     return false;
   char *end = nullptr;
+  errno = 0;
   value = std::strtod(text.c_str(), &end);
-  return end == text.c_str() + text.size() && std::isfinite(value);
+  // ERANGE: the number is too large or too small for a double.
+  return end == text.c_str() + text.size() && errno != ERANGE &&
+         std::isfinite(value);
 }
 
 std::string describe(const Node &node) {
@@ -72,6 +76,13 @@ bool Reader::has(const char *attribute) const {
   for (const auto &entry : node.attributes)
     if (entry.first == attribute)
       return true;
+  return false;
+}
+
+bool Reader::requireID() {
+  if (!node.getID().empty())
+    return true;
+  refuseElement("without an id is not supported");
   return false;
 }
 

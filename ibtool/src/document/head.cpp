@@ -68,6 +68,7 @@ void readIos(Reader &reader, Problems &problems, Head &head) {
   expect(reader, "useAutolayout", "YES");
   expect(reader, "useTraitCollections", "YES");
   expect(reader, "propertyAccessControl", "none");
+  reader.flag("launchScreen", false); // changes nothing
   head.safeAreas = reader.flag("useSafeAreas", false);
   head.colorMatched = reader.flag("colorMatched", false);
   if (const Node *dependencies = reader.child("dependencies", ""))

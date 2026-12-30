@@ -63,6 +63,9 @@ public:
   // The child of this name with this "key" ("" for none), or null. Two of
   // them are a problem. The "key" counts as read.
   const Node *child(const char *element, const char *key);
+  // For an element that stands for an object: false, with a problem, without
+  // an "id".
+  bool requireID();
 
   // The value of the attribute is not one that can be compiled.
   void refuse(const char *attribute);
