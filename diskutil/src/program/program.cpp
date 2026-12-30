@@ -168,8 +168,13 @@ private:
 
     if (!parseArguments(args, 1, {Plist, Verbose, Passphrase, HelpFlag}, 1,
                         /*firstPositionalEnds=*/true, parsed, next, message)) {
-      // The options of "attach" are not ours to judge.
+      // The options of "attach" are not ours to judge. The first name of a
+      // command decides, so that a command of ours is never passed on, also
+      // when one of its operands is called "attach".
       for (size_t i = 1; i < args.size(); ++i) {
+        if (args[i] == "create" || args[i] == "info")
+          break;
+
         if (isSystemCommand(args[i]))
           return passOnImage(args[i]);
       }

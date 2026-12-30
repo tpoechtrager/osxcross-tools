@@ -73,6 +73,11 @@ TEST("commands that are not ours go to the system tool") {
   REQUIRE(ut::writeFile(dir + "/args", ""));
   CHECK_EQ(passOn({"image", "create", "from", "--bogus"}, dir + "/tool"), 164);
   CHECK_EQ(passOn({"image", "bogus"}, dir + "/tool"), 164);
+  // The command decides, not an operand with the name of another.
+  CHECK_EQ(passOn({"image", "--bogus", "create", "from", "src", "attach"},
+                  dir + "/tool"),
+           164);
+  CHECK_EQ(passOn({"image", "--bogus", "info", "resize"}, dir + "/tool"), 164);
   CHECK_EQ(passOn({"image", "create", "blank", "--size", "1m", "--fs", "ExFAT",
                    "x"},
                   dir + "/tool"),

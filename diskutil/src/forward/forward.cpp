@@ -29,8 +29,18 @@ void passOn(const std::string &tool, const std::vector<std::string> &args,
 #else
   platform::FileInfo other, self;
 
-  if (platform::getFileInfo(tool, true, other) &&
-      platform::getFileInfo(platform::getExecutablePath(), true, self) &&
+  const bool identified =
+      platform::getFileInfo(platform::getExecutablePath(), true, self);
+
+#ifdef __APPLE__
+  // Without that, this program at 'tool' would run itself again and again.
+  if (!identified) {
+    error = "cannot tell which program this is";
+    return;
+  }
+#endif
+
+  if (identified && platform::getFileInfo(tool, true, other) &&
       other.device == self.device && other.file == self.file) {
     error = tool + " is this program";
     return;
