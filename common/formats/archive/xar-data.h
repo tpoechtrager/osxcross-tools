@@ -22,6 +22,7 @@
 
 #include "common/base/xml/element.h"
 #include "common/formats/archive/source.h"
+#include "common/formats/archive/xar.h"
 #include "common/formats/archive/xar-writer.h"
 
 namespace archive {
@@ -33,6 +34,14 @@ namespace archive {
 // changed.
 bool checkXarData(xml::Element &element, const Source &input,
                   uint64_t heapStart, std::string &error);
+
+// The end of what the table of an opened package refers to in the file: the
+// heap holds the checksum of the table, the signatures, the data and the
+// attributes of the members. Only bytes behind 'end' are not part of the
+// package. Fails for a reference that is not understood (any other element
+// with an <offset>) and for one that goes beyond the file. 'reader' must
+// have been opened with setKeepTable(true).
+bool getXarHeapEnd(const XarReader &reader, uint64_t &end, std::string &error);
 
 // Gives the checked ranges below 'element' places in 'writer', in the order
 // of the old heap, and writes the new offsets into the table. 'input' must

@@ -30,6 +30,27 @@
 
 namespace archive {
 
+// The largest ticket that is read or written; a ticket has 21 bytes for each
+// signed file.
+constexpr uint32_t MaxXarTicketSize = 64u << 20;
+
+// The bytes that follow the heap of a package with this ticket.
+util::Bytes makeXarTicketTrailer(const util::Bytes &ticket);
+
+enum XarTail {
+  XAR_TAIL_NONE,   // nothing follows the package
+  XAR_TAIL_TICKET, // exactly the records of a ticket
+  XAR_TAIL_UNKNOWN // anything else
+};
+
+// What follows the package that ends at 'end' (getXarHeapEnd()), for a
+// program that writes the package again: unlike readXarTicket(), it takes
+// nothing for a record that it does not understand. 'ticket' is set for
+// XAR_TAIL_TICKET; 'error' says what is wrong for XAR_TAIL_UNKNOWN, and also
+// for a read that fails.
+XarTail inspectXarTail(const Source &source, uint64_t end, util::Bytes &ticket,
+                       std::string &error);
+
 // Reads the ticket of a package, for ticket::parse(). A package without one
 // is no error and leaves 'ticket' empty.
 bool readXarTicket(const Source &source, util::Bytes &ticket,

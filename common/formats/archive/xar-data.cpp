@@ -159,7 +159,67 @@ bool getPieces(xml::Element &element, std::vector<Piece> &pieces,
   return true;
 }
 
+// Adds to 'end' the ranges below 'element', which are relative to the heap.
+bool addRanges(const xml::Element &element, uint64_t limit, uint64_t &end,
+               std::string &error) {
+  for (const xml::Element &child : element.children) {
+    const xml::Element *offsetNode = child.findChild("offset");
+
+    if (offsetNode != nullptr) {
+      // <data> and <ea> have <length> (and <size>, the decoded one), the
+      // checksum and the signatures <size>.
+      const bool isData = child.name == "data" || child.name == "ea";
+      const bool isOther = child.name == "checksum" ||
+                           child.name == "signature" ||
+                           child.name == "x-signature";
+      const xml::Element *sizeNode =
+          child.findChild(isData ? "length" : "size");
+      uint64_t offset = 0, size = 0;
+
+      if ((!isData && !isOther) || sizeNode == nullptr ||
+          !parseNumber(offsetNode->trimmedText(), offset) ||
+          !parseNumber(sizeNode->trimmedText(), size)) {
+        error = "the table of contents has an element <" + child.name +
+                "> with a heap reference that is not understood";
+        return false;
+      }
+
+      // Both are below 2^63.
+      if (offset + size > limit) {
+        error = "the table of contents refers to data beyond the file";
+        return false;
+      }
+
+      end = std::max(end, offset + size);
+    }
+
+    if (!addRanges(child, limit, end, error))
+      return false;
+  }
+
+  return true;
+}
+
 } // unnamed namespace
+
+bool getXarHeapEnd(const XarReader &reader, uint64_t &end,
+                   std::string &error) {
+  const uint64_t heap = reader.heapOffset();
+  const uint64_t total = reader.getSource().size();
+
+  if (reader.getTable().name != "xar" || heap > total) {
+    error = "the table of contents was not kept";
+    return false;
+  }
+
+  uint64_t length = 0;
+
+  if (!addRanges(reader.getTable(), total - heap, length, error))
+    return false;
+
+  end = heap + length;
+  return true;
+}
 
 bool checkXarData(xml::Element &element, const Source &input,
                   uint64_t heapStart, std::string &error) {

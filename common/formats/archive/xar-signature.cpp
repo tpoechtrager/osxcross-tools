@@ -738,63 +738,126 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
   return XAR_SIGNATURE_VALID;
 }
 
+namespace {
+
+// Compares the archived bytes of 'file', a member or an attribute, with its
+// checksum in the table.
+bool checkArchived(const XarReader &reader, const XarFile &file,
+                   const std::string &name, std::vector<uint8_t> &buffer,
+                   std::string &error) {
+  crypto::HashAlgorithm algorithm = crypto::UNKNOWN_HASH_ALGORITHM;
+
+  if (file.archivedChecksumStyle == "sha1")
+    algorithm = crypto::SHA1;
+  else if (file.archivedChecksumStyle == "sha256")
+    algorithm = crypto::SHA256;
+  else {
+    error = name + ": no SHA-1 or SHA-256 checksum of the archived "
+                        "data in the table";
+    return false;
+  }
+
+  uint64_t offset = 0, length = 0;
+
+  if (!reader.dataRange(file, offset, length, error)) {
+    error = name + ": " + error;
+    return false;
+  }
+
+  std::unique_ptr<crypto::Hasher> hasher =
+      crypto::getBackend().createHasher(algorithm);
+  buffer.resize(ReadSize);
+
+  while (length > 0) {
+    const size_t piece =
+        static_cast<size_t>(length < ReadSize ? length : ReadSize);
+
+    if (!reader.getSource().read(offset, buffer.data(), piece, error)) {
+      error = name + ": " + error;
+      return false;
+    }
+
+    hasher->update(buffer.data(), piece);
+    offset += piece;
+    length -= piece;
+  }
+
+  uint8_t digest[32];
+  hasher->finish(digest);
+
+  if (util::toHex(util::Bytes(digest,
+                              digest + crypto::getDigestSize(algorithm))) !=
+      util::asciiLower(file.archivedChecksum)) {
+    error = name + ": the archived data does not match the " +
+            file.archivedChecksumStyle + " checksum of the table";
+    return false;
+  }
+
+  return true;
+}
+
+} // unnamed namespace
+
 bool verifyXarMembers(const XarReader &reader, std::string &error) {
   std::vector<uint8_t> buffer;
 
   for (const XarFile &file : reader.files()) {
-    if (!file.hasData)
-      continue;
-
-    crypto::HashAlgorithm algorithm = crypto::UNKNOWN_HASH_ALGORITHM;
-
-    if (file.archivedChecksumStyle == "sha1")
-      algorithm = crypto::SHA1;
-    else if (file.archivedChecksumStyle == "sha256")
-      algorithm = crypto::SHA256;
-    else {
-      error = file.path + ": no SHA-1 or SHA-256 checksum of the archived "
-                          "data in the table";
+    if (file.hasData &&
+        !checkArchived(reader, file, file.path, buffer, error))
       return false;
-    }
+  }
 
-    uint64_t offset = 0, length = 0;
+  return true;
+}
 
-    if (!reader.dataRange(file, offset, length, error)) {
-      error = file.path + ": " + error;
-      return false;
-    }
+bool verifyXarAttributes(const XarReader &reader, std::string &error) {
+  std::vector<uint8_t> buffer;
 
-    std::unique_ptr<crypto::Hasher> hasher =
-        crypto::getBackend().createHasher(algorithm);
-    buffer.resize(ReadSize);
+  for (const XarFile &file : reader.files()) {
+    for (const XarAttribute &attribute : reader.attributes(file)) {
+      const std::string name = file.path + " (" + attribute.name + ")";
 
-    while (length > 0) {
-      const size_t piece =
-          static_cast<size_t>(length < ReadSize ? length : ReadSize);
-
-      if (!reader.getSource().read(offset, buffer.data(), piece, error)) {
-        error = file.path + ": " + error;
+      if (!attribute.data.hasData) {
+        error = name + ": no data for the attribute";
         return false;
       }
 
-      hasher->update(buffer.data(), piece);
-      offset += piece;
-      length -= piece;
-    }
-
-    uint8_t digest[32];
-    hasher->finish(digest);
-
-    if (util::toHex(util::Bytes(digest,
-                                digest + crypto::getDigestSize(algorithm))) !=
-        util::asciiLower(file.archivedChecksum)) {
-      error = file.path + ": the archived data does not match the " +
-              file.archivedChecksumStyle + " checksum of the table";
-      return false;
+      if (!checkArchived(reader, attribute.data, name, buffer, error))
+        return false;
     }
   }
 
   return true;
+}
+
+XarSignatureStatus inspectPackageSignature(
+    const XarReader &reader, int64_t time,
+    const std::vector<util::Bytes> &extraAnchors,
+    const std::vector<XarTimestampService> &timestampServices,
+    XarSignatureDetail &detail, bool &software, std::string &error) {
+  software = false;
+  // Apple's pkgutil refuses expired certificates, which xc-unpack accepts
+  // for old packages. It accepts a CMS signature alone without a time-stamp,
+  // but for Apple's own packages the stricter rule stays.
+  XarTrust trust = getAppleSoftwareUpdateTrust(time);
+  trust.allowExpired = false;
+  trust.oldPackageForms = true;
+  const XarSignatureStatus status =
+      inspectXarSignature(reader, trust, detail, error);
+
+  if (status == XAR_SIGNATURE_VALID) {
+    software = true;
+    return status;
+  }
+
+  if (status == XAR_SIGNATURE_INVALID || detail.expired)
+    return status;
+
+  trust = getInstallerTrust(time, extraAnchors);
+  trust.allowExpired = false;
+  trust.cmsNeedsTimestamp = false;
+  trust.otherTimestamps = timestampServices;
+  return inspectXarSignature(reader, trust, detail, error);
 }
 
 } // namespace archive

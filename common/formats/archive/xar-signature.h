@@ -233,6 +233,19 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
                                        XarSignatureDetail &detail,
                                        std::string &error);
 
+// The signature of a .pkg as Apple's "pkgutil --check-signature" judges it:
+// with the policy of the software update signer, else with that of the
+// installer identities ('extraAnchors' are more trusted roots for those, and
+// 'timestampServices' more time-stamp authorities). Certificates must not
+// have expired at 'time' unless a time-stamp says when the package was
+// signed, or the CMS signature claims a time (see "Time" above). 'software'
+// tells that the first policy accepted it.
+XarSignatureStatus inspectPackageSignature(
+    const XarReader &reader, int64_t time,
+    const std::vector<util::Bytes> &extraAnchors,
+    const std::vector<XarTimestampService> &timestampServices,
+    XarSignatureDetail &detail, bool &software, std::string &error);
+
 // Checks the signatures of an opened archive as described above.
 XarSignatureStatus verifyXarSignature(const XarReader &reader,
                                       const XarTrust &trust,
@@ -245,6 +258,11 @@ XarSignatureStatus verifyXarSignature(const XarReader &reader,
 // when the member is used; a file that changes between the two reads is not
 // detected.
 bool verifyXarMembers(const XarReader &reader, std::string &error);
+
+// The same for the extended attributes (<ea>) of the members, which
+// verifyXarMembers() leaves out. An attribute without the numbers of its data
+// or without a checksum fails.
+bool verifyXarAttributes(const XarReader &reader, std::string &error);
 
 } // namespace archive
 
