@@ -210,3 +210,11 @@ TEST("the process memory limit follows RLIMIT_AS and RLIMIT_DATA") {
 }
 
 #endif
+
+TEST("a new file belongs to the user") {
+  const std::string path = ut::tmpDir() + "/f";
+  REQUIRE(ut::writeFile(path, "x"));
+  platform::FileInfo info;
+  REQUIRE(platform::getFileInfo(path, false, info));
+  CHECK_EQ(info.user, static_cast<uint32_t>(geteuid()));
+}

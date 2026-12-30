@@ -84,6 +84,8 @@ struct FileInfo {
   uint64_t file;            // same file (device and inode, or volume serial
                             // number and file index)
   unsigned linkCount;       // names of the file
+  uint32_t user;            // the owner and the group (POSIX); 0 on
+  uint32_t group;           // Windows
 };
 
 // followLinks: describe the target of a symbolic link instead of the link.

@@ -418,6 +418,8 @@ void describeFile(const BY_HANDLE_FILE_INFORMATION &data, DWORD tag,
   info.file = (static_cast<uint64_t>(data.nFileIndexHigh) << 32) |
               data.nFileIndexLow;
   info.linkCount = data.nNumberOfLinks;
+  info.user = 0;
+  info.group = 0;
 }
 
 } // namespace win32

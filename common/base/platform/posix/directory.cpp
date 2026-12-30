@@ -486,6 +486,8 @@ bool Directory::getInfo(const std::string &name, FileInfo &info) const {
   info.device = static_cast<uint64_t>(st.st_dev);
   info.file = static_cast<uint64_t>(st.st_ino);
   info.linkCount = static_cast<unsigned>(st.st_nlink);
+  info.user = static_cast<uint32_t>(st.st_uid);
+  info.group = static_cast<uint32_t>(st.st_gid);
   info.modificationTime = posix::getModificationTime(st);
   return true;
 }

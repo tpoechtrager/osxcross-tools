@@ -535,6 +535,8 @@ void describeFile(const struct stat &st, FileInfo &info) {
   info.device = static_cast<uint64_t>(st.st_dev);
   info.file = static_cast<uint64_t>(st.st_ino);
   info.linkCount = static_cast<unsigned>(st.st_nlink);
+  info.user = static_cast<uint32_t>(st.st_uid);
+  info.group = static_cast<uint32_t>(st.st_gid);
 }
 
 } // namespace posix
