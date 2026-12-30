@@ -7,7 +7,7 @@
 #
 # The reference directory has the NIBs of the runs in pass1 to pass4, targets,
 # options/out and options/xib-menu/out. All of them are read, also the archives
-# that are embedded in others.
+# that are embedded in others. A missing folder is an error.
 #
 # For each class the script finds the order of the keys that all archives
 # agree on, the type of each key, the fallback classes and whether references
@@ -181,11 +181,22 @@ def getRuntime(path):
     return match.group(1) if match else getTarget(path)
 
 
+# The folders of the reference directory with NIBs; all must be there.
+PARTS = ("pass1", "pass2", "pass3", "pass4", "targets", "options/out",
+         "options/xib-menu/out")
+
+
+def failWalk(error):
+    raise error
+
+
 def readArchives(top):
     """All archives below 'top', embedded ones too, with their runtimes."""
-    for part in ("pass1", "pass2", "pass3", "pass4", "targets", "options/out",
-                 "options/xib-menu/out"):
-        for directory, folders, names in os.walk(os.path.join(top, part)):
+    for part in PARTS:
+        folder = os.path.join(top, part)
+        if not os.path.isdir(folder):
+            sys.exit("make-class-rules.py: no directory " + folder)
+        for directory, folders, names in os.walk(folder, onerror=failWalk):
             folders.sort()
             for name in sorted(names):
                 path = os.path.join(directory, name)
@@ -301,7 +312,7 @@ def wrap(rule):
     return "\n".join("    " + quote(x) for x in lines) + ","
 
 
-def writeFile(path, platform, rules):
+def makeSource(platform, rules):
     name = PLATFORMS[platform] + "ClassRules"
     text = ["""\
 // The class rules of %s for common/formats/resources/object-graph.h.
@@ -328,8 +339,24 @@ const size_t %sCount =
 
 } // namespace nib
 """ % (name[:-1], name, name))
-    with open(path, "w", newline="\n") as f:
-        f.write("".join(text))
+    return "".join(text)
+
+
+def writeFiles(output, sources):
+    """Writes all files or none: each is complete before one is replaced."""
+    written = []
+    try:
+        for name, text in sources:
+            path = os.path.join(output, name)
+            written.append((path + ".tmp", path))
+            with open(path + ".tmp", "w", newline="\n") as f:
+                f.write(text)
+        for temporary, path in written:
+            os.replace(temporary, path)
+    finally:
+        for temporary, _ in written:
+            if os.path.exists(temporary):
+                os.remove(temporary)
 
 
 def main():
@@ -339,9 +366,10 @@ def main():
     top, output = sys.argv[1].rstrip("/") + "/", sys.argv[2]
 
     order, types, fallbacks, count = collect(top)
-    if not count:
-        sys.exit("make-class-rules.py: no archives below " + top)
     rules, keyCount, problems = makeRules(order, types, fallbacks)
+    # An empty table would not compile.
+    problems += ["no rules of %s" % PLATFORMS[platform]
+                 for platform in sorted(PLATFORMS) if not rules[platform]]
 
     for problem in problems:
         print(problem, file=sys.stderr)
@@ -351,9 +379,9 @@ def main():
     if problems:
         sys.exit(1)
 
-    for platform in sorted(PLATFORMS):
-        writeFile(os.path.join(output, "class-rules-%s.cpp" % platform),
-                  platform, rules[platform])
+    writeFiles(output, [("class-rules-%s.cpp" % platform,
+                         makeSource(platform, rules[platform]))
+                        for platform in sorted(PLATFORMS)])
 
 
 if __name__ == "__main__":
