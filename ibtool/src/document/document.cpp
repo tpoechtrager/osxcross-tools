@@ -58,6 +58,28 @@ bool normalize(const util::Bytes &data, std::string &out) {
   return true;
 }
 
+// The encoding that the XML declaration names, in lower case, or "".
+std::string getDeclaredEncoding(const std::string &text) {
+  const size_t start = text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
+  if (text.compare(start, 5, "<?xml") != 0)
+    return std::string();
+  const size_t end = text.find("?>", start);
+  const size_t name = text.find("encoding", start);
+  if (name >= end)
+    return std::string();
+  const size_t open = text.find_first_of("\"'", name);
+  if (open >= end)
+    return std::string();
+  const size_t close = text.find(text[open], open + 1);
+  if (close >= end)
+    return std::string();
+  std::string encoding = text.substr(open + 1, close - open - 1);
+  for (char &c : encoding)
+    if (c >= 'A' && c <= 'Z')
+      c = static_cast<char>(c - 'A' + 'a');
+  return encoding;
+}
+
 } // unnamed namespace
 
 bool Document::parse(const util::Bytes &data, Problems &problems) {
@@ -71,6 +93,12 @@ bool Document::parse(const util::Bytes &data, Problems &problems) {
   }
   if (!normalize(data, text) || !util::isUTF8(text)) {
     problems.add("The document is not UTF-8 text.");
+    return false;
+  }
+
+  const std::string encoding = getDeclaredEncoding(text);
+  if (!encoding.empty() && encoding != "utf-8") {
+    problems.add("The encoding \"" + encoding + "\" is not supported.");
     return false;
   }
 

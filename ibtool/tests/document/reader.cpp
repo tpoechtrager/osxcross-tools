@@ -87,3 +87,13 @@ TEST("names of custom classes") {
   target.module.clear();
   CHECK_EQ(target::getCustomClass("Foo", "", true, target).name, "Foo");
 }
+
+TEST("only UTF-8 may be declared") {
+  for (const char *encoding : {"UTF-8", "utf-8"})
+    CHECK(parse(std::string("<?xml version=\"1.0\" encoding=\"") + encoding +
+                "\"?><a/>")
+              .empty());
+  CHECK(!parse("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a/>").empty());
+  CHECK(!parse("\xEF\xBB\xBF<?xml encoding='UTF-16' version='1.0'?><a/>")
+             .empty());
+}
