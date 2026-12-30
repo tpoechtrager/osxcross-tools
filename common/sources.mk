@@ -224,6 +224,7 @@ MODULE_SRCS_base = \
   base/util/format.cpp \
   base/util/long-options.cpp \
   base/util/output-file.cpp \
+  base/util/publisher.cpp \
   base/util/regex.cpp \
   base/util/signing-time.cpp \
   base/util/standard-output.cpp \

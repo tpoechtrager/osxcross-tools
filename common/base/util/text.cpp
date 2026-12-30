@@ -13,6 +13,7 @@
 
 #include "common/base/util/text.h"
 
+#include <cstdint>
 #include <cstdio>
 
 namespace util {
@@ -328,6 +329,48 @@ bool decodeBase64(const std::string &text, std::string &out) {
     return true;
 
   return lastGroup && lastGroup + padding == 4;
+}
+
+namespace {
+
+// The code point at 'i' and the length of its UTF-8 sequence, or 0 for bytes
+// that are no UTF-8.
+size_t decode(const std::string &text, size_t i, uint32_t &code) {
+  const unsigned char first = static_cast<unsigned char>(text[i]);
+  const size_t length = first < 0x80   ? 1
+                        : first < 0xc2 ? 0
+                        : first < 0xe0 ? 2
+                        : first < 0xf0 ? 3
+                        : first < 0xf5 ? 4
+                                       : 0;
+  if (!length || length > text.size() - i ||
+      !isUTF8(text.substr(i, length)))
+    return 0;
+  code = first & (length == 1 ? 0x7f : 0x3f >> (length - 1));
+  for (size_t j = 1; j < length; ++j)
+    code = code << 6 | (static_cast<unsigned char>(text[i + j]) & 0x3f);
+  return length;
+}
+
+} // unnamed namespace
+
+std::string clean(const std::string &text) {
+  std::string result;
+  for (size_t i = 0; i < text.size();) {
+    uint32_t code = 0;
+    const size_t length = decode(text, i, code);
+    const bool control = code < 0x20 || (code >= 0x7f && code < 0xa0) ||
+                         (code >= 0x200e && code <= 0x200f) ||
+                         (code >= 0x202a && code <= 0x202e) ||
+                         (code >= 0x2066 && code <= 0x2069) ||
+                         code == 0xfffe || code == 0xffff;
+    if (!length || control)
+      result += '?';
+    else
+      result.append(text, i, length);
+    i += length ? length : 1;
+  }
+  return result;
 }
 
 } // namespace util

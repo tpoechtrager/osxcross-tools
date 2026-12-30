@@ -156,3 +156,15 @@ TEST("scaleDecimal is UINT64_MAX only for what does not fit") {
   CHECK_EQ(scale("10.6", UINT64_MAX / 10), UINT64_MAX);
   CHECK_EQ(scale("10", 0), 0u);
 }
+
+TEST("clean() keeps printable UTF-8 and replaces the rest by '?'") {
+  CHECK_EQ(util::clean("a b\xc3\xa4\xe2\x82\xac\xf0\x9f\x98\x80"),
+           "a b\xc3\xa4\xe2\x82\xac\xf0\x9f\x98\x80");
+  // Controls, C1 controls, the direction marks and overrides, U+FFFE.
+  CHECK_EQ(util::clean(std::string("a\0b\nc\x7f", 6)), "a?b?c?");
+  CHECK_EQ(util::clean("\xc2\x85\xe2\x80\x8e\xe2\x80\xae\xe2\x81\xa6"
+                       "\xef\xbf\xbe"),
+           "?????");
+  // Bytes that are no UTF-8, one '?' each.
+  CHECK_EQ(util::clean("\xff\xc3(\xe2\x82"), "?\?(??");
+}

@@ -49,6 +49,7 @@ The helpers are in `util/`:
 | `file.h` | Reading and writing whole files, paths, directories, links, times and modes |
 | `standard-output.h` | Turns a failed write to the standard output into an error at the end of a program |
 | `output-file.h` | `OutputFile`, a file that only appears under its name when it is complete |
+| `publisher.h` | `Publisher`, which writes all outputs of a run or none, and removes the old ones of a failed run |
 | `signing-time.h` | The current time, or `SOURCE_DATE_EPOCH` |
 | `civil-time.h` | Dates and times |
 | `glob.h` | Shell patterns for file names |

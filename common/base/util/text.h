@@ -67,6 +67,10 @@ size_t decodeUTF8(const std::string &text, size_t at, uint32_t &code);
 // backslash stays.
 std::string escapeControls(const std::string &text);
 
+// A text that goes into one line and into XML: controls, also those that
+// change the direction of text, and bytes that are no UTF-8 become '?'.
+std::string clean(const std::string &text);
+
 // Appends the Unicode code point to out, encoded as UTF-8.
 void appendUTF8(std::string &out, unsigned code);
 
