@@ -148,7 +148,8 @@ void addRemoveError(const std::string &path, const std::string &reason,
 
 // A file system can give the number of a removed file to the next one, so the
 // time of modification counts too. Renaming a file or a folder does not change
-// it.
+// it. Of a folder this recognizes the folder itself: what another process
+// changes further down in it is not seen.
 struct Publisher::Stamp {
   Stamp() : type(platform::FILE_NONE), time(0) {}
   explicit Stamp(const platform::FileInfo &info)
