@@ -36,3 +36,13 @@ jobs:
       - name: Check Apple's certificates
         if: ${{ !cancelled() }}
         run: sh common/formats/third_party/apple-roots/update-certs.sh
+
+  macho-run:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # The image of the runner has curl and git.
+      - name: Check the downloads of the build
+        run: macho-run/tools/check-downloads.sh

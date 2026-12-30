@@ -6,6 +6,7 @@
 - [Results](#results)
 - [Adding a test](#adding-a-test)
 - [Testing on another host](#testing-on-another-host)
+- [Checking the downloads](#checking-the-downloads)
 - [Other test suites](#other-test-suites)
 
 ## Running the tests
@@ -173,6 +174,22 @@ Build the programs on one host, copy the output directory and the runtime, and r
 ```sh
 MACHO_RUN_ARCH=arm64 MACHO_RUN_NATIVE=1 MACHO_RUN_PREBUILT=1 tests/selftest.sh
 ```
+
+## Checking the downloads
+
+The builds download source archives and clone Git repositories. This script checks that they are still there:
+
+```sh
+tools/check-downloads.sh
+```
+
+It downloads every URL, fallbacks included, and checks its SHA-256. Of Boost, it only requests the URL.  
+For Git repositories, it checks that the tag or branch exists.  
+A [weekly GitHub Actions workflow](../../../.github/workflows/weekly.yml) runs it.
+
+It reads the pins from `env.sh`, `Makefile` and the `.sh` files and Makefiles in `src/`.  
+Download files with `fetch_archive` or `opt_fetch`, and write variables that the URL or checksum uses  
+as `NAME=value` with a literal value. A URL that the script cannot check makes it fail.
 
 ## Other test suites
 
