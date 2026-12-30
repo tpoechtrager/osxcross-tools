@@ -57,7 +57,7 @@
 | Entitlements as text, XML or DER | ✅ | |
 | Requirements | ✅ | |
 | Saving the certificates to files | ✅ | |
-| Notarization ticket of an app | ⚠️ | Only shows that there is one, not whether it is valid |
+| Notarization ticket of an app | ⚠️ | `codesign` only shows that there is one; `stapler validate` checks it |
 | Frameworks and plug-ins with `-d --deep` | ✅ | One level |
 
 ## Files and bundles
@@ -127,7 +127,7 @@ In practice this is hardly a drawback:
 |---|---|---|
 | Signature with Developer ID, hardened runtime and timestamp | ✅ | |
 | Notarization | ❔ | [notarytool](../../notarytool/README.md) checks if the software meets the requirements, and submits it. Submitting was never tried with Apple's service |
-| Attaching the ticket (`stapler`) | ❌ | |
+| Attaching the ticket | ⚠️ | [`stapler`](../../stapler/README.md), with a ticket that you have; it does not fetch one |
 | Provisioning profiles | ✅ | `-v --check-profiles` checks them (extension)<br>System extensions are not covered |
 
 ## Options of Apple's codesign

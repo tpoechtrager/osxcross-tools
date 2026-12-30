@@ -153,7 +153,8 @@ The check does not use the network, so it does not notice that a certificate has
 | `-d --file-list -` | List the main program and the file with the hashes of the resources (`CodeResources`). |
 
 `Notarization Ticket=stapled` in the output of `-dvv` only says that the app has a file for the ticket,  
-`Contents/CodeResources`. `codesign` does not check the ticket.
+`Contents/CodeResources`. `codesign` does not check the ticket;  
+[`stapler validate`](../../stapler/README.md) does.
 
 Use a file name instead of `-` to write the output to a file.  
 For a universal binary, `-a arm64` selects an architecture, and `--all-architectures` shows all of them.
