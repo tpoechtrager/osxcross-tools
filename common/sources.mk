@@ -8,6 +8,9 @@
 ifndef COMMON_SOURCES_MK
 COMMON_SOURCES_MK = 1
 
+COMMON_SOURCES_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
+include $(COMMON_SOURCES_DIR)once.mk
+
 # $(call shell_quote,<text>): the text as one word of a shell command, also if
 # it has quotes (CXXFLAGS=-DNAME='a b').
 shell_quote = '$(subst ','\'',$(1))'
@@ -223,7 +226,7 @@ MODULE_SRCS_base = \
 # to choose another one. base/platform/windows-path.cpp holds the string rules
 # of Windows paths, which every system builds for the tests.
 ifeq ($(origin PLATFORM),undefined)
-include $(dir $(lastword $(MAKEFILE_LIST)))compiler.mk
+include $(COMMON_SOURCES_DIR)compiler.mk
 PLATFORM := $(if $(or $(findstring mingw,$(TARGET_MACHINE)),$(findstring windows,$(TARGET_MACHINE))),win32,posix)
 endif
 ifeq ($(filter $(PLATFORM),posix win32),)

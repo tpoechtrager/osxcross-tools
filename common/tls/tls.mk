@@ -79,17 +79,17 @@ ifneq ($(ENABLE_OPENSSL),0)
 ifeq ($(OPENSSL_LIBS_DEFAULT),)
 TLS_OPENSSL_LIBS := $(if $(call tls_openssl_lib,ssl,$(OPENSSL_LIBS)),$(OPENSSL_LIBS),$(foreach f,$(OPENSSL_LIBS),$(if $(call tls_openssl_lib,crypto,$(f)),$(call tls_ssl_name,$(f))) $(f)))
 else
-TLS_OPENSSL_LIBS := $(or $(shell pkg-config --libs openssl 2>/dev/null),-lssl -lcrypto)
+TLS_OPENSSL_LIBS := $(or $(call pkg_config,pc_openssl_libs,--libs openssl),-lssl -lcrypto)
 endif
 endif
 
 # The pkg-config files have the same names in 3.6 and in 4.
 ifeq ($(filter 0,$(ENABLE_MBEDTLS) $(SYSTEM_MBEDTLS)),)
 ifeq ($(origin SYSTEM_MBEDTLS_CFLAGS),undefined)
-SYSTEM_MBEDTLS_CFLAGS := $(shell pkg-config --cflags mbedtls mbedx509 mbedcrypto 2>/dev/null)
+SYSTEM_MBEDTLS_CFLAGS := $(call pkg_config,pc_mbedtls_cflags,--cflags mbedtls mbedx509 mbedcrypto)
 endif
 ifeq ($(origin SYSTEM_MBEDTLS_LIBS),undefined)
-SYSTEM_MBEDTLS_LIBS := $(or $(shell pkg-config --libs mbedtls mbedx509 mbedcrypto 2>/dev/null),-lmbedtls -lmbedx509 -lmbedcrypto)
+SYSTEM_MBEDTLS_LIBS := $(or $(call pkg_config,pc_mbedtls_libs,--libs mbedtls mbedx509 mbedcrypto),-lmbedtls -lmbedx509 -lmbedcrypto)
 endif
 endif
 
@@ -97,7 +97,7 @@ TLS_CRYPTO_OBJS := $(if $(filter auto1,$(ENABLE_OPENSSL)$(OPENSSL_USED)),$(addpr
 # One directory for each set of flags: a build that runs at the same time with
 # others must not change the files that this one takes from there. The key does
 # not depend on the place of the repository, as common_lib_key.
-TLS_PROBE_DIR := $(TLS_OBJ)/$(TLS_TARGET)/tls-probe-$(call shell_cksum,$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(CRYPTO_ROOT),$(COMMON_LIB_FLAGS))|$(COMMON_LIB_LINK_FLAGS)|$(OPENSSL_CFLAGS)|$(TLS_OPENSSL_LIBS)|$(if $(TLS_CRYPTO_OBJS),$(notdir $(OPENSSL_PROBE_DIR)))|$(SYSTEM_MBEDTLS_CFLAGS)|$(SYSTEM_MBEDTLS_LIBS)|$(CC)|$(MBEDTLS_CFLAGS)|$(MBEDTLS_SOURCE))
+TLS_PROBE_DIR := $(TLS_OBJ)/$(TLS_TARGET)/tls-probe-$(call once_cksum,tls_probe,$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(CRYPTO_ROOT),$(COMMON_LIB_FLAGS))|$(COMMON_LIB_LINK_FLAGS)|$(OPENSSL_CFLAGS)|$(TLS_OPENSSL_LIBS)|$(if $(TLS_CRYPTO_OBJS),$(notdir $(OPENSSL_PROBE_DIR)))|$(SYSTEM_MBEDTLS_CFLAGS)|$(SYSTEM_MBEDTLS_LIBS)|$(CC)|$(MBEDTLS_CFLAGS)|$(MBEDTLS_SOURCE))
 
 # As for OSXCROSS_TOOLS_OPENSSL_PROBE.
 TLS_PROBE_FOR := $(TLS_PROBE_DIR)|$(ENABLE_OPENSSL)|$(ENABLE_MBEDTLS)|$(SYSTEM_MBEDTLS)

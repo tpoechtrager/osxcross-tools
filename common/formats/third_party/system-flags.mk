@@ -5,6 +5,7 @@
 # of system-lib.mk.
 
 SYSLIB_FLAGS_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+include $(SYSLIB_FLAGS_DIR)/../../once.mk
 
 # The name (of the directory), the name for pkg-config, and the linker flags if
 # pkg-config does not know it.
@@ -30,10 +31,10 @@ PROBE_COMMAND_$(SYSLIB_NAME) :=
 ifeq ($(SYSLIB_CLEAN_ONLY),)
 ifneq ($(filter auto 1,$(SYSTEM_$(SYSLIB_VAR))),)
 ifeq ($(origin SYSTEM_$(SYSLIB_VAR)_CFLAGS),undefined)
-SYSTEM_$(SYSLIB_VAR)_CFLAGS := $(shell pkg-config --cflags $(SYSLIB_PC) 2>/dev/null)
+SYSTEM_$(SYSLIB_VAR)_CFLAGS := $(call pkg_config,pc_$(SYSLIB_NAME)_cflags,--cflags $(SYSLIB_PC))
 endif
 ifeq ($(origin SYSTEM_$(SYSLIB_VAR)_LIBS),undefined)
-SYSTEM_$(SYSLIB_VAR)_LIBS := $(or $(shell pkg-config --libs $(SYSLIB_PC) 2>/dev/null),$(SYSLIB_DEFAULT_LIBS))
+SYSTEM_$(SYSLIB_VAR)_LIBS := $(or $(call pkg_config,pc_$(SYSLIB_NAME)_libs,--libs $(SYSLIB_PC)),$(SYSLIB_DEFAULT_LIBS))
 endif
 
 # The values go to the script in its environment.

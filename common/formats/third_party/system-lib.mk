@@ -27,7 +27,7 @@ SYSLIB_USE :=
 ifeq ($(SYSLIB_CLEAN_ONLY),)
 ifneq ($(SYSLIB_MODE),0)
 # The result is "1 <version>" or "0 <reason>" (system-flags.mk).
-SYSLIB_PROBE := $(shell $(PROBE_COMMAND_$(SYSLIB_NAME)))
+SYSLIB_PROBE := $(call once,syslib_$(SYSLIB_NAME),$(PATH)$(call once_given,PATH)|$(PROBE_COMMAND_$(SYSLIB_NAME)),$(PROBE_COMMAND_$(SYSLIB_NAME)))
 
 ifeq ($(firstword $(SYSLIB_PROBE)),1)
 SYSLIB_USE := 1

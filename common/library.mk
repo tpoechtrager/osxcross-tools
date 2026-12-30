@@ -121,15 +121,16 @@ COMMON_LIB_OBJ ?= $(COMMON_LIB_HERE)obj
 # Changes with the version of the compiler, so that an update under the same
 # path builds everything again. A distribution may build GCC again without
 # another version; the size of cc1plus (Clang has none) shows that.
-CXX_ID := $(shell { LC_ALL=C $(CXX) --version; \
-                    f=$$($(CXX) -print-prog-name=cc1plus); \
-                    [ ! -f "$$f" ] || wc -c < "$$f"; } 2>/dev/null | \
-                  cksum | tr ' ' -)
+CXX_ID_COMMAND = { LC_ALL=C $(CXX) --version; \
+                   f=$$($(CXX) -print-prog-name=cc1plus); \
+                   [ ! -f "$$f" ] || wc -c < "$$f"; } 2>/dev/null | \
+                 cksum | tr ' ' -
+CXX_ID := $(call once,cxx_id,$(COMPILER_INPUT),$(CXX_ID_COMMAND))
 
 # Where the results of the tests of the external libraries are kept: one
 # directory for each compiler and set of flags, so that tools with other flags
 # do not run the tests again and again.
-COMMON_LIB_PROBE_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/probe-$(call shell_cksum,$(CXX)|$(CXX_ID)|$(CXXFLAGS)|$(LDFLAGS))
+COMMON_LIB_PROBE_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/probe-$(call once_cksum,probe,$(CXX)|$(CXX_ID)|$(CXXFLAGS)|$(LDFLAGS))
 
 # The precompiled header (pch/build-pch.sh), shared like the libraries by all
 # tools with the same compiler and flags. COMMON_PCH_FILE is a response file;
@@ -141,18 +142,9 @@ COMMON_PCH_FLAGS :=
 ifeq ($(strip $(COMMON_PCH)),1)
 COMMON_PCH_CXXFLAGS = -std=c++11 -Wall -Wextra $(THREAD_FLAGS) \
                       $(LARGEFILE_FLAGS) $(COMMON_LIB_CXXFLAGS)
-COMMON_PCH_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/pch-$(call shell_cksum,$(CXX)|$(CXX_ID)|$(PLATFORM)|$(COMMON_PCH_CXXFLAGS))
+COMMON_PCH_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/pch-$(call once_cksum,pch,$(CXX)|$(CXX_ID)|$(PLATFORM)|$(COMMON_PCH_CXXFLAGS))
 COMMON_PCH_FILE := $(COMMON_PCH_DIR)/flags
 COMMON_PCH_FLAGS := @$(COMMON_PCH_FILE)
-
-$(COMMON_PCH_FILE): export PCH_CXX = $(CXX)
-$(COMMON_PCH_FILE): export PCH_FLAGS = $(COMMON_PCH_CXXFLAGS)
-$(COMMON_PCH_FILE): export PCH_LDFLAGS = $(LDFLAGS)
-$(COMMON_PCH_FILE): export PCH_LIBS = $(PLATFORM_LIBS)
-$(COMMON_PCH_FILE): export PCH_PLATFORM = $(PLATFORM)
-$(COMMON_PCH_FILE): FORCE
-	@sh $(COMMON_LIB_HERE)lock.sh $(COMMON_PCH_DIR).lock \
-	  sh $(COMMON_LIB_HERE)pch/build-pch.sh $(COMMON_PCH_DIR)
 endif
 
 # Whether a module can use it: the flags of its external libraries (from
@@ -225,10 +217,28 @@ COMMON_LIB_LIBS += $(THREAD_FLAGS)
 
 # The key of a module: a POSIX cksum of everything that changes its objects
 # (not the place of the repository, so that a copy of the tree reuses them).
-common_lib_key = $(call shell_cksum,$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(COMMON_LIB_REPO),$(COMMON_LIB_FLAGS_$(1)))|$(COMMON_LIB_CONFIG_$(1))|$(MODULE_SRCS_$(1))$(if $(COMMON_LIB_PCH_$(1)),|pch))
+common_lib_key = $(call once_cksum,key_$(1),$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(COMMON_LIB_REPO),$(COMMON_LIB_FLAGS_$(1)))|$(COMMON_LIB_CONFIG_$(1))|$(MODULE_SRCS_$(1))$(if $(COMMON_LIB_PCH_$(1)),|pch))
 
 $(foreach m,$(COMMON_LIB_MODULES),$(eval COMMON_LIB_DIR_$(m) := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/$(call common_lib_key,$(m))))
 COMMON_LIBS = $(foreach m,$(COMMON_LIB_MODULES),$(COMMON_LIB_DIR_$(m))/libosxcross-tools-$(m).a)
+
+# The root lists the libraries that it has just built in OSXCROSS_TOOLS_BUILT,
+# for the make in OSXCROSS_TOOLS_BUILT_IN, that of a tool. This make does not
+# check them again. With another compiler or other flags, they are other files.
+common_built = $(if $(call once_same,$(value OSXCROSS_TOOLS_BUILT_IN),$(CURDIR)),$(if $(filter $(1),$(value OSXCROSS_TOOLS_BUILT)),$(wildcard $(1))))
+
+ifneq ($(COMMON_PCH_FILE),)
+ifeq ($(call common_built,$(COMMON_PCH_FILE)),)
+$(COMMON_PCH_FILE): export PCH_CXX = $(CXX)
+$(COMMON_PCH_FILE): export PCH_FLAGS = $(COMMON_PCH_CXXFLAGS)
+$(COMMON_PCH_FILE): export PCH_LDFLAGS = $(LDFLAGS)
+$(COMMON_PCH_FILE): export PCH_LIBS = $(PLATFORM_LIBS)
+$(COMMON_PCH_FILE): export PCH_PLATFORM = $(PLATFORM)
+$(COMMON_PCH_FILE): FORCE
+	@sh $(COMMON_LIB_HERE)lock.sh $(COMMON_PCH_DIR).lock \
+	  sh $(COMMON_LIB_HERE)pch/build-pch.sh $(COMMON_PCH_DIR)
+endif
+endif
 
 # The compiler and the flags go through the environment, so that quotes in them
 # do not matter.
@@ -245,7 +255,9 @@ $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: $$(COMMON_LIB_PCH_$(1)) FORCE
 	  MODULE=$(1) LIB_DIR=$(COMMON_LIB_DIR_$(1)) PLATFORM=$$(PLATFORM) \
 	  THIRD_PARTY_SRC_ROOT=$(COMMON_LIB_OBJ) SYSLIB_QUIET=1 CRYPTO_QUIET=1 V=$$(or $$(V),1)
 endef
-$(foreach m,$(COMMON_LIB_MODULES),$(eval $(call common_lib_rule,$(m))))
+$(foreach m,$(COMMON_LIB_MODULES),\
+  $(if $(call common_built,$(COMMON_LIB_DIR_$(m))/libosxcross-tools-$(m).a),,\
+    $(eval $(call common_lib_rule,$(m)))))
 
 # The make of the crypto library takes the choice of the backends from the
 # environment. It is exported for that rule only: the root Makefile must not

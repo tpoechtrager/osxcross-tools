@@ -3,6 +3,7 @@
 # same command. The variables that it needs are those of crypto.mk.
 
 OPENSSL_FLAGS_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+include $(OPENSSL_FLAGS_DIR)/../once.mk
 
 # The Windows build uses the builtin backend (see sources.mk for PLATFORM).
 ENABLE_OPENSSL ?= $(if $(filter win32,$(PLATFORM)),0,auto)
@@ -17,12 +18,12 @@ CRYPTO_CLEAN_ONLY = $(if $(MAKECMDGOALS),$(if $(filter-out clean,$(MAKECMDGOALS)
 ifneq ($(ENABLE_OPENSSL),0)
 ifeq ($(CRYPTO_CLEAN_ONLY),)
 ifeq ($(origin OPENSSL_CFLAGS),undefined)
-OPENSSL_CFLAGS := $(shell pkg-config --cflags libcrypto 2>/dev/null)
+OPENSSL_CFLAGS := $(call pkg_config,pc_crypto_cflags,--cflags libcrypto)
 endif
 # OPENSSL_LIBS_DEFAULT is 1 if OPENSSL_LIBS does not come from the user.
 ifeq ($(origin OPENSSL_LIBS),undefined)
 OPENSSL_LIBS_DEFAULT := 1
-OPENSSL_LIBS := $(or $(shell pkg-config --libs libcrypto 2>/dev/null),\
+OPENSSL_LIBS := $(or $(call pkg_config,pc_crypto_libs,--libs libcrypto),\
                      -lcrypto)
 endif
 endif
@@ -37,7 +38,7 @@ ifeq ($(ENABLE_OPENSSL),auto)
 ifeq ($(CRYPTO_CLEAN_ONLY),)
 ifeq ($(OPENSSL_PROBE_DIR),)
 # The objects of the test, for each compiler and set of flags of the objects.
-OPENSSL_PROBE_ID := $(call shell_cksum,$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(CRYPTO_ROOT),$(COMMON_LIB_FLAGS))|$(OPENSSL_CFLAGS))
+OPENSSL_PROBE_ID := $(call once_cksum,openssl_probe,$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(CRYPTO_ROOT),$(COMMON_LIB_FLAGS))|$(OPENSSL_CFLAGS))
 OPENSSL_PROBE_DIR := $(OPENSSL_PROBE_ROOT)/openssl-probe-$(OPENSSL_PROBE_ID)
 endif
 
