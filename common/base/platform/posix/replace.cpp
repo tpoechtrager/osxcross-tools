@@ -14,6 +14,7 @@
 // What the replacement of a file needs: a new file like the old one, and
 // signals that wait until the files are in place.
 
+#include "common/base/platform/directory.h"
 #include "common/base/platform/platform.h"
 
 #include <cerrno>
@@ -232,6 +233,18 @@ bool sync(int fd) {
   return !result || errno == EINVAL || errno == ENOTSUP;
 }
 
+// Writes a new file and gives it the metadata of the old one, 'from' and
+// 'info', or only the attributes if 'from' is -1. Then flushes it.
+bool writeReplacement(FileWriter &writer, int from, const struct stat &info,
+                      const std::function<bool(FileWriter &)> &content,
+                      const std::vector<Attribute> &attributes) {
+  const int to = static_cast<int>(writer.handle);
+  return content(writer) &&
+         (from < 0 ? setAttributes(to, attributes)
+                   : copyMetadata(from, to, info, attributes)) &&
+         sync(to);
+}
+
 // com.apple.cs.* are the signature of a file that is not Mach-O.
 bool hasSignatureAttributes(int fd) {
 #if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
@@ -346,11 +359,7 @@ bool createReplacement(const std::string &original, const std::string &path,
     return false;
   }
 
-  const int to = static_cast<int>(writer.handle);
-  bool ok = content(writer) &&
-            (from < 0 ? setAttributes(to, attributes)
-                      : copyMetadata(from, to, info, attributes)) &&
-            sync(to);
+  bool ok = writeReplacement(writer, from, info, content, attributes);
   int saved = errno;
 
   if (!writer.close() && ok) {
@@ -366,6 +375,19 @@ bool createReplacement(const std::string &original, const std::string &path,
 
   errno = saved;
   return ok;
+}
+
+bool fillReplacement(FileReader &original, FileWriter &writer,
+                     const std::function<bool(FileWriter &)> &content) {
+  const int from =
+      original.isOpen() ? static_cast<int>(original.handle) : -1;
+  struct stat info = {};
+
+  if (from >= 0 && fstat(from, &info))
+    return false;
+
+  return writeReplacement(writer, from, info, content,
+                          std::vector<Attribute>());
 }
 
 FileUpdater::FileUpdater() : handle(-1) {}

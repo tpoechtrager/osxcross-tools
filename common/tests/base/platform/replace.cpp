@@ -32,6 +32,7 @@
 #include <sys/extattr.h>
 #endif
 
+#include "common/base/platform/directory.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/file.h"
@@ -259,6 +260,37 @@ TEST("replaceFile and the owner of the file") {
   CHECK_EQ(st.st_uid, 2u);
   CHECK_EQ(st.st_gid, 2u);
   CHECK_EQ(st.st_mode & 07777, 0755u);
+}
+
+TEST("fillReplacement gives a new file the metadata of the old one") {
+  const std::string path = ut::tmpDir() + "/file";
+  REQUIRE(ut::writeFile(path, "old"));
+  REQUIRE(!chmod(path.c_str(), 0751));
+  const bool attributes = setAttribute(path, "org.example.kept", "value");
+
+  platform::Directory directory;
+  platform::FileReader original;
+  platform::FileWriter writer;
+  REQUIRE(directory.openRoot(ut::tmpDir()));
+  REQUIRE(directory.openFile("file", original));
+  REQUIRE(directory.createFile("new", writer));
+  const auto content = [](platform::FileWriter &file) {
+    return file.write("new", 3);
+  };
+  REQUIRE(platform::fillReplacement(original, writer, content));
+  REQUIRE(writer.close());
+  CHECK_EQ(read(ut::tmpDir() + "/new"), "new");
+  CHECK_EQ(getMode(ut::tmpDir() + "/new"), 0751u);
+
+  if (attributes)
+    CHECK_EQ(getAttribute(ut::tmpDir() + "/new", "org.example.kept"), "value");
+
+  // Without a file to replace, the mode stays that of the new file.
+  platform::FileReader none;
+  REQUIRE(directory.createFile("other", writer));
+  REQUIRE(platform::fillReplacement(none, writer, content));
+  REQUIRE(writer.close());
+  CHECK_EQ(getMode(ut::tmpDir() + "/other"), 0600u);
 }
 
 TEST("makeHardLink gives a file a second name") {

@@ -26,6 +26,7 @@
 // ENOSYS. Functions that return bool set errno on failure.
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -180,6 +181,14 @@ bool setFileModificationTime(FileReader &reader, int64_t seconds,
                              uint32_t nanoseconds = 0);
 // As Directory::setOwner().
 bool setFileOwner(FileWriter &writer, uint32_t user, uint32_t group);
+
+// Writes a file that replaces another one, such as one made with
+// createFile(), as createReplacement() does it: 'content' writes it, then it
+// gets the owner, group, mode and attributes of 'original' (nothing if
+// 'original' is not open) and is flushed. The caller closes the writer,
+// removes the file if anything fails and renames it otherwise.
+bool fillReplacement(FileReader &original, FileWriter &writer,
+                     const std::function<bool(FileWriter &)> &content);
 
 } // namespace platform
 
