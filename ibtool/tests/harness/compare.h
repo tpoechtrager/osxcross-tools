@@ -37,6 +37,11 @@ struct Comparison {
 void compareProducts(const std::string &reference, const std::string &ours,
                      Comparison &comparison);
 
+// The files at 'path' as text, for the expected outputs in tests/data/. What
+// differs between runs of Apple's tool is normalized as compareProducts()
+// tolerates it. False if a file cannot be read.
+bool writeProductsText(const std::string &path, std::string &text);
+
 } // namespace harness
 
 #endif // OSXCROSS_IBTOOL_TESTS_HARNESS_COMPARE_H

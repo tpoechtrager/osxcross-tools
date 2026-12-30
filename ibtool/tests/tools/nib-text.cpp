@@ -16,15 +16,12 @@
 #include <iostream>
 #include <string>
 
-#include "common/base/util/file.h"
-#include "harness/nib-text.h"
+#include "harness/compare.h"
 
 int main(int argc, char **argv) {
-  util::Bytes data;
   std::string text;
-  if (argc != 2 || !util::readFile(argv[1], data) ||
-      !harness::writeText(data, text)) {
-    std::cerr << "usage: nib-text <file.nib>\n";
+  if (argc != 2 || !harness::writeProductsText(argv[1], text)) {
+    std::cerr << "usage: nib-text <file or folder>\n";
     return 2;
   }
   std::cout << text;

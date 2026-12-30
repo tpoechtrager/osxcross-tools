@@ -25,7 +25,8 @@ TEST_SRCS := $(filter-out $(HERE)tools/%, \
 include $(ROOT)/../common/tool-tests.mk
 
 TOOLS = $(OBJ_ROOT)/nib-compare $(OBJ_ROOT)/nib-text
-TOOL_OBJS = $(OBJ)/test/harness/nib-model.o $(TEST_LIB_OBJS)
+TOOL_OBJS = $(OBJ)/test/harness/nib-model.o $(OBJ)/test/harness/nib-text.o \
+  $(TEST_LIB_OBJS)
 TOOL_LINK = $(TEST_LINK_START)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ \
   $(filter %.o,$^) $(TEST_LIBS) $(TEST_LIB_LIBS) $(TEST_LINK_END)
 
@@ -36,7 +37,8 @@ $(OBJ_ROOT)/nib-compare: $(OBJ)/test/tools/nib-compare.o \
 	$(call show,LD  $(notdir $@))
 	$(Q)$(TOOL_LINK)
 
-$(OBJ_ROOT)/nib-text: $(OBJ)/test/tools/nib-text.o $(OBJ)/test/harness/nib-text.o $(TOOL_OBJS) $(TEST_LIBS)
+$(OBJ_ROOT)/nib-text: $(OBJ)/test/tools/nib-text.o \
+  $(OBJ)/test/harness/compare.o $(TOOL_OBJS) $(TEST_LIBS)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(TOOL_LINK)
 

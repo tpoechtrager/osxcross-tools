@@ -76,7 +76,7 @@ $(OBJ_ROOT)/fuzz-document: $(OBJS) $(COMMON_LIBS)
 
 corpus:
 	mkdir -p $(OBJ_ROOT)/corpus
-	for file in $(ROOT)/tests/data/*/*; do \
+	for file in $(ROOT)/tests/data/*/*.xib $(ROOT)/tests/data/*/*.storyboard; do \
 	  cp $$file $(OBJ_ROOT)/corpus/`basename $$file` || exit 1; \
 	done
 

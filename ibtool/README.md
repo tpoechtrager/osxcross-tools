@@ -73,6 +73,8 @@ make && make -C tests
 tests/tools/corpus.py <files> <outputs of Apple's ibtool>
 ```
 
-`tests/obj/nib-compare <Apple's> <ours>` compares two products, and `tests/obj/nib-text` prints a NIB.
+`tests/obj/nib-compare <Apple's> <ours>` compares two products, and `tests/obj/nib-text` prints a NIB or a folder of products.
+
+`tests/data/` has small documents of our own and, beside each, the output of Apple's ibtool as text.
 
 `fuzz/` has a libFuzzer target for the whole compilation; its `Makefile` says how to run it.

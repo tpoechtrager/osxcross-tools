@@ -20,6 +20,7 @@
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 #include "harness/nib-model.h"
+#include "harness/nib-text.h"
 
 namespace harness {
 
@@ -314,7 +315,56 @@ void compareTrees(const std::string &reference, const std::string &ours,
                  name + "/" + entry, run);
 }
 
+bool writeTree(const std::string &path, const std::string &name,
+               std::map<std::string, std::string> &uuids, std::string &text) {
+  if (util::isDirectory(path)) {
+    std::vector<std::string> entries;
+    if (!util::listDirectory(path, entries))
+      return false;
+    std::sort(entries.begin(), entries.end());
+    for (const std::string &entry : entries)
+      if (!writeTree(util::joinPath(path, entry),
+                     name.empty() ? entry : name + "/" + entry, uuids, text))
+        return false;
+    return true;
+  }
+
+  util::Bytes data;
+  if (!util::readFile(path, data))
+    return false;
+  text += "== " + name + "\n";
+  NibArchive archive;
+  std::string error;
+  plist::Value value;
+  if (resources::parseNibArchive(data, archive, error)) {
+    const bool storyboard = path.find(".storyboardc") != std::string::npos;
+    if (!sortConnections(archive, storyboard))
+      return false;
+    renumber(archive);
+    if (storyboard && archive.trailer.empty())
+      replaceUUIDs(archive, uuids);
+    std::string nib;
+    if (!resources::writeNibArchive(archive, data, error) ||
+        !writeText(data, nib))
+      return false;
+    text += nib;
+  } else if (util::endsWith(path, ".plist") &&
+             plist::parse(util::toString(data), value)) {
+    text +=
+        normalizePlist(value, util::getBaseName(path), "", uuids) + "\n";
+  } else {
+    text += util::toString(data);
+  }
+  return true;
+}
+
 } // unnamed namespace
+
+bool writeProductsText(const std::string &path, std::string &text) {
+  std::map<std::string, std::string> uuids;
+  text.clear();
+  return writeTree(path, "", uuids, text);
+}
 
 void compareProducts(const std::string &reference, const std::string &ours,
                      Comparison &comparison) {

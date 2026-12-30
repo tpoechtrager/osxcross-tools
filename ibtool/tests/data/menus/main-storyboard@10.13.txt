@@ -1,0 +1,386 @@
+== main.storyboardc/Info.plist
+{NSStoryboardMainMenu=1:MainMenu;NSStoryboardVersion=2:1;NSViewControllerIdentifiersToNibNames={MainMenu=1:MainMenu;};}
+== main.storyboardc/MainMenu.nib
+0 NSObject
+  IB.objectdata object 1
+  IB.systemFontUpdateVersion int8 1
+1 NSIBObjectData
+  NSRoot object 2
+  NSVisibleWindows object 4
+  NSConnections object 5
+  NSObjectsKeys object 71
+  NSObjectsValues object 73
+  NSOidsKeys object 74
+  NSOidsValues object 75
+  NSAccessibilityConnectors object 94
+  NSAccessibilityOidsKeys object 95
+  NSAccessibilityOidsValues object 95
+2 NSCustomObject
+  NSClassName object 3
+3 NSString
+  NS.bytes data "NSObject"
+4 NSMutableSet
+  NSInlinedValue true
+5 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 55
+  UINibEncoderEmptyKey object 67
+  UINibEncoderEmptyKey object 69
+6 NSNibOutletConnector
+  NSSource object 7
+  NSDestination object 52
+  NSLabel object 54
+  NSChildControllerCreationSelectorName nil
+7 NSCustomObject
+  IBMainMenu object 8
+  NSClassName object 51
+8 NSMenu
+  NSTitle object 9
+  NSMenuItems object 12
+  NSName object 50
+9 NSLocalizableString
+  NS.bytes data "Main Menu"
+  NSKey object 10
+  NSDev object 11
+10 NSString
+  NS.bytes data "men-1.title"
+11 NSString
+  NS.bytes data "Main Menu"
+12 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 41
+13 NSMenuItem
+  NSMenu object 8
+  NSAllowedForLimitedAppMode true
+  NSAllowsKeyEquivalentLocalization true
+  NSAllowsKeyEquivalentMirroring true
+  NSTitle object 14
+  NSKeyEquiv object 17
+  NSKeyEquivModMask int32 1048576
+  NSMnemonicLoc int32 2147483647
+  NSOnImage object 18
+  NSMixedImage object 23
+  NSAction object 27
+  NSTarget object 28
+  NSSubmenu object 28
+  NSHiddenInRepresentation false
+14 NSLocalizableString
+  NS.bytes data "App"
+  NSKey object 15
+  NSDev object 16
+15 NSString
+  NS.bytes data "itm-1.title"
+16 NSString
+  NS.bytes data "App"
+17 NSString
+  NS.bytes data ""
+18 NSCustomResource
+  NSClassName object 19
+  NSResourceName object 20
+  IBNamespaceID nil
+  IBDesignSize object 21
+  IBDesignImageConfiguration nil
+19 NSString
+  NS.bytes data "NSImage"
+20 NSString
+  NS.bytes data "NSMenuCheckmark"
+21 NSValue
+  NS.special int8 2
+  NS.sizeval object 22
+22 NSString
+  NS.bytes data "{18, 16}"
+23 NSCustomResource
+  NSClassName object 19
+  NSResourceName object 24
+  IBNamespaceID nil
+  IBDesignSize object 25
+  IBDesignImageConfiguration nil
+24 NSString
+  NS.bytes data "NSMenuMixedState"
+25 NSValue
+  NS.special int8 2
+  NS.sizeval object 26
+26 NSString
+  NS.bytes data "{18, 4}"
+27 NSString
+  NS.bytes data "submenuAction:"
+28 NSMenu
+  NSTitle object 29
+  NSMenuItems object 31
+  NSName object 40
+29 NSLocalizableString
+  NS.bytes data "App"
+  NSKey object 30
+  NSDev object 16
+30 NSString
+  NS.bytes data "men-2.title"
+31 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 36
+32 NSMenuItem
+  NSMenu object 28
+  NSAllowsKeyEquivalentLocalization true
+  NSAllowsKeyEquivalentMirroring true
+  NSTitle object 33
+  NSKeyEquiv object 17
+  NSKeyEquivModMask int32 1048576
+  NSMnemonicLoc int32 2147483647
+  NSOnImage object 18
+  NSMixedImage object 23
+  NSHiddenInRepresentation false
+33 NSLocalizableString
+  NS.bytes data "First"
+  NSKey object 34
+  NSDev object 35
+34 NSString
+  NS.bytes data "itm-2.title"
+35 NSString
+  NS.bytes data "First"
+36 NSMenuItem
+  NSMenu object 28
+  NSAllowsKeyEquivalentLocalization true
+  NSAllowsKeyEquivalentMirroring true
+  NSTitle object 37
+  NSKeyEquiv object 17
+  NSKeyEquivModMask int32 1048576
+  NSMnemonicLoc int32 2147483647
+  NSOnImage object 18
+  NSMixedImage object 23
+  NSHiddenInRepresentation false
+37 NSLocalizableString
+  NS.bytes data "Second"
+  NSKey object 38
+  NSDev object 39
+38 NSString
+  NS.bytes data "itm-3.title"
+39 NSString
+  NS.bytes data "Second"
+40 NSString
+  NS.bytes data "_NSAppleMenu"
+41 NSMenuItem
+  NSMenu object 8
+  NSAllowedForLimitedAppMode true
+  NSAllowsKeyEquivalentLocalization true
+  NSAllowsKeyEquivalentMirroring true
+  NSTitle object 42
+  NSKeyEquiv object 17
+  NSKeyEquivModMask int32 1048576
+  NSMnemonicLoc int32 2147483647
+  NSOnImage object 18
+  NSMixedImage object 23
+  NSAction object 27
+  NSTarget object 45
+  NSSubmenu object 45
+  NSHiddenInRepresentation false
+42 NSLocalizableString
+  NS.bytes data "Help"
+  NSKey object 43
+  NSDev object 44
+43 NSString
+  NS.bytes data "itm-4.title"
+44 NSString
+  NS.bytes data "Help"
+45 NSMenu
+  NSTitle object 46
+  NSMenuItems object 48
+  NSName object 49
+46 NSLocalizableString
+  NS.bytes data "Help"
+  NSKey object 47
+  NSDev object 44
+47 NSString
+  NS.bytes data "men-3.title"
+48 NSMutableArray
+  NSInlinedValue true
+49 NSString
+  NS.bytes data "_NSHelpMenu"
+50 NSString
+  NS.bytes data "_NSMainMenu"
+51 NSString
+  NS.bytes data "NSApplication"
+52 NSClassSwapper
+  NSClassName object 53
+  NSOriginalClassName object 3
+  NSInitializeWithInit true
+53 NSString
+  NS.bytes data "Delegate"
+54 NSString
+  NS.bytes data "delegate"
+55 NSNibOutletConnector
+  NSSource object 52
+  NSDestination object 56
+  NSLabel object 66
+  NSChildControllerCreationSelectorName nil
+56 NSMenu
+  NSTitle object 17
+  NSMenuItems object 57
+57 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 58
+  UINibEncoderEmptyKey object 62
+58 NSMenuItem
+  NSMenu object 56
+  NSAllowsKeyEquivalentLocalization true
+  NSAllowsKeyEquivalentMirroring true
+  NSTitle object 59
+  NSKeyEquiv object 17
+  NSKeyEquivModMask int32 1048576
+  NSMnemonicLoc int32 2147483647
+  NSOnImage object 18
+  NSMixedImage object 23
+  NSHiddenInRepresentation false
+59 NSLocalizableString
+  NS.bytes data "One"
+  NSKey object 60
+  NSDev object 61
+60 NSString
+  NS.bytes data "itm-5.title"
+61 NSString
+  NS.bytes data "One"
+62 NSMenuItem
+  NSMenu object 56
+  NSAllowsKeyEquivalentLocalization true
+  NSAllowsKeyEquivalentMirroring true
+  NSTitle object 63
+  NSKeyEquiv object 17
+  NSKeyEquivModMask int32 1048576
+  NSMnemonicLoc int32 2147483647
+  NSOnImage object 18
+  NSMixedImage object 23
+  NSHiddenInRepresentation false
+63 NSLocalizableString
+  NS.bytes data "Two"
+  NSKey object 64
+  NSDev object 65
+64 NSString
+  NS.bytes data "itm-6.title"
+65 NSString
+  NS.bytes data "Two"
+66 NSString
+  NS.bytes data "statusMenu"
+67 NSNibControlConnector
+  NSSource object 32
+  NSLabel object 68
+68 NSString
+  NS.bytes data "first:"
+69 NSNibControlConnector
+  NSSource object 36
+  NSDestination object 52
+  NSLabel object 70
+70 NSString
+  NS.bytes data "second:"
+71 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 7
+  UINibEncoderEmptyKey object 52
+  UINibEncoderEmptyKey object 56
+  UINibEncoderEmptyKey object 62
+  UINibEncoderEmptyKey object 58
+  UINibEncoderEmptyKey object 72
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 41
+  UINibEncoderEmptyKey object 45
+72 NSCustomObject
+  NSClassName object 51
+73 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 56
+  UINibEncoderEmptyKey object 56
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 41
+74 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 7
+  UINibEncoderEmptyKey object 52
+  UINibEncoderEmptyKey object 56
+  UINibEncoderEmptyKey object 62
+  UINibEncoderEmptyKey object 58
+  UINibEncoderEmptyKey object 72
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 41
+  UINibEncoderEmptyKey object 45
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 55
+  UINibEncoderEmptyKey object 67
+  UINibEncoderEmptyKey object 69
+75 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 76
+  UINibEncoderEmptyKey object 77
+  UINibEncoderEmptyKey object 78
+  UINibEncoderEmptyKey object 79
+  UINibEncoderEmptyKey object 80
+  UINibEncoderEmptyKey object 81
+  UINibEncoderEmptyKey object 82
+  UINibEncoderEmptyKey object 83
+  UINibEncoderEmptyKey object 84
+  UINibEncoderEmptyKey object 85
+  UINibEncoderEmptyKey object 86
+  UINibEncoderEmptyKey object 87
+  UINibEncoderEmptyKey object 88
+  UINibEncoderEmptyKey object 89
+  UINibEncoderEmptyKey object 90
+  UINibEncoderEmptyKey object 91
+  UINibEncoderEmptyKey object 92
+  UINibEncoderEmptyKey object 93
+76 NSNumber
+  NS.intval int8 1
+77 NSNumber
+  NS.intval int8 2
+78 NSNumber
+  NS.intval int8 3
+79 NSNumber
+  NS.intval int8 4
+80 NSNumber
+  NS.intval int8 5
+81 NSNumber
+  NS.intval int8 6
+82 NSNumber
+  NS.intval int8 7
+83 NSNumber
+  NS.intval int8 8
+84 NSNumber
+  NS.intval int8 9
+85 NSNumber
+  NS.intval int8 10
+86 NSNumber
+  NS.intval int8 11
+87 NSNumber
+  NS.intval int8 12
+88 NSNumber
+  NS.intval int8 13
+89 NSNumber
+  NS.intval int8 14
+90 NSNumber
+  NS.intval int8 15
+91 NSNumber
+  NS.intval int8 16
+92 NSNumber
+  NS.intval int8 17
+93 NSNumber
+  NS.intval int8 18
+94 NSMutableArray
+  NSInlinedValue true
+95 NSArray
+  NSInlinedValue true
