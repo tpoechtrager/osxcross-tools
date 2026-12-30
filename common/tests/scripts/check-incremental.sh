@@ -548,6 +548,37 @@ for part in codesign common pkgutil xc-sdk-gen xc-unpack xc-project-build; do
   esac
 done
 
+# make clean asks neither the compiler nor the system and leaves no output of
+# the builds above. The stubs record their calls.
+mkdir -p "$work/asked" || exit 1
+for name in cxx pkg-config cksum; do
+  printf '#!/bin/sh\necho %s >> "%s/asked.log"\n' "$name" "$work" \
+    > "$work/asked/$name" && chmod +x "$work/asked/$name" || exit 1
+done
+for dir in "" /codesign /csreq /common /xc-unpack/tests /pkgutil/fuzz; do
+  rm -f "$work/asked.log"
+  env -i PATH="$work/asked:$PATH" HOME="$HOME" LC_ALL=C \
+    "$gnuMake" -C "$src$dir" CXX="$work/asked/cxx" clean > "$out" 2>&1 ||
+    fail "make clean in ${dir:-/}"
+  if [ -e "$work/asked.log" ]; then
+    fail "make clean in ${dir:-/} ran: $(sort -u "$work/asked.log" | tr '\n' ' ')"
+  else
+    echo "ok   make clean in ${dir:-/} asks nothing"
+  fi
+done
+left=
+for tool in $tools; do
+  for file in "$tool/obj" "$tool/$tool"; do
+    [ ! -e "$src/$file" ] || left="$left $file"
+  done
+done
+[ ! -e "$src/common/obj" ] || left="$left common/obj"
+if [ -z "$left" ]; then
+  echo "ok   make clean leaves nothing"
+else
+  fail "make clean left$left"
+fi
+
 if [ "$failures" != 0 ]; then
   echo "check-incremental.sh: $failures failed"
   exit 1
