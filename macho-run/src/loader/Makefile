@@ -118,7 +118,7 @@ $(OUT)/build-info.cpp: export BUILD_INFO_OPTIONS = $(CXX)|$(CXXFLAGS)|$(CPPFLAGS
 $(OUT)/build-info.cpp: FORCE
 	@sh build-info.sh $@
 
-$(OUT)/obj/build-info.o: $(OUT)/build-info.cpp support/build-info.h Makefile
+$(OUT)/obj/build-info.o: $(OUT)/build-info.cpp driver/build-info.h Makefile
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c -o $@ $<
 

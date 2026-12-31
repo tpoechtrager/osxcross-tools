@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "support/build-info.h"
+#include "driver/build-info.h"
 #include <cstdio>
 #include <string>
 #include "cpu/cpu.h"

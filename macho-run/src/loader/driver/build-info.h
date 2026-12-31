@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SUPPORT_BUILD_INFO_H
-#define OSXCROSS_MACHO_RUN_SUPPORT_BUILD_INFO_H
+#ifndef OSXCROSS_MACHO_RUN_DRIVER_BUILD_INFO_H
+#define OSXCROSS_MACHO_RUN_DRIVER_BUILD_INFO_H
 
 // The full hash of the commit of this build, "" if unknown, whether tracked
 // files had local changes, and the date of the build (YYYY-MM-DD, UTC).
@@ -25,4 +25,4 @@ extern const char *const BuildDate;
 // a runtime.
 void printVersion();
 
-#endif // OSXCROSS_MACHO_RUN_SUPPORT_BUILD_INFO_H
+#endif // OSXCROSS_MACHO_RUN_DRIVER_BUILD_INFO_H

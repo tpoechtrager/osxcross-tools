@@ -11,10 +11,10 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "driver/build-info.h"
 #include "driver/mode.h"
 #include "macho/macho.h"
 #include "options.h"
-#include "support/build-info.h"
 #include "support/color.h"
 #include "support/error.h"
 #include "support/own-descriptors.h"

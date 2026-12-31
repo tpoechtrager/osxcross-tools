@@ -1,5 +1,5 @@
 #!/bin/sh
-# Writes the file with the commit and the build date for --version (support/build-info.h). The Makefile runs it on
+# Writes the file with the commit and the build date for --version (driver/build-info.h). The Makefile runs it on
 # every build; the file is written only if the commit, the state "modified", SOURCE_DATE_EPOCH or the options of the
 # build change, so that a new day alone builds nothing.
 #
@@ -76,7 +76,7 @@ fi
 
 mkdir -p "$(dirname "$out")" && cat > "$out.tmp" <<END && mv "$out.tmp" "$out"
 $stamp
-#include "support/build-info.h"
+#include "driver/build-info.h"
 
 const char* const BuildCommit = "$commit";
 const bool BuildModified = $modified;
