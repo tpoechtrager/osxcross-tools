@@ -30,12 +30,14 @@ message that names the object and the attribute.
 | Sliders, steppers, segmented controls | ⚠️ | No circular sliders. |
 | Matrices | ⚠️ | Of radio buttons. |
 | Image views, progress indicators | ⚠️ | |
-| Scroll views and text views | ⚠️ | Simple scroll views with a text view. |
+| Scroll views and text views | ⚠️ | Only scroll views with one text view, without text in it. |
+| Split views | ⚠️ | The views in it have to fill it. |
+| Tab views | ⚠️ | The first and the selected tab have to be empty. |
 | Auto Layout constraints | ⚠️ | A button must not be tied to both sides of its window or top-level view, also not inside another view. |
 | Outlets and actions | ⚠️ | |
 | Bindings | ⚠️ | Also to user defaults controllers. |
 | Tables and outlines | ❌ | |
-| Split views, tab views, grid views, collection views | ❌ | |
+| Grid views, collection views | ❌ | |
 | Toolbars, popovers | ❌ | |
 | Array, tree and object controllers | ❌ | |
 | Number and date formatters | ❌ | |
