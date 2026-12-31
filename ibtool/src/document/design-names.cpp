@@ -102,7 +102,11 @@ bool isDesignElement(const Node &node) {
     return true;
   return (parent->getName() == "menu" || parent->getName() == "window" ||
           parent->getName() == "view" ||
-          parent->getName() == "customView") &&
+          parent->getName() == "customView" ||
+          // The cells of iOS, measured with Xcode 27.3.
+          parent->getName() == "tableViewCell" ||
+          parent->getName() == "collectionViewCell" ||
+          parent->getName() == "collectionReusableView") &&
          parent->getParent() && parent->getParent()->getName() == "objects";
 }
 
