@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_VERSION_H
-#define OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_VERSION_H
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_SYSTEM_VERSION_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_SYSTEM_VERSION_H
 
 // /System/Library/CoreServices/SystemVersion.plist, which the loader provides
 // to macOS programs: a read-only file in memory with the version that
@@ -39,4 +39,4 @@ int systemVersionDescriptor();
 // are those of the file.
 void ownSystemVersion(int64_t *v);
 
-#endif // OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_VERSION_H
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_SYSTEM_VERSION_H

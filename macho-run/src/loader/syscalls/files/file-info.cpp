@@ -15,14 +15,14 @@
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "guest/darwin-flags.h"
-#include "iov.h"
+#include "syscalls/iov.h"
 #include "support/own-descriptors.h"
 #include "support/path.h"
 #include "syscalls/blocking.h"
 #include "syscalls/files/file-at.h"
 #include "syscalls/files/host-stat.h"
 #include "syscalls/syscalls.h"
-#include "system-version.h"
+#include "syscalls/system/system-version.h"
 #include <cerrno>
 #include <cstring>
 #include <dirent.h>

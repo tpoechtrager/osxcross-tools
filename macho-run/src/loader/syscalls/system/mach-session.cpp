@@ -20,7 +20,7 @@
 // keeps the pid).
 #include "core/machine.h"
 #include "support/own-descriptors.h"
-#include "syscalls/mach-session.h"
+#include "syscalls/system/mach-session.h"
 #include "syscalls/syscalls.h"
 #include <cerrno>
 #include <cstdlib>

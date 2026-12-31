@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_MACH_SESSION_H
-#define OSXCROSS_MACHO_RUN_SYSCALLS_MACH_SESSION_H
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_MACH_SESSION_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_MACH_SESSION_H
 
 #include <string>
 
@@ -25,4 +25,4 @@ void machSessionCleanup();
 // run.
 bool ownsMachSession();
 
-#endif // OSXCROSS_MACHO_RUN_SYSCALLS_MACH_SESSION_H
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_MACH_SESSION_H

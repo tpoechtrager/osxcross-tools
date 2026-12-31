@@ -15,7 +15,7 @@
 #include "core/machine.h"
 #include "signals/signals.h"
 #include "support/own-descriptors.h"
-#include "syscalls/mach-session.h"
+#include "syscalls/system/mach-session.h"
 #include "syscalls/process/children.h"
 #include <cerrno>
 #include <csignal>

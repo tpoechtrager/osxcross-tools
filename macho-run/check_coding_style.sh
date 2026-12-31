@@ -58,8 +58,8 @@ src/loader/macho/macho.cpp
 src/loader/signals/signals.cpp
 src/loader/support/terminal-settings.cpp
 src/loader/syscalls/extras.cpp
-src/loader/syscalls/files.cpp
-src/loader/syscalls/sysinfo.cpp
+src/loader/syscalls/files/file-info.cpp
+src/loader/syscalls/system/system-info.cpp
 src/loader/syscalls/trace.cpp
 END
 }
@@ -91,12 +91,12 @@ src/loader/macho/macho.cpp loadMacho
 src/loader/macho/relocations.cpp relocationFixups
 src/loader/signals/signals.cpp deliver
 src/loader/signals/signals.cpp syscall
-src/loader/syscalls/dyld.cpp sysDyld
 src/loader/syscalls/extras.cpp sysExtras
-src/loader/syscalls/files-at.cpp hostStat
-src/loader/syscalls/files.cpp sysFileops
-src/loader/syscalls/files.cpp sysStat
-src/loader/syscalls/sysinfo.cpp sysSysInfo
+src/loader/syscalls/files/file-info.cpp sysFileops
+src/loader/syscalls/files/file-info.cpp sysStat
+src/loader/syscalls/files/host-stat.cpp hostStat
+src/loader/syscalls/system/dyld.cpp sysDyld
+src/loader/syscalls/system/system-info.cpp sysSysInfo
 src/loader/syscalls/trace.cpp dispatchTraced
 END
 }

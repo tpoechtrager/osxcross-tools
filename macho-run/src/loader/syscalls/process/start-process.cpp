@@ -23,7 +23,7 @@
 #include "support/terminal-settings.h"
 #include "syscalls/blocking.h"
 #include "syscalls/files/host-stat.h"
-#include "syscalls/mach-session.h"
+#include "syscalls/system/mach-session.h"
 #include "syscalls/process/exec-errors.h"
 #include "syscalls/process/start-process.h"
 #include <cerrno>

@@ -14,7 +14,7 @@
 // Call::SYS_INFO: what the host knows about itself, for the sysctl and Mach
 // host calls of the C library. Linux reads /proc and /sys; other hosts fill
 // what POSIX offers and leave the rest 0.
-#include "../../macho-runtime/include/mrun-sysinfo.h"
+#include "../../../macho-runtime/include/mrun-sysinfo.h"
 #include "core/machine.h"
 #include "support/own-descriptors.h"
 #include "syscalls/syscalls.h"

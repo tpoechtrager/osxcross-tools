@@ -20,7 +20,7 @@
 #include "support/color.h"
 #include "support/own-descriptors.h"
 #include "support/terminal-settings.h"
-#include "syscalls/mach-session.h"
+#include "syscalls/system/mach-session.h"
 #include "syscalls/syscalls.h"
 #include <cerrno>
 #include <cstdio>
