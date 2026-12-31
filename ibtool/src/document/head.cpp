@@ -35,6 +35,17 @@ void readCapability(const Node &node, Problems &problems, bool ios) {
     version = "9.0";
   else if (ios && name == "System colors in document resources")
     version = "11.0";
+  else if (ios && name == "Aspect ratio constraints")
+    version = "5.1";
+  else if (ios && (name == "Constraints to layout margins" ||
+                   name == "Alignment constraints to the first baseline"))
+    version = "6.0";
+  else if (ios && name == "Stack View standard spacing")
+    version = "9.0";
+  else if (ios && name == "collection view cell content view")
+    version = "11.0";
+  else if (ios && name == "Image references")
+    version = "12.0";
   if (version)
     capability.expect("minToolsVersion", version);
   else
@@ -86,7 +97,10 @@ void readIos(Reader &reader, Problems &problems, Head &head) {
   reader.expect("version", "3.0");
   reader.expect("targetRuntime", "iOS.CocoaTouch");
   reader.expect("useAutolayout", "YES");
-  reader.expect("useTraitCollections", "YES");
+  // A XIB from before size classes does not have it; a storyboard without it
+  // was not measured.
+  if (head.storyboard || reader.has("useTraitCollections"))
+    reader.expect("useTraitCollections", "YES");
   reader.expect("propertyAccessControl", "none");
   reader.flag("launchScreen", false); // changes nothing
   head.safeAreas = reader.flag("useSafeAreas", false);
