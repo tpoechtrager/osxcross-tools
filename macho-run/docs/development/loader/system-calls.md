@@ -18,7 +18,7 @@ Because `macho-run` brings its own C library, the two can agree on their own sys
   Old statically linked programs contain them too.
 - **Private numbers** from 0x1000 on are used for everything else.
 
-Both are listed in [abi.h](../../../src/loader/syscalls/abi.h). A program that makes an unknown call ends with status 120.
+Both are listed in [call-numbers.h](../../../src/loader/guest/call-numbers.h). A program that makes an unknown call ends with status 120.
 
 ## How a call is handled
 
@@ -48,11 +48,11 @@ Most calls that belong together share one number, and the first argument selects
 | `files.cpp`, `files-at.cpp`, `files-rename.cpp` | other calls on files and directories, `stat` |
 | `memory.cpp`, `vm-region.cpp` | mappings |
 | `process.cpp`, `vfork.cpp` | starting programs, `fork`, `waitpid` |
-| `signals.cpp`, `sigwait.cpp` | signals and timers |
+| `../signals/signals.cpp`, `../signals/sigwait.cpp` | signals and timers |
 | `net.cpp`, `net-interfaces.cpp` | sockets |
 | `kqueue.cpp` | kqueue |
 | `ipc.cpp`, `semaphores.cpp` | System V IPC, POSIX semaphores |
-| `terminal.cpp`, `host-terminal.cpp` | terminals |
+| `terminal.cpp`, `../support/terminal-settings.cpp` | terminals |
 | `clock.cpp`, `sysinfo.cpp`, `system-version.cpp` | time, `sysctl`, OS version |
 | `dyld.cpp`, `mach.cpp` | `dlopen`, Mach messages between processes |
 | `extras.cpp` | everything that is too small for its own file |
@@ -74,9 +74,9 @@ The table `Calls` in [trace.cpp](../../../src/loader/syscalls/trace.cpp) shows t
 
 With real threads, the loader holds its lock during a system call. Other threads have to wait for it.
 
-- `machine.blockingCall` runs a call that can wait for something, such as `accept`.  
+- `blockingCall` ([blocking.h](../../../src/loader/syscalls/blocking.h)) runs a call that can wait for something, such as `accept`.  
   It also handles signals and `SA_RESTART`.
-- `machine.unlocked` runs a call that takes long but does not wait, such as a rename on a slow file system.
+- `unlocked` runs a call that takes long but does not wait, such as a rename on a slow file system.
 
 The code inside must not use the state of the loader. See [Real threads](threads.md#real-threads).
 
@@ -92,7 +92,7 @@ for example `FILE_OP`, `NET`, `SYS_INFO` or `EXTRAS`. You then only add an opera
 
 `renameatx_np` is a small example of a separate call. These places belong to it:
 
-1. `RENAME_FLAGS = 0x1200` in `abi.h`.
+1. `RENAME_FLAGS = 0x1200` in `guest/call-numbers.h`.
 2. The stub `_mrun_renamex` in all four files, `sys.S`, `sys-arm64.S`, `sys-x86_64.S` and `sys-i386.S`.  
    In `sys.S`, use `SYSL` for numbers that `SYS` cannot encode.
 3. A case in `Syscalls::serveCall` if the call returns one value or a negative error number, else in  

@@ -1,6 +1,6 @@
 /* Terminals: a descriptor is a terminal when the loader says that the host descriptor is one
    (src/loader/syscalls/terminal.cpp). The attributes can be read and set (extras.cpp); those of the terminal of
-   the user are restored when the outermost macho-run ends (src/loader/syscalls/host-terminal.h). */
+   the user are restored when the outermost macho-run ends (src/loader/support/terminal-settings.h). */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>

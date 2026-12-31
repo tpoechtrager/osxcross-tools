@@ -11,7 +11,7 @@ This page describes the address space of a program and how the loader manages it
 
 ## Address space
 
-The layout is fixed and defined in [arch.h](../../../src/loader/core/arch.h).
+The layout is fixed and defined in [address-space.h](../../../src/loader/guest/address-space.h).
 
 64-bit programs:
 
@@ -43,7 +43,7 @@ Without it, a device offers 15 GB or less, which is too little for this layout.
 
 ## Allocating addresses
 
-[AddrRanges](../../../src/loader/syscalls/ranges.h) gives out the addresses for `mmap`.  
+[AddrRanges](../../../src/loader/syscalls/memory/address-ranges.h) gives out the addresses for `mmap`.  
 It uses the lowest free range that is large enough and leaves one page unmapped behind it,  
 so that a write beyond the end of a block causes a fault.
 
@@ -71,7 +71,7 @@ An address of the program is a `uint64_t`, never a pointer.
 - `read` and `write` copy data and return false for an invalid address.
 - `cstring` reads a string.
 - `mustRead` ends the program if the address is invalid. The loader uses it for its own structures.
-- `Machine::HostBuffer` gives a system call of the host direct access to a buffer of the program,  
+- `HostBuffer` gives a system call of the host direct access to a buffer of the program,  
   for example for a large `read`.
 
 None of these functions checks whether the program may write to the page.

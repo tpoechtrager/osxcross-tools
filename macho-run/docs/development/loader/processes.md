@@ -35,7 +35,7 @@ A new option that changes how a program runs usually has to be passed on in `sta
 
 A descriptor of the program is the host descriptor with the same number.  
 The loader needs descriptors of its own and moves them out of the way with `loaderFd`,  
-to numbers from 32768 on, or from half of the hard limit if that is lower ([fds.h](../../../src/loader/support/fds.h)).  
+to numbers from 32768 on, or from half of the hard limit if that is lower ([own-descriptors.h](../../../src/loader/support/own-descriptors.h)).  
 Use it for every descriptor that stays open while the program runs.  
 `getaddrinfo` of a macOS host keeps its connection to the system open. `LowFdsTaken` gives it a high number too.
 
@@ -144,5 +144,5 @@ Its `macho-run` only reports the old settings to the outermost one, through the 
 The settings cannot be restored if the outermost `macho-run` is killed with `SIGKILL`.  
 Run `stty sane` or `reset` in this case.
 
-The code is in [host-terminal.cpp](../../../src/loader/syscalls/host-terminal.cpp).  
+The code is in [terminal-settings.cpp](../../../src/loader/support/terminal-settings.cpp).  
 [terminal.cpp](../../../src/loader/syscalls/terminal.cpp) translates the settings between Darwin and the host.

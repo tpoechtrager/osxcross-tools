@@ -552,7 +552,7 @@ mach-sets mach-sets 0 -- --timeout 120$GREEN_OPT
 mach-timeout mach-timeout 0"
 # The watchOS SDK marks mach_msg unavailable.
 case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^mach-ipc\|^mach-sets\|^mach-timeout\|^dispatch-mach');; esac
-# Signals to handlers of the guest (src/loader/syscalls/signals.cpp). signals-term ends by SIGTERM: 128 + 15.
+# Signals to handlers of the guest (src/loader/signals/signals.cpp). signals-term ends by SIGTERM: 128 + 15.
 TABLE="$TABLE
 signals signals 0 -- --timeout 60
 signals-alarm signals 0 -- --timeout 60 --env MODE=alarm
@@ -587,7 +587,7 @@ if [ $REAL = 0 ] && [ $MACHO_RUN_ARCH != armv6 ]; then
 long-waits long-waits 0 -- --timeout 120
 long-waits-fixed long-waits 0 -- --timeout 120 --fixed-clock --env FIXED=1"
 fi
-# Calls that wait for another thread of the program, also after a part of their work (core/host-calls.cpp).
+# Calls that wait for another thread of the program, also after a part of their work (core/call-workers.cpp).
 TABLE="$TABLE
 spawn-fifo spawn-fifo 0 -- --timeout 30
 thread-waits thread-waits 0 -- --timeout 60
@@ -732,7 +732,7 @@ case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach/mach.c).
 TABLE="$TABLE
 mach-exc-guard mach-exc-guard 0"
-# Read or write in the exception state of a SIGSEGV (syscalls/signals.cpp), which ASan reports.
+# Read or write in the exception state of a SIGSEGV (signals/signals.cpp), which ASan reports.
 TABLE="$TABLE
 fault-access fault-access 0"
 # The calls of the ASan runtime of Xcode's clang that LLVM's does not import (libc/system/sandbox.c and others).
@@ -762,7 +762,7 @@ gai-numeric gai-numeric 0"
 # Descriptors in flight above the descriptor limit (src/loader/cpu/native).
 TABLE="$TABLE
 fd-inflight fd-inflight 0 -- --timeout 60"
-# The signal mask that execv passes on (src/loader/syscalls/signals.cpp).
+# The signal mask that execv passes on (src/loader/signals/signals.cpp).
 TABLE="$TABLE
 exec-sigmask exec-sigmask 0 -- --timeout 60"
 if [ $MACHO_RUN_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/thread/pthread-stubs.c, the helper, cpu/unicorn)
@@ -944,7 +944,7 @@ TABLE=$(echo "$TABLE" | sed "s/@CPUS@/$CPUS/; s/@LIVE@/$LIVE/; s|@WINTER@|$WINTE
 PAGE=0; [ "$(uname -s)" = Linux ] && PAGE=$(getconf PAGE_SIZE)
 TABLE=$(echo "$TABLE" | sed "s/@PAGE@/$PAGE/")
 # The ids and limits of the host for proc-ids.
-# The loader keeps the upper half of the descriptors, at most those from 32768 on, for itself (support/fds.cpp).
+# The loader keeps the upper half of the descriptors, at most those from 32768 on, for itself (support/own-descriptors.cpp).
 nofile() {
   local n h; n=$(ulimit $1); h=$(ulimit -Hn)
   [ $h = unlimited ] || [ $h -gt 65536 ] && h=65536

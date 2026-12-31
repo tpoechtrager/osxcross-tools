@@ -13,7 +13,7 @@ The last step selects [native mode or Unicorn](loader/native-mode.md#selecting-t
 
 ## 2. The CPU
 
-`Machine::run` in `core/machine.cpp` reads the program and selects the [slice](loader/images.md#universal-binaries).  
+`Machine::run` in `core/machine-start.cpp` reads the program and selects the [slice](loader/images.md#universal-binaries).  
 It then creates the CPU backend with `makeNativeCpu` or `makeUnicornCpu`.  
 In native mode, this starts the native helper.
 

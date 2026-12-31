@@ -108,7 +108,7 @@ enum Call : uint64_t {
   SYSV_IPC = 0x1130,
   SYS_INFO = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
   // sigwait(set): a pending signal of SET, 0 for none yet
-  // (syscalls/sigwait.cpp)
+  // (signals/sigwait.cpp)
   SIG_WAIT = 0x1120,
   // mrun_set_tp(base, slot): i386 and x86_64, the base of %gs of the calling
   // thread

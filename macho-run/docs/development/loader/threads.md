@@ -26,8 +26,8 @@ Two rules follow from this:
 
 - **Calls that can block** must release the lock.  
   Otherwise all other threads of the program stop at their next system call.  
-  Use `machine.blockingCall`, which also handles signals and `SA_RESTART`.
-- **Calls that take long**, such as reading a large file, use `machine.unlocked`.
+  Use `blockingCall` ([blocking.h](../../../src/loader/syscalls/blocking.h)), which also handles signals and `SA_RESTART`.
+- **Calls that take long**, such as reading a large file, use `unlocked`.
 
 The code inside `blockingCall` or `unlocked` must not touch the state of the loader.  
 Read the arguments before it and store the results after it.
@@ -60,12 +60,12 @@ A thread that calls the C library in a tight loop can therefore run much longer 
 
 A system call that waits in the host, such as `read` on an empty pipe, must not stop the other threads.  
 One thread of the loader runs the program, so another one, a worker, makes such a call  
-([host-calls.cpp](../../../src/loader/core/host-calls.cpp)):
+([call-workers.cpp](../../../src/loader/core/call-workers.cpp)):
 
 1. `beforeWait` finds that the call may block. It throws `Deferred`, and the program stops at the system call.
 2. A worker starts the system call from the beginning. The registers have not changed.  
    The thread that runs the program waits for the worker, so only one of them uses the state of the loader.
-3. Around the host call, `Machine::HostWait` gives the turn back. The other threads of the program run on.
+3. Around the host call, `HostWait` gives the turn back. The other threads of the program run on.
 4. When the host has answered, the scheduler selects the thread again, and the worker finishes the call.
 
 This way, the code of a system call is the same as with real threads.  

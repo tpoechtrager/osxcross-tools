@@ -16,7 +16,7 @@ The program stops at its first instruction, in the startup code of the runtime, 
 The stub describes the registers in XML and sends the list of images with their addresses.  
 The debugger reads the symbols from the files on the host.
 
-The code is in [gdbstub.cpp](../../../src/loader/core/gdbstub.cpp).  
+The code is in [gdb-stub.cpp](../../../src/loader/debugger/gdb-stub.cpp).  
 `gdbstub_check` in [selftest.sh](../../../tests/selftest.sh) tests it with LLDB and GDB.
 
 ## What the debugger can do

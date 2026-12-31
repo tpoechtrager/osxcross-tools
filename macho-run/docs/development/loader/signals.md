@@ -3,7 +3,7 @@
 For signals, the loader does the work of the kernel. It keeps the handlers, the signal masks, the alternate stacks  
 and the pending signals of the program, and it decides when a handler runs.
 
-The code is in [signals.cpp](../../../src/loader/syscalls/signals.cpp).  
+The code is in [signals.cpp](../../../src/loader/signals/signals.cpp).  
 The program only sees Darwin's signal numbers, flags and structures.  
 `Signals` translates them to and from those of the host.
 
@@ -54,7 +54,7 @@ It then goes on waiting or fails with `EINTR`, depending on the function.
 
 ## Interrupted system calls
 
-A blocking system call of the loader runs in `machine.blockingCall`.  
+A blocking system call of the loader runs in `blockingCall` ([blocking.h](../../../src/loader/syscalls/blocking.h)).  
 A signal interrupts it there, and the result depends on the call and on `SA_RESTART`:
 
 - `read`, `write`, `recv`, `send`, `accept` and `waitpid` start again after a handler with `SA_RESTART`.  
@@ -62,7 +62,7 @@ A signal interrupts it there, and the result depends on the call and on `SA_REST
 - `poll`, `select`, `connect` and `sleep` always return early.
 - Waiting for a mutex or a dispatch semaphore goes on after the handler. The caller never sees the interruption.
 
-The first argument of `blockingCall` says whether the call may be restarted.
+The second argument of `blockingCall` says whether the call may be restarted.
 
 ## The timer thread
 

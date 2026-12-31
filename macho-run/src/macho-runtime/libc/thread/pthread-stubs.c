@@ -1801,7 +1801,7 @@ int pthread_rwlockattr_setpshared(void* a, int v) {
 }
 
 int pthread_kill(unsigned long t, int sig) {
-  extern int mrun_pthread_kill(unsigned long thread, int sig); /* the thread number (syscalls/signals.cpp) */
+  extern int mrun_pthread_kill(unsigned long thread, int sig); /* the thread number (signals/signals.cpp) */
   struct thr* th = tptr(t);
   int r;
 

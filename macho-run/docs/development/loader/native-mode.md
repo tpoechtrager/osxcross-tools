@@ -148,7 +148,7 @@ Without a handler it ends with status 111, and the message names the missing fea
    The calculation goes into the file for its group, for example `emulate-crypto-aarch64.c`.
 3. Access the memory of the program only through [access-aarch64.S](../../../src/native-runner/access-aarch64.S).  
    If the address is invalid, the program then gets the fault, not the helper.
-4. Add the feature to `missingArm64Features` in [cpu-features.cpp](../../../src/loader/core/cpu-features.cpp)  
+4. Add the feature to `missingArm64Features` in [host-features.cpp](../../../src/loader/cpu/host-features.cpp)  
    if it is new. The loader uses this list for its warning at startup.
 5. Add tests in [tests/native-emulate](../../../tests/native-emulate).  
    `decode.c` tests the bit patterns and runs on every host, `emulate.c` runs the instructions on aarch64.
