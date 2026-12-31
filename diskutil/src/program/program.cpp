@@ -232,10 +232,12 @@ private:
     if (!info::collect(path, parsed.has("--extra"), facts, error))
       return fail("Failed to retrieve info for disk image: " + error);
 
-    if (parsed.has("--plist"))
-      out << plist::writeXML(info::cleanForXML(facts)) << std::endl;
-    else
+    if (parsed.has("--plist")) {
+      info::cleanForXML(facts);
+      out << plist::writeXML(facts) << std::endl;
+    } else {
       info::printText(facts, out);
+    }
 
     return 0;
   }

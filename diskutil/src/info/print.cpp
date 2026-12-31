@@ -64,16 +64,12 @@ void printMembers(const plist::Value &dict, const char *indent,
 
 } // unnamed namespace
 
-plist::Value cleanForXML(const plist::Value &facts) {
-  plist::Value result = facts;
+void cleanForXML(plist::Value &facts) {
+  if (facts.isString())
+    facts.string = cleanString(facts.string);
 
-  if (result.isString())
-    result.string = cleanString(result.string);
-
-  for (plist::Value &value : result.values)
-    value = cleanForXML(value);
-
-  return result;
+  for (plist::Value &value : facts.values)
+    cleanForXML(value);
 }
 
 void printText(const plist::Value &facts, std::ostream &out) {

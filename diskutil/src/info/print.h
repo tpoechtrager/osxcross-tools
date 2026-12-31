@@ -23,8 +23,9 @@ namespace info {
 // The names in an image can hold anything, so both forms replace what is not
 // safe in them, where Apple's tool writes it as it is.
 
-// The facts with what XML cannot hold replaced by U+FFFD.
-plist::Value cleanForXML(const plist::Value &facts);
+// Replaces what XML cannot hold in the facts by U+FFFD. In place, as the runs
+// of a large image take much memory.
+void cleanForXML(plist::Value &facts);
 
 // The facts of collect() in the text layout of Apple's diskutil, with control
 // characters as \xNN.
