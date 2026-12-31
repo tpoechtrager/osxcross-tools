@@ -17,12 +17,12 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <vector>
 
 #include "appkit/elements.h"
 #include "appkit/flags.h"
 #include "nib/custom-class.h"
+#include "shared/values.h"
 #include "target/class-names.h"
 
 namespace appkit {
@@ -34,25 +34,9 @@ const uint32_t AutoresizesSubviews = 0x100;
 const uint32_t NoFocusRing = 0x1000;
 const uint32_t Hidden = 0x80000000;
 
-struct Mask {
-  const char *attribute;
-  uint32_t mask;
-};
-
-const Mask ResizingMasks[] = {
-    {"flexibleMinX", FlexibleMinX}, {"widthSizable", WidthSizable},
-    {"flexibleMaxX", FlexibleMaxX}, {"flexibleMinY", FlexibleMinY},
-    {"heightSizable", HeightSizable}, {"flexibleMaxY", FlexibleMaxY}};
-
 // The priorities of a missing attribute.
 const int MissingHugging = 250;
 const int MissingResistance = 750;
-
-std::string formatNumber(double value) {
-  char text[32];
-  std::snprintf(text, sizeof(text), "%.17g", value == 0 ? 0.0 : value);
-  return text;
-}
 
 // The mask of the element; 'given' says whether the document has one.
 uint32_t readResizingMask(document::Reader &reader, nib::Builder &builder,
@@ -369,11 +353,7 @@ uint32_t readAutoresizingMask(document::Reader &reader, nib::Builder &builder,
   if (!node)
     return 0;
   document::Reader mask(*node, builder.getPass().problems);
-  uint32_t result = 0;
-  for (const Mask &entry : ResizingMasks)
-    if (mask.yes(entry.attribute))
-      result |= entry.mask;
-  return result;
+  return shared::readAutoresizingBits(mask);
 }
 
 bool readDimensions(document::Reader &size, double &width, double &height) {
@@ -396,7 +376,8 @@ uint32_t readFocusRing(document::Reader &reader) {
 }
 
 std::string formatSize(double width, double height) {
-  return "{" + formatNumber(width) + ", " + formatNumber(height) + "}";
+  return "{" + shared::formatNumber(width) + ", " +
+         shared::formatNumber(height) + "}";
 }
 
 bool isKeptRect(const nib::Rect &rect) {
