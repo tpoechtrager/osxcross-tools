@@ -11,16 +11,19 @@ static double nowS() {
   return duration<double>(system_clock::now().time_since_epoch()).count();
 }
 
-static const char TimeLimit[] = " time limit reached while the loader waited in a host call\n";
+static const char TimeLimit[] =
+    " time limit reached while the loader waited in a host call\n";
 static const std::string PlainTimeLimit = std::string("macho-run:") + TimeLimit;
 // Built here: the signal handler may not allocate.
-static const std::string ColoredTimeLimit = color::Style(true).error("macho-run:") + TimeLimit;
+static const std::string ColoredTimeLimit =
+    color::Style(true).error("macho-run:") + TimeLimit;
 
-// --timeout is checked between the runs of the CPU and enforced inside a run by the CPU backend. Neither
-// helps while the loader itself waits in a host call (a read from a pipe or terminal, waitpid), so
-// a host timer ends the process a little later. It only runs the signal-safe part of the report.
+// --timeout is checked between the runs of the CPU and enforced inside a run by
+// the CPU backend. Neither helps while the loader itself waits in a host call
+// (a read from a pipe or terminal, waitpid), so a host timer ends the process a
+// little later. It only runs the signal-safe part of the report.
 static void onWatchdog(int) {
-  const std::string& msg = color::enabled() ? ColoredTimeLimit : PlainTimeLimit;
+  const std::string &msg = color::enabled() ? ColoredTimeLimit : PlainTimeLimit;
 
   ssize_t n = write(2, msg.data(), msg.size());
 
@@ -31,9 +34,8 @@ static void onWatchdog(int) {
 
 // The timer does not survive a fork: a forked guest process arms it again.
 void Machine::armWatchdog() {
-  if (watchdogAt <= 0) {
+  if (watchdogAt <= 0)
     return;
-  }
 
   struct sigaction sa;
   sa.sa_handler = onWatchdog;
@@ -42,57 +44,59 @@ void Machine::armWatchdog() {
   sigaction(SIGALRM, &sa, nullptr);
 
   double left = watchdogAt - nowS();
-  itimerval tv = {{0, 0}, {(time_t)left, (suseconds_t)((left - (time_t)left) * 1e6)}};
+  itimerval tv = {{0, 0},
+                  {(time_t)left, (suseconds_t)((left - (time_t)left) * 1e6)}};
 
-  if (left <= 0) {
+  if (left <= 0)
     tv.it_value = {0, 1};
-  }
 
   setitimer(ITIMER_REAL, &tv, nullptr);
 }
 
-// The exit status of a program with real threads. R: how it ended (Cpu::ThreadsResult).
+// The exit status of a program with real threads. R: how it ended
+// (Cpu::ThreadsResult).
 int Machine::threadsResult(int r) {
-  if (exitStatus >= 0) {
+  if (exitStatus >= 0)
     return exitStatus;
-  }
 
-  if (r == Cpu::AllThreadsEnded) {
+  if (r == Cpu::AllThreadsEnded)
     return 0;
-  }
 
-  throw Fail(EXIT_TIMEOUT, fmt("time limit reached after %.1fs", nowS() - startedAt));
+  throw Fail(EXIT_TIMEOUT,
+             fmt("time limit reached after %.1fs", nowS() - startedAt));
 }
 
-void Machine::endProcess(const std::function<int()>& result) {
+void Machine::endProcess(const std::function<int()> &result) {
   exitWith([&] { return threadsResult(result()); });
 }
 
-// Where an authentication fails, the CPU puts an error code into the upper bits of the pointer: 1 for the A keys and 2
-// for the B keys, at bit 61 of a code address and at bit 53 of a data address. Its use then faults because the address
-// has more than 47 bits. A signed pointer that is used without authentication faults in the same way.
-static std::string pointerFailure(const Fault& f) {
+// Where an authentication fails, the CPU puts an error code into the upper bits
+// of the pointer: 1 for the A keys and 2 for the B keys, at bit 61 of a code
+// address and at bit 53 of a data address. Its use then faults because the
+// address has more than 47 bits. A signed pointer that is used without
+// authentication faults in the same way.
+static std::string pointerFailure(const Fault &f) {
   const bool code = f.access == 3;
   const uint64_t upper = (code ? f.addr : f.addr & ~(0xffull << 56)) >> 47;
   const uint64_t error = code ? f.addr >> 61 : f.addr >> 53 & 7;
 
-  if (!f.access || !upper) {
+  if (!f.access || !upper)
     return "";
-  }
 
   if (upper == error << (code ? 14 : 6) && (error == 1 || error == 2)) {
-    return fmt("pointer authentication failed: wrong signature (key %c%c) of the pointer to 0x%llx, ", code ? 'I' : 'D',
-               error == 1 ? 'A' : 'B', (unsigned long long)(f.addr & ((1ull << 47) - 1)));
+    return fmt("pointer authentication failed: wrong signature (key %c%c) of "
+               "the pointer to 0x%llx, ",
+               code ? 'I' : 'D', error == 1 ? 'A' : 'B',
+               (unsigned long long)(f.addr & ((1ull << 47) - 1)));
   }
 
   return "signed pointer used without authentication, or not a pointer: ";
 }
 
 #if HAVE_DYNARMIC
-void Machine::threadFault(const Fault& f) {
-  if (sigs.fault(f)) {
+void Machine::threadFault(const Fault &f) {
+  if (sigs.fault(f))
     return;
-  }
 
   const std::string prefix = mem().checksPointers() ? pointerFailure(f) : "";
   throw Fail(f.code, prefix + faultMessage(f) + ", " + where(), f.sig);
@@ -100,25 +104,30 @@ void Machine::threadFault(const Fault& f) {
 #endif
 
 int Machine::execute(uint64_t entry) {
-  const Options& a = args;
+  const Options &a = args;
 
-  // Execution ends only through exit/abort, a fault, the end of the last thread or the time limit.
+  // Execution ends only through exit/abort, a fault, the end of the last thread
+  // or the time limit.
   uint64_t until = ai->reg64 ? ~0ull - 15 : 0xfffffff0ull;
-  const double t0 = startedAt = nowS(), wall = a.timeout > 0 ? t0 + a.timeout : 0;
+  const double t0 = startedAt = nowS(),
+               wall = a.timeout > 0 ? t0 + a.timeout : 0;
   uint64_t used = 0, start = entry;
   bool extend = false;
 
   if (wall) {
-    watchdogAt = wall + 1.0; // the normal checks get a second to end the run first
+    // the normal checks get a second to end the run first
+    watchdogAt = wall + 1.0;
     armWatchdog();
   }
 
   auto limit = [&]() {
-    return Fail(EXIT_TIMEOUT, fmt("time or instruction limit reached after %.1fs, %s", nowS() - t0,
-                                  where().c_str()));
+    return Fail(EXIT_TIMEOUT,
+                fmt("time or instruction limit reached after %.1fs, %s",
+                    nowS() - t0, where().c_str()));
   };
 
-  if (cpu_->realThreads()) { // every guest thread runs on a host thread: nothing to schedule
+  // every guest thread runs on a host thread: nothing to schedule
+  if (cpu_->realThreads()) {
     uint64_t left = 0;
 
     if (wall) {
@@ -130,11 +139,11 @@ int Machine::execute(uint64_t entry) {
     cpu_->runThreads(entry, left); // does not return
   }
 
-  // A backend that can (Unicorn) ends a slice only outside the C library itself. Not with --max-insns or a
-  // debugger (single steps), which have to end the run inside it too.
-  if (!a.maxInsns && !gdb && sched.libcStart() < sched.libcEnd()) {
+  // A backend that can (Unicorn) ends a slice only outside the C library
+  // itself. Not with --max-insns or a debugger (single steps), which have to
+  // end the run inside it too.
+  if (!a.maxInsns && !gdb && sched.libcStart() < sched.libcEnd())
     cpu_->keepRunningIn(sched.libcStart(), sched.libcEnd());
-  }
 
   for (;;) {
     // Single-threaded runs avoid Unicorn's instruction counter. When a slice
@@ -143,17 +152,15 @@ int Machine::execute(uint64_t entry) {
 
     if (sched.multi()) {
       // The native runner reads COUNT as a time slice in microseconds.
-      if (a.native) {
+      if (a.native)
         count = extend ? std::max(a.sliceUs / 10, 50) : a.sliceUs;
-      } else {
+      else
         count = extend ? 200 : (uint64_t)a.slice;
-      }
     }
 
     if (a.maxInsns && !a.native) {
-      if (used >= a.maxInsns) {
+      if (used >= a.maxInsns)
         throw limit();
-      }
 
       count = count ? std::min(count, a.maxInsns - used) : a.maxInsns - used;
     }
@@ -162,16 +169,14 @@ int Machine::execute(uint64_t entry) {
     if (wall) {
       double left = (wall - nowS()) * 1000000;
 
-      if (left <= 0) {
+      if (left <= 0)
         throw limit();
-      }
 
       timeout = (uint64_t)left;
     }
 
-    if (gdb) {
+    if (gdb)
       gdb->beforeRun(start, count, timeout);
-    }
 
     sched.clearFlags();
     extend = false;
@@ -185,9 +190,8 @@ int Machine::execute(uint64_t entry) {
         continue;
       }
 
-      if (mem().checksPointers()) {
+      if (mem().checksPointers())
         f.text = pointerFailure(f) + f.text;
-      }
 
       if (gdb && gdb->fault(f)) { // the debugger discards the signal
         start = reg(R_PC);
@@ -202,46 +206,47 @@ int Machine::execute(uint64_t entry) {
       throw Fail(f.code, faultMessage(f) + ", " + where(), f.sig);
     }
 
-    if (exitStatus >= 0) {
+    if (exitStatus >= 0)
       break;
-    }
 
     sched.makeDeferredCall();
 
-    if (gdb && gdb->afterRun()) { // a stop for the debugger, in the thread that ran
+    // a stop for the debugger, in the thread that ran
+    if (gdb && gdb->afterRun()) {
       start = reg(R_PC);
       continue;
     }
 
-    // A sigreturn and the signals of the thread that ran, before the scheduler may switch to another one.
+    // A sigreturn and the signals of the thread that ran, before the scheduler
+    // may switch to another one.
     bool signal = !sched.inHostCall() && sigs.runLoopPoint(true);
 
-    if (exitStatus >= 0) {
+    if (exitStatus >= 0)
       break;
-    }
 
     used += count;
     uint64_t pc = reg(R_PC); // with the Thumb bit on ARM32
 
-    // A single thread runs until a limit, or until the loader interrupts it for a signal (an interruption can
-    // also come late, after the signal was taken).
-    bool atLimit = (wall && nowS() >= wall) || (a.maxInsns && !a.native && used >= a.maxInsns);
+    // A single thread runs until a limit, or until the loader interrupts it for
+    // a signal (an interruption can also come late, after the signal was
+    // taken).
+    bool atLimit = (wall && nowS() >= wall) ||
+                   (a.maxInsns && !a.native && used >= a.maxInsns);
 
-    if (!sched.afterRun(pc, start, extend) && (exitStatus >= 0 || (!signal && atLimit))) {
+    if (!sched.afterRun(pc, start, extend) &&
+        (exitStatus >= 0 || (!signal && atLimit))) {
       break; // the time or instruction limit of a single thread
     }
 
     sigs.runLoopPoint(false); // the signals of the thread that runs next
     start = reg(R_PC);
 
-    if (exitStatus >= 0) {
+    if (exitStatus >= 0)
       break;
-    }
   }
 
-  if (exitStatus < 0) {
+  if (exitStatus < 0)
     throw limit();
-  }
 
   return exitStatus;
 }

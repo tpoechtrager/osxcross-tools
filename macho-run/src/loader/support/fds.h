@@ -1,45 +1,52 @@
-// The descriptors of the loader and those of the program share the descriptor table of the process. The loader
-// keeps its own at fdBase() and above, which the descriptor limit of the program never reaches, so that for the
-// program they are closed descriptors.
+// The descriptors of the loader and those of the program share the descriptor
+// table of the process. The loader keeps its own at fdBase() and above, which
+// the descriptor limit of the program never reaches, so that for the program
+// they are closed descriptors.
 #pragma once
 #include <vector>
 
-// Reads the descriptor limit, which is the program's, and caps it at fdBase(). Call it before anything else.
+// Reads the descriptor limit, which is the program's, and caps it at fdBase().
+// Call it before anything else.
 void initFds();
-// Lets poll wait for the descriptors of the loader on a macOS host. initFds() calls it; the child of a fork has to.
+// Lets poll wait for the descriptors of the loader on a macOS host. initFds()
+// calls it; the child of a fork has to.
 void allowPoll();
 int fdBase();
 
-// While one of these exists, the loader may open descriptors beyond the limit of the program (ulimit -n 6 must
-// not break the loader).
+// While one of these exists, the loader may open descriptors beyond the limit
+// of the program (ulimit -n 6 must not break the loader).
 struct LoaderFdLimit {
   LoaderFdLimit();
   ~LoaderFdLimit();
-  LoaderFdLimit(const LoaderFdLimit&) = delete;
-  LoaderFdLimit& operator=(const LoaderFdLimit&) = delete;
+  LoaderFdLimit(const LoaderFdLimit &) = delete;
+  LoaderFdLimit &operator=(const LoaderFdLimit &) = delete;
 };
 
-// While one of these exists, every descriptor that the host opens gets a number from fdBase() on: the free ones below
-// are taken. For functions of the host library that keep a descriptor open. No program code may run meanwhile.
+// While one of these exists, every descriptor that the host opens gets a number
+// from fdBase() on: the free ones below are taken. For functions of the host
+// library that keep a descriptor open. No program code may run meanwhile.
 class LowFdsTaken {
 public:
   LowFdsTaken();
   ~LowFdsTaken();
-  LowFdsTaken(const LowFdsTaken&) = delete;
-  LowFdsTaken& operator=(const LowFdsTaken&) = delete;
+  LowFdsTaken(const LowFdsTaken &) = delete;
+  LowFdsTaken &operator=(const LowFdsTaken &) = delete;
 
 private:
   LoaderFdLimit raised;
   std::vector<int> taken;
 };
 
-// FD, which a call without the loader lock has made for the program. Another thread may have had a LoaderFdLimit
-// meanwhile: a descriptor beyond the limit of the program is closed, with -1 and EMFILE. Call it with the lock.
+// FD, which a call without the loader lock has made for the program. Another
+// thread may have had a LoaderFdLimit meanwhile: a descriptor beyond the limit
+// of the program is closed, with -1 and EMFILE. Call it with the lock.
 int programFd(int fd);
 
-// Moves a descriptor of the loader (close-on-exec) to fdBase() or above and returns it. -1 stays -1 and errno.
+// Moves a descriptor of the loader (close-on-exec) to fdBase() or above and
+// returns it. -1 stays -1 and errno.
 int loaderFd(int fd);
 
-// True for a path /dev/fd/N (or /proc/self/fd/N) of a descriptor that the program does not have, one of the
-// loader or a closed one. Darwin gives EBADF for it.
-bool isClosedFdPath(const char* path);
+// True for a path /dev/fd/N (or /proc/self/fd/N) of a descriptor that the
+// program does not have, one of the loader or a closed one. Darwin gives EBADF
+// for it.
+bool isClosedFdPath(const char *path);

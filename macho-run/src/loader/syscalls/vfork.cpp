@@ -1,14 +1,16 @@
-// fork and vfork. The child of a vfork that shares the memory of the parent has its own Syscalls, but the parent has the
-// address ranges that mmap and the like give out: the calls that change them run there (cpu/native/vfork.cpp).
+// fork and vfork. The child of a vfork that shares the memory of the parent has
+// its own Syscalls, but the parent has the address ranges that mmap and the
+// like give out: the calls that change them run there (cpu/native/vfork.cpp).
 #include "core/machine.h"
 #include "host.h"
 #include <cerrno>
 
 #include "../../macho-runtime/include/mrunipc.h"
 
-// MORE children of vfork use the memory of this process. Such a child takes over a change of the mappings at its next
-// system call or fault. Until then it would still reach the old memory at an address that has been unmapped and given out
-// again, so released addresses are not reused in that time.
+// MORE children of vfork use the memory of this process. Such a child takes
+// over a change of the mappings at its next system call or fault. Until then it
+// would still reach the old memory at an address that has been unmapped and
+// given out again, so released addresses are not reused in that time.
 void Syscalls::shareMemory(int more) {
   const bool before = sharing != 0;
   sharing += more;
@@ -31,9 +33,8 @@ void Syscalls::sysFork(bool share) {
     pid = machine.cpu().vforkProcess(hostFork);
     int e = errno;
 
-    if (pid != 0) {
+    if (pid != 0)
       shareMemory(-1);
-    }
 
     errno = e;
   } else {
@@ -52,9 +53,8 @@ void Syscalls::sysFork(bool share) {
     childUserUs = childSystemUs = 0;
     kqueues.forkChild();
 
-    if (machine.gdb) {
+    if (machine.gdb)
       machine.gdb->forked();
-    }
   } else if (pid > 0) {
     childStarted(pid);
   }
@@ -67,39 +67,41 @@ bool Syscalls::parentRuns(uint64_t num) {
   int fd = -1;
 
   switch (num) {
-    case guest::Call::MmapBlock: { // addr, len, prot, flags, fd, offset
-      int64_t b[6];
-      const int64_t anonymous = 0x1000;
+  case guest::Call::MmapBlock: { // addr, len, prot, flags, fd, offset
+    int64_t b[6];
+    const int64_t anonymous = 0x1000;
 
-      if (machine.mem().read(machine.reg(R_A0), b, sizeof b) && !(b[3] & anonymous) && b[4] >= 0 &&
-          (b[4] <= 2 || files.count((int)b[4]))) {
-        fd = (int)b[4];
-      }
-
-      break;
+    if (machine.mem().read(machine.reg(R_A0), b, sizeof b) &&
+        !(b[3] & anonymous) && b[4] >= 0 &&
+        (b[4] <= 2 || files.count((int)b[4]))) {
+      fd = (int)b[4];
     }
 
-    case guest::Call::SysvIpc:
-      if (machine.reg(R_A0) != IPC_MRUN_SHMAT && machine.reg(R_A0) != IPC_MRUN_SHMDT) {
-        return false;
-      }
+    break;
+  }
 
-      break;
-
-    case guest::Call::Mmap:
-    case guest::Call::MmapLow:
-    case guest::Call::Munmap:
-    case guest::Call::Mprotect:
-    case guest::Call::Madvise:
-    case guest::Call::Msync:
-    case guest::Call::Discard:
-    case guest::Call::VmAllocate:
-    case guest::Call::VmDeallocate:
-    case guest::Call::VmRemap:
-      break;
-
-    default:
+  case guest::Call::SysvIpc:
+    if (machine.reg(R_A0) != IPC_MRUN_SHMAT &&
+        machine.reg(R_A0) != IPC_MRUN_SHMDT) {
       return false;
+    }
+
+    break;
+
+  case guest::Call::Mmap:
+  case guest::Call::MmapLow:
+  case guest::Call::Munmap:
+  case guest::Call::Mprotect:
+  case guest::Call::Madvise:
+  case guest::Call::Msync:
+  case guest::Call::Discard:
+  case guest::Call::VmAllocate:
+  case guest::Call::VmDeallocate:
+  case guest::Call::VmRemap:
+    break;
+
+  default:
+    return false;
   }
 
   machine.cpu().parentCall(fd);
@@ -108,11 +110,9 @@ bool Syscalls::parentRuns(uint64_t num) {
 
 void Syscalls::callOfChild(int fd) {
   struct Reset {
-    ~Reset() {
-      file = NoChildFile;
-    }
+    ~Reset() { file = NoChildFile; }
 
-    int& file;
+    int &file;
   } reset = {childFile};
 
   childFile = fd;
@@ -123,43 +123,38 @@ void Syscalls::callOfChild(int fd) {
 std::vector<uint64_t> Syscalls::saveRanges() const {
   std::vector<uint64_t> out = {mapsReady};
 
-  for (const AddrRanges* r : {&lowMap, &highMap}) {
+  for (const AddrRanges *r : {&lowMap, &highMap})
     r->save(out);
-  }
 
   out.push_back(vmPages.size());
   out.insert(out.end(), vmPages.begin(), vmPages.end());
 
-  for (const std::map<uint64_t, uint64_t>* m : {&farMaps, &shmMaps}) {
+  for (const std::map<uint64_t, uint64_t> *m : {&farMaps, &shmMaps}) {
     out.push_back(m->size());
 
-    for (auto& e : *m) {
+    for (auto &e : *m)
       out.insert(out.end(), {e.first, e.second});
-    }
   }
 
   out.push_back(shmIds.size());
 
-  for (auto& e : shmIds) {
+  for (auto &e : shmIds)
     out.insert(out.end(), {e.first, (uint64_t)e.second});
-  }
 
   out.push_back(fileMaps.size());
 
-  for (auto& e : fileMaps) {
+  for (auto &e : fileMaps)
     out.insert(out.end(), {e.first, e.second.end, e.second.writable});
-  }
 
   return out;
 }
 
-void Syscalls::loadRanges(const std::vector<uint64_t>& words) {
-  const uint64_t* w = words.data();
+void Syscalls::loadRanges(const std::vector<uint64_t> &words) {
+  const uint64_t *w = words.data();
   mapsReady = *w++ != 0;
 
-  for (AddrRanges* r : {&lowMap, &highMap}) {
+  for (AddrRanges *r : {&lowMap, &highMap})
     r->load(w);
-  }
 
   vmPages.clear();
   farMaps.clear();
@@ -167,21 +162,16 @@ void Syscalls::loadRanges(const std::vector<uint64_t>& words) {
   shmIds.clear();
   fileMaps.clear();
 
-  for (uint64_t n = *w++; n; n--) {
+  for (uint64_t n = *w++; n; n--)
     vmPages.insert(*w++);
-  }
 
-  for (std::map<uint64_t, uint64_t>* m : {&farMaps, &shmMaps}) {
-    for (uint64_t n = *w++; n; n--, w += 2) {
+  for (std::map<uint64_t, uint64_t> *m : {&farMaps, &shmMaps})
+    for (uint64_t n = *w++; n; n--, w += 2)
       (*m)[w[0]] = w[1];
-    }
-  }
 
-  for (uint64_t n = *w++; n; n--, w += 2) {
+  for (uint64_t n = *w++; n; n--, w += 2)
     shmIds[w[0]] = (int)w[1];
-  }
 
-  for (uint64_t n = *w++; n; n--, w += 3) {
+  for (uint64_t n = *w++; n; n--, w += 3)
     fileMaps[w[0]] = {w[1], w[2] != 0};
-  }
 }

@@ -8,38 +8,40 @@
 
 // uc_version returns (major << 24) | (minor << 16) | (patch << 8) | extra.
 static std::string formatVersion(unsigned v) {
-  return std::to_string(v >> 24) + "." + std::to_string((v >> 16) & 255) + "." + std::to_string((v >> 8) & 255);
+  return std::to_string(v >> 24) + "." + std::to_string((v >> 16) & 255) + "." +
+         std::to_string((v >> 8) & 255);
 }
 
 #if UNICORN_DLOPEN
 
 namespace {
 
-void* openLibrary(std::string& tried) {
-  const char* env = getenv("MACHO_RUN_UNICORN_LIB");
+void *openLibrary(std::string &tried) {
+  const char *env = getenv("MACHO_RUN_UNICORN_LIB");
 
   if (env && *env) {
-    void* h = dlopen(env, RTLD_NOW | RTLD_LOCAL);
+    void *h = dlopen(env, RTLD_NOW | RTLD_LOCAL);
 
     if (!h) {
-      const char* err = dlerror();
+      const char *err = dlerror();
 
-      throw Fail(EXIT_BAD_IMAGE, std::string("cannot load MACHO_RUN_UNICORN_LIB=") + env + ": " + (err ? err : "?"));
+      throw Fail(EXIT_BAD_IMAGE,
+                 std::string("cannot load MACHO_RUN_UNICORN_LIB=") + env +
+                     ": " + (err ? err : "?"));
     }
 
     return h;
   }
 
 #ifdef __APPLE__
-  static const char* const names[] = {"libunicorn.2.dylib", "libunicorn.dylib"};
+  static const char *const names[] = {"libunicorn.2.dylib", "libunicorn.dylib"};
 #else
-  static const char* const names[] = {"libunicorn.so.2", "libunicorn.so"};
+  static const char *const names[] = {"libunicorn.so.2", "libunicorn.so"};
 #endif
 
-  for (const char* n : names) {
-    if (void* h = dlopen(n, RTLD_NOW | RTLD_LOCAL)) {
+  for (const char *n : names) {
+    if (void *h = dlopen(n, RTLD_NOW | RTLD_LOCAL))
       return h;
-    }
 
     tried += std::string(tried.empty() ? "" : ", ") + n;
   }
@@ -47,12 +49,12 @@ void* openLibrary(std::string& tried) {
   return nullptr;
 }
 
-template <class T>
-void sym(void* lib, T& f, const char* name) {
+template <class T> void sym(void *lib, T &f, const char *name) {
   f = reinterpret_cast<T>(dlsym(lib, name));
 
   if (!f) {
-    throw Fail(EXIT_BAD_IMAGE, std::string("libunicorn has no symbol ") + name + " (Unicorn 2.1 or newer is required)");
+    throw Fail(EXIT_BAD_IMAGE, std::string("libunicorn has no symbol ") + name +
+                                   " (Unicorn 2.1 or newer is required)");
   }
 }
 
@@ -60,42 +62,47 @@ void sym(void* lib, T& f, const char* name) {
 
 std::string unicornVersion() {
   std::string tried;
-  void* lib = nullptr;
+  void *lib = nullptr;
 
   try {
     lib = openLibrary(tried);
-  } catch (const Fail&) { // MACHO_RUN_UNICORN_LIB
+  } catch (const Fail &) { // MACHO_RUN_UNICORN_LIB
   }
 
-  auto version = lib ? reinterpret_cast<unsigned (*)(unsigned*, unsigned*)>(dlsym(lib, "uc_version")) : nullptr;
+  auto version = lib ? reinterpret_cast<unsigned (*)(unsigned *, unsigned *)>(
+                           dlsym(lib, "uc_version"))
+                     : nullptr;
 
   return version ? formatVersion(version(nullptr, nullptr)) : "";
 }
 
-const UcApi* loadUnicorn() {
+const UcApi *loadUnicorn() {
   static UcApi api;
   static bool loaded = false;
 
-  if (loaded) {
+  if (loaded)
     return &api;
-  }
 
   std::string tried;
-  void* lib = openLibrary(tried);
+  void *lib = openLibrary(tried);
 
   if (!lib) {
-    throw Fail(EXIT_BAD_IMAGE, "Unicorn mode needs libunicorn (" + tried +
-                                   "), which was not found. Install Unicorn 2.1 or newer, set MACHO_RUN_UNICORN_LIB=<path to "
-                                   "the library>, or use --native for the host architecture");
+    throw Fail(EXIT_BAD_IMAGE,
+               "Unicorn mode needs libunicorn (" + tried +
+                   "), which was not found. Install Unicorn 2.1 or newer, set "
+                   "MACHO_RUN_UNICORN_LIB=<path to "
+                   "the library>, or use --native for the host architecture");
   }
 
   // uc_version returns (major << 24) | (minor << 16) | (patch << 8) | extra.
-  auto version = reinterpret_cast<unsigned (*)(unsigned*, unsigned*)>(dlsym(lib, "uc_version"));
+  auto version = reinterpret_cast<unsigned (*)(unsigned *, unsigned *)>(
+      dlsym(lib, "uc_version"));
   unsigned major = version ? version(nullptr, nullptr) >> 24 : 0;
 
   if (major != UC_API_MAJOR) {
-    throw Fail(EXIT_BAD_IMAGE, "libunicorn has major version " + std::to_string(major) + ", this loader needs " +
-                                   std::to_string(UC_API_MAJOR));
+    throw Fail(EXIT_BAD_IMAGE,
+               "libunicorn has major version " + std::to_string(major) +
+                   ", this loader needs " + std::to_string(UC_API_MAJOR));
   }
 
 #define SYM(n) sym(lib, api.n, "uc_" #n)
@@ -130,12 +137,13 @@ std::string unicornVersion() {
   return formatVersion(uc_version(nullptr, nullptr));
 }
 
-const UcApi* loadUnicorn() {
+const UcApi *loadUnicorn() {
   static const UcApi api = {
-      uc_open,        uc_close,       uc_strerror,    uc_ctl,         uc_reg_read,       uc_reg_write,
-      uc_mem_read,    uc_mem_write,   uc_mem_map,     uc_mem_map_ptr, uc_mem_unmap,      uc_mem_protect,
-      uc_emu_start,   uc_emu_stop,    uc_hook_add,    uc_hook_del,      uc_context_alloc,  uc_context_save,
-      uc_context_restore, uc_context_free};
+      uc_open,          uc_close,        uc_strerror,        uc_ctl,
+      uc_reg_read,      uc_reg_write,    uc_mem_read,        uc_mem_write,
+      uc_mem_map,       uc_mem_map_ptr,  uc_mem_unmap,       uc_mem_protect,
+      uc_emu_start,     uc_emu_stop,     uc_hook_add,        uc_hook_del,
+      uc_context_alloc, uc_context_save, uc_context_restore, uc_context_free};
 
   return &api;
 }

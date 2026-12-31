@@ -15,7 +15,9 @@ enum Call : uint64_t {
   GetPid = 20,
   Kill = 37,
   GetPpid = 39,
-  SigAction = 46, // signals (syscalls/signals.cpp): Darwin's numbers, the arguments of the runtime
+  // signals (syscalls/signals.cpp): Darwin's numbers, the arguments of the
+  // runtime
+  SigAction = 46,
   SigProcMask = 48,
   SigPending = 52,
   SigAltStack = 53,
@@ -62,27 +64,48 @@ enum Call : uint64_t {
   MmapLow = 0x1015,
   Clock = 0x1016,
   HostInfo = 0x1017,
-  Direct = 0x1020, // mrun_direct(function): the helper answers it with real threads, 0 here
+  // mrun_direct(function): the helper answers it with real threads, 0 here
+  Direct = 0x1020,
   TerminalInfo = 0x1018,
   Net = 0x1019,
   Process = 0x1030, // ids, limits, rusage (syscalls/process.cpp)
-  Dyld = 0x1031, // dlopen and friends (macho/dlfcn.cpp, syscalls/dyld.cpp)
-  MmapBlock = 0x1040, // mmap with its six arguments in a block (the sixth is on the stack on 32-bit ARM)
+  // dlopen and friends (macho/dlfcn.cpp, syscalls/dyld.cpp)
+  Dyld = 0x1031,
+  // mmap with its six arguments in a block (the sixth is on the stack on 32-bit
+  // ARM)
+  MmapBlock = 0x1040,
   CacheFlush = 0x1041, // sys_icache_invalidate(addr, len)
-  Discard = 0x1110, // mrun_discard(addr, len): free pages of the heap, they read zeros afterwards
-  SemOpen = 0x1111, // mrun_sem_open(name, oflag, mode, value): POSIX named semaphores (syscalls/semaphores.cpp)
-  Sem = 0x1112,     // mrun_sem(op, number or name)
-  ThreadControl = 0x1190, // suspend, resume and registers of another thread (mach.c: thread_suspend and others)
-  Extras = 0x1160, // extended attributes and pseudo terminals (syscalls/extras.cpp)
-  SysvIpc = 0x1130, // System V semaphores, shared memory and message queues (syscalls/ipc.cpp)
+  // mrun_discard(addr, len): free pages of the heap, they read zeros afterwards
+  Discard = 0x1110,
+  // mrun_sem_open(name, oflag, mode, value): POSIX named semaphores
+  // (syscalls/semaphores.cpp)
+  SemOpen = 0x1111,
+  Sem = 0x1112, // mrun_sem(op, number or name)
+  // suspend, resume and registers of another thread (mach.c: thread_suspend and
+  // others)
+  ThreadControl = 0x1190,
+  // extended attributes and pseudo terminals (syscalls/extras.cpp)
+  Extras = 0x1160,
+  // System V semaphores, shared memory and message queues (syscalls/ipc.cpp)
+  SysvIpc = 0x1130,
   SysInfo = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
-  SigWait = 0x1120, // sigwait(set): a pending signal of SET, 0 for none yet (syscalls/sigwait.cpp)
-  ThreadPointer = 0x1070, // mrun_set_tp(base, slot): i386 and x86_64, the base of %gs of the calling thread
+  // sigwait(set): a pending signal of SET, 0 for none yet
+  // (syscalls/sigwait.cpp)
+  SigWait = 0x1120,
+  // mrun_set_tp(base, slot): i386 and x86_64, the base of %gs of the calling
+  // thread
+  ThreadPointer = 0x1070,
   Kqueue = 0x1150, // kqueue and kevent (syscalls/kqueue.cpp)
-  FutexWaitSig = 0x1100, // mrun_fwait_sig: as FutexWait, and 3 when a signal of the guest ended the wait
-  VmQuery = 0x10a0, // the mappings for mach_vm_region and the address limits of task_info (syscalls/memory.cpp)
-  MachSession = 0x1180, // the directory of the run for Mach IPC between processes (syscalls/mach.cpp)
-  RenameFlags = 0x1200, // mrun_renamex(block): renameatx_np (syscalls/files-rename.cpp)
+  // mrun_fwait_sig: as FutexWait, and 3 when a signal of the guest ended the
+  // wait
+  FutexWaitSig = 0x1100,
+  // the mappings for mach_vm_region and the address limits of task_info
+  // (syscalls/memory.cpp)
+  VmQuery = 0x10a0,
+  // the directory of the run for Mach IPC between processes (syscalls/mach.cpp)
+  MachSession = 0x1180,
+  // mrun_renamex(block): renameatx_np (syscalls/files-rename.cpp)
+  RenameFlags = 0x1200,
 };
 
 } // namespace guest

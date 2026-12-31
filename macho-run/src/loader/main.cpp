@@ -8,14 +8,16 @@
 #endif
 #include "core/machine.h"
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
 #if defined(MACHO_RUN_STATIC) && defined(__GLIBC__)
-  // A static glibc loads the modules of /etc/nsswitch.conf from the system, which need not fit it: getaddrinfo
-  // crashed with the resolve module of systemd. Names that only such modules know (mDNS) are not found.
+  // A static glibc loads the modules of /etc/nsswitch.conf from the system,
+  // which need not fit it: getaddrinfo crashed with the resolve module of
+  // systemd. Names that only such modules know (mDNS) are not found.
   __nss_configure_lookup("hosts", "files dns");
   __nss_configure_lookup("services", "files");
 #endif
-  const bool ignoresSigpipe = signal(SIGPIPE, SIG_IGN) == SIG_IGN; // a write to a closed pipe is an error of the call
+  // a write to a closed pipe is an error of the call
+  const bool ignoresSigpipe = signal(SIGPIPE, SIG_IGN) == SIG_IGN;
   initFds();
 
   Options o = parseOptions(argc, argv);
@@ -26,11 +28,13 @@ int main(int argc, char** argv) {
   std::string self = selfExePath();
 
   // The loader is build/loader/macho-run in the macho-run directory.
-  g_mrun_dir = !self.empty() ? dirnameOf(dirnameOf(dirnameOf(self))) : std::string(".");
+  g_mrun_dir =
+      !self.empty() ? dirnameOf(dirnameOf(dirnameOf(self))) : std::string(".");
   g_rt_dir = g_mrun_dir + "/build/macho-runtime";
 
-  // Not deleted: with real threads other threads of the loader may still use it when this one ends the run.
-  Machine* machine = new Machine(o);
+  // Not deleted: with real threads other threads of the loader may still use it
+  // when this one ends the run.
+  Machine *machine = new Machine(o);
 
   machine->exitWith([machine] { return machine->run(); });
 }

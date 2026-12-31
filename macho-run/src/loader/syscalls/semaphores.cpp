@@ -1,12 +1,14 @@
 // POSIX named semaphores (sem_open and the rest): Call::SemOpen and Call::Sem.
 //
-// A guest semaphore is a named semaphore of the host, so that other guest processes (and their loaders) share it. The
-// host name is "/macho-run-sem." and the Darwin name in hex (a macOS host: a hash of it): Darwin's names are plain
-// strings ("a", "/a" and "/a/b" are three different semaphores) that host names cannot hold. The runtime gets a
-// number that indexes `sems`.
+// A guest semaphore is a named semaphore of the host, so that other guest
+// processes (and their loaders) share it. The host name is "/macho-run-sem."
+// and the Darwin name in hex (a macOS host: a hash of it): Darwin's names are
+// plain strings ("a", "/a" and "/a/b" are three different semaphores) that host
+// names cannot hold. The runtime gets a number that indexes `sems`.
 //
-// The loader waits in slices, so that the program can still end (--timeout); the runtime then calls again (-SemRetry,
-// the value of -MRUN_NET_RETRY). A signal of the guest ends a wait with EINTR.
+// The loader waits in slices, so that the program can still end (--timeout);
+// the runtime then calls again (-SemRetry, the value of -MRUN_NET_RETRY). A
+// signal of the guest ends a wait with EINTR.
 #include "core/machine.h"
 #include "host.h"
 #include <algorithm>
@@ -29,33 +31,33 @@ enum { NoEntry = 2, Exists = 17, TooMany = 24 };
 
 int semError(int e) {
   switch (e) {
-    case ENOENT:
-      return NoEntry;
-    case EEXIST:
-      return Exists;
-    case EACCES:
-    case EPERM:
-      return darwin::PermissionDenied;
-    case EMFILE:
-    case ENFILE:
-      return TooMany;
-    case EAGAIN:
-      return darwin::TryAgain;
-    case ENAMETOOLONG:
-      return darwin::NameTooLong;
-    default:
-      return darwin::InvalidArgument;
+  case ENOENT:
+    return NoEntry;
+  case EEXIST:
+    return Exists;
+  case EACCES:
+  case EPERM:
+    return darwin::PermissionDenied;
+  case EMFILE:
+  case ENFILE:
+    return TooMany;
+  case EAGAIN:
+    return darwin::TryAgain;
+  case ENAMETOOLONG:
+    return darwin::NameTooLong;
+  default:
+    return darwin::InvalidArgument;
   }
 }
 
-std::string hostName(const std::string& name) {
+std::string hostName(const std::string &name) {
 #ifdef __APPLE__
-  // A name of the host has at most 31 characters: a hash (FNV-1a) of the guest's name stands for it.
+  // A name of the host has at most 31 characters: a hash (FNV-1a) of the
+  // guest's name stands for it.
   uint64_t hash = 0xcbf29ce484222325ull;
 
-  for (unsigned char c : name) {
+  for (unsigned char c : name)
     hash = (hash ^ c) * 0x100000001b3ull;
-  }
 
   char host[32];
   snprintf(host, sizeof host, "/macho-run.%016llx", (unsigned long long)hash);
@@ -73,19 +75,21 @@ std::string hostName(const std::string& name) {
 #endif
 }
 
-// glibc keeps named semaphores as files in /dev/shm. A chroot or a container may not have it (sem_open then fails with
-// ENOENT). The loader puts the same files into this directory instead. Empty: the host has named semaphores.
-const std::string& fallbackDir() {
+// glibc keeps named semaphores as files in /dev/shm. A chroot or a container
+// may not have it (sem_open then fails with ENOENT). The loader puts the same
+// files into this directory instead. Empty: the host has named semaphores.
+const std::string &fallbackDir() {
 #ifdef __linux__
   static const std::string dir = [] {
-    const char* tmp = getenv("TMPDIR");
+    const char *tmp = getenv("TMPDIR");
 
     if (access("/dev/shm", W_OK | X_OK) == 0) {
       return std::string();
     }
 
     // /tmp first: processes with another TMPDIR share the semaphores too.
-    return std::string(access("/tmp", W_OK | X_OK) != 0 && tmp && *tmp ? tmp : "/tmp");
+    return std::string(
+        access("/tmp", W_OK | X_OK) != 0 && tmp && *tmp ? tmp : "/tmp");
   }();
 #else
   static const std::string dir;
@@ -94,26 +98,28 @@ const std::string& fallbackDir() {
 }
 
 #ifdef __linux__
-// Creates FILE with a semaphore in it. The file gets its name when it is complete. False: errno.
-bool createSem(const std::string& file, mode_t mode, unsigned value) {
-  // Not mkstemp: open applies the umask to MODE. Reading the umask means changing it, and other threads create files
-  // meanwhile.
+// Creates FILE with a semaphore in it. The file gets its name when it is
+// complete. False: errno.
+bool createSem(const std::string &file, mode_t mode, unsigned value) {
+  // Not mkstemp: open applies the umask to MODE. Reading the umask means
+  // changing it, and other threads create files meanwhile.
   static std::atomic<unsigned> number;
   std::string temp;
   int fd;
 
   do {
-    temp = file + "." + std::to_string(getpid()) + "." + std::to_string(number++);
+    temp =
+        file + "." + std::to_string(getpid()) + "." + std::to_string(number++);
     fd = open(temp.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, mode);
   } while (fd < 0 && errno == EEXIST);
 
   sem_t s;
 
-  if (fd < 0) {
+  if (fd < 0)
     return false;
-  }
 
-  bool ok = sem_init(&s, 1, value) == 0 && write(fd, &s, sizeof s) == (ssize_t)sizeof s &&
+  bool ok = sem_init(&s, 1, value) == 0 &&
+            write(fd, &s, sizeof s) == (ssize_t)sizeof s &&
             link(temp.c_str(), file.c_str()) == 0;
   int e = errno;
   close(fd);
@@ -123,31 +129,33 @@ bool createSem(const std::string& file, mode_t mode, unsigned value) {
 }
 #endif
 
-sem_t* openSem(const std::string& name, int flags, mode_t mode, unsigned value) {
+sem_t *openSem(const std::string &name, int flags, mode_t mode,
+               unsigned value) {
 #ifdef __linux__
   if (!fallbackDir().empty()) {
     const std::string file = fallbackDir() + name;
 
     for (;;) {
-      if ((flags & O_CREAT) && !createSem(file, mode, value) && (errno != EEXIST || (flags & O_EXCL))) {
+      if ((flags & O_CREAT) && !createSem(file, mode, value) &&
+          (errno != EEXIST || (flags & O_EXCL))) {
         return SEM_FAILED;
       }
 
       int fd = open(file.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW);
 
       if (fd < 0) {
-        if (errno == ENOENT && (flags & O_CREAT)) {
+        if (errno == ENOENT && (flags & O_CREAT))
           continue; // unlinked meanwhile
-        }
 
         return SEM_FAILED;
       }
 
       struct stat st;
-      void* p = MAP_FAILED;
+      void *p = MAP_FAILED;
 
       if (fstat(fd, &st) == 0 && st.st_size == (off_t)sizeof(sem_t)) {
-        p = mmap(nullptr, sizeof(sem_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        p = mmap(nullptr, sizeof(sem_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd,
+                 0);
       } else {
         errno = EINVAL;
       }
@@ -155,47 +163,47 @@ sem_t* openSem(const std::string& name, int flags, mode_t mode, unsigned value) 
       int e = errno;
       close(fd);
       errno = e;
-      return p == MAP_FAILED ? SEM_FAILED : (sem_t*)p;
+      return p == MAP_FAILED ? SEM_FAILED : (sem_t *)p;
     }
   }
 #endif
   return sem_open(name.c_str(), flags, mode, value);
 }
 
-int closeSem(sem_t* s) {
+int closeSem(sem_t *s) {
   return fallbackDir().empty() ? sem_close(s) : munmap(s, sizeof *s);
 }
 
-int unlinkSem(const std::string& name) {
-  return fallbackDir().empty() ? sem_unlink(name.c_str()) : unlink((fallbackDir() + name).c_str());
+int unlinkSem(const std::string &name) {
+  return fallbackDir().empty() ? sem_unlink(name.c_str())
+                               : unlink((fallbackDir() + name).c_str());
 }
 
-// sem_timedwait of S until END (CLOCK_REALTIME). macOS has none: it polls, with growing pauses. A signal ends the
-// pause, so the call fails with EINTR as sem_timedwait does.
-int timedWait(sem_t* s, const timespec& end) {
+// sem_timedwait of S until END (CLOCK_REALTIME). macOS has none: it polls, with
+// growing pauses. A signal ends the pause, so the call fails with EINTR as
+// sem_timedwait does.
+int timedWait(sem_t *s, const timespec &end) {
 #ifdef __APPLE__
   for (long pause = 20000;; pause = std::min(2 * pause, 1000000L)) {
-    if (sem_trywait(s) == 0) {
+    if (sem_trywait(s) == 0)
       return 0;
-    }
 
-    if (errno != EAGAIN) {
+    if (errno != EAGAIN)
       return -1;
-    }
 
     timespec now;
     clock_gettime(CLOCK_REALTIME, &now);
 
-    if (now.tv_sec > end.tv_sec || (now.tv_sec == end.tv_sec && now.tv_nsec >= end.tv_nsec)) {
+    if (now.tv_sec > end.tv_sec ||
+        (now.tv_sec == end.tv_sec && now.tv_nsec >= end.tv_nsec)) {
       errno = ETIMEDOUT;
       return -1;
     }
 
     const timespec d = {0, pause};
 
-    if (nanosleep(&d, nullptr) != 0) {
+    if (nanosleep(&d, nullptr) != 0)
       return -1;
-    }
   }
 #else
   return sem_timedwait(s, &end);
@@ -203,7 +211,7 @@ int timedWait(sem_t* s, const timespec& end) {
 }
 
 // The guest's name, or false when it is too long (ENAMETOOLONG) or unreadable.
-bool guestName(Memory& m, uint64_t addr, std::string& name, int& error) {
+bool guestName(Memory &m, uint64_t addr, std::string &name, int &error) {
   name.clear();
 
   for (size_t i = 0; i <= NameMax; i++) {
@@ -214,9 +222,8 @@ bool guestName(Memory& m, uint64_t addr, std::string& name, int& error) {
       return false;
     }
 
-    if (!c) {
+    if (!c)
       return true;
-    }
 
     name += c;
   }
@@ -227,7 +234,8 @@ bool guestName(Memory& m, uint64_t addr, std::string& name, int& error) {
 } // namespace
 
 // sem_open(name, oflag, mode, value): the number of the semaphore, or -errno.
-void Syscalls::sysSemOpen(uint64_t nameAddr, uint64_t oflag, uint64_t mode, uint64_t value) {
+void Syscalls::sysSemOpen(uint64_t nameAddr, uint64_t oflag, uint64_t mode,
+                          uint64_t value) {
   std::string name;
   int error = 0;
 
@@ -236,14 +244,16 @@ void Syscalls::sysSemOpen(uint64_t nameAddr, uint64_t oflag, uint64_t mode, uint
     return;
   }
 
-  int flags = (oflag & darwin::Create ? O_CREAT : 0) | (oflag & darwin::Exclusive ? O_EXCL : 0);
+  int flags = (oflag & darwin::Create ? O_CREAT : 0) |
+              (oflag & darwin::Exclusive ? O_EXCL : 0);
 
   if ((flags & O_CREAT) && (uint32_t)value > ValueMax) {
     machine.setRet(-darwin::InvalidArgument);
     return;
   }
 
-  sem_t* s = openSem(hostName(name), flags, (mode_t)(mode & 07777), (unsigned)value);
+  sem_t *s =
+      openSem(hostName(name), flags, (mode_t)(mode & 07777), (unsigned)value);
 
   if (s == SEM_FAILED) {
     machine.setRet(-semError(errno));
@@ -252,29 +262,27 @@ void Syscalls::sysSemOpen(uint64_t nameAddr, uint64_t oflag, uint64_t mode, uint
 
   size_t i = 0;
 
-  while (i < sems.size() && sems[i]) {
+  while (i < sems.size() && sems[i])
     i++;
-  }
 
-  if (i == sems.size()) {
+  if (i == sems.size())
     sems.push_back(nullptr);
-  }
 
   sems[i] = s;
   machine.setRet(i);
 }
 
-// The other calls: OP on the semaphore number ARG (sem_unlink: ARG is the name).
+// The other calls: OP on the semaphore number ARG (sem_unlink: ARG is the
+// name).
 void Syscalls::sysSem(uint64_t op, uint64_t arg) {
   if (op == Unlink) {
     std::string name;
     int error = 0;
 
-    if (!guestName(machine.mem(), arg, name, error)) {
+    if (!guestName(machine.mem(), arg, name, error))
       machine.setRet(-error);
-    } else {
+    else
       machine.setRet(unlinkSem(hostName(name)) == 0 ? 0 : -semError(errno));
-    }
 
     return;
   }
@@ -284,62 +292,63 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
     return;
   }
 
-  sem_t* s = (sem_t*)sems[arg];
+  sem_t *s = (sem_t *)sems[arg];
   int r;
 
   switch (op) {
-    case Close:
-      closeSem(s);
-      sems[arg] = nullptr;
+  case Close:
+    closeSem(s);
+    sems[arg] = nullptr;
+    machine.setRet(0);
+    return;
+
+  case Post:
+    machine.setRet(sem_post(s) == 0 ? 0 : -semError(errno));
+    return;
+
+  case TryWait:
+    machine.setRet(sem_trywait(s) == 0 ? 0 : -semError(errno));
+    return;
+
+  case Wait:
+    while ((r = sem_trywait(s)) != 0 && errno == EINTR) {
+    }
+
+    if (r == 0) {
       machine.setRet(0);
       return;
+    }
 
-    case Post:
-      machine.setRet(sem_post(s) == 0 ? 0 : -semError(errno));
-      return;
+    beforeWait();
 
-    case TryWait:
-      machine.setRet(sem_trywait(s) == 0 ? 0 : -semError(errno));
-      return;
+    {
+      timespec t;
+      clock_gettime(CLOCK_REALTIME, &t);
+      t.tv_nsec += 100000000;
 
-    case Wait:
-      while ((r = sem_trywait(s)) != 0 && errno == EINTR) {
+      if (t.tv_nsec >= 1000000000) {
+        t.tv_sec++;
+        t.tv_nsec -= 1000000000;
       }
 
-      if (r == 0) {
-        machine.setRet(0);
+      // Darwin's sem_wait fails with EINTR after a handler, also one with
+      // SA_RESTART.
+      if (int64_t g =
+              machine.blockingCall(false, r, [&] { return timedWait(s, t); })) {
+        machine.setRet(g);
         return;
       }
 
-      beforeWait();
+      if (r == 0)
+        machine.setRet(0);
+      else
+        machine.setRet(-SemRetry);
+    }
 
-      {
-        timespec t;
-        clock_gettime(CLOCK_REALTIME, &t);
-        t.tv_nsec += 100000000;
+    return;
 
-        if (t.tv_nsec >= 1000000000) {
-          t.tv_sec++;
-          t.tv_nsec -= 1000000000;
-        }
-
-        // Darwin's sem_wait fails with EINTR after a handler, also one with SA_RESTART.
-        if (int64_t g = machine.blockingCall(false, r, [&] { return timedWait(s, t); })) {
-          machine.setRet(g);
-          return;
-        }
-
-        if (r == 0) {
-          machine.setRet(0);
-        } else {
-          machine.setRet(-SemRetry);
-        }
-      }
-
-      return;
-
-    default:
-      machine.setRet(-darwin::InvalidArgument);
-      return;
+  default:
+    machine.setRet(-darwin::InvalidArgument);
+    return;
   }
 }

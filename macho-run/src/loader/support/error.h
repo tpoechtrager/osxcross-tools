@@ -2,7 +2,8 @@
 #include <stdexcept>
 #include <string>
 
-// Reserved exit codes. A program that exits with one of these itself cannot be told apart.
+// Reserved exit codes. A program that exits with one of these itself cannot be
+// told apart.
 enum ExitCode {
   EXIT_UNDEFINED = 111,
   EXIT_READ_FAULT = 112,
@@ -19,20 +20,26 @@ enum ExitCode {
   EXIT_ABORT = 134
 };
 
-// A failure of the program or of the loader: main() prints "macho-run: <message>" and exits with
-// CODE.
+// A failure of the program or of the loader: main() prints "macho-run:
+// <message>" and exits with CODE.
 struct Fail : std::runtime_error {
   int code;
-  int sig; // the Darwin signal of a CPU fault, 0 when the code alone tells it (Machine::exitWith)
-  std::string details; // more lines for the terminal, each with its newline; dlerror() has only what()
+  // the Darwin signal of a CPU fault, 0 when the code alone tells it
+  // (Machine::exitWith)
+  int sig;
+  // more lines for the terminal, each with its newline; dlerror() has only
+  // what()
+  std::string details;
 
-  Fail(int c, const std::string& m, int s = 0) : std::runtime_error(m), code(c), sig(s) {}
+  Fail(int c, const std::string &m, int s = 0)
+      : std::runtime_error(m), code(c), sig(s) {}
 };
 
-// An address of the program that it cannot read or write (Memory::mustRead and mustWrite). A file or socket call fails
-// with EFAULT; elsewhere it ends the program as any other Fail.
+// An address of the program that it cannot read or write (Memory::mustRead and
+// mustWrite). A file or socket call fails with EFAULT; elsewhere it ends the
+// program as any other Fail.
 struct ProgramAddressFault : Fail {
   using Fail::Fail;
 };
 
-std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
+std::string fmt(const char *f, ...) __attribute__((format(printf, 1, 2)));

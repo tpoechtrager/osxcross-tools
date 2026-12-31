@@ -1,0 +1,6 @@
+# Format of src/loader and src/native-runner: that of the other tools. The
+# order of the includes stays, some headers of the systems depend on it.
+BasedOnStyle: LLVM
+ColumnLimit: 80
+SortIncludes: Never
+RemoveBracesLLVM: true

@@ -12,7 +12,7 @@
 
 namespace native {
 int waitReadable(int fd, int ms); // as poll; MS < 0: no time limit
-bool waitProcess(int pidfd); // until it has ended; false: it cannot wait
+bool waitProcess(int pidfd);      // until it has ended; false: it cannot wait
 
 // The address range of the helper (native-runner/build.sh).
 struct Area {
@@ -25,14 +25,17 @@ struct Slots { // slots of the register block per role
   int pc, lr, sp, fp, num, a[6], ret;
 };
 
-// Each operation occupies four words in the message read by native-runner/helper.c.
+// Each operation occupies four words in the message read by
+// native-runner/helper.c.
 // MapShared and MapPrivate also consume one descriptor in the ancillary data.
-// CtxSave and CtxRestore (address = slot) and SetSlice (address = microseconds) take no descriptor.
-// With real threads: Spawn (address = pc, size = sp) takes the descriptor
-// of the new thread's channel, SpawnArgs follows it (address and size = the two arguments, prot = the number of its
-// record in the shared table), RealThreads (address = size of a guest word, with the descriptor of the shared table)
-// switches the helper to this mode. Addr32 (arm64_32): the program takes 32-bit
-// addresses, and the helper continues a branch to an address above 4 GB at its lower half.
+// CtxSave and CtxRestore (address = slot) and SetSlice (address = microseconds)
+// take no descriptor. With real threads: Spawn (address = pc, size = sp) takes
+// the descriptor of the new thread's channel, SpawnArgs follows it (address and
+// size = the two arguments, prot = the number of its record in the shared
+// table), RealThreads (address = size of a guest word, with the descriptor of
+// the shared table) switches the helper to this mode. Addr32 (arm64_32): the
+// program takes 32-bit addresses, and the helper continues a branch to an
+// address above 4 GB at its lower half.
 enum MappingOp : uint64_t {
   MapShared = 0,
   Protect = 1,
@@ -46,22 +49,35 @@ enum MappingOp : uint64_t {
   RealThreads = 9,
   SetName = 10, // address, size, prot hold the 24 bytes of the name
   Addr32 = 11,
-  MapShm = 12, // address, size, prot | the segment id in the bits above: shmat
+  // address, size, prot | the segment id in the bits above: shmat
+  MapShm = 12,
   ForkLife = 13, // the descriptor of the lifeline for the next Fork
-  Fork = 14,     // the descriptor of the channel for the child; the helper answers with TrapForked
+  // the descriptor of the channel for the child; the helper answers with
+  // TrapForked
+  Fork = 14,
   SetGroup = 15, // address: the process group, 0 for a new session
-  PtrauthOff = 16, // arm64e: switch the keys of the thread off (new threads inherit that); ends the helper if it cannot
-  PatchText = 17, // address, size: text in which the helper may replace instructions; prot: the area for its stubs,
-                  // with the size of the area in units of 64 KB in the low 12 bits
+  // arm64e: switch the keys of the thread off (new threads inherit that); ends
+  // the helper if it cannot
+  PtrauthOff = 16,
+  // address, size: text in which the helper may replace instructions; prot: the
+  // area for its stubs, with the size of the area in units of 64 KB in the low
+  // 12 bits
+  PatchText = 17,
   InsnCounts = 18, // the descriptor of the memory for InsnCounters
-  FileAgain = 19, // address, size: pages of the shared file mapping that has the page before them (see showFileAgain)
-  Confirm = 20    // the helper answers with TrapApplied: all operations up to this one are applied
+  // address, size: pages of the shared file mapping that has the page before
+  // them (see showFileAgain)
+  FileAgain = 19,
+  // the helper answers with TrapApplied: all operations up to this one are
+  // applied
+  Confirm = 20
 };
 
 // The kind of a message of the helper after the register block.
-// TrapFault: a fault of the program; the message then also holds the Linux signal, its si_code and si_addr.
-// TrapStop: the thread has finished a futex wait of its own and must not go on (Shared::stop).
-// TrapForked: the answer to Fork, with the pid of the child or a negative errno in the place of the signal.
+// TrapFault: a fault of the program; the message then also holds the Linux
+// signal, its si_code and si_addr. TrapStop: the thread has finished a futex
+// wait of its own and must not go on (Shared::stop). TrapForked: the answer to
+// Fork, with the pid of the child or a negative errno in the place of the
+// signal.
 enum TrapKind : uint64_t {
   TrapSyscall = 0,
   TrapSliceEnd = 1,
@@ -72,18 +88,23 @@ enum TrapKind : uint64_t {
   TrapApplied = 6 // the answer to Confirm
 };
 
-// The record of a thread in the memory shared with the helper (struct shared in native-runner/helper.c); the register
-// block of the thread follows it.
+// The record of a thread in the memory shared with the helper (struct shared in
+// native-runner/helper.c); the register block of the thread follows it.
 struct Shared {
-  uint32_t stop;    // the thread has to ask the loader after a futex wait
-  uint32_t waiting; // the thread is in a futex wait, and the block holds its registers
-  uint32_t tid;     // the thread in the host, 0 until it runs
-  uint32_t held;    // the thread leaves SIGALRM alone inside the C library while this is the number of the last signal
-  uint32_t mask;    // the signal mask of the program, which setjmp and longjmp read
+  uint32_t stop; // the thread has to ask the loader after a futex wait
+  // the thread is in a futex wait, and the block holds its registers
+  uint32_t waiting;
+  uint32_t tid; // the thread in the host, 0 until it runs
+  // the thread leaves SIGALRM alone inside the C library while this is the
+  // number of the last signal
+  uint32_t held;
+  // the signal mask of the program, which setjmp and longjmp read
+  uint32_t mask;
   uint32_t unused;
 };
 
-// Parts of the record for a call without SIGSYS and the socket, see native-runner/direct-call.h.
+// Parts of the record for a call without SIGSYS and the socket, see
+// native-runner/direct-call.h.
 struct DirectAsk {
   uint32_t listening, unused;
   uint64_t regs[18];
@@ -101,14 +122,19 @@ struct InsnCounters {
   uint64_t retried, rewound, finished, faulted, noStub;
 };
 
-enum { SharedCount = 8192, SharedSize = 512 }; // NSHARED and SHARED_SIZE of the helper
+enum {
+  SharedCount = 8192,
+  SharedSize = 512
+}; // NSHARED and SHARED_SIZE of the helper
 
-// With real threads every guest thread has a thread of the helper, a channel to it (a socket) and a thread of the
-// loader that serves the channel. The loader state is protected by one lock, which a thread holds while it
-// handles a call and releases while it waits for the helper or in a call that blocks.
+// With real threads every guest thread has a thread of the helper, a channel to
+// it (a socket) and a thread of the loader that serves the channel. The loader
+// state is protected by one lock, which a thread holds while it handles a call
+// and releases while it waits for the helper or in a call that blocks.
 class NativeCpu : public Cpu {
 public:
-  NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHandler* h, bool real);
+  NativeCpu(ArchKind arch, const std::vector<std::string> &argv, CpuHandler *h,
+            bool real);
 
   ~NativeCpu() override;
 
@@ -122,22 +148,27 @@ public:
 
   bool unmap(uint64_t addr, uint64_t size) override;
 
-  // A segment from a file: the helper maps the pages of the file privately, and so does this
-  // process (the host block); a page that is written becomes a memfd page in both (promote). The
-  // rest of the range is a memfd.
-  bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off,
-               uint64_t filesize, bool guest_writes) override;
+  // A segment from a file: the helper maps the pages of the file privately, and
+  // so does this process (the host block); a page that is written becomes a
+  // memfd page in both (promote). The rest of the range is a memfd.
+  bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
+               uint64_t off, uint64_t filesize, bool guest_writes) override;
 
-  bool mapCopy(uint64_t addr, uint64_t size, int prot, const uint8_t* init, size_t n) override {
+  bool mapCopy(uint64_t addr, uint64_t size, int prot, const uint8_t *init,
+               size_t n) override {
     return mapInit(addr, size, prot, init, n, false, false);
   }
 
-  bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override;
+  bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid,
+              uint64_t shmbytes, bool readOnly) override;
 
-  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, bool writable) override;
+  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off,
+                   bool writable) override;
 
-  // The helper maps the file without write access. At the first write the loader copies some pages to the memfd.
-  bool mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off) override;
+  // The helper maps the file without write access. At the first write the
+  // loader copies some pages to the memfd.
+  bool mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd,
+                      uint64_t off) override;
 
   void keepContents(uint64_t addr, uint64_t size) override {
     promoteLazy(addr, size);
@@ -146,26 +177,29 @@ public:
   bool covered(uint64_t addr, uint64_t size) const override;
   bool writable(uint64_t addr, uint64_t size) const override;
 
-  uint8_t* hostPtr(uint64_t addr, size_t n, bool write) override;
-  bool mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen, bool shared = false,
-               bool populate = true);
+  uint8_t *hostPtr(uint64_t addr, size_t n, bool write) override;
+  bool mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t *init,
+               uint64_t initlen, bool shared = false, bool populate = true);
   bool discard(uint64_t addr, uint64_t size) override;
 
   uint64_t lowestAddress() const override;
 
   uint64_t highestAddress() const override;
 
-  bool read(uint64_t addr, void* buf, size_t n) override;
+  bool read(uint64_t addr, void *buf, size_t n) override;
 
-  bool write(uint64_t addr, const void* buf, size_t n) override;
-  bool store(uint64_t addr, const void* buf, size_t n) override;
-  bool writeMapped(uint64_t addr, const void* buf, size_t n); // the range is covered
+  bool write(uint64_t addr, const void *buf, size_t n) override;
+  bool store(uint64_t addr, const void *buf, size_t n) override;
+  // the range is covered
+  bool writeMapped(uint64_t addr, const void *buf, size_t n);
 
-  bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) override;
+  bool region(uint64_t addr, uint64_t *start, uint64_t *end,
+              int *prot) override;
   bool vacate(uint64_t start, uint64_t end) override;
 
   uint64_t stubSize(uint64_t textSize) const override;
-  void patchText(uint64_t addr, uint64_t size, uint64_t stubs, uint64_t stubSize) override;
+  void patchText(uint64_t addr, uint64_t size, uint64_t stubs,
+                 uint64_t stubSize) override;
   void printCounters() override;
 
 protected:
@@ -185,7 +219,8 @@ public:
     ops.push_back({PtrauthOff, 0, 0, 0, -1, false, nullptr, false});
   }
 
-  void initState() override {} // the host CPU starts the program with FP and SIMD enabled
+  // the host CPU starts the program with FP and SIMD enabled
+  void initState() override {}
 
   void stop() override;
 
@@ -195,19 +230,13 @@ public:
 
   std::vector<uint64_t> threadState() override;
 
-  void setThreadState(const std::vector<uint64_t>& v) override;
+  void setThreadState(const std::vector<uint64_t> &v) override;
 
-  bool realThreads() const override {
-    return real;
-  }
+  bool realThreads() const override { return real; }
 
-  bool threadsRun() const override {
-    return real && live > 1;
-  }
+  bool threadsRun() const override { return real && live > 1; }
 
-  int hostPid() const override {
-    return pid > 0 ? (int)pid : 0;
-  }
+  int hostPid() const override { return pid > 0 ? (int)pid : 0; }
 
   void library(uint64_t start, uint64_t size) override {
     libStart = start;
@@ -220,7 +249,8 @@ public:
 
   [[noreturn]] void runThreads(uint64_t start, uint64_t timeout_us) override;
 
-  int spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, uint64_t id) override;
+  int spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
+                  uint64_t id) override;
 
   uint64_t threadId() const override;
 
@@ -228,34 +258,32 @@ public:
 
   int resumeThread(uint64_t id) override;
 
-  int accessThread(uint64_t id, std::vector<uint64_t>& state, bool write) override;
+  int accessThread(uint64_t id, std::vector<uint64_t> &state,
+                   bool write) override;
 
   void hostWait(bool begin) override;
   void watchProgram() override;
 
   void shutdown() override;
 
-  pid_t forkProcess(const std::function<pid_t()>& hostFork) override {
+  pid_t forkProcess(const std::function<pid_t()> &hostFork) override {
     return copyProcess(hostFork, nullptr);
   }
 
   // vfork.cpp
   bool canVfork() const override;
-  pid_t vforkProcess(const std::function<pid_t()>& hostFork) override;
-  void takeHelperTimes(uint64_t& user, uint64_t& system) override;
+  pid_t vforkProcess(const std::function<pid_t()> &hostFork) override;
+  void takeHelperTimes(uint64_t &user, uint64_t &system) override;
 
-  bool isVforkChild() const override {
-    return parent.count != nullptr;
-  }
+  bool isVforkChild() const override { return parent.count != nullptr; }
 
   void parentCall(int fd) override;
 
   void forkLock(bool on) override {
-    if (on) {
+    if (on)
       tidMu.lock();
-    } else {
+    else
       tidMu.unlock();
-    }
   }
 
   void signalHelper(int sig) override;
@@ -264,12 +292,15 @@ public:
     ops.push_back({SetGroup, (uint64_t)pgid, 0, 0, -1, false, nullptr});
   }
 
-  // COUNT is the time slice in microseconds for the threads (0: no preemption); run() returns
-  // when it ends, like Unicorn when it has executed COUNT instructions.
-  bool run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t count, Fault&) override;
+  // COUNT is the time slice in microseconds for the threads (0: no preemption);
+  // run() returns when it ends, like Unicorn when it has executed COUNT
+  // instructions.
+  bool run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t count,
+           Fault &) override;
 
-  // A thread's context: the register block (here) and the rest of the registers, the flags and
-  // the FP and SIMD registers, which the helper keeps in a slot.
+  // A thread's context: the register block (here) and the rest of the
+  // registers, the flags and the FP and SIMD registers, which the helper keeps
+  // in a slot.
   Context contextSave() override;
 
   void contextRestore(Context c) override;
@@ -278,7 +309,8 @@ public:
 
 private:
 #ifdef __linux__
-  std::unique_ptr<RunnerAffinity> affinity; // not with real threads: they must run on several CPUs
+  // not with real threads: they must run on several CPUs
+  std::unique_ptr<RunnerAffinity> affinity;
 #endif
 
   // A memfd with memory of the program.
@@ -287,12 +319,12 @@ private:
     uint64_t size = 0, used = 0;
 
     Backing() = default;
-    Backing(const Backing&) = delete;
+    Backing(const Backing &) = delete;
     ~Backing();
   };
 
-  // While one exists, the limit for the size of files (ulimit -f), which the loader has from the program, does not
-  // apply to the memfds.
+  // While one exists, the limit for the size of files (ulimit -f), which the
+  // loader has from the program, does not apply to the memfds.
   struct FileSizeLimit {
     rlimit old = {RLIM_INFINITY, RLIM_INFINITY};
     bool changed = false;
@@ -304,27 +336,40 @@ private:
   struct Region {
     uint64_t start = 0, end = 0;
     int prot = 0;
-    bool file = false;        // a shared mapping of a file (mapHostFile): never MADV_REMOVE, it would cut the file
-    bool readOnly = false;    // a file that is not open for writing: LOCAL cannot be written
-    bool lazy = false;        // LOCAL is the file (mapPrivateFile), and the range at OFF of MEM is not used yet
-    bool shared = false;      // MAP_SHARED | MAP_ANON: other processes may have it after a fork (MEM is its own)
-    uint8_t* local = nullptr; // address of the first page in this process, null while reserved
-    std::shared_ptr<Backing> mem; // the memfd, null for a file, a segment of shmat or while reserved
-    uint64_t off = 0;             // the offset of the start in MEM
+    // a shared mapping of a file (mapHostFile): never MADV_REMOVE, it would cut
+    // the file
+    bool file = false;
+    // a file that is not open for writing: LOCAL cannot be written
+    bool readOnly = false;
+    // LOCAL is the file (mapPrivateFile), and the range at OFF of MEM is not
+    // used yet
+    bool lazy = false;
+    // MAP_SHARED | MAP_ANON: other processes may have it after a fork (MEM is
+    // its own)
+    bool shared = false;
+    // address of the first page in this process, null while reserved
+    uint8_t *local = nullptr;
+    // the memfd, null for a file, a segment of shmat or while reserved
+    std::shared_ptr<Backing> mem;
+    uint64_t off = 0; // the offset of the start in MEM
   };
 
   static const uint64_t ArenaSize = 1ull << 40;
-  // Where allocate() takes the memory of new mappings from, in turns. The kernel locks a memfd for every page that
-  // is written the first time, so threads that write to mappings of one memfd wait for each other.
+  // Where allocate() takes the memory of new mappings from, in turns. The
+  // kernel locks a memfd for every page that is written the first time, so
+  // threads that write to mappings of one memfd wait for each other.
   static const unsigned MaxArenas = 16;
   std::vector<std::shared_ptr<Backing>> arenas;
   unsigned nextArena = 0;
   unsigned arenaCount() const;
   static std::shared_ptr<Backing> newBacking(uint64_t size, uint64_t wanted);
   static uint64_t hugeGap(uint64_t addr, uint64_t size, uint64_t off);
-  bool allocate(uint64_t addr, uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off);
-  // A mapping without access from this size on is reserved: only the helper has it, until something needs its memory
-  // (commit). ThreadSanitizer blocks 75 TB in this way, for which this process has no room beside 41 TB of shadow memory.
+  bool allocate(uint64_t addr, uint64_t size, std::shared_ptr<Backing> &mem,
+                uint64_t &off);
+  // A mapping without access from this size on is reserved: only the helper has
+  // it, until something needs its memory (commit). ThreadSanitizer blocks 75 TB
+  // in this way, for which this process has no room beside 41 TB of shadow
+  // memory.
   static const uint64_t ReserveSize = 1ull << 40;
 
   static bool reserves(uint64_t size, int prot, bool shared) {
@@ -335,22 +380,23 @@ private:
   bool commit(uint64_t addr, uint64_t size);
   bool vacant(uint64_t addr, uint64_t size) const;
 
-  // The helper can have two more mappings. An estimate: it has about one for each region, and some of its own.
+  // The helper can have two more mappings. An estimate: it has about one for
+  // each region, and some of its own.
   bool hasRoom() const {
     return regions.size() < 1000 || regions.size() + 500 < hostMappings();
   }
 
   // A region starts before ADDR and goes on behind it.
   bool splits(uint64_t addr) const {
-    const Region* r = find(addr);
+    const Region *r = find(addr);
     return r && r->start < addr;
   }
 
-  bool mapLocal(const Region& r);
-  void pushMap(const Region& r);
+  bool mapLocal(const Region &r);
+  void pushMap(const Region &r);
 
-  bool mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes, bool writable,
-                 bool shm);
+  bool mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off,
+                 uint64_t filebytes, bool writable, bool shm);
 
   struct Op {
     MappingOp kind;
@@ -361,86 +407,100 @@ private:
     bool shared;                  // Region::shared
   };
 
-  CpuHandler* handler;
-  bool x86;  // x86_64
+  CpuHandler *handler;
+  bool x86; // x86_64
   bool i386;
-  const Slots* slots;
-  const char* helper;
+  const Slots *slots;
+  const char *helper;
   Area area;
 
   uint64_t wmask;
-  int guestWord; // bytes of a pointer of the program: 4 for arm64_32, although its registers have 8
+  // bytes of a pointer of the program: 4 for arm64_32, although its registers
+  // have 8
+  int guestWord;
 
-  // The channel of a thread of the program: the socket to its thread of the helper and its registers.
+  // The channel of a thread of the program: the socket to its thread of the
+  // helper and its registers.
   struct Chan {
     int sock = -1;
     std::vector<uint64_t> regs;
-    uint64_t id = 1;       // the number of the guest thread
-    bool direct = false;   // the call that the loader works on came without the socket
+    uint64_t id = 1; // the number of the guest thread
+    // the call that the loader works on came without the socket
+    bool direct = false;
     std::vector<uint64_t> asked; // its registers
-    bool started = false;  // the helper thread has sent a message
-    uint64_t fault[4] = {}; // TrapFault: Linux signal, si_code, si_addr, access (as Fault::access)
-    uint64_t fixed[2] = {}; // pc and address of the last fault that fixFault has handled, and how often in a row
+    bool started = false;        // the helper thread has sent a message
+    // TrapFault: Linux signal, si_code, si_addr, access (as Fault::access)
+    uint64_t fault[4] = {};
+    // pc and address of the last fault that fixFault has handled, and how often
+    // in a row
+    uint64_t fixed[2] = {};
     int fixes = 0;
 
     // thread_suspend. All of it belongs to the lock of the loader.
-    int suspended = 0;             // calls of thread_suspend without a thread_resume
-    int inspected = 0;             // accessThread calls that hold the thread for a moment
-    bool running = false;          // the loader has answered the thread: it runs, or waits in the helper
-    int waits = 0;                 // threads in waitStopped for this one
-    bool done = false;             // the thread has ended
-    bool served = false;           // and so has the thread of the loader that served it
-    std::vector<uint64_t> newState; // registers of thread_set_state that the thread takes when it goes on
-    int record = 0;                // its number in the shared table
-    std::condition_variable cv;    // the thread stopped, ended or may go on
 
-    bool held() const {
-      return suspended || inspected;
-    }
+    // calls of thread_suspend without a thread_resume
+    int suspended = 0;
+    // accessThread calls that hold the thread for a moment
+    int inspected = 0;
+    // the loader has answered the thread: it runs, or waits in the helper
+    bool running = false;
+    int waits = 0;     // threads in waitStopped for this one
+    bool done = false; // the thread has ended
+    // and so has the thread of the loader that served it
+    bool served = false;
+    // registers of thread_set_state that the thread takes when it goes on
+    std::vector<uint64_t> newState;
+    int record = 0;             // its number in the shared table
+    std::condition_variable cv; // the thread stopped, ended or may go on
+
+    bool held() const { return suspended || inspected; }
   };
 
   // The threads that have not ended, by the number of the guest thread.
-  std::map<uint64_t, Chan*> chans;
-  uint8_t* shared = nullptr;     // SharedCount records of SharedSize bytes
+  std::map<uint64_t, Chan *> chans;
+  uint8_t *shared = nullptr; // SharedCount records of SharedSize bytes
   std::vector<int> freeRecords;
-  int usedRecords = 1;           // records that were given out at least once; 0 is that of the first thread
+  // records that were given out at least once; 0 is that of the first thread
+  int usedRecords = 1;
 
-  uint32_t* lastSignal() const {
-    return reinterpret_cast<uint32_t*>(shared + SharedSize) - 1;
+  uint32_t *lastSignal() const {
+    return reinterpret_cast<uint32_t *>(shared + SharedSize) - 1;
   }
 
-  // The process id of the program, which getpid reads. Every process has a table of its own, the child of vfork too.
+  // The process id of the program, which getpid reads. Every process has a
+  // table of its own, the child of vfork too.
   void setProgramPid() {
-    reinterpret_cast<int32_t*>(shared + SharedSize)[-2] = getpid();
+    reinterpret_cast<int32_t *>(shared + SharedSize)[-2] = getpid();
   }
 
-  Shared* record(int number) const {
-    return reinterpret_cast<Shared*>(shared + (size_t)number * SharedSize);
+  Shared *record(int number) const {
+    return reinterpret_cast<Shared *>(shared + (size_t)number * SharedSize);
   }
 
-  DirectAsk* directAsk(const Chan& c) const {
-    return reinterpret_cast<DirectAsk*>(reinterpret_cast<uint8_t*>(record(c)) + DIRECT_LISTENING);
+  DirectAsk *directAsk(const Chan &c) const {
+    return reinterpret_cast<DirectAsk *>(
+        reinterpret_cast<uint8_t *>(record(c)) + DIRECT_LISTENING);
   }
 
-  DirectAnswer* directAnswer(const Chan& c) const {
-    return reinterpret_cast<DirectAnswer*>(reinterpret_cast<uint8_t*>(record(c)) + DIRECT_ANSWER);
+  DirectAnswer *directAnswer(const Chan &c) const {
+    return reinterpret_cast<DirectAnswer *>(
+        reinterpret_cast<uint8_t *>(record(c)) + DIRECT_ANSWER);
   }
 
-  Shared* record(const Chan& c) const {
-    return record(c.record);
-  }
+  Shared *record(const Chan &c) const { return record(c.record); }
 
-  Chan* findThread(uint64_t id);
-  void setStop(Chan& c);
-  bool waitStopped(Chan& c);
+  Chan *findThread(uint64_t id);
+  void setStop(Chan &c);
+  bool waitStopped(Chan &c);
   void dropEnded();
-  void takeLock(std::unique_lock<std::mutex>& l);
-  void park(Chan& c, std::unique_lock<std::mutex>& l);
-  void threadEnded(Chan& c);
+  void takeLock(std::unique_lock<std::mutex> &l);
+  void park(Chan &c, std::unique_lock<std::mutex> &l);
+  void threadEnded(Chan &c);
   void wakeAll();
 
-  // For kick and kickThread, which run without the lock of the loader: the records of the guest threads by their
-  // numbers, and the writes of pid and pidFd.
+  // For kick and kickThread, which run without the lock of the loader: the
+  // records of the guest threads by their numbers, and the writes of pid and
+  // pidFd.
   std::mutex tidMu;
   std::map<uint64_t, int> records;
   void setRecord(uint64_t id, int number);
@@ -448,51 +508,54 @@ private:
   void setHelper(pid_t p);
 
   uint64_t libStart = 0, libSize = 0;
-  Chan* primary = &mainChan; // the thread of this process that watches the time limit and the end of the last thread
-  double limit = 0;          // the time limit, 0: none
+  // the thread of this process that watches the time limit and the end of the
+  // last thread
+  Chan *primary = &mainChan;
+  double limit = 0; // the time limit, 0: none
 
-  double limitOf(const Chan& c) const {
-    return &c == primary ? limit : 0;
-  }
+  double limitOf(const Chan &c) const { return &c == primary ? limit : 0; }
 
   // fork.cpp
   struct ForkMemory;
-  int copyMemory(ForkMemory& f);
+  int copyMemory(ForkMemory &f);
   struct Vfork;
-  pid_t copyProcess(const std::function<pid_t()>& hostFork, Vfork* share);
-  bool holdOthers(std::vector<Chan*>& held);
-  void releaseOthers(std::vector<Chan*>& held);
-  void becomeChild(Chan& ch, int table);
-  void takeCopies(ForkMemory& f);
+  pid_t copyProcess(const std::function<pid_t()> &hostFork, Vfork *share);
+  bool holdOthers(std::vector<Chan *> &held);
+  void releaseOthers(std::vector<Chan *> &held);
+  void becomeChild(Chan &ch, int table);
+  void takeCopies(ForkMemory &f);
   bool helperRuns() const;
   void closeLife();
   void killForkedHelper(bool wait);
 
-  // vfork.cpp. A child of vfork that has not started a program yet, in the parent.
+  // vfork.cpp. A child of vfork that has not started a program yet, in the
+  // parent.
   struct Vfork {
     int sock = -1, childSock = -1;
-    uint32_t* count = nullptr; // shared with the child: the number of changes of the mappings since the vfork
-    std::vector<Op> changes;   // those that the child does not have yet
+    // shared with the child: the number of changes of the mappings since the
+    // vfork
+    uint32_t *count = nullptr;
+    std::vector<Op> changes; // those that the child does not have yet
   };
 
-  std::vector<Vfork*> vforks;
+  std::vector<Vfork *> vforks;
 
-  struct { // in the child
+  struct {         // in the child
     int sock = -1; // -1 also when the parent has ended
-    uint32_t* count = nullptr;
+    uint32_t *count = nullptr;
     uint32_t seen = 0;
   } parent;
 
   struct Request;
   struct Reply;
-  void noteChanges(const std::vector<Op>& done);
+  void noteChanges(const std::vector<Op> &done);
   void wakeVforks();
-  void serveVfork(Chan& ch, Vfork& v);
-  bool answer(Chan& ch, Vfork& v, const Request& q, int fd);
-  void joinParent(Vfork& v);
+  void serveVfork(Chan &ch, Vfork &v);
+  bool answer(Chan &ch, Vfork &v, const Request &q, int fd);
+  void joinParent(Vfork &v);
   void leaveParent();
-  bool askParent(Request& q, int fd, Reply& r, int* state);
-  bool parentRanges(std::vector<uint64_t>& words);
+  bool askParent(Request &q, int fd, Reply &r, int *state);
+  bool parentRanges(std::vector<uint64_t> &words);
   bool syncMemory();
   bool promoteInParent(uint64_t addr, uint64_t n);
   void takeChange(Op o);
@@ -500,49 +563,58 @@ private:
 
   Chan mainChan; // the first thread; with the green threads the only channel
   std::vector<std::unique_ptr<Chan>> workers;
-  static thread_local Chan* tc;                       // the channel that this thread of the loader serves
-  static thread_local std::unique_lock<std::mutex>* tlk; // its hold of the lock
+  // the channel that this thread of the loader serves
+  static thread_local Chan *tc;
+  static thread_local std::unique_lock<std::mutex> *tlk; // its hold of the lock
   bool real;
   std::vector<std::string> guestArgv; // the program and its arguments
-  std::mutex lock;                // real threads: the lock of the loader state
-  std::condition_variable endCv;  // the program ended, or a thread ended
-  int live = 1;                   // threads of the program that have not ended
-  int hostWaits = 0;              // threads in a host call that can block (hostWait)
-  bool watched = false;           // watchProgram() has run for this helper
-  int watchFd = -1;               // its pidfd, open until the process ends
-  bool helperGone = false;        // the helper has ended, and its thread waits for hostWaits
+  // real threads: the lock of the loader state
+  std::mutex lock;
+  std::condition_variable endCv; // the program ended, or a thread ended
+  // threads of the program that have not ended
+  int live = 1;
+  // threads in a host call that can block (hostWait)
+  int hostWaits = 0;
+  bool watched = false; // watchProgram() has run for this helper
+  int watchFd = -1;     // its pidfd, open until the process ends
+  // the helper has ended, and its thread waits for hostWaits
+  bool helperGone = false;
   std::condition_variable goneCv; // for that
-  bool ended = false;             // the thread that sets it keeps the lock and ends the process (finish)
-  bool exited = false;            // by exit or abort
+  // the thread that sets it keeps the lock and ends the process (finish)
+  bool ended = false;
+  bool exited = false; // by exit or abort
   bool timedOut = false;
-  std::exception_ptr error;       // what ended the program
-  uint64_t opSeq = 0;             // numbers of the messages with operations
+  std::exception_ptr error; // what ended the program
+  uint64_t opSeq = 0;       // numbers of the messages with operations
 
-  Chan& C() {
-    return tc ? *tc : mainChan;
-  }
+  Chan &C() { return tc ? *tc : mainChan; }
 
   std::map<uint64_t, Region> regions;
   std::vector<Op> ops;
-  std::map<uint64_t, uint64_t> fileback; // ranges that are still the file (start, end; whole pages)
+  // ranges that are still the file (start, end; whole pages)
+  std::map<uint64_t, uint64_t> fileback;
 
-  // MACHO_RUN_PATCH: the areas of patchText (start, end), and the counters of MACHO_RUN_INSN_COUNTS (patch.cpp).
+  // MACHO_RUN_PATCH: the areas of patchText (start, end), and the counters of
+  // MACHO_RUN_INSN_COUNTS (patch.cpp).
   bool patches = false;
   std::map<uint64_t, uint64_t> stubAreas;
-  InsnCounters* counters = nullptr;
-  static const Slots* a64Slots();
+  InsnCounters *counters = nullptr;
+  static const Slots *a64Slots();
   void startPatches();
   void forgetStubs(uint64_t a, uint64_t e);
   void startCounters();
 
   pid_t pid = -1;
-  uint64_t lostUserUs = 0, lostSystemUs = 0; // of helpers that ended without being reaped (takeHelperTimes)
-  int lifeFd = -1; // of a helper that a fork made: the write end of its lifeline
-  int pidFd = -1;  // and its pidfd
+  // of helpers that ended without being reaped (takeHelperTimes)
+  uint64_t lostUserUs = 0, lostSystemUs = 0;
+  // of a helper that a fork made: the write end of its lifeline
+  int lifeFd = -1;
+  int pidFd = -1; // and its pidfd
   bool stopped = false;
   std::atomic<bool> started{false};
   uint64_t sliceUs = 0;
-  std::vector<bool> slotUsed; // contexts of the helper; slot 0 holds the start state of the program
+  // contexts of the helper; slot 0 holds the start state of the program
+  std::vector<bool> slotUsed;
   int status = 0;
 
   int slotOf(Reg r) const;
@@ -552,77 +624,83 @@ private:
     int slot;
   };
 
-  static void flush(uint8_t* p, size_t n) {
+  static void flush(uint8_t *p, size_t n) {
 #if defined(__x86_64__)
     (void)p;
     (void)n; // the instruction cache of x86 is coherent
 #else
-    __builtin___clear_cache((char*)p, (char*)p + n);
+    __builtin___clear_cache((char *)p, (char *)p + n);
 #endif
   }
 
-  Region* find(uint64_t addr);
-  const Region* find(uint64_t addr) const;
+  Region *find(uint64_t addr);
+  const Region *find(uint64_t addr) const;
 
   void split(uint64_t at);
-  std::map<uint64_t, Region>::iterator join(std::map<uint64_t, Region>::iterator it);
+  std::map<uint64_t, Region>::iterator
+  join(std::map<uint64_t, Region>::iterator it);
 
-  void release(Region& r);
+  void release(Region &r);
 
   void forgetFileback(uint64_t a, uint64_t e);
 
-  bool hostRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* prot);
+  bool hostRegion(uint64_t addr, uint64_t *start, uint64_t *end, int *prot);
 
-  // Make the file pages in ADDR..ADDR+N memfd pages (a copy of their contents), in this process and
-  // in the helper.
+  // Make the file pages in ADDR..ADDR+N memfd pages (a copy of their contents),
+  // in this process and in the helper.
   void promote(uint64_t addr, uint64_t n);
 
-  // The same for the pages of mapPrivateFile. Those behind the end of the file stay as they are.
+  // The same for the pages of mapPrivateFile. Those behind the end of the file
+  // stay as they are.
   void promoteLazy(uint64_t addr, uint64_t n);
 
-  // The program can go on after this fault: the loader has made the page writable, or has covered the rest of the last
-  // page of a file.
-  bool fixFault(Chan& c);
+  // The program can go on after this fault: the loader has made the page
+  // writable, or has covered the rest of the last page of a file.
+  bool fixFault(Chan &c);
 
   void launch();
   void trapped();
   void pushName();
 
-  // The pending mapping changes, then the registers: the helper continues the program unless GO is false.
+  // The pending mapping changes, then the registers: the helper continues the
+  // program unless GO is false.
   bool helperHasRoom() const;
-  void sendBlock(Chan& c, bool go = true);
-  void answer(Chan& c, std::unique_lock<std::mutex>& l);
-  void sendRegs(Chan& c); // the lock is not held
-  bool applyOps(Chan& ch, const Vfork& v);
+  void sendBlock(Chan &c, bool go = true);
+  void answer(Chan &c, std::unique_lock<std::mutex> &l);
+  void sendRegs(Chan &c); // the lock is not held
+  bool applyOps(Chan &ch, const Vfork &v);
 
-  std::vector<uint64_t> stateOf(const std::vector<uint64_t>& regs) const;
-  void changeState(std::vector<uint64_t>& regs, const std::vector<uint64_t>& v) const;
-  void loadBlock(std::vector<uint64_t>& regs, const uint8_t* p) const;
-  void storeBlock(uint8_t* p, const std::vector<uint64_t>& regs) const;
+  std::vector<uint64_t> stateOf(const std::vector<uint64_t> &regs) const;
+  void changeState(std::vector<uint64_t> &regs,
+                   const std::vector<uint64_t> &v) const;
+  void loadBlock(std::vector<uint64_t> &regs, const uint8_t *p) const;
+  void storeBlock(uint8_t *p, const std::vector<uint64_t> &regs) const;
 
   enum RecvResult { Received, TimedOut, Eof };
 
-  // KIND is how the program stopped. Eof: the helper ended (see helperFailure). DIRECT: also take a call that comes
-  // without the socket.
-  RecvResult recvBlock(Chan& c, double deadline, uint64_t& kind, bool direct = false);
-  void takeDirect(Chan& c);
-  // Ends the exchange of a direct call without the socket if only its result is new. LAST: no operations or messages
-  // follow. The lock need not be held.
-  bool answerDirect(Chan& c, bool last);
+  // KIND is how the program stopped. Eof: the helper ended (see helperFailure).
+  // DIRECT: also take a call that comes without the socket.
+  RecvResult recvBlock(Chan &c, double deadline, uint64_t &kind,
+                       bool direct = false);
+  void takeDirect(Chan &c);
+  // Ends the exchange of a direct call without the socket if only its result is
+  // new. LAST: no operations or messages follow. The lock need not be held.
+  bool answerDirect(Chan &c, bool last);
 
-  Fault faultOf(const Chan& c);
+  Fault faultOf(const Chan &c);
   Fail helperFailure();
   [[noreturn]] void helperEnded();
-  // WAIT=false: the loader is about to exit and does not need the status. The helper then dies in parallel with the
-  // loader instead of before it, and a mapping of a few hundred MB takes a few ms to tear down.
+  // WAIT=false: the loader is about to exit and does not need the status. The
+  // helper then dies in parallel with the loader instead of before it, and a
+  // mapping of a few hundred MB takes a few ms to tear down.
   void killHelper(bool wait = true);
 
-  // Real threads: serve the channel of a thread until the thread or the program ends. L holds the lock
-  // except while the loader waits for the helper.
-  void serve(Chan& c, std::unique_lock<std::mutex>& l);
-  void awaitEnd(std::unique_lock<std::mutex>& l);
+  // Real threads: serve the channel of a thread until the thread or the program
+  // ends. L holds the lock except while the loader waits for the helper.
+  void serve(Chan &c, std::unique_lock<std::mutex> &l);
+  void awaitEnd(std::unique_lock<std::mutex> &l);
   void endProgram(std::exception_ptr e);
   int threadsResult() const;
-  void finish(Chan& c, std::unique_lock<std::mutex>& l);
+  void finish(Chan &c, std::unique_lock<std::mutex> &l);
 };
 } // namespace native

@@ -7,21 +7,23 @@
 #endif
 
 void printVersion() {
-  printf("macho-run %s (%sbuilt %s)\n", *BUILD_COMMIT ? std::string(BUILD_COMMIT, 0, 8).c_str() : "unknown commit",
+  printf("macho-run %s (%sbuilt %s)\n",
+         *BUILD_COMMIT ? std::string(BUILD_COMMIT, 0, 8).c_str()
+                       : "unknown commit",
          BUILD_MODIFIED ? "modified; " : "", BUILD_DATE);
 
   if (*BUILD_COMMIT) {
-    printf("https://github.com/tpoechtrager/osxcross-tools/commit/%s\n", BUILD_COMMIT);
+    printf("https://github.com/tpoechtrager/osxcross-tools/commit/%s\n",
+           BUILD_COMMIT);
   }
 
 #if HAVE_UNICORN
   const std::string unicorn = unicornVersion();
 
-  if (unicorn.empty()) {
+  if (unicorn.empty())
     puts("Unicorn: none (libunicorn cannot be loaded)");
-  } else {
+  else
     printf("Unicorn %s\n", unicorn.c_str());
-  }
 #else
   puts("Unicorn: none (built without it)");
 #endif

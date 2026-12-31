@@ -1,5 +1,5 @@
-// The experimental dynarmic backend (make DYNARMIC=1): arm64, arm64e and arm64_32 programs on x86_64 Linux. See
-// docs/development/loader/dynarmic.md.
+// The experimental dynarmic backend (make DYNARMIC=1): arm64, arm64e and
+// arm64_32 programs on x86_64 Linux. See docs/development/loader/dynarmic.md.
 #pragma once
 #include <atomic>
 #include <condition_variable>
@@ -21,42 +21,52 @@ namespace dynarmic {
 namespace A64 = Dynarmic::A64;
 using Dynarmic::HaltReason;
 
-// The guest addresses 0 to 2^46 are one reservation of the host without access. An access of translated code is one
-// host instruction on base + address. Where the host page does not allow it, dynarmic catches the SIGSEGV and calls
-// the memory callback, which finds out whether the guest may do the access. It also calls it for addresses above 2^46,
-// so only atomics (see DynarmicCpu::start) can reach the memory of the loader.
+// The guest addresses 0 to 2^46 are one reservation of the host without access.
+// An access of translated code is one host instruction on base + address. Where
+// the host page does not allow it, dynarmic catches the SIGSEGV and calls the
+// memory callback, which finds out whether the guest may do the access. It also
+// calls it for addresses above 2^46, so only atomics (see DynarmicCpu::start)
+// can reach the memory of the loader.
 const int ArenaBits = 46;
 const uint64_t ArenaSize = 1ull << ArenaBits, PageSize = 4096;
-static_assert(ArenaSize == DynarmicMemoryEnd, "the reservation and DynarmicMemoryEnd differ");
+static_assert(ArenaSize == DynarmicMemoryEnd,
+              "the reservation and DynarmicMemoryEnd differ");
 
-inline void* reserveArena() {
-  return mmap(nullptr, ArenaSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+inline void *reserveArena() {
+  return mmap(nullptr, ArenaSize, PROT_NONE,
+              MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
 }
 
-// Real threads: the space for translations, and how much of it is left when they are dropped and made again.
+// Real threads: the space for translations, and how much of it is left when
+// they are dropped and made again.
 const size_t CodeSize = 256 << 20, CodeReserve = 8 << 20;
 const HaltReason CodeFull = HaltReason::UserDefined8; // it is nearly full
 
 enum Access { Read = 1, Write = 2, Fetch = 3 }; // Fault::access
 
-// With real threads every guest thread is a host thread with a Jit of its own, and all of them share the translations.
-// The state of the loader is protected by one lock, which a thread holds while it handles a system call and releases
-// while it runs code of the guest or waits. With green threads there is one Jit, which the scheduler uses for all
-// threads, one after the other.
+// With real threads every guest thread is a host thread with a Jit of its own,
+// and all of them share the translations. The state of the loader is protected
+// by one lock, which a thread holds while it handles a system call and releases
+// while it runs code of the guest or waits. With green threads there is one
+// Jit, which the scheduler uses for all threads, one after the other.
 class DynarmicCpu : public Cpu, private A64::UserCallbacks {
 public:
   // ILP32: the program is arm64_32.
-  DynarmicCpu(CpuHandler* h, bool ilp32, bool realThreads, const std::string& cacheDir, uint64_t cacheSize);
+  DynarmicCpu(CpuHandler *h, bool ilp32, bool realThreads,
+              const std::string &cacheDir, uint64_t cacheSize);
 
   // ---- memory ----
   bool map(uint64_t addr, uint64_t size, int prot) override;
   bool mapShared(uint64_t addr, uint64_t size, int prot) override;
-  bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off, uint64_t filesize,
-               bool guestWrites) override;
-  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, bool writable) override;
-  bool mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off) override;
+  bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
+               uint64_t off, uint64_t filesize, bool guestWrites) override;
+  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off,
+                   bool writable) override;
+  bool mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd,
+                      uint64_t off) override;
   void keepContents(uint64_t addr, uint64_t size) override;
-  bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override;
+  bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid,
+              uint64_t shmbytes, bool readOnly) override;
   bool isShared(uint64_t addr) const override;
 
   bool writable(uint64_t addr, uint64_t size) const override {
@@ -69,23 +79,22 @@ public:
 
   bool protect(uint64_t addr, uint64_t size, int prot) override;
   bool unmap(uint64_t addr, uint64_t size) override;
-  bool read(uint64_t addr, void* buf, size_t n) override;
-  bool write(uint64_t addr, const void* buf, size_t n) override;
-  uint8_t* hostPtr(uint64_t addr, size_t n, bool write) override;
+  bool read(uint64_t addr, void *buf, size_t n) override;
+  bool write(uint64_t addr, const void *buf, size_t n) override;
+  uint8_t *hostPtr(uint64_t addr, size_t n, bool write) override;
 
-  // Nothing has to be kept: when the program unmaps the memory meanwhile, the call of the host fails with EFAULT, as
-  // that of the program would on macOS.
-  uint8_t* pin(uint64_t addr, size_t n, bool write) override {
+  // Nothing has to be kept: when the program unmaps the memory meanwhile, the
+  // call of the host fails with EFAULT, as that of the program would on macOS.
+  uint8_t *pin(uint64_t addr, size_t n, bool write) override {
     return hostPtr(addr, n, write);
   }
 
   bool discard(uint64_t addr, uint64_t size) override;
 
-  uint64_t highestAddress() const override {
-    return ArenaSize;
-  }
+  uint64_t highestAddress() const override { return ArenaSize; }
 
-  bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) override;
+  bool region(uint64_t addr, uint64_t *start, uint64_t *end,
+              int *prot) override;
   void codeChanged(uint64_t addr, uint64_t size) override;
   void imageLoaded(uint64_t addr, uint64_t size) override;
 
@@ -98,15 +107,13 @@ public:
   // ---- pointer authentication ----
   bool enablePtrauth() override;
 
-  bool checksPointers() const override {
-    return checked;
-  }
+  bool checksPointers() const override { return checked; }
 
   uint64_t stripPointer(uint64_t p) const override {
     return checked ? p & ptrauth::Address : p;
   }
 
-  void writeAuthPointers(const std::vector<AuthPointer>& pointers) override;
+  void writeAuthPointers(const std::vector<AuthPointer> &pointers) override;
 
   // ---- registers ----
   uint64_t reg(Reg r) override;
@@ -114,11 +121,9 @@ public:
 
   void initState() override {}
 
-  std::vector<uint64_t> threadState() override {
-    return stateOf(self().jit());
-  }
+  std::vector<uint64_t> threadState() override { return stateOf(self().jit()); }
 
-  void setThreadState(const std::vector<uint64_t>& v) override {
+  void setThreadState(const std::vector<uint64_t> &v) override {
     changeState(self().jit(), v);
   }
 
@@ -130,16 +135,13 @@ public:
   void stop() override;
   void kick() override;
   bool keepRunningIn(uint64_t lo, uint64_t hi) override;
-  bool run(uint64_t start, uint64_t until, uint64_t timeoutUs, uint64_t count, Fault& f) override;
+  bool run(uint64_t start, uint64_t until, uint64_t timeoutUs, uint64_t count,
+           Fault &f) override;
 
   // ---- real threads (threads.cpp) ----
-  bool realThreads() const override {
-    return real;
-  }
+  bool realThreads() const override { return real; }
 
-  bool threadsRun() const override {
-    return real && live > 1;
-  }
+  bool threadsRun() const override { return real && live > 1; }
 
   void kickThread(uint64_t id) override;
 
@@ -150,23 +152,21 @@ public:
 
   void newSignal() override;
 
-  uint32_t signalNumber() const override {
-    return lastSignal;
-  }
+  uint32_t signalNumber() const override { return lastSignal; }
 
   void holdSignal(uint64_t id, uint32_t number) override;
   [[noreturn]] void runThreads(uint64_t start, uint64_t timeoutUs) override;
-  int spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, uint64_t id) override;
+  int spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
+                  uint64_t id) override;
 
-  uint64_t threadId() const override {
-    return real && tc ? tc->id : 0;
-  }
+  uint64_t threadId() const override { return real && tc ? tc->id : 0; }
 
   int suspendThread(uint64_t id) override;
   int resumeThread(uint64_t id) override;
-  int accessThread(uint64_t id, std::vector<uint64_t>& state, bool write) override;
+  int accessThread(uint64_t id, std::vector<uint64_t> &state,
+                   bool write) override;
   void hostWait(bool begin) override;
-  pid_t forkProcess(const std::function<pid_t()>& hostFork) override;
+  pid_t forkProcess(const std::function<pid_t()> &hostFork) override;
   void forkLock(bool on) override;
   void forkedChild() override;
   void shutdown() override;
@@ -174,21 +174,31 @@ public:
 
 private:
   // Why the code of a guest thread stopped.
-  enum class Stop { None, Call, Undefined, Breakpoint, Faulted, Interrupted, Held, CacheFull, Exited };
+  enum class Stop {
+    None,
+    Call,
+    Undefined,
+    Breakpoint,
+    Faulted,
+    Interrupted,
+    Held,
+    CacheFull,
+    Exited
+  };
 
   // A thread of the guest, and its host thread.
   struct Thread {
-    explicit Thread(DynarmicCpu& cpu, uint64_t id) : cpu(cpu), id(id) {}
+    explicit Thread(DynarmicCpu &cpu, uint64_t id) : cpu(cpu), id(id) {}
 
-    DynarmicCpu& cpu;
+    DynarmicCpu &cpu;
     uint64_t id; // the number of the guest thread
     uint64_t tpidr = 0, tpidrro = 0;
 
-    // Made when it is first needed: enablePtrauth changes the configuration before.
-    A64::Jit& jit() {
-      if (!theJit) {
+    // Made when it is first needed: enablePtrauth changes the configuration
+    // before.
+    A64::Jit &jit() {
+      if (!theJit)
         cpu.makeJit(*this);
-      }
 
       return *theJit;
     }
@@ -201,30 +211,37 @@ private:
 
     // Other threads read and write these without the lock of the loader.
     std::atomic<uint32_t> reading{0}; // it looks at the regions, see Reading
-    std::atomic<bool> stopped{false}; // it is held or has registers to take, and asks the loader after a wait
-    std::atomic<bool> waiting{false}; // it waits in mrun_fwait, and its registers do not change
-    std::atomic<uint32_t> held{0};    // it is not interrupted in the C library while this is the last signal
-    std::atomic<bool> bySignal{false}; // it waits in mrun_fwait_sig, which the wake signal of the host ends
-    std::atomic<bool> wakeSent{false}; // a wake signal is on its way to the host thread
-    pthread_t host{};                 // valid under kickMu while the thread is in kickable
+    // it is held or has registers to take, and asks the loader after a wait
+    std::atomic<bool> stopped{false};
+    // it waits in mrun_fwait, and its registers do not change
+    std::atomic<bool> waiting{false};
+    // it is not interrupted in the C library while this is the last signal
+    std::atomic<uint32_t> held{0};
+    // it waits in mrun_fwait_sig, which the wake signal of the host ends
+    std::atomic<bool> bySignal{false};
+    // a wake signal is on its way to the host thread
+    std::atomic<bool> wakeSent{false};
+    // valid under kickMu while the thread is in kickable
+    pthread_t host{};
 
-    uint64_t waited = 0;   // where the last call that waits returns
-    uint64_t result = 0;   // of a call that go() did before Stop::Held
+    uint64_t waited = 0; // where the last call that waits returns
+    uint64_t result = 0; // of a call that go() did before Stop::Held
     bool hasResult = false;
 
     // The rest belongs to the lock of the loader.
-    int suspended = 0;     // calls of thread_suspend without a thread_resume
-    int inspected = 0;     // calls that hold the thread for a moment
-    bool running = false;  // it does not handle a call
-    int waits = 0;         // threads in waitStopped for this one
-    bool done = false;     // the guest thread has ended
-    bool served = false;   // and so has the host thread
-    std::vector<uint64_t> newState; // registers of thread_set_state that it takes when it goes on
-    std::condition_variable cv;     // the thread stopped, ended or may go on
 
-    bool isHeld() const {
-      return suspended || inspected;
-    }
+    // calls of thread_suspend without a thread_resume
+    int suspended = 0;
+    int inspected = 0;    // calls that hold the thread for a moment
+    bool running = false; // it does not handle a call
+    int waits = 0;        // threads in waitStopped for this one
+    bool done = false;    // the guest thread has ended
+    bool served = false;  // and so has the host thread
+    // registers of thread_set_state that it takes when it goes on
+    std::vector<uint64_t> newState;
+    std::condition_variable cv; // the thread stopped, ended or may go on
+
+    bool isHeld() const { return suspended || inspected; }
   };
 
   struct Region {
@@ -245,82 +262,94 @@ private:
     uint32_t pstate, fpcr, fpsr;
   };
 
-  // The lock of the regions. Only a thread that holds the lock of the loader changes them (Changing), and only the
-  // callbacks of translated code read them without that lock (Reading). A reader writes only to its own Thread, so
-  // threads that read at the same time do not slow each other down.
+  // The lock of the regions. Only a thread that holds the lock of the loader
+  // changes them (Changing), and only the callbacks of translated code read
+  // them without that lock (Reading). A reader writes only to its own Thread,
+  // so threads that read at the same time do not slow each other down.
   class Reading {
   public:
-    explicit Reading(DynarmicCpu& cpu);
+    explicit Reading(DynarmicCpu &cpu);
     ~Reading();
-    Reading(const Reading&) = delete;
+    Reading(const Reading &) = delete;
 
   private:
-    std::atomic<uint32_t>* mine = nullptr; // null: nothing to do
+    std::atomic<uint32_t> *mine = nullptr; // null: nothing to do
   };
 
   class Changing {
   public:
-    explicit Changing(DynarmicCpu& cpu);
+    explicit Changing(DynarmicCpu &cpu);
     ~Changing();
-    Changing(const Changing&) = delete;
+    Changing(const Changing &) = delete;
 
   private:
-    DynarmicCpu& cpu;
+    DynarmicCpu &cpu;
   };
 
-  CpuHandler* handler;
-  const bool ilp32; // pointers of 4 bytes: the upper half of an address or argument register is undefined
+  CpuHandler *handler;
+  // pointers of 4 bytes: the upper half of an address or argument register is
+  // undefined
+  const bool ilp32;
   const bool real;
-  uint8_t* base; // of the reservation, which stays until the process ends
+  uint8_t *base; // of the reservation, which stays until the process ends
   Regions regions;
-  mutable Regions::const_iterator last = regions.end(); // the result of the last find(), only with green threads
-  size_t hostCount = 0; // at most so many mappings of the host for the regions and the holes between them
-  size_t fullSize = 0;  // hasRoom: the number of regions when the host had no room, 0: it has
+  // the result of the last find(), only with green threads
+  mutable Regions::const_iterator last = regions.end();
+  // at most so many mappings of the host for the regions and the holes between
+  // them
+  size_t hostCount = 0;
+  // hasRoom: the number of regions when the host had no room, 0: it has
+  size_t fullSize = 0;
   std::atomic<bool> changing{false};
   int memFd = -1; // /proc/self/mem, see forced()
   Dynarmic::ExclusiveMonitor monitor{1};
   bool checked = false; // the signatures of pointers
-  std::shared_ptr<A64::Jit::SharedCode> code; // the translations of real threads
-  std::unique_ptr<TranslationCache> cache;    // null: they are not kept
+  // the translations of real threads
+  std::shared_ptr<A64::Jit::SharedCode> code;
+  std::unique_ptr<TranslationCache> cache; // null: they are not kept
 
   // Green threads, of the current run:
   uint64_t left = 0; // instructions
   bool ending = false;
   uint64_t keepLo = 0, keepHi = 0; // keepRunningIn
-  std::unique_ptr<Fail> pending; // of the handler, rethrown by run()
+  std::unique_ptr<Fail> pending;   // of the handler, rethrown by run()
   std::atomic<bool> kicked{false};
 
   // Real threads:
-  static thread_local Thread* tc;                        // the guest thread of this host thread
-  static thread_local std::unique_lock<std::mutex>* tlk; // its hold of the lock
-  Thread mainThread{*this, 1};       // the first thread; with green threads the only one
+  // the guest thread of this host thread
+  static thread_local Thread *tc;
+  static thread_local std::unique_lock<std::mutex> *tlk; // its hold of the lock
+  // the first thread; with green threads the only one
+  Thread mainThread{*this, 1};
   std::vector<std::unique_ptr<Thread>> workers;
-  std::map<uint64_t, Thread*> threads; // those that have not ended, by their numbers
-  std::mutex lock;                   // of the state of the loader
-  std::condition_variable endCv;     // the program ended, or a thread ended
-  int live = 1;                      // threads of the program that have not ended
-  bool ended = false;                // the thread that sets it keeps the lock and ends the process (finish)
-  bool exited = false;               // by exit or abort
+  // those that have not ended, by their numbers
+  std::map<uint64_t, Thread *> threads;
+  std::mutex lock;               // of the state of the loader
+  std::condition_variable endCv; // the program ended, or a thread ended
+  // threads of the program that have not ended
+  int live = 1;
+  // the thread that sets it keeps the lock and ends the process (finish)
+  bool ended = false;
+  bool exited = false; // by exit or abort
   bool timedOut = false;
-  std::exception_ptr error;          // what ended the program
-  Thread* primary = &mainThread;     // it waits for the end of the last thread
-  double limit = 0;                  // the time limit, 0: none
+  std::exception_ptr error;      // what ended the program
+  Thread *primary = &mainThread; // it waits for the end of the last thread
+  double limit = 0;              // the time limit, 0: none
   uint64_t libStart = 0, libSize = 0;
   std::atomic<uint32_t> lastSignal{1};
 
-  // For the timer thread, which interrupts threads without the lock of the loader: those that run.
+  // For the timer thread, which interrupts threads without the lock of the
+  // loader: those that run.
   std::mutex kickMu;
   unsigned resets = 0; // how often resetCode has dropped all translations
-  std::map<uint64_t, Thread*> kickable;
+  std::map<uint64_t, Thread *> kickable;
 
-  Thread& self() {
-    return tc ? *tc : mainThread;
-  }
+  Thread &self() { return tc ? *tc : mainThread; }
 
   A64::UserConfig config();
-  void makeJit(Thread& t);
-  static std::vector<uint64_t> stateOf(const A64::Jit& jit);
-  static void changeState(A64::Jit& jit, const std::vector<uint64_t>& v);
+  void makeJit(Thread &t);
+  static std::vector<uint64_t> stateOf(const A64::Jit &jit);
+  static void changeState(A64::Jit &jit, const std::vector<uint64_t> &v);
 
   static uint64_t nowNs() {
     timespec t;
@@ -329,44 +358,47 @@ private:
   }
 
   // threads.cpp
-  Thread* findThread(uint64_t id);
-  void interruptThread(Thread& t);
-  static void setStopped(Thread& t);
-  bool waitStopped(Thread& t);
-  void park(Thread& t, std::unique_lock<std::mutex>& l);
-  bool holdOthers(std::vector<Thread*>& held);
-  void releaseOthers(std::vector<Thread*>& held);
-  void addKickable(Thread& t);
-  void removeKickable(Thread& t);
-  void threadEnded(Thread& t);
+  Thread *findThread(uint64_t id);
+  void interruptThread(Thread &t);
+  static void setStopped(Thread &t);
+  bool waitStopped(Thread &t);
+  void park(Thread &t, std::unique_lock<std::mutex> &l);
+  bool holdOthers(std::vector<Thread *> &held);
+  void releaseOthers(std::vector<Thread *> &held);
+  void addKickable(Thread &t);
+  void removeKickable(Thread &t);
+  void threadEnded(Thread &t);
   void dropEnded();
   void reportCounts() const;
   void endProgram(std::exception_ptr e);
   void wakeAll();
-  Stop go(Thread& t);
-  Stop localCall(Thread& t);
+  Stop go(Thread &t);
+  Stop localCall(Thread &t);
   long futexWait(uint64_t addr, uint32_t value, uint64_t us);
-  bool leaveAlone(Thread& t);
-  void serve(Thread& t, std::unique_lock<std::mutex>& l);
-  void finish(Thread& t, std::unique_lock<std::mutex>& l);
+  bool leaveAlone(Thread &t);
+  void serve(Thread &t, std::unique_lock<std::mutex> &l);
+  void finish(Thread &t, std::unique_lock<std::mutex> &l);
   int threadsResult() const;
   void startLimit();
   void startCache();
   void saveCode();
-  void becomeChild(Thread& t);
+  void becomeChild(Thread &t);
   void resetCode();
 
-  // Never executable: the host runs only the translation. A page that the guest may only execute is not readable, as
-  // with Unicorn.
+  // Never executable: the host runs only the translation. A page that the guest
+  // may only execute is not readable, as with Unicorn.
   static int hostProt(int prot) {
-    return (prot & (MEM_R | MEM_W) ? PROT_READ : 0) | (prot & MEM_W ? PROT_WRITE : 0);
+    return (prot & (MEM_R | MEM_W) ? PROT_READ : 0) |
+           (prot & MEM_W ? PROT_WRITE : 0);
   }
 
   Regions::const_iterator find(uint64_t addr) const;
-  bool allowed(uint64_t addr, uint64_t n, int prot, uint64_t* bad = nullptr) const;
+  bool allowed(uint64_t addr, uint64_t n, int prot,
+               uint64_t *bad = nullptr) const;
 
   bool coveredPages(uint64_t addr, uint64_t size) const {
-    return size && !(addr % PageSize) && !(size % PageSize) && allowed(addr, size, 0);
+    return size && !(addr % PageSize) && !(size % PageSize) &&
+           allowed(addr, size, 0);
   }
 
   void split(uint64_t addr);
@@ -376,18 +408,19 @@ private:
   bool place(uint64_t addr, uint64_t size, int prot, int flags, Region r);
   template <class F> bool copy(uint64_t addr, size_t n, bool write, F fn);
   void openMemory();
-  bool forced(uint64_t addr, void* buf, size_t n, bool write) const;
+  bool forced(uint64_t addr, void *buf, size_t n, bool write) const;
 
   // ---- called by dynarmic ----
   void raise(uint64_t bad, Access access);
   uint64_t lostByte(uint64_t addr, uint64_t n);
-  void firstOfPair(Fault& f);
-  template <class T> bool access(uint64_t addr, T* v, bool write);
+  void firstOfPair(Fault &f);
+  template <class T> bool access(uint64_t addr, T *v, bool write);
   template <class T> T load(uint64_t tagged);
-  template <class T> void store(uint64_t tagged, const T& v);
-  template <class T> bool exchange(uint64_t tagged, T& expected, T desired);
+  template <class T> void store(uint64_t tagged, const T &v);
+  template <class T> bool exchange(uint64_t tagged, T &expected, T desired);
   void misaligned(uint64_t addr);
-  template <class T, class V> bool storeExclusive(uint64_t addr, V value, V expected);
+  template <class T, class V>
+  bool storeExclusive(uint64_t addr, V value, V expected);
   void interrupt(int number);
   std::optional<uint32_t> readCode(uint64_t addr);
   bool isAtomicPair(uint64_t pc, uint32_t insn);
@@ -410,16 +443,22 @@ private:
   void MemoryWrite64(uint64_t a, uint64_t v) override;
   void MemoryWrite128(uint64_t a, A64::Vector v) override;
   bool MemoryWriteExclusive8(uint64_t a, uint8_t v, uint8_t expected) override;
-  bool MemoryWriteExclusive16(uint64_t a, uint16_t v, uint16_t expected) override;
-  bool MemoryWriteExclusive32(uint64_t a, uint32_t v, uint32_t expected) override;
-  bool MemoryWriteExclusive64(uint64_t a, uint64_t v, uint64_t expected) override;
-  bool MemoryWriteExclusive128(uint64_t a, A64::Vector v, A64::Vector expected) override;
-  A64::AtomicCompareExchangeResult MemoryAtomicCompareExchange(uint64_t addr, size_t size, void* expected,
-                                                               const void* desired) override;
+  bool MemoryWriteExclusive16(uint64_t a, uint16_t v,
+                              uint16_t expected) override;
+  bool MemoryWriteExclusive32(uint64_t a, uint32_t v,
+                              uint32_t expected) override;
+  bool MemoryWriteExclusive64(uint64_t a, uint64_t v,
+                              uint64_t expected) override;
+  bool MemoryWriteExclusive128(uint64_t a, A64::Vector v,
+                               A64::Vector expected) override;
+  A64::AtomicCompareExchangeResult
+  MemoryAtomicCompareExchange(uint64_t addr, size_t size, void *expected,
+                              const void *desired) override;
   void CallSVC(uint32_t) override;
   void ExceptionRaised(uint64_t pc, A64::Exception e) override;
   void InterpreterFallback(uint64_t pc, size_t) override;
-  void InstructionCacheOperationRaised(A64::InstructionCacheOperation op, uint64_t addr) override;
+  void InstructionCacheOperationRaised(A64::InstructionCacheOperation op,
+                                       uint64_t addr) override;
   void AddTicks(uint64_t n) override;
   uint64_t GetTicksRemaining() override;
   uint64_t GetCNTPCT() override;

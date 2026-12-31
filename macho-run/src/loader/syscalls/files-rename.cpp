@@ -1,4 +1,5 @@
-// Call::RenameFlags: renameatx_np. The block is {fromfd, from, tofd, to, flags}; a negative result is -errno of Darwin.
+// Call::RenameFlags: renameatx_np. The block is {fromfd, from, tofd, to,
+// flags}; a negative result is -errno of Darwin.
 #include "core/machine.h"
 #include "host.h"
 #include <cerrno>
@@ -14,23 +15,30 @@
 #endif
 
 namespace {
-// The flags of Darwin (sys/stdio.h). RENAME_SECLUDE, NOFOLLOW_ANY and RESOLVE_BENEATH have no counterpart here.
-constexpr uint64_t Secluded = 1, Swap = 2, Exclusive = 4, NoFollowAny = 0x10, ResolveBeneath = 0x20;
+// The flags of Darwin (sys/stdio.h). RENAME_SECLUDE, NOFOLLOW_ANY and
+// RESOLVE_BENEATH have no counterpart here.
+constexpr uint64_t Secluded = 1, Swap = 2, Exclusive = 4, NoFollowAny = 0x10,
+                   ResolveBeneath = 0x20;
 constexpr int ENotSup = 45; // ENOTSUP of Darwin
 
 #ifdef __linux__
-// True when TO lies in the directory FROM, which no file system lets rename() move there.
-bool movesIntoItself(int fromfd, const std::string& from, int tofd, std::string to) {
+// True when TO lies in the directory FROM, which no file system lets rename()
+// move there.
+bool movesIntoItself(int fromfd, const std::string &from, int tofd,
+                     std::string to) {
   struct stat moved;
 
-  if (fstatat(fromfd, from.c_str(), &moved, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(moved.st_mode))
+  if (fstatat(fromfd, from.c_str(), &moved, AT_SYMLINK_NOFOLLOW) ||
+      !S_ISDIR(moved.st_mode))
     return false;
 
   while (to.size() > 1 && to.back() == '/')
     to.pop_back();
 
   const size_t slash = to.rfind('/');
-  const std::string parent = slash == std::string::npos ? "." : slash == 0 ? "/" : to.substr(0, slash);
+  const std::string parent = slash == std::string::npos ? "."
+                             : slash == 0               ? "/"
+                                                        : to.substr(0, slash);
   int fd = openat(tofd, parent.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC);
 
   while (fd >= 0) {
@@ -48,7 +56,8 @@ bool movesIntoItself(int fromfd, const std::string& from, int tofd, std::string 
     close(fd);
     fd = up;
 
-    if (fd >= 0 && !fstat(fd, &above) && above.st_dev == at.st_dev && above.st_ino == at.st_ino)
+    if (fd >= 0 && !fstat(fd, &above) && above.st_dev == at.st_dev &&
+        above.st_ino == at.st_ino)
       break; // the root
   }
 
@@ -61,7 +70,7 @@ bool movesIntoItself(int fromfd, const std::string& from, int tofd, std::string 
 } // namespace
 
 void Syscalls::sysRenameFlags(uint64_t block) {
-  Memory& m = machine.mem();
+  Memory &m = machine.mem();
   int64_t a[5];
 
   if (!m.read(block, a, sizeof a)) {
@@ -71,7 +80,8 @@ void Syscalls::sysRenameFlags(uint64_t block) {
 
   const uint64_t flags = (uint32_t)a[4];
 
-  if ((flags & ~(Secluded | Swap | Exclusive | NoFollowAny | ResolveBeneath)) || (flags & (Swap | Exclusive)) == (Swap | Exclusive)) {
+  if ((flags & ~(Secluded | Swap | Exclusive | NoFollowAny | ResolveBeneath)) ||
+      (flags & (Swap | Exclusive)) == (Swap | Exclusive)) {
     machine.setRet(-darwin::InvalidArgument);
     return;
   }
@@ -85,22 +95,33 @@ void Syscalls::sysRenameFlags(uint64_t block) {
   int dirfd = AT_FDCWD, dirfd2 = AT_FDCWD;
 
   // A directory descriptor does not matter for an absolute path.
-  if ((from[0] != '/' && !hostFd(a[0], dirfd)) || (to[0] != '/' && !hostFd(a[2], dirfd2))) {
+  if ((from[0] != '/' && !hostFd(a[0], dirfd)) ||
+      (to[0] != '/' && !hostFd(a[2], dirfd2))) {
     machine.setRet(-darwin::BadDescriptor);
     return;
   }
 
   int rc;
 #ifdef __APPLE__
-  rc = machine.unlocked([&] { return renameatx_np(dirfd, from.c_str(), dirfd2, to.c_str(), (unsigned)flags); });
+  rc = machine.unlocked([&] {
+    return renameatx_np(dirfd, from.c_str(), dirfd2, to.c_str(),
+                        (unsigned)flags);
+  });
 #elif defined(__linux__)
-  const unsigned hostFlags = (flags & Swap ? 2 : 0) | (flags & Exclusive ? 1 : 0); // RENAME_EXCHANGE, RENAME_NOREPLACE
-  rc = machine.unlocked([&] { return (int)syscall(SYS_renameat2, dirfd, from.c_str(), dirfd2, to.c_str(), hostFlags); });
+  // RENAME_EXCHANGE, RENAME_NOREPLACE
+  const unsigned hostFlags =
+      (flags & Swap ? 2 : 0) | (flags & Exclusive ? 1 : 0);
+  rc = machine.unlocked([&] {
+    return (int)syscall(SYS_renameat2, dirfd, from.c_str(), dirfd2, to.c_str(),
+                        hostFlags);
+  });
 
-  // A file system without a flag says EINVAL (an old kernel ENOSYS), macOS ENOTSUP.
+  // A file system without a flag says EINVAL (an old kernel ENOSYS), macOS
+  // ENOTSUP.
   if (rc && hostFlags && (errno == EINVAL || errno == ENOSYS)) {
-    if (errno == ENOSYS || (!movesIntoItself(dirfd, from, dirfd2, to) &&
-                            !((flags & Swap) && movesIntoItself(dirfd2, to, dirfd, from)))) {
+    if (errno == ENOSYS ||
+        (!movesIntoItself(dirfd, from, dirfd2, to) &&
+         !((flags & Swap) && movesIntoItself(dirfd2, to, dirfd, from)))) {
       machine.setRet(-ENotSup);
       return;
     }
@@ -113,7 +134,8 @@ void Syscalls::sysRenameFlags(uint64_t block) {
     return;
   }
 
-  rc = machine.unlocked([&] { return renameat(dirfd, from.c_str(), dirfd2, to.c_str()); });
+  rc = machine.unlocked(
+      [&] { return renameat(dirfd, from.c_str(), dirfd2, to.c_str()); });
 #endif
   machine.setRet(rc ? -fileError(errno) : 0);
 }

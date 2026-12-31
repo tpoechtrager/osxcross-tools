@@ -2,19 +2,21 @@
 #include "support/error.h"
 #include "../../macho-runtime/include/mrun-interface.h"
 
-void checkInterface(const std::string& path, long long number, const char* part, const char* rebuild) {
-  if (number == MACHO_RUN_INTERFACE) {
+void checkInterface(const std::string &path, long long number, const char *part,
+                    const char *rebuild) {
+  if (number == MACHO_RUN_INTERFACE)
     return;
-  }
 
   std::string msg = path + ": the " + part + " has ";
-  msg += number < 0 ? std::string("no interface number (an old build)") : "interface " + std::to_string(number);
+  msg += number < 0 ? std::string("no interface number (an old build)")
+                    : "interface " + std::to_string(number);
   msg += ", this macho-run has " + std::to_string(MACHO_RUN_INTERFACE) + ": ";
 
   if (number > MACHO_RUN_INTERFACE) {
     msg += "build macho-run again (make loader) or copy it again";
   } else {
-    msg += std::string("build the ") + part + " again (" + rebuild + ") or copy it again";
+    msg += std::string("build the ") + part + " again (" + rebuild +
+           ") or copy it again";
   }
 
   throw Fail(EXIT_BAD_IMAGE, msg);

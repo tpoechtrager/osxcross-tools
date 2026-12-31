@@ -30,7 +30,8 @@ void Machine::setupArch(ArchKind k) {
 
   if (args.dynarmic) {
 #if HAVE_DYNARMIC
-    cpu_ = makeDynarmicCpu(this, k == ARCH_ARM64_32, !args.greenThreads, args.codeCacheDir, args.codeCacheSize);
+    cpu_ = makeDynarmicCpu(this, k == ARCH_ARM64_32, !args.greenThreads,
+                           args.codeCacheDir, args.codeCacheSize);
     return;
 #endif
   }
@@ -47,18 +48,21 @@ std::string Machine::where() {
   std::string s;
 
   if (ai->x86) {
-    s = fmt("pc=0x%llx sp=0x%llx", (unsigned long long)reg(R_PC), (unsigned long long)reg(R_SP));
+    s = fmt("pc=0x%llx sp=0x%llx", (unsigned long long)reg(R_PC),
+            (unsigned long long)reg(R_SP));
   } else {
     s = fmt("pc=0x%08llx lr=0x%08llx",
-            (unsigned long long)(reg(R_PC) & (ai->kind == ARCH_ARM32 ? ~1ull : ~0ull)),
-            (unsigned long long)reg(R_LR)); // R_PC of ARM32 carries the Thumb bit
+            (unsigned long long)(reg(R_PC) &
+                                 (ai->kind == ARCH_ARM32 ? ~1ull : ~0ull)),
+            // R_PC of ARM32 carries the Thumb bit
+            (unsigned long long)reg(R_LR));
   }
 
   return s + sched.whereSuffix();
 }
 
-ArchKind Machine::selectArchitecture(const Bytes& d, const CpuModel& model) {
-  const Options& a = args;
+ArchKind Machine::selectArchitecture(const Bytes &d, const CpuModel &model) {
+  const Options &a = args;
   const bool arm64 = model.kind == ARCH_ARM64;
   const bool want_x86 = model.kind == ARCH_X86_64;
   const bool i386 = imageIsI386(d);
@@ -66,15 +70,16 @@ ArchKind Machine::selectArchitecture(const Bytes& d, const CpuModel& model) {
   if (i386 || model.kind == ARCH_I386) {
     if (i386 && model.kind != ARCH_I386) {
       if (a.cpuGiven) {
-        throw Fail(EXIT_BAD_IMAGE,
-                   a.program + ": i386 image, --cpu " + a.cpu + " is not an i386 processor");
+        throw Fail(EXIT_BAD_IMAGE, a.program + ": i386 image, --cpu " + a.cpu +
+                                       " is not an i386 processor");
       }
 
       args.cpu = "penryn";
     }
 
     if (!i386) {
-      throw Fail(EXIT_BAD_IMAGE, a.program + ": --cpu " + a.cpu + " needs an i386 image");
+      throw Fail(EXIT_BAD_IMAGE,
+                 a.program + ": --cpu " + a.cpu + " needs an i386 image");
     }
 
     return ARCH_I386;
@@ -87,170 +92,185 @@ ArchKind Machine::selectArchitecture(const Bytes& d, const CpuModel& model) {
 
   // The other models of Unicorn do not know the instructions.
   if (imageIsArm64e(d) && !a.native && a.cpuGiven && arm64 && a.cpu != "max") {
-    throw Fail(EXIT_BAD_IMAGE, a.program + ": arm64e image, --cpu " + a.cpu +
-                                   " has no pointer authentication: use --cpu max");
+    throw Fail(EXIT_BAD_IMAGE,
+               a.program + ": arm64e image, --cpu " + a.cpu +
+                   " has no pointer authentication: use --cpu max");
   }
 
   if (x86 && !want_x86) {
     if (a.cpuGiven) {
-      throw Fail(EXIT_BAD_IMAGE,
-                 a.program + ": x86_64 image, --cpu " + a.cpu + " is not an x86 processor");
+      throw Fail(EXIT_BAD_IMAGE, a.program + ": x86_64 image, --cpu " + a.cpu +
+                                     " is not an x86 processor");
     }
 
     args.cpu = "haswell";
   }
 
-  // Unicorn 2.1 has no AVX: FMA faults, and some VEX instructions run but give wrong results.
-  if (x86 && !a.native && (get<uint32_t>(d, 8) & 0xffffff) == CPU_SUBTYPE_X86_64_H) {
+  // Unicorn 2.1 has no AVX: FMA faults, and some VEX instructions run but give
+  // wrong results.
+  if (x86 && !a.native &&
+      (get<uint32_t>(d, 8) & 0xffffff) == CPU_SUBTYPE_X86_64_H) {
     throw Fail(EXIT_BAD_IMAGE,
-               a.program + ": x86_64h image (AVX2), Unicorn has no AVX: use --native");
+               a.program +
+                   ": x86_64h image (AVX2), Unicorn has no AVX: use --native");
   }
 
   if (want_x86 && !x86) {
-    throw Fail(EXIT_BAD_IMAGE, a.program + ": --cpu " + a.cpu + " needs an x86_64 image");
+    throw Fail(EXIT_BAD_IMAGE,
+               a.program + ": --cpu " + a.cpu + " needs an x86_64 image");
   }
 
   if (a64 && !arm64 && !x86) {
     if (a.cpuGiven) {
-      throw Fail(EXIT_BAD_IMAGE,
-                 a.program + ": arm64 image, --cpu " + a.cpu + " is not an arm64 processor");
+      throw Fail(EXIT_BAD_IMAGE, a.program + ": arm64 image, --cpu " + a.cpu +
+                                     " is not an arm64 processor");
     }
 
     args.cpu = "max";
   }
 
   if (arm64 && !a64) {
-    throw Fail(EXIT_BAD_IMAGE, a.program + ": --cpu " + a.cpu + " needs an arm64 image");
+    throw Fail(EXIT_BAD_IMAGE,
+               a.program + ": --cpu " + a.cpu + " needs an arm64 image");
   }
 
   ArchKind kind = ARCH_ARM32;
-  if (x86) {
+  if (x86)
     kind = ARCH_X86_64;
-  } else if (imageIsA32(d)) {
+  else if (imageIsA32(d))
     kind = ARCH_ARM64_32;
-  } else if (a64) {
+  else if (a64)
     kind = ARCH_ARM64;
-  }
 
   return kind;
 }
 
-// Apple's compilers use the features of the Apple CPUs. A program for a device can be built for an A7, which has only
-// AES, PMULL, SHA1 and SHA256 of them; the other platforms start with the M1 or later.
-void Machine::checkHostCpu(const Bytes& image) {
-  if (args.cpuWarned || !imageIs64(image) || !forMacOrSimulator(image)) {
+// Apple's compilers use the features of the Apple CPUs. A program for a device
+// can be built for an A7, which has only AES, PMULL, SHA1 and SHA256 of them;
+// the other platforms start with the M1 or later.
+void Machine::checkHostCpu(const Bytes &image) {
+  if (args.cpuWarned || !imageIs64(image) || !forMacOrSimulator(image))
     return;
-  }
 
   const std::vector<std::string> missing = missingArm64Features();
 
-  if (missing.empty()) {
+  if (missing.empty())
     return;
-  }
 
-  // ARMv8.4 does not require these: the cryptographic extensions and FP16 are optional in every version, and FRINTTS
-  // came with ARMv8.5.
-  const char* const optional[] = {"AES", "PMULL", "SHA1", "SHA256", "SHA512", "SHA3", "FP16", "FHM", "FRINTTS"};
+  // ARMv8.4 does not require these: the cryptographic extensions and FP16 are
+  // optional in every version, and FRINTTS came with ARMv8.5.
+  const char *const optional[] = {"AES",  "PMULL", "SHA1", "SHA256", "SHA512",
+                                  "SHA3", "FP16",  "FHM",  "FRINTTS"};
   bool v84 = false;
 
-  for (const std::string& m : missing) {
-    v84 = v84 || std::find(std::begin(optional), std::end(optional), m) == std::end(optional);
+  for (const std::string &m : missing) {
+    v84 = v84 || std::find(std::begin(optional), std::end(optional), m) ==
+                     std::end(optional);
   }
 
   const color::Style style;
   // The empty line separates the warning from the output of the program.
-  fprintf(stderr,
-          "%s Your CPU lacks %s. macho-run emulates these instructions (slower).\n"
-          "%sUse %s to emulate a compatible CPU (much slower).\n\n",
-          style.warning("macho-run:").c_str(), style.strong(listFeatures(missing)).c_str(),
-          v84 ? "An ARMv8.4+ host CPU is recommended. " : "", style.option("--unicorn").c_str());
+  fprintf(
+      stderr,
+      "%s Your CPU lacks %s. macho-run emulates these instructions (slower).\n"
+      "%sUse %s to emulate a compatible CPU (much slower).\n\n",
+      style.warning("macho-run:").c_str(),
+      style.strong(listFeatures(missing)).c_str(),
+      v84 ? "An ARMv8.4+ host CPU is recommended. " : "",
+      style.option("--unicorn").c_str());
   args.cpuWarned = true;
 }
 
-// A fault that the program does not handle. SIGILL of a native program: the CPU may lack the instruction.
-std::string Machine::faultMessage(const Fault& f) {
-  if (!args.native || f.sig != 4) {
+// A fault that the program does not handle. SIGILL of a native program: the CPU
+// may lack the instruction.
+std::string Machine::faultMessage(const Fault &f) {
+  if (!args.native || f.sig != 4)
     return f.text;
-  }
 
   uint8_t insn[4] = {};
 
-  if (!mem().read(f.addr, insn, 4)) {
+  if (!mem().read(f.addr, insn, 4))
     return f.text;
-  }
 
   uint32_t word;
   memcpy(&word, insn, 4);
 
   if (ai->x86) {
     const std::string need = x86Feature(insn, missingHaswellFeatures());
-    return f.text + fmt(": instruction bytes %02x %02x %02x %02x", insn[0], insn[1], insn[2], insn[3]) +
+    return f.text +
+           fmt(": instruction bytes %02x %02x %02x %02x", insn[0], insn[1],
+               insn[2], insn[3]) +
            (need.empty() ? "" : " (needs " + need + ")");
   }
 
   if (ai->kind == ARCH_ARM32) {
-    if (!(reg(R_PC) & 1)) {
+    if (!(reg(R_PC) & 1))
       return f.text + fmt(": instruction 0x%08x", word);
-    }
 
     // Thumb: one halfword, or two that start with 0xe800 or more.
     const uint32_t first = word & 0xffff;
     return f.text + (first < 0xe800 ? fmt(": instruction 0x%04x", first)
-                                    : fmt(": instruction 0x%04x 0x%04x", first, word >> 16));
+                                    : fmt(": instruction 0x%04x 0x%04x", first,
+                                          word >> 16));
   }
 
-  return f.text + fmt(": instruction 0x%08x (--unicorn emulates a compatible CPU, much slower)", word);
+  return f.text + fmt(": instruction 0x%08x (--unicorn emulates a compatible "
+                      "CPU, much slower)",
+                      word);
 }
 
 void Machine::openTrace() {
-  if (!args.trace) {
+  if (!args.trace)
     return;
-  }
 
   if (args.traceFile.empty()) {
     traceOut = stderr;
     return;
   }
 
-  int fd = open(args.traceFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+  int fd = open(args.traceFile.c_str(),
+                O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
 
   if (fd < 0) {
-    throw Fail(2, "--trace: cannot open " + args.traceFile + ": " + strerror(errno));
+    throw Fail(2, "--trace: cannot open " + args.traceFile + ": " +
+                      strerror(errno));
   }
 
   fd = loaderFd(fd);
   traceOut = fdopen(fd, "w");
 
   if (!traceOut) {
-    throw Fail(2, "--trace: cannot open " + args.traceFile + ": " + strerror(errno));
+    throw Fail(2, "--trace: cannot open " + args.traceFile + ": " +
+                      strerror(errno));
   }
 }
 
-// The Darwin signal of a failure whose exit status says which fault it was: SIGILL, SIGSEGV, SIGBUS, SIGTRAP.
+// The Darwin signal of a failure whose exit status says which fault it was:
+// SIGILL, SIGSEGV, SIGBUS, SIGTRAP.
 static int darwinSignalOf(int code) {
   switch (code) {
-    case EXIT_UNDEFINED:
-      return 4;
-    case EXIT_READ_FAULT:
-    case EXIT_WRITE_FAULT:
-    case EXIT_FETCH_FAULT:
-      return 11;
-    case EXIT_PROT_FAULT:
-    case EXIT_ALIGN_FAULT:
-      return 10;
-    case EXIT_OTHER_EXCEPTION:
-      return 5;
+  case EXIT_UNDEFINED:
+    return 4;
+  case EXIT_READ_FAULT:
+  case EXIT_WRITE_FAULT:
+  case EXIT_FETCH_FAULT:
+    return 11;
+  case EXIT_PROT_FAULT:
+  case EXIT_ALIGN_FAULT:
+    return 10;
+  case EXIT_OTHER_EXCEPTION:
+    return 5;
   }
 
   return 0;
 }
 
-void Machine::exitWith(const std::function<int()>& program) {
+void Machine::exitWith(const std::function<int()> &program) {
   int code, faultSig = 0;
 
   try {
     code = program();
-  } catch (Fail& e) {
+  } catch (Fail &e) {
     const color::Style style;
     std::string prefix = "macho-run:", text = e.what();
 
@@ -259,19 +279,26 @@ void Machine::exitWith(const std::function<int()>& program) {
       text.erase(0, 16);
     }
 
-    fprintf(stderr, "%s %s\n", style.error(prefix).c_str(), style.markup(text).c_str());
+    fprintf(stderr, "%s %s\n", style.error(prefix).c_str(),
+            style.markup(text).c_str());
     fputs(style.markup(e.details).c_str(), stderr);
     code = e.code;
     faultSig = e.sig ? e.sig : darwinSignalOf(e.code);
 #if HAVE_DYNARMIC
-    // SIGILL, SIGBUS or SIGSEGV that the program does not handle: the backend may be the reason.
-    if (args.dynarmic && !args.dynarmicForced && !args.quiet && (faultSig == 4 || faultSig == 10 || faultSig == 11)) {
-      fprintf(stderr, "%s %s\n", style.note("macho-run:").c_str(), dynarmicHint(args, "the program ran in").c_str());
+    // SIGILL, SIGBUS or SIGSEGV that the program does not handle: the backend
+    // may be the reason.
+    if (args.dynarmic && !args.dynarmicForced && !args.quiet &&
+        (faultSig == 4 || faultSig == 10 || faultSig == 11)) {
+      fprintf(stderr, "%s %s\n", style.note("macho-run:").c_str(),
+              dynarmicHint(args, "the program ran in").c_str());
     }
 #endif
     shutdown(); // the helper must not outlive the loader
-  } catch (std::exception& e) { // loader bug: never mistake it for a program result
-    fprintf(stderr, "%s %s\n", color::Style().error("macho-run: internal error:").c_str(), e.what());
+  } catch (std::exception &e) {
+    // loader bug: never mistake it for a program result
+    fprintf(stderr, "%s %s\n",
+            color::Style().error("macho-run: internal error:").c_str(),
+            e.what());
     code = EXIT_INTERNAL;
     shutdown();
   }
@@ -284,9 +311,8 @@ void Machine::exitWith(const std::function<int()>& program) {
   machSessionCleanup();
   hostTerminal::restore();
 
-  if (faultSig && args.guestChild) {
+  if (faultSig && args.guestChild)
     sigs.endByFault(faultSig);
-  }
 
   // Each run owns a process. Let the OS reclaim guest mappings on success.
   // After fork(), running host exit handlers here would run them twice.
@@ -296,11 +322,10 @@ void Machine::exitWith(const std::function<int()>& program) {
 int Machine::run() {
   std::unique_ptr<LoaderFdLimit> loading(new LoaderFdLimit);
   openTrace();
-  const auto* model = findCpuModel(args.cpu);
+  const auto *model = findCpuModel(args.cpu);
 
-  if (!model) {
+  if (!model)
     throw Fail(EXIT_BAD_IMAGE, "unknown CPU model: " + args.cpu);
-  }
 
   const Bytes image =
       !args.arch.empty()
@@ -313,8 +338,8 @@ int Machine::run() {
     const std::string what = args.cpuGiven ? "for --cpu " + args.cpu
                              : args.native ? "for this host"
                                            : "that the emulator runs";
-    throw Fail(EXIT_BAD_IMAGE,
-               args.program + ": no slice " + what + " (has " + imageArchs(args.program) + ")");
+    throw Fail(EXIT_BAD_IMAGE, args.program + ": no slice " + what + " (has " +
+                                   imageArchs(args.program) + ")");
   }
 
   // The kernel's descriptor of a binfmt_misc start has served its purpose.
@@ -323,25 +348,29 @@ int Machine::run() {
     close(args.execFd);
   }
 
-  // Before selectArchitecture(), which names --native: neither mode runs such a program on this CPU.
-  if (imageIsX86(image) && (get<uint32_t>(image, 8) & 0xffffff) == CPU_SUBTYPE_X86_64_H) {
+  // Before selectArchitecture(), which names --native: neither mode runs such a
+  // program on this CPU.
+  if (imageIsX86(image) &&
+      (get<uint32_t>(image, 8) & 0xffffff) == CPU_SUBTYPE_X86_64_H) {
     const std::vector<std::string> missing = missingHaswellFeatures();
 
     if (!missing.empty()) {
-      throw Fail(EXIT_BAD_IMAGE, "x86_64h program: your CPU lacks " + listFeatures(missing) +
-                                     " (Haswell or later required). Unicorn does not support AVX.");
+      throw Fail(
+          EXIT_BAD_IMAGE,
+          "x86_64h program: your CPU lacks " + listFeatures(missing) +
+              " (Haswell or later required). Unicorn does not support AVX.");
     }
   }
 
   const ArchKind kind = selectArchitecture(image, *model);
 
-  if (args.native) {
+  if (args.native)
     checkHostCpu(image);
-  }
 
   if (args.dynarmic && kind != ARCH_ARM64 && kind != ARCH_ARM64_32) {
     throw Fail(EXIT_BAD_IMAGE,
-               args.program + ": " + sliceArch(image) + " program, --dynarmic runs only arm64 and arm64_32");
+               args.program + ": " + sliceArch(image) +
+                   " program, --dynarmic runs only arm64 and arm64_32");
   }
 
   setupArch(kind);
@@ -361,7 +390,7 @@ int Machine::run() {
     int rc = execute(entry);
     gdb->exited(rc);
     return rc;
-  } catch (Fail& e) {
+  } catch (Fail &e) {
     gdb->exited(e.code);
     throw;
   }

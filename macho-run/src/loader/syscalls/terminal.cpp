@@ -4,10 +4,11 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-// Call::TerminalInfo(fd): -1 when FD is not a host descriptor of the guest (standard input, output, error or
-// a file that the program opened) or not a terminal. Else the window size of the host terminal, rows in the
-// high 16 bits and columns in the low 16 bits. A terminal that does not report a size gets 24 rows and 80
-// columns.
+// Call::TerminalInfo(fd): -1 when FD is not a host descriptor of the guest
+// (standard input, output, error or a file that the program opened) or not a
+// terminal. Else the window size of the host terminal, rows in the high 16 bits
+// and columns in the low 16 bits. A terminal that does not report a size gets
+// 24 rows and 80 columns.
 void Syscalls::sysTerminalInfo(uint64_t fd) {
   if (fd > 2 && !files.count((int)fd)) {
     machine.setRet(-1);

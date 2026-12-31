@@ -1,7 +1,9 @@
-// Signals of the guest. The loader plays the kernel: it keeps the actions, the masks and alternate stacks of the
-// threads, the pending signals and the timer of setitimer(ITIMER_REAL), and it delivers a signal by writing a frame
-// (Darwin's siginfo_t, ucontext_t and mcontext) on the guest stack and starting the trampoline of the runtime
-// (mrun_sigtramp), which calls the handler and then sigreturn. Signal numbers, flags and layouts are Darwin's.
+// Signals of the guest. The loader plays the kernel: it keeps the actions, the
+// masks and alternate stacks of the threads, the pending signals and the timer
+// of setitimer(ITIMER_REAL), and it delivers a signal by writing a frame
+// (Darwin's siginfo_t, ucontext_t and mcontext) on the guest stack and starting
+// the trampoline of the runtime (mrun_sigtramp), which calls the handler and
+// then sigreturn. Signal numbers, flags and layouts are Darwin's.
 #pragma once
 #include <atomic>
 #include <csignal>
@@ -20,35 +22,41 @@ class Machine;
 
 class Signals {
 public:
-  explicit Signals(Machine& m);
+  explicit Signals(Machine &m);
   ~Signals();
-  Signals(const Signals&) = delete;
-  Signals& operator=(const Signals&) = delete;
+  Signals(const Signals &) = delete;
+  Signals &operator=(const Signals &) = delete;
 
-  // fork() of this process. The child has no timer thread to unlock a mutex that it held. The timer thread takes every
-  // other lock of the loader only while it holds tmu. A signal for the child waits until forkChild has run.
+  // fork() of this process. The child has no timer thread to unlock a mutex
+  // that it held. The timer thread takes every other lock of the loader only
+  // while it holds tmu. A signal for the child waits until forkChild has run.
   pid_t fork();
 
   static bool isCall(uint64_t num);
   void syscall(uint64_t num);
 
-  // A fault of the CPU in the current thread: true when a handler of the guest takes it (the registers are those
-  // of the handler now), false when the caller ends the program as before.
-  bool fault(const Fault& f);
+  // A fault of the CPU in the current thread: true when a handler of the guest
+  // takes it (the registers are those of the handler now), false when the
+  // caller ends the program as before.
+  bool fault(const Fault &f);
 
-  // A fault noticed inside a hook of the CPU, where the registers cannot change: the run stops, and runLoopPoint
-  // delivers it.
-  void faultLater(const Fault& f);
+  // A fault noticed inside a hook of the CPU, where the registers cannot
+  // change: the run stops, and runLoopPoint delivers it.
+  void faultLater(const Fault &f);
 
-  // Unicorn and green threads, between two runs of the CPU: a sigreturn, a fault of faultLater and the pending
-  // signals of the current thread, BEFORE_SWITCH before the scheduler picks the next thread. Returns true when the run was stopped for a signal (the loop goes on even if
-  // the scheduler would end it). Throws Fail for a fault without a handler.
+  // Unicorn and green threads, between two runs of the CPU: a sigreturn, a
+  // fault of faultLater and the pending signals of the current thread,
+  // BEFORE_SWITCH before the scheduler picks the next thread. Returns true when
+  // the run was stopped for a signal (the loop goes on even if the scheduler
+  // would end it). Throws Fail for a fault without a handler.
   bool runLoopPoint(bool beforeSwitch);
 
-  // Real threads: after a system call or an interruption of the current thread, before it continues.
+  // Real threads: after a system call or an interruption of the current thread,
+  // before it continues.
   void threadPoint(bool afterCall);
 
-  // After a system call under Unicorn or with green threads: stops the run when a signal is to be taken now.
+  // After a system call under Unicorn or with green threads: stops the run when
+  // a signal is to be taken now.
   void afterCall();
 
   // Before ThreadCreate (R0 is its argument).
@@ -61,29 +69,35 @@ public:
   void sigpipe();
 
   // A signal from the host (handler of the loader: only atomics and a write).
-  void hostArrived(int sig, const siginfo_t* si);
+  void hostArrived(int sig, const siginfo_t *si);
 
-  // An EVFILT_SIGNAL knote counts signal SIG: it must arrive from the host even when the program ignores it.
+  // An EVFILT_SIGNAL knote counts signal SIG: it must arrive from the host even
+  // when the program ignores it.
   void watchSignal(int sig);
 
-  // Blocking calls that a signal of the guest interrupts. A loader thread waits in such a host call between
-  // hostCallBegin and hostCallEnd; the timer thread then interrupts it with a host signal of its own whenever it
-  // interrupts the CPU. After the host call failed with EINTR, interruptCall says whether the calling guest thread
-  // has a signal to take: then it returns the guest call's result (-EINTR, or -NetRetry to repeat the call after the
-  // handler when the call is RESTARTABLE and the handler has SA_RESTART, as Darwin restarts it) and the signal
-  // is delivered before the call returns. 0: the host call is to be repeated.
+  // Blocking calls that a signal of the guest interrupts. A loader thread waits
+  // in such a host call between hostCallBegin and hostCallEnd; the timer thread
+  // then interrupts it with a host signal of its own whenever it interrupts the
+  // CPU. After the host call failed with EINTR, interruptCall says whether the
+  // calling guest thread has a signal to take: then it returns the guest call's
+  // result (-EINTR, or -NetRetry to repeat the call after the handler when the
+  // call is RESTARTABLE and the handler has SA_RESTART, as Darwin restarts it)
+  // and the signal is delivered before the call returns. 0: the host call is to
+  // be repeated.
   void hostCallBegin();
   void hostCallEnd();
   // Of the calling thread: a host signal arrived during the last host call.
   bool callInterrupted() const;
   int64_t interruptCall(bool restartable);
-  // Darwin ends a wait in read, write, accept, select and the socket calls when another thread closes the descriptor
-  // or replaces it with dup2; Linux waits on. A FdWait names the descriptors of the calling thread's host calls in its
-  // scope. closing() makes those of FD end: they fail with EBADF, and closed() says so. poll has none, it waits on.
+  // Darwin ends a wait in read, write, accept, select and the socket calls when
+  // another thread closes the descriptor or replaces it with dup2; Linux waits
+  // on. A FdWait names the descriptors of the calling thread's host calls in
+  // its scope. closing() makes those of FD end: they fail with EBADF, and
+  // closed() says so. poll has none, it waits on.
   class FdWait {
   public:
-    FdWait(Signals& signals, const int* fds, size_t n);
-    FdWait(Signals& signals, int fd) : FdWait(signals, &one, 1) { one = fd; }
+    FdWait(Signals &signals, const int *fds, size_t n);
+    FdWait(Signals &signals, int fd) : FdWait(signals, &one, 1) { one = fd; }
     ~FdWait();
     bool closed() const { return state != OPEN; }
     bool closedPipe() const { return state == PIPE; }
@@ -91,8 +105,8 @@ public:
   private:
     friend class Signals;
     enum State { OPEN, OTHER, PIPE };
-    Signals& signals;
-    const int* fds;
+    Signals &signals;
+    const int *fds;
     size_t n;
     int one = -1;
     std::atomic<State> state{OPEN};
@@ -100,63 +114,68 @@ public:
 
   // Before the descriptor FD is closed or replaced.
   void closing(int fd);
-  // One of the descriptors that the current host call waits for is being closed.
+  // One of the descriptors that the current host call waits for is being
+  // closed.
   bool descriptorClosed() const;
-  // While ON, the timer thread interrupts the host calls every two milliseconds, without a signal of the guest.
+  // While ON, the timer thread interrupts the host calls every two
+  // milliseconds, without a signal of the guest.
   void interruptWaits(bool on);
 
-  // For the scheduler: whether thread ID has a signal that ends an interruptible wait (mrun_fwait_sig). If so, the
-  // signal is delivered before the wait returns.
+  // For the scheduler: whether thread ID has a signal that ends an
+  // interruptible wait (mrun_fwait_sig). If so, the signal is delivered before
+  // the wait returns.
   bool takesSignal(uint64_t id);
 
-  // pselect: MASK is the mask of the current thread for one wait, as in sigsuspend. A handler that runs before the
-  // call returns restores the old one. Otherwise waitMaskEnd does.
+  // pselect: MASK is the mask of the current thread for one wait, as in
+  // sigsuspend. A handler that runs before the call returns restores the old
+  // one. Otherwise waitMaskEnd does.
   void waitMaskBegin(uint32_t mask);
   void waitMaskEnd();
 
-  // For the scheduler: whether PC is where a system call that the program made returns (see asyncOk).
+  // For the scheduler: whether PC is where a system call that the program made
+  // returns (see asyncOk).
   bool atUserCall(uint64_t pc);
-  // The virtual time at which the timer fires next (0: off). fireTimer makes the signal of a timer that is due
-  // pending.
+  // The virtual time at which the timer fires next (0: off). fireTimer makes
+  // the signal of a timer that is due pending.
   double nextTimer();
   void fireTimer();
-  // Whether a signal can come from the host (a handler for a host signal is installed).
+  // Whether a signal can come from the host (a handler for a host signal is
+  // installed).
   bool hostSignalsPossible();
-  // Whether a signal from the host has arrived that no thread has looked at yet.
-  bool hostSignalArrived() const {
-    return hostPending.load() != 0;
-  }
-  // Waits up to SECONDS of real time for a signal from the host (with SIGNALS) or until OVER is true, which changes
-  // in the function of wakeWaitHost.
-  void waitHost(double seconds, bool signals, const std::function<bool()>& over);
-  void wakeWaitHost(const std::function<void()>& change);
+  // Whether a signal from the host has arrived that no thread has looked at
+  // yet.
+  bool hostSignalArrived() const { return hostPending.load() != 0; }
+  // Waits up to SECONDS of real time for a signal from the host (with SIGNALS)
+  // or until OVER is true, which changes in the function of wakeWaitHost.
+  void waitHost(double seconds, bool signals,
+                const std::function<bool()> &over);
+  void wakeWaitHost(const std::function<void()> &change);
   // The mask of the current thread.
-  uint32_t mask() {
-    return cur().mask;
-  }
-  // The calling thread of the loader starts to work for the current guest thread (HostCalls).
-  void workerBegins() {
-    masksChanged();
-  }
+  uint32_t mask() { return cur().mask; }
+  // The calling thread of the loader starts to work for the current guest
+  // thread (HostCalls).
+  void workerBegins() { masksChanged(); }
 
-  // abort() without a handler of SIGABRT, or after it returned: the program ends by SIGABRT.
+  // abort() without a handler of SIGABRT, or after it returned: the program
+  // ends by SIGABRT.
   void abortProgram();
 
-  // The guest asked for SA_NOCLDWAIT (or SIG_IGN) for SIGCHLD. With --native the host never gets that flag: the
-  // loader reaps its helper itself, so sysWait() emulates it for the children of the guest.
+  // The guest asked for SA_NOCLDWAIT (or SIG_IGN) for SIGCHLD. With --native
+  // the host never gets that flag: the loader reaps its helper itself, so
+  // sysWait() emulates it for the children of the guest.
   bool noChildWait() const { return chldFlags & 32; }
-  // Whether the loader inherited an ignored SIGABRT. It has no handler of its own for it, so nothing else needs a
-  // sigaction of SIGABRT: glibc 2.41 and newer block one while a posix_spawn of the process waits for a FIFO.
+  // Whether the loader inherited an ignored SIGABRT. It has no handler of its
+  // own for it, so nothing else needs a sigaction of SIGABRT: glibc 2.41 and
+  // newer block one while a posix_spawn of the process waits for a FIFO.
   bool hostIgnoresAbort() const { return abortIgnored; }
   // Takes the children that the handler has reaped out of those of the program.
   void dropReaped();
 
   // The host status of a child (wait4) with Darwin's signal numbers.
   static int darwinStatus(int hostStatus);
-  // Ends the loader by the signal of a fault that no handler took, as the default action of SIG does.
-  void endByFault(int sig) {
-    defaultAction(sig);
-  }
+  // Ends the loader by the signal of a fault that no handler took, as the
+  // default action of SIG does.
+  void endByFault(int sig) { defaultAction(sig); }
   static int toHost(int sig);   // 0: no such signal on the host
   static int fromHost(int sig); // 0: no Darwin signal
 
@@ -172,7 +191,8 @@ private:
   struct Info {
     int code = 0, pid = 0, uid = 0, status = 0;
     uint64_t addr = 0, value = 0;
-    bool fault = false; // from the CPU: si_addr is the address of the fault, si_status 0
+    // from the CPU: si_addr is the address of the fault, si_status 0
+    bool fault = false;
     int access = 0; // of a fault, as Fault::access
   };
 
@@ -188,55 +208,71 @@ private:
     uint32_t altFlags = 4; // SS_DISABLE
     std::vector<Frame> frames;
     uint64_t returnUc = 0; // a sigreturn to carry out
-    bool sync = false;     // deliver now, even inside the C library (a signal of the thread itself)
+    // deliver now, even inside the C library (a signal of the thread itself)
+    bool sync = false;
     bool hasSaved = false; // sigsuspend: the mask to restore after the handler
     uint32_t savedMask = 0;
     bool hasFault = false;
     Fault fault;
-    uint32_t seen = 0; // Cpu::signalNumber() before the last look at the signals from outside
+    // Cpu::signalNumber() before the last look at the signals from outside
+    uint32_t seen = 0;
   };
 
-  Machine& m;
+  Machine &m;
   uint32_t startMask = 0; // inherited, for the first thread
   Action act[NSIG_D];
   uint64_t tramp = 0; // mrun_sigtramp of the runtime
   uint32_t procPending = 0;
-  uint32_t chldFlags = 0; // SA_NOCLDSTOP and SA_NOCLDWAIT of the process, from the sigaction of SIGCHLD
+  // SA_NOCLDSTOP and SA_NOCLDWAIT of the process, from the sigaction of SIGCHLD
+  uint32_t chldFlags = 0;
   bool abortIgnored = false;
   Info procInfo[NSIG_D];
   std::map<uint64_t, Thread> threads;
 
   // Set from host signal handlers and the timer thread.
   std::atomic<uint32_t> hostPending{0};
+  // the siginfo of the last signal from the host
   struct HostInfo {
     std::atomic<int> code{0}, pid{0}, uid{0}, status{0};
-  } hostInfo[NSIG_D]; // the siginfo of the last signal from the host
+  } hostInfo[NSIG_D];
   std::atomic<bool> stopped{false}; // a run was stopped for a signal
-  uint32_t heldBack = 0;             // signals that every thread blocks (masksChanged)
-  uint32_t kqWatched = 0;            // signals that a kqueue counts (watchSignal)
+  // signals that every thread blocks (masksChanged)
+  uint32_t heldBack = 0;
+  // signals that a kqueue counts (watchSignal)
+  uint32_t kqWatched = 0;
 
-  // The timer of ITIMER_REAL (seconds of the virtual clock, 0: off) and the thread that fires it and interrupts the
-  // CPU for signals from the host.
+  // The timer of ITIMER_REAL (seconds of the virtual clock, 0: off) and the
+  // thread that fires it and interrupts the CPU for signals from the host.
   std::mutex tmu;
   std::condition_variable tcv;
   double timerAt = 0, timerInterval = 0;
-  // ITIMER_VIRTUAL and ITIMER_PROF: in seconds of the CPU time of the program (cpuNow), 0: off.
+  // ITIMER_VIRTUAL and ITIMER_PROF: in seconds of the CPU time of the program
+  // (cpuNow), 0: off.
   double cpuAt[2] = {0, 0}, cpuInterval[2] = {0, 0};
   clockid_t cpuClock = CLOCK_PROCESS_CPUTIME_ID;
-  int cpuPid = 0; // the helper of --native, whose user time ITIMER_VIRTUAL counts; 0: the loader
+  // the helper of --native, whose user time ITIMER_VIRTUAL counts; 0: the
+  // loader
+  int cpuPid = 0;
   int cpuStat = -1; // /proc/<cpuPid>/stat
-  std::set<uint64_t> kickIds; // threads with a signal to take: interrupted until they take it (Cpu::kickThread)
-  std::atomic<bool> urgent{false};    // a new signal: interrupt the program at once
-  std::atomic<uint32_t> refused{0};   // signals that wait for a thread to leave the C library: not urgent
-  bool fresh = false;                 // a timer has fired since the last interruption
-  double kickedAt = 0, repeatAt = 0;  // the last interruption, and when the next one for waiting signals is due
-  double runUntil = 0;                // until then the program runs without an interruption by the timer
-  bool waitsEnd = false;      // interruptWaits
+  // threads with a signal to take: interrupted until they take it
+  // (Cpu::kickThread)
+  std::set<uint64_t> kickIds;
+  // a new signal: interrupt the program at once
+  std::atomic<bool> urgent{false};
+  // signals that wait for a thread to leave the C library: not urgent
+  std::atomic<uint32_t> refused{0};
+  // a timer has fired since the last interruption
+  bool fresh = false;
+  // the last interruption, and when the next one for waiting signals is due
+  double kickedAt = 0, repeatAt = 0;
+  // until then the program runs without an interruption by the timer
+  double runUntil = 0;
+  bool waitsEnd = false; // interruptWaits
   bool quit = false;
   std::thread watcher;
   int wakeFd[2] = {-1, -1};
 
-  Thread& cur();
+  Thread &cur();
   bool forkChild();
   uint64_t curId();
   double now();
@@ -251,30 +287,32 @@ private:
   void masksChanged();
   void collectHost();
   bool discarded(int sig);
-  void raiseProc(int sig, const Info& i);
-  void raiseThread(Thread& t, int sig, const Info& i);
-  bool deliverPending(Thread& t, bool async, uint64_t pc, bool interruption);
-  bool deliver(Thread& t, int sig, const Info& i);
+  void raiseProc(int sig, const Info &i);
+  void raiseThread(Thread &t, int sig, const Info &i);
+  bool deliverPending(Thread &t, bool async, uint64_t pc, bool interruption);
+  bool deliver(Thread &t, int sig, const Info &i);
   void defaultAction(int sig);
-  void sigreturn(Thread& t);
+  void sigreturn(Thread &t);
   bool inLibc(uint64_t pc);
   bool asyncOk(uint64_t pc);
-  bool afterStubCall(uint64_t pc, uint64_t& num);
+  bool afterStubCall(uint64_t pc, uint64_t &num);
   uint64_t returnAddress();
   void checkOthers();
-  void settle(Thread& t);
-  void sysSigsuspend(Thread& t, uint32_t mask);
-  int interruptingSignal(Thread& t);
+  void settle(Thread &t);
+  void sysSigsuspend(Thread &t, uint32_t mask);
+  int interruptingSignal(Thread &t);
   void interruptHostCalls();
   bool fireTimerLocked();
 
   // The loader threads that wait in an interruptible host call (hostCallBegin).
   std::mutex wmu;
-  std::vector<std::pair<pthread_t, FdWait*>> hostWaiters;
-  std::vector<FdWait*> fdWaits; // under wmu
-  std::atomic<bool> interruptible{false}; // a handler or the timer exists: host calls must be interruptible
-  void sysSigwait(Thread& t, uint32_t set);
-  // Whether a signal of SET that another process sends can end a wait, though no handler and no timer exist. Without
-  // one, and without them, nothing ends a sigsuspend or sigwait of the only thread.
+  std::vector<std::pair<pthread_t, FdWait *>> hostWaiters;
+  std::vector<FdWait *> fdWaits; // under wmu
+  // a handler or the timer exists: host calls must be interruptible
+  std::atomic<bool> interruptible{false};
+  void sysSigwait(Thread &t, uint32_t set);
+  // Whether a signal of SET that another process sends can end a wait, though
+  // no handler and no timer exist. Without one, and without them, nothing ends
+  // a sigsuspend or sigwait of the only thread.
   bool canArrive(uint32_t set);
 };

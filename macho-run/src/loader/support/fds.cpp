@@ -15,7 +15,7 @@ static int g_depth = 0;
 static rlim_t g_programLimit = 0;
 
 // The highest soft limit that the host accepts.
-static rlim_t ceiling(const rlimit& rl) {
+static rlim_t ceiling(const rlimit &rl) {
 #ifdef __APPLE__ // kern.maxfilesperproc; RLIM_INFINITY is refused
   return std::min<rlim_t>(rl.rlim_max, 10240);
 #else
@@ -23,39 +23,40 @@ static rlim_t ceiling(const rlimit& rl) {
 #endif
 }
 
-// poll of macOS reports POLLNVAL at once for an open descriptor when the table of its waits ends below the number and
-// the number is beyond the soft limit: the waits of the loader would not wait. The table grows with the first poll of a
-// high descriptor below the limit and never shrinks. Darwin does not inherit it with fork.
+// poll of macOS reports POLLNVAL at once for an open descriptor when the table
+// of its waits ends below the number and the number is beyond the soft limit:
+// the waits of the loader would not wait. The table grows with the first poll
+// of a high descriptor below the limit and never shrinks. Darwin does not
+// inherit it with fork.
 void allowPoll() {
 #ifdef __APPLE__
   LoaderFdLimit raised;
   rlimit rl;
   int p[2];
 
-  if (getrlimit(RLIMIT_NOFILE, &rl) != 0 || pipe(p) != 0) {
+  if (getrlimit(RLIMIT_NOFILE, &rl) != 0 || pipe(p) != 0)
     return;
-  }
 
   pollfd high = {fcntl(p[0], F_DUPFD_CLOEXEC, (int)rl.rlim_cur - 1), POLLIN, 0};
   poll(&high, 1, 0);
 
-  for (int fd : {p[0], p[1], high.fd}) {
+  for (int fd : {p[0], p[1], high.fd})
     close(fd);
-  }
 #endif
 }
 
 void initFds() {
   rlimit rl;
 
-  if (getrlimit(RLIMIT_NOFILE, &rl) != 0) {
+  if (getrlimit(RLIMIT_NOFILE, &rl) != 0)
     return;
-  }
 
   rlim_t top = ceiling(rl);
 #ifdef __linux__
   const rlim_t highest = 1 << 15;
-#else // the FILE of a BSD libc holds a descriptor in a short: fdopen fails from 32768 on
+#else
+  // the FILE of a BSD libc holds a descriptor in a short: fdopen fails from
+  // 32768 on
   const rlim_t highest = 1 << 14;
 #endif
   g_base = (int)std::min<rlim_t>(top / 2, highest);
@@ -68,9 +69,7 @@ void initFds() {
   allowPoll();
 }
 
-int fdBase() {
-  return g_base;
-}
+int fdBase() { return g_base; }
 
 LoaderFdLimit::LoaderFdLimit() {
   std::lock_guard<std::mutex> l(g_mutex);
@@ -119,9 +118,8 @@ LowFdsTaken::LowFdsTaken() {
 LowFdsTaken::~LowFdsTaken() {
   int e = errno;
 
-  for (int fd : taken) {
+  for (int fd : taken)
     close(fd);
-  }
 
   errno = e;
 }
@@ -129,7 +127,8 @@ LowFdsTaken::~LowFdsTaken() {
 int programFd(int fd) {
   rlimit rl;
 
-  if (fd >= 0 && getrlimit(RLIMIT_NOFILE, &rl) == 0 && (rlim_t)fd >= rl.rlim_cur) {
+  if (fd >= 0 && getrlimit(RLIMIT_NOFILE, &rl) == 0 &&
+      (rlim_t)fd >= rl.rlim_cur) {
     close(fd);
     errno = EMFILE;
     return -1;
@@ -139,29 +138,28 @@ int programFd(int fd) {
 }
 
 int loaderFd(int fd) {
-  if (fd < 0 || fd >= g_base) {
+  if (fd < 0 || fd >= g_base)
     return fd;
-  }
 
   LoaderFdLimit raised;
   int high = fcntl(fd, F_DUPFD_CLOEXEC, g_base);
 
-  if (high < 0) {
+  if (high < 0)
     return fd;
-  }
 
   close(fd);
   return high;
 }
 
-bool isClosedFdPath(const char* path) {
-  for (const char* dir : {"/dev/fd/", "/proc/self/fd/"}) {
+bool isClosedFdPath(const char *path) {
+  for (const char *dir : {"/dev/fd/", "/proc/self/fd/"}) {
     size_t n = strlen(dir);
 
     if (!strncmp(path, dir, n)) {
-      char* end;
+      char *end;
       long fd = strtol(path + n, &end, 10);
-      return end != path + n && !*end && (fd >= g_base || fcntl((int)fd, F_GETFD) < 0);
+      return end != path + n && !*end &&
+             (fd >= g_base || fcntl((int)fd, F_GETFD) < 0);
     }
   }
 

@@ -13,9 +13,8 @@ class RunnerAffinity {
 public:
   RunnerAffinity() {
     utsname host;
-    if (uname(&host) != 0 || !std::strstr(host.release, "WSL2")) {
+    if (uname(&host) != 0 || !std::strstr(host.release, "WSL2"))
       return;
-    }
 
     int cpu = sched_getcpu();
     if (cpu < 0 || cpu >= CPU_SETSIZE ||
@@ -27,9 +26,8 @@ public:
     CPU_ZERO(&single);
     CPU_SET(cpu, &single);
 
-    if (apply(single)) {
+    if (apply(single))
       current() = this;
-    }
   }
 
   ~RunnerAffinity() {
@@ -39,12 +37,12 @@ public:
     }
   }
 
-  // The child of a fork starts on the CPU of its parent. It and its helper HELPER move to another one, so that
-  // the children of one parent do not share a CPU.
+  // The child of a fork starts on the CPU of its parent. It and its helper
+  // HELPER move to another one, so that the children of one parent do not share
+  // a CPU.
   void forkChild(int helper) {
-    if (current() != this) {
+    if (current() != this)
       return;
-    }
 
     int cpu = sched_getcpu();
 
@@ -62,45 +60,37 @@ public:
   }
 
   // Of the calling thread, for another one that takes turns with it.
-  static RunnerAffinity* ofThread() {
-    return current();
-  }
+  static RunnerAffinity *ofThread() { return current(); }
 
-  static void share(RunnerAffinity* affinity) {
-    current() = affinity;
-  }
+  static void share(RunnerAffinity *affinity) { current() = affinity; }
 
-  void forkParent() {
-    forks++;
-  }
+  void forkParent() { forks++; }
 
   // A program launched by the guest may use multiple threads. Let it
   // inherit the caller's CPU set, including any taskset restrictions.
   class ForSpawn {
   public:
     ForSpawn() : runner(current()) {
-      if (runner) {
+      if (runner)
         apply(runner->original);
-      }
     }
 
     ~ForSpawn() {
-      if (runner) {
+      if (runner)
         apply(runner->single);
-      }
     }
 
   private:
-    RunnerAffinity* runner;
+    RunnerAffinity *runner;
   };
 
 private:
-  static RunnerAffinity*& current() {
-    static thread_local RunnerAffinity* active = nullptr;
+  static RunnerAffinity *&current() {
+    static thread_local RunnerAffinity *active = nullptr;
     return active;
   }
 
-  static bool apply(const cpu_set_t& mask) {
+  static bool apply(const cpu_set_t &mask) {
     return sched_setaffinity(0, sizeof(mask), &mask) == 0;
   }
 

@@ -1,12 +1,15 @@
 // Sockets, readiness, descriptor control and name resolution: Call::Net.
 //
-// The guest's sockets are host sockets, as its files are host files. The runtime passes the operation and a block
-// of eight 64-bit words (the arguments, widened) that holds what the Darwin function got. This file converts the
-// parts that differ between Darwin and the host: struct sockaddr (with sa_len, AF_INET6 is 30), msghdr and
-// cmsghdr (SCM_RIGHTS), the numbers of options and flags, the errno values, struct pollfd events, addrinfo.
+// The guest's sockets are host sockets, as its files are host files. The
+// runtime passes the operation and a block of eight 64-bit words (the
+// arguments, widened) that holds what the Darwin function got. This file
+// converts the parts that differ between Darwin and the host: struct sockaddr
+// (with sa_len, AF_INET6 is 30), msghdr and cmsghdr (SCM_RIGHTS), the numbers
+// of options and flags, the errno values, struct pollfd events, addrinfo.
 //
-// A negative result is -errno of Darwin, or -NetRetry when a handler with SA_RESTART interrupted the call and the
-// runtime has to call again (macho-runtime/include/mrunnet.h).
+// A negative result is -errno of Darwin, or -NetRetry when a handler with
+// SA_RESTART interrupted the call and the runtime has to call again
+// (macho-runtime/include/mrunnet.h).
 // IPV6_RECVPKTINFO and IPV6_PKTINFO with struct in6_pktinfo on a macOS host.
 #define __APPLE_USE_RFC_3542
 #include "core/machine.h"
@@ -38,31 +41,33 @@
 #include <unistd.h>
 #include <vector>
 
-// Whether an internet socket has no peer (getpeername fails with ENOTCONN). A socket of AF_UNIX loses its peer when
-// that closes, and is not asked.
+// Whether an internet socket has no peer (getpeername fails with ENOTCONN). A
+// socket of AF_UNIX loses its peer when that closes, and is not asked.
 bool unconnected(int fd) {
   sockaddr_storage ps;
   socklen_t pl = sizeof ps;
 
-  if (getsockname(fd, (sockaddr*)&ps, &pl) != 0 || (ps.ss_family != AF_INET && ps.ss_family != AF_INET6)) {
+  if (getsockname(fd, (sockaddr *)&ps, &pl) != 0 ||
+      (ps.ss_family != AF_INET && ps.ss_family != AF_INET6)) {
     return false;
   }
 
   pl = sizeof ps;
-  return getpeername(fd, (sockaddr*)&ps, &pl) != 0 && errno == ENOTCONN;
+  return getpeername(fd, (sockaddr *)&ps, &pl) != 0 && errno == ENOTCONN;
 }
 
-// Whether an unconnected socket has not tried to connect yet: it has no port. One whose peer refused or reset the
-// connection is unconnected to Linux as well, but keeps its port.
+// Whether an unconnected socket has not tried to connect yet: it has no port.
+// One whose peer refused or reset the connection is unconnected to Linux as
+// well, but keeps its port.
 bool neverConnected(int fd) {
   sockaddr_storage ss;
   socklen_t sl = sizeof ss;
 
-  if (!unconnected(fd) || getsockname(fd, (sockaddr*)&ss, &sl) != 0) {
+  if (!unconnected(fd) || getsockname(fd, (sockaddr *)&ss, &sl) != 0)
     return false;
-  }
 
-  return ss.ss_family == AF_INET6 ? !((sockaddr_in6*)&ss)->sin6_port : !((sockaddr_in*)&ss)->sin_port;
+  return ss.ss_family == AF_INET6 ? !((sockaddr_in6 *)&ss)->sin6_port
+                                  : !((sockaddr_in *)&ss)->sin_port;
 }
 
 namespace {
@@ -100,7 +105,9 @@ enum Darwin {
   AfInet6 = 30,
   SolSocket = 0xffff,
   ScmRights = 1,
-  CmsgHeader = 12, // struct cmsghdr: u32 length, int level, int type; data and padding follow in 4 byte units
+  // struct cmsghdr: u32 length, int level, int type; data and padding follow in
+  // 4 byte units
+  CmsgHeader = 12,
   MaxSockaddr = 255,
   NetRetry = 0x4000, // not an errno: the runtime calls again
   MaxIov = 1024,
@@ -121,70 +128,70 @@ enum Darwin {
 int hostToDarwinError(int e) {
 #ifndef __APPLE__
   switch (e) {
-    case EAGAIN:
-      return 35;
-    case EINPROGRESS:
-      return 36;
-    case EALREADY:
-      return 37;
-    case ENOTSOCK:
-      return 38;
-    case EDESTADDRREQ:
-      return 39;
-    case EMSGSIZE:
-      return 40;
-    case EPROTOTYPE:
-      return 41;
-    case ENOPROTOOPT:
-      return 42;
-    case EPROTONOSUPPORT:
-      return 43;
-    case ESOCKTNOSUPPORT:
-      return 44;
-    case EOPNOTSUPP:
-      return 102;
-    case EPFNOSUPPORT:
-      return 46;
-    case EAFNOSUPPORT:
-      return 47;
-    case EADDRINUSE:
-      return 48;
-    case EADDRNOTAVAIL:
-      return 49;
-    case ENETDOWN:
-      return 50;
-    case ENETUNREACH:
-      return 51;
-    case ENETRESET:
-      return 52;
-    case ECONNABORTED:
-      return 53;
-    case ECONNRESET:
-      return 54;
-    case ENOBUFS:
-      return 55;
-    case EISCONN:
-      return 56;
-    case ENOTCONN:
-      return 57;
-    case ESHUTDOWN:
-      return 58;
-    case ETOOMANYREFS:
-      return 59;
-    case ETIMEDOUT:
-      return 60;
-    case ECONNREFUSED:
-      return 61;
-    case EHOSTDOWN:
-      return 64;
-    case EHOSTUNREACH:
-      return 65;
-    case EPROTO:
-      return 100;
-    case ENOSYS:
-      return 78;
-    case EDEADLK:
-      return 11;
+  case EAGAIN:
+    return 35;
+  case EINPROGRESS:
+    return 36;
+  case EALREADY:
+    return 37;
+  case ENOTSOCK:
+    return 38;
+  case EDESTADDRREQ:
+    return 39;
+  case EMSGSIZE:
+    return 40;
+  case EPROTOTYPE:
+    return 41;
+  case ENOPROTOOPT:
+    return 42;
+  case EPROTONOSUPPORT:
+    return 43;
+  case ESOCKTNOSUPPORT:
+    return 44;
+  case EOPNOTSUPP:
+    return 102;
+  case EPFNOSUPPORT:
+    return 46;
+  case EAFNOSUPPORT:
+    return 47;
+  case EADDRINUSE:
+    return 48;
+  case EADDRNOTAVAIL:
+    return 49;
+  case ENETDOWN:
+    return 50;
+  case ENETUNREACH:
+    return 51;
+  case ENETRESET:
+    return 52;
+  case ECONNABORTED:
+    return 53;
+  case ECONNRESET:
+    return 54;
+  case ENOBUFS:
+    return 55;
+  case EISCONN:
+    return 56;
+  case ENOTCONN:
+    return 57;
+  case ESHUTDOWN:
+    return 58;
+  case ETOOMANYREFS:
+    return 59;
+  case ETIMEDOUT:
+    return 60;
+  case ECONNREFUSED:
+    return 61;
+  case EHOSTDOWN:
+    return 64;
+  case EHOSTUNREACH:
+    return 65;
+  case EPROTO:
+    return 100;
+  case ENOSYS:
+    return 78;
+  case EDEADLK:
+    return 11;
   }
 #endif
   return fileError(e);
@@ -192,14 +199,14 @@ int hostToDarwinError(int e) {
 
 int hostFamily(int darwin) {
   switch (darwin) {
-    case AfUnspec:
-      return AF_UNSPEC;
-    case AfUnix:
-      return AF_UNIX;
-    case AfInet:
-      return AF_INET;
-    case AfInet6:
-      return AF_INET6;
+  case AfUnspec:
+    return AF_UNSPEC;
+  case AfUnix:
+    return AF_UNIX;
+  case AfInet:
+    return AF_INET;
+  case AfInet6:
+    return AF_INET6;
   }
 
   return -1;
@@ -207,14 +214,14 @@ int hostFamily(int darwin) {
 
 int darwinFamily(int host) {
   switch (host) {
-    case AF_UNSPEC:
-      return AfUnspec;
-    case AF_UNIX:
-      return AfUnix;
-    case AF_INET:
-      return AfInet;
-    case AF_INET6:
-      return AfInet6;
+  case AF_UNSPEC:
+    return AfUnspec;
+  case AF_UNIX:
+    return AfUnix;
+  case AF_INET:
+    return AfInet;
+  case AF_INET6:
+    return AfInet6;
   }
 
   return -1;
@@ -225,38 +232,41 @@ struct FlagBit {
   int host;
 };
 
-int mapBits(const FlagBit* table, size_t n, int in, bool toHost) {
+int mapBits(const FlagBit *table, size_t n, int in, bool toHost) {
   int out = 0;
 
   for (size_t i = 0; i < n; i++) {
     int from = toHost ? table[i].darwin : table[i].host;
     int to = toHost ? table[i].host : table[i].darwin;
 
-    if (in & from) {
+    if (in & from)
       out |= to;
-    }
   }
 
   return out;
 }
 
-// MSG_NOSIGNAL (0x80000 in the newer SDKs): SIGPIPE is ignored by the loader, so the host flag is always set.
+// MSG_NOSIGNAL (0x80000 in the newer SDKs): SIGPIPE is ignored by the loader,
+// so the host flag is always set.
 const FlagBit MSG_FLAGS[] = {
-    {0x1, MSG_OOB},      {0x2, MSG_PEEK},       {0x4, MSG_DONTROUTE}, {0x8, MSG_EOR},
-    {0x10, MSG_TRUNC},   {0x20, MSG_CTRUNC},    {0x40, MSG_WAITALL},  {0x80, MSG_DONTWAIT},
+    {0x1, MSG_OOB},          {0x2, MSG_PEEK},      {0x4, MSG_DONTROUTE},
+    {0x8, MSG_EOR},          {0x10, MSG_TRUNC},    {0x20, MSG_CTRUNC},
+    {0x40, MSG_WAITALL},     {0x80, MSG_DONTWAIT},
 #ifdef MSG_NOSIGNAL
     {0x80000, MSG_NOSIGNAL},
 #endif
 };
 
-// A flag of the C library (libc/mach/mach-ipc.c) for calls with MSG_DONTWAIT that it makes with a lock held: no signal
-// handler may run before they return.
+// A flag of the C library (libc/mach/mach-ipc.c) for calls with MSG_DONTWAIT
+// that it makes with a lock held: no signal handler may run before they return.
 const int GUEST_MSG_LOCKED = 0x40000000;
 
-const int MSG_RECEIVED = 0x1 | 0x8 | 0x10 | 0x20; // flags that recvmsg reports in msg_flags
+// flags that recvmsg reports in msg_flags
+const int MSG_RECEIVED = 0x1 | 0x8 | 0x10 | 0x20;
 
 int toHostMsg(int flags) {
-  int out = mapBits(MSG_FLAGS, sizeof MSG_FLAGS / sizeof MSG_FLAGS[0], flags, true);
+  int out =
+      mapBits(MSG_FLAGS, sizeof MSG_FLAGS / sizeof MSG_FLAGS[0], flags, true);
 #ifdef MSG_NOSIGNAL
   out |= MSG_NOSIGNAL;
 #endif
@@ -264,187 +274,199 @@ int toHostMsg(int flags) {
 }
 
 int toDarwinMsg(int flags) {
-  return mapBits(MSG_FLAGS, sizeof MSG_FLAGS / sizeof MSG_FLAGS[0], flags, false) & MSG_RECEIVED;
+  return mapBits(MSG_FLAGS, sizeof MSG_FLAGS / sizeof MSG_FLAGS[0], flags,
+                 false) &
+         MSG_RECEIVED;
 }
 
 const FlagBit POLL_EVENTS[] = {
-    {0x1, POLLIN},  {0x2, POLLPRI},  {0x4, POLLOUT},   {0x8, POLLERR},   {0x10, POLLHUP},
-    {0x20, POLLNVAL}, {0x40, POLLRDNORM}, {0x80, POLLRDBAND}, {0x100, POLLWRBAND},
+    {0x1, POLLIN},      {0x2, POLLPRI},     {0x4, POLLOUT},
+    {0x8, POLLERR},     {0x10, POLLHUP},    {0x20, POLLNVAL},
+    {0x40, POLLRDNORM}, {0x80, POLLRDBAND}, {0x100, POLLWRBAND},
 };
 
 const FlagBit AI_FLAGS[] = {
-    {0x1, AI_PASSIVE},     {0x2, AI_CANONNAME}, {0x4, AI_NUMERICHOST}, {0x1000, AI_NUMERICSERV},
-    {0x400, AI_ADDRCONFIG},
+    {0x1, AI_PASSIVE},        {0x2, AI_CANONNAME},    {0x4, AI_NUMERICHOST},
+    {0x1000, AI_NUMERICSERV}, {0x400, AI_ADDRCONFIG},
 #ifdef AI_V4MAPPED // not on OpenBSD, neither is AI_ALL
-    {0x100, AI_ALL},       {0x800, AI_V4MAPPED},   {0x200, AI_V4MAPPED},
+    {0x100, AI_ALL},          {0x800, AI_V4MAPPED},   {0x200, AI_V4MAPPED},
 #endif
 };
 
 const FlagBit NI_FLAGS[] = {
-    {0x1, NI_NOFQDN},   {0x2, NI_NUMERICHOST}, {0x4, NI_NAMEREQD},
+    {0x1, NI_NOFQDN},      {0x2, NI_NUMERICHOST}, {0x4, NI_NAMEREQD},
     {0x8, NI_NUMERICSERV}, {0x10, NI_DGRAM},
 };
 
 // getaddrinfo and getnameinfo error codes of Darwin.
 int darwinGaiError(int e) {
   switch (e) {
-    case 0:
-      return 0;
-    case EAI_AGAIN:
-      return 2;
-    case EAI_BADFLAGS:
-      return 3;
-    case EAI_FAIL:
-      return 4;
-    case EAI_FAMILY:
-      return 5;
-    case EAI_MEMORY:
-      return 6;
+  case 0:
+    return 0;
+  case EAI_AGAIN:
+    return 2;
+  case EAI_BADFLAGS:
+    return 3;
+  case EAI_FAIL:
+    return 4;
+  case EAI_FAMILY:
+    return 5;
+  case EAI_MEMORY:
+    return 6;
 #ifdef EAI_NODATA
-    case EAI_NODATA:
-      return 7;
+  case EAI_NODATA:
+    return 7;
 #endif
-    case EAI_NONAME:
-      return 8;
-    case EAI_SERVICE:
-      return 9;
-    case EAI_SOCKTYPE:
-      return 10;
-    case EAI_SYSTEM:
-      return 11;
-    case EAI_OVERFLOW:
-      return 14;
+  case EAI_NONAME:
+    return 8;
+  case EAI_SERVICE:
+    return 9;
+  case EAI_SOCKTYPE:
+    return 10;
+  case EAI_SYSTEM:
+    return 11;
+  case EAI_OVERFLOW:
+    return 14;
 #ifdef EAI_ADDRFAMILY
-    case EAI_ADDRFAMILY:
-      return 8; // glibc's answer for a numeric address of the other family; Darwin's is EAI_NONAME
+  case EAI_ADDRFAMILY:
+    // glibc's answer for a numeric address of the other family; Darwin's is
+    // EAI_NONAME
+    return 8;
 #endif
   }
 
   return 4;
 }
 
-// A struct sockaddr of Darwin: u8 sa_len, u8 sa_family. Returns 0 or the Darwin errno.
-int toHostAddr(const uint8_t* g, size_t len, sockaddr_storage& ss, socklen_t& hostLen) {
+// A struct sockaddr of Darwin: u8 sa_len, u8 sa_family. Returns 0 or the Darwin
+// errno.
+int toHostAddr(const uint8_t *g, size_t len, sockaddr_storage &ss,
+               socklen_t &hostLen) {
   memset(&ss, 0, sizeof ss);
 
-  if (len < 2) {
+  if (len < 2)
     return EInval;
-  }
 
   switch (g[1]) {
-    case AfInet: {
-      if (len < 8) {
-        return EInval;
-      }
+  case AfInet: {
+    if (len < 8)
+      return EInval;
 
-      sockaddr_in* in = (sockaddr_in*)&ss;
-      in->sin_family = AF_INET;
-      memcpy(&in->sin_port, g + 2, 2);
-      memcpy(&in->sin_addr, g + 4, 4);
-      hostLen = sizeof(sockaddr_in);
-      return 0;
-    }
+    sockaddr_in *in = (sockaddr_in *)&ss;
+    in->sin_family = AF_INET;
+    memcpy(&in->sin_port, g + 2, 2);
+    memcpy(&in->sin_addr, g + 4, 4);
+    hostLen = sizeof(sockaddr_in);
+    return 0;
+  }
 
-    case AfInet6: {
-      if (len < 24) {
-        return EInval;
-      }
+  case AfInet6: {
+    if (len < 24)
+      return EInval;
 
-      sockaddr_in6* in6 = (sockaddr_in6*)&ss;
-      in6->sin6_family = AF_INET6;
-      memcpy(&in6->sin6_port, g + 2, 2);
-      memcpy(&in6->sin6_flowinfo, g + 4, 4);
-      memcpy(&in6->sin6_addr, g + 8, 16);
+    sockaddr_in6 *in6 = (sockaddr_in6 *)&ss;
+    in6->sin6_family = AF_INET6;
+    memcpy(&in6->sin6_port, g + 2, 2);
+    memcpy(&in6->sin6_flowinfo, g + 4, 4);
+    memcpy(&in6->sin6_addr, g + 8, 16);
 
-      if (len >= 28) {
-        memcpy(&in6->sin6_scope_id, g + 24, 4);
-      }
+    if (len >= 28)
+      memcpy(&in6->sin6_scope_id, g + 24, 4);
 
-      hostLen = sizeof(sockaddr_in6);
-      return 0;
-    }
+    hostLen = sizeof(sockaddr_in6);
+    return 0;
+  }
 
-    case AfUnix: {
-      sockaddr_un* un = (sockaddr_un*)&ss;
-      size_t max = len - 2 < sizeof(un->sun_path) - 1 ? len - 2 : sizeof(un->sun_path) - 1;
-      size_t n = 0;
+  case AfUnix: {
+    sockaddr_un *un = (sockaddr_un *)&ss;
+    size_t max =
+        len - 2 < sizeof(un->sun_path) - 1 ? len - 2 : sizeof(un->sun_path) - 1;
+    size_t n = 0;
 
-      while (n < max && g[2 + n]) {
-        n++;
-      }
+    while (n < max && g[2 + n])
+      n++;
 
-      const std::string path = hostPath(std::string((const char*)g + 2, n));
+    const std::string path = hostPath(std::string((const char *)g + 2, n));
 
-      un->sun_family = AF_UNIX;
-      n = path.size();
-      memcpy(un->sun_path, path.data(), n);
-      hostLen = (socklen_t)(offsetof(sockaddr_un, sun_path) + n + (n ? 1 : 0));
-      return 0;
-    }
+    un->sun_family = AF_UNIX;
+    n = path.size();
+    memcpy(un->sun_path, path.data(), n);
+    hostLen = (socklen_t)(offsetof(sockaddr_un, sun_path) + n + (n ? 1 : 0));
+    return 0;
+  }
 
-    case AfUnspec:
-      ss.ss_family = AF_UNSPEC;
-      hostLen = sizeof(sockaddr);
-      return 0;
+  case AfUnspec:
+    ss.ss_family = AF_UNSPEC;
+    hostLen = sizeof(sockaddr);
+    return 0;
   }
 
   return EAfNoSupport;
 }
 
-// The Darwin form of a host address. Empty when the family is not one the guest knows.
-std::vector<uint8_t> toGuestAddr(const sockaddr* sa, socklen_t len) {
+// The Darwin form of a host address. Empty when the family is not one the guest
+// knows.
+std::vector<uint8_t> toGuestAddr(const sockaddr *sa, socklen_t len) {
   std::vector<uint8_t> out;
 
-  if (len < 2) {
+  if (len < 2)
     return out;
-  }
 
   switch (sa->sa_family) {
-    case AF_INET: {
-      const sockaddr_in* in = (const sockaddr_in*)sa;
-      out.assign(16, 0);
-      out[0] = 16;
-      out[1] = AfInet;
-      memcpy(&out[2], &in->sin_port, 2);
-      memcpy(&out[4], &in->sin_addr, 4);
-      break;
-    }
+  case AF_INET: {
+    const sockaddr_in *in = (const sockaddr_in *)sa;
+    out.assign(16, 0);
+    out[0] = 16;
+    out[1] = AfInet;
+    memcpy(&out[2], &in->sin_port, 2);
+    memcpy(&out[4], &in->sin_addr, 4);
+    break;
+  }
 
-    case AF_INET6: {
-      const sockaddr_in6* in6 = (const sockaddr_in6*)sa;
-      out.assign(28, 0);
-      out[0] = 28;
-      out[1] = AfInet6;
-      memcpy(&out[2], &in6->sin6_port, 2);
-      memcpy(&out[4], &in6->sin6_flowinfo, 4);
-      memcpy(&out[8], &in6->sin6_addr, 16);
-      memcpy(&out[24], &in6->sin6_scope_id, 4);
-      break;
-    }
+  case AF_INET6: {
+    const sockaddr_in6 *in6 = (const sockaddr_in6 *)sa;
+    out.assign(28, 0);
+    out[0] = 28;
+    out[1] = AfInet6;
+    memcpy(&out[2], &in6->sin6_port, 2);
+    memcpy(&out[4], &in6->sin6_flowinfo, 4);
+    memcpy(&out[8], &in6->sin6_addr, 16);
+    memcpy(&out[24], &in6->sin6_scope_id, 4);
+    break;
+  }
 
-    case AF_UNIX: {
-      const sockaddr_un* un = (const sockaddr_un*)sa;
-      size_t off = offsetof(sockaddr_un, sun_path);
-      size_t room = len > off ? len - off : 0;
-      size_t n = 0;
+  case AF_UNIX: {
+    const sockaddr_un *un = (const sockaddr_un *)sa;
+    size_t off = offsetof(sockaddr_un, sun_path);
+    size_t room = len > off ? len - off : 0;
+    size_t n = 0;
 
-      while (n < room && n < 103 && un->sun_path[n]) {
-        n++;
-      }
+    while (n < room && n < 103 && un->sun_path[n])
+      n++;
 
-      out.assign(2 + n + 1, 0);
-      out[0] = (uint8_t)out.size();
-      out[1] = AfUnix;
-      memcpy(&out[2], un->sun_path, n);
-      break;
-    }
+    out.assign(2 + n + 1, 0);
+    out[0] = (uint8_t)out.size();
+    out[1] = AfUnix;
+    memcpy(&out[2], un->sun_path, n);
+    break;
+  }
   }
 
   return out;
 }
 
 enum class OptKind {
-  Int, Timeval, Linger, Raw, NoSigpipe, SourceMreq, GroupReq, GroupSourceReq, Bytes, PeerCred, PeerPid
+  Int,
+  Timeval,
+  Linger,
+  Raw,
+  NoSigpipe,
+  SourceMreq,
+  GroupReq,
+  GroupSourceReq,
+  Bytes,
+  PeerCred,
+  PeerPid
 };
 
 struct OptInfo {
@@ -453,15 +475,18 @@ struct OptInfo {
   OptKind kind;
 };
 
-// The options that a program of Darwin sets. 0 when the host has no such option.
-bool mapOption(int level, int name, OptInfo& o) {
+// The options that a program of Darwin sets. 0 when the host has no such
+// option.
+bool mapOption(int level, int name, OptInfo &o) {
   o.kind = OptKind::Int;
 
 #ifdef MCAST_JOIN_SOURCE_GROUP
   // The multicast options of RFC 3678, the same for both IP levels.
-  if ((level == IPPROTO_IP || level == IPPROTO_IPV6) && name >= 80 && name <= 85) {
-    static const int host[] = {MCAST_JOIN_GROUP,         MCAST_LEAVE_GROUP,  MCAST_JOIN_SOURCE_GROUP,
-                               MCAST_LEAVE_SOURCE_GROUP, MCAST_BLOCK_SOURCE, MCAST_UNBLOCK_SOURCE};
+  if ((level == IPPROTO_IP || level == IPPROTO_IPV6) && name >= 80 &&
+      name <= 85) {
+    static const int host[] = {
+        MCAST_JOIN_GROUP,         MCAST_LEAVE_GROUP,  MCAST_JOIN_SOURCE_GROUP,
+        MCAST_LEAVE_SOURCE_GROUP, MCAST_BLOCK_SOURCE, MCAST_UNBLOCK_SOURCE};
     o.level = level;
     o.name = host[name - 80];
     o.kind = name <= 81 ? OptKind::GroupReq : OptKind::GroupSourceReq;
@@ -470,208 +495,211 @@ bool mapOption(int level, int name, OptInfo& o) {
 #endif
 
   switch (level) {
-    case SolSocket:
-      o.level = SOL_SOCKET;
+  case SolSocket:
+    o.level = SOL_SOCKET;
 
-      switch (name) {
-        case 0x0001:
-          o.name = SO_DEBUG;
-          return true;
-        case 0x0002: // SO_ACCEPTCONN: getsockopt fails with ENOPROTOOPT on Darwin 26 (no mapping)
-          return false;
-        case 0x0004:
-          o.name = SO_REUSEADDR;
-          return true;
-        case 0x0008:
-          o.name = SO_KEEPALIVE;
-          return true;
-        case 0x0010:
-          o.name = SO_DONTROUTE;
-          return true;
-        case 0x0020:
-          o.name = SO_BROADCAST;
-          return true;
-        case 0x0080:
-        case 0x1080:
-          o.name = SO_LINGER;
-          o.kind = OptKind::Linger;
-          return true;
-        case 0x0100:
-          o.name = SO_OOBINLINE;
-          return true;
+    switch (name) {
+    case 0x0001:
+      o.name = SO_DEBUG;
+      return true;
+    // SO_ACCEPTCONN: getsockopt fails with ENOPROTOOPT on Darwin 26 (no
+    // mapping)
+    case 0x0002:
+      return false;
+    case 0x0004:
+      o.name = SO_REUSEADDR;
+      return true;
+    case 0x0008:
+      o.name = SO_KEEPALIVE;
+      return true;
+    case 0x0010:
+      o.name = SO_DONTROUTE;
+      return true;
+    case 0x0020:
+      o.name = SO_BROADCAST;
+      return true;
+    case 0x0080:
+    case 0x1080:
+      o.name = SO_LINGER;
+      o.kind = OptKind::Linger;
+      return true;
+    case 0x0100:
+      o.name = SO_OOBINLINE;
+      return true;
 #ifdef SO_REUSEPORT
-        case 0x0200:
-          o.name = SO_REUSEPORT;
-          return true;
+    case 0x0200:
+      o.name = SO_REUSEPORT;
+      return true;
 #endif
-        case 0x1001:
-          o.name = SO_SNDBUF;
-          return true;
-        case 0x1002:
-          o.name = SO_RCVBUF;
-          return true;
-        case 0x1003:
-          o.name = SO_SNDLOWAT;
-          return true;
-        case 0x1004:
-          o.name = SO_RCVLOWAT;
-          return true;
-        case 0x1005:
-          o.name = SO_SNDTIMEO;
-          o.kind = OptKind::Timeval;
-          return true;
-        case 0x1006:
-          o.name = SO_RCVTIMEO;
-          o.kind = OptKind::Timeval;
-          return true;
-        case 0x1007:
-          o.name = SO_ERROR;
-          return true;
-        case 0x1008:
-          o.name = SO_TYPE;
-          return true;
-        case 0x1022:
-          o.name = 0;
-          o.kind = OptKind::NoSigpipe;
-          return true;
-      }
+    case 0x1001:
+      o.name = SO_SNDBUF;
+      return true;
+    case 0x1002:
+      o.name = SO_RCVBUF;
+      return true;
+    case 0x1003:
+      o.name = SO_SNDLOWAT;
+      return true;
+    case 0x1004:
+      o.name = SO_RCVLOWAT;
+      return true;
+    case 0x1005:
+      o.name = SO_SNDTIMEO;
+      o.kind = OptKind::Timeval;
+      return true;
+    case 0x1006:
+      o.name = SO_RCVTIMEO;
+      o.kind = OptKind::Timeval;
+      return true;
+    case 0x1007:
+      o.name = SO_ERROR;
+      return true;
+    case 0x1008:
+      o.name = SO_TYPE;
+      return true;
+    case 0x1022:
+      o.name = 0;
+      o.kind = OptKind::NoSigpipe;
+      return true;
+    }
 
-      return false;
+    return false;
 
-    case IPPROTO_TCP:
-      o.level = IPPROTO_TCP;
+  case IPPROTO_TCP:
+    o.level = IPPROTO_TCP;
 
-      switch (name) {
-        case 0x01:
-          o.name = TCP_NODELAY;
-          return true;
-        case 0x02:
-          o.name = TCP_MAXSEG;
-          return true;
+    switch (name) {
+    case 0x01:
+      o.name = TCP_NODELAY;
+      return true;
+    case 0x02:
+      o.name = TCP_MAXSEG;
+      return true;
 #ifdef TCP_KEEPINTVL // OpenBSD has no keepalive options of a socket
-        case 0x10:
+    case 0x10:
 #ifdef TCP_KEEPIDLE
-          o.name = TCP_KEEPIDLE;
+      o.name = TCP_KEEPIDLE;
 #else
-          o.name = TCP_KEEPALIVE;
+      o.name = TCP_KEEPALIVE;
 #endif
-          return true;
-        case 0x101:
-          o.name = TCP_KEEPINTVL;
-          return true;
-        case 0x102:
-          o.name = TCP_KEEPCNT;
-          return true;
+      return true;
+    case 0x101:
+      o.name = TCP_KEEPINTVL;
+      return true;
+    case 0x102:
+      o.name = TCP_KEEPCNT;
+      return true;
 #endif
-      }
+    }
 
-      return false;
+    return false;
 
-    case IPPROTO_IP:
-      o.level = IPPROTO_IP;
-      o.kind = OptKind::Raw;
+  case IPPROTO_IP:
+    o.level = IPPROTO_IP;
+    o.kind = OptKind::Raw;
 
-      switch (name) {
-        case 3:
-          o.name = IP_TOS;
-          o.kind = OptKind::Int;
-          return true;
-        case 4:
-          o.name = IP_TTL;
-          o.kind = OptKind::Int;
-          return true;
-        case 9:
-          o.name = IP_MULTICAST_IF;
-          return true;
-        case 10:
-          o.name = IP_MULTICAST_TTL;
-          return true;
-        case 11:
-          o.name = IP_MULTICAST_LOOP;
-          return true;
-        case 12:
-          o.name = IP_ADD_MEMBERSHIP;
-          return true;
-        case 13:
-          o.name = IP_DROP_MEMBERSHIP;
-          return true;
+    switch (name) {
+    case 3:
+      o.name = IP_TOS;
+      o.kind = OptKind::Int;
+      return true;
+    case 4:
+      o.name = IP_TTL;
+      o.kind = OptKind::Int;
+      return true;
+    case 9:
+      o.name = IP_MULTICAST_IF;
+      return true;
+    case 10:
+      o.name = IP_MULTICAST_TTL;
+      return true;
+    case 11:
+      o.name = IP_MULTICAST_LOOP;
+      return true;
+    case 12:
+      o.name = IP_ADD_MEMBERSHIP;
+      return true;
+    case 13:
+      o.name = IP_DROP_MEMBERSHIP;
+      return true;
 #ifdef IP_PKTINFO
-        case 26:
-          o.name = IP_PKTINFO;
-          o.kind = OptKind::Int;
-          return true;
+    case 26:
+      o.name = IP_PKTINFO;
+      o.kind = OptKind::Int;
+      return true;
 #endif
 #ifdef IP_ADD_SOURCE_MEMBERSHIP
-        case 70:
-          o.name = IP_ADD_SOURCE_MEMBERSHIP;
-          o.kind = OptKind::SourceMreq;
-          return true;
-        case 71:
-          o.name = IP_DROP_SOURCE_MEMBERSHIP;
-          o.kind = OptKind::SourceMreq;
-          return true;
-        case 72:
-          o.name = IP_BLOCK_SOURCE;
-          o.kind = OptKind::SourceMreq;
-          return true;
-        case 73:
-          o.name = IP_UNBLOCK_SOURCE;
-          o.kind = OptKind::SourceMreq;
-          return true;
+    case 70:
+      o.name = IP_ADD_SOURCE_MEMBERSHIP;
+      o.kind = OptKind::SourceMreq;
+      return true;
+    case 71:
+      o.name = IP_DROP_SOURCE_MEMBERSHIP;
+      o.kind = OptKind::SourceMreq;
+      return true;
+    case 72:
+      o.name = IP_BLOCK_SOURCE;
+      o.kind = OptKind::SourceMreq;
+      return true;
+    case 73:
+      o.name = IP_UNBLOCK_SOURCE;
+      o.kind = OptKind::SourceMreq;
+      return true;
 #endif
-      }
+    }
 
-      return false;
+    return false;
 
-    case IPPROTO_IPV6:
-      o.level = IPPROTO_IPV6;
-      o.kind = OptKind::Raw;
+  case IPPROTO_IPV6:
+    o.level = IPPROTO_IPV6;
+    o.kind = OptKind::Raw;
 
-      switch (name) {
-        case 4:
-          o.name = IPV6_UNICAST_HOPS;
-          o.kind = OptKind::Int;
-          return true;
-        case 9:
-          o.name = IPV6_MULTICAST_IF;
-          return true;
-        case 10:
-          o.name = IPV6_MULTICAST_HOPS;
-          return true;
-        case 11:
-          o.name = IPV6_MULTICAST_LOOP;
-          return true;
-        case 12:
-          o.name = IPV6_JOIN_GROUP;
-          return true;
-        case 13:
-          o.name = IPV6_LEAVE_GROUP;
-          return true;
-        case 27:
-          o.name = IPV6_V6ONLY;
-          o.kind = OptKind::Int;
-          return true;
+    switch (name) {
+    case 4:
+      o.name = IPV6_UNICAST_HOPS;
+      o.kind = OptKind::Int;
+      return true;
+    case 9:
+      o.name = IPV6_MULTICAST_IF;
+      return true;
+    case 10:
+      o.name = IPV6_MULTICAST_HOPS;
+      return true;
+    case 11:
+      o.name = IPV6_MULTICAST_LOOP;
+      return true;
+    case 12:
+      o.name = IPV6_JOIN_GROUP;
+      return true;
+    case 13:
+      o.name = IPV6_LEAVE_GROUP;
+      return true;
+    case 27:
+      o.name = IPV6_V6ONLY;
+      o.kind = OptKind::Int;
+      return true;
 #ifdef IPV6_RECVPKTINFO
-        case 61:
-          o.name = IPV6_RECVPKTINFO;
-          o.kind = OptKind::Int;
-          return true;
+    case 61:
+      o.name = IPV6_RECVPKTINFO;
+      o.kind = OptKind::Int;
+      return true;
 #endif
-      }
+    }
 
-      return false;
+    return false;
   }
 
   return false;
 }
 
 // The options of SOL_LOCAL, which has the number of IPPROTO_IP.
-bool mapLocalOption(int fd, int level, int name, OptInfo& o) {
+bool mapLocalOption(int fd, int level, int name, OptInfo &o) {
 #if defined(__linux__) && defined(SO_PEERCRED)
   int domain = 0;
   socklen_t len = sizeof domain;
 
-  if (level == 0 && name >= 1 && name <= 3 && getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) == 0 &&
+  if (level == 0 && name >= 1 && name <= 3 &&
+      getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) == 0 &&
       domain == AF_UNIX) {
     o.kind = name == 1 ? OptKind::PeerCred : OptKind::PeerPid;
     return true;
@@ -682,18 +710,17 @@ bool mapLocalOption(int fd, int level, int name, OptInfo& o) {
   return false;
 }
 
-void put32(uint8_t* p, uint32_t v) {
-  memcpy(p, &v, 4);
-}
+void put32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
 
-uint32_t get32(const uint8_t* p) {
+uint32_t get32(const uint8_t *p) {
   uint32_t v;
   memcpy(&v, p, 4);
   return v;
 }
 
-// The packet information of a datagram (the address and interface to send from, or those it arrived at). struct
-// in_pktinfo and in6_pktinfo are the same on Darwin and the host; the types are not.
+// The packet information of a datagram (the address and interface to send from,
+// or those it arrived at). struct in_pktinfo and in6_pktinfo are the same on
+// Darwin and the host; the types are not.
 struct PktInfo {
   int level, type, hostType;
   size_t size;
@@ -716,34 +743,39 @@ struct HostCmsg {
 // Everything that one call needs. Constructed for each call.
 class NetCall {
 public:
-  NetCall(Machine& machine, Syscalls& calls, std::set<int>& files, std::set<int>& sockets, std::set<int>& cloexec,
-          std::map<int, int>& noSigpipe, std::map<int, int>& shutSides, const uint64_t* a)
-      : machine(machine), calls(calls), files(files), sockets(sockets), cloexec(cloexec), noSigpipe(noSigpipe),
-        shutSides(shutSides), a(a),
+  NetCall(Machine &machine, Syscalls &calls, std::set<int> &files,
+          std::set<int> &sockets, std::set<int> &cloexec,
+          std::map<int, int> &noSigpipe, std::map<int, int> &shutSides,
+          const uint64_t *a)
+      : machine(machine), calls(calls), files(files), sockets(sockets),
+        cloexec(cloexec), noSigpipe(noSigpipe), shutSides(shutSides), a(a),
         mem(machine.mem()), ws(machine.arch().ws) {}
 
-  // Returns the result of the call: a value or -errno of Darwin. Sets nothing itself.
+  // Returns the result of the call: a value or -errno of Darwin. Sets nothing
+  // itself.
   int64_t run(NetOp op);
 
 private:
-  Machine& machine;
-  Syscalls& calls;
-  std::set<int>& files;
-  std::set<int>& sockets;
-  std::set<int>& cloexec;
-  std::map<int, int>& noSigpipe;
-  std::map<int, int>& shutSides;
-  const uint64_t* a;
-  Memory& mem;
+  Machine &machine;
+  Syscalls &calls;
+  std::set<int> &files;
+  std::set<int> &sockets;
+  std::set<int> &cloexec;
+  std::map<int, int> &noSigpipe;
+  std::map<int, int> &shutSides;
+  const uint64_t *a;
+  Memory &mem;
   const int ws;
 
-  // Whether a stream socket has read the end of the stream (the peer closed or shut its write side).
+  // Whether a stream socket has read the end of the stream (the peer closed or
+  // shut its write side).
   static bool peerClosed(int fd) {
     int type = 0;
     socklen_t tl = sizeof type;
     char c;
 
-    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) != 0 || type != SOCK_STREAM) {
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) != 0 ||
+        type != SOCK_STREAM) {
       return false;
     }
 
@@ -758,34 +790,30 @@ private:
   static bool unixSocket(int fd) {
     sockaddr_storage ss;
     socklen_t sl = sizeof ss;
-    return getsockname(fd, (sockaddr*)&ss, &sl) == 0 && ss.ss_family == AF_UNIX;
+    return getsockname(fd, (sockaddr *)&ss, &sl) == 0 &&
+           ss.ss_family == AF_UNIX;
   }
 
-  // The send failed with EPIPE. A socket that was never connected is ENOTCONN on Darwin. Else SIGPIPE, unless the call
-  // has MSG_NOSIGNAL (0x80000) or the socket SO_NOSIGPIPE.
+  // The send failed with EPIPE. A socket that was never connected is ENOTCONN
+  // on Darwin. Else SIGPIPE, unless the call has MSG_NOSIGNAL (0x80000) or the
+  // socket SO_NOSIGPIPE.
   int64_t brokenPipe(int fd, int guestFlags) {
     int e = errno;
 
-    if (neverConnected(fd)) {
+    if (neverConnected(fd))
       return -ENotConn;
-    }
 
     errno = e;
 
-    if (!(guestFlags & 0x80000)) {
+    if (!(guestFlags & 0x80000))
       calls.brokenPipe(fd);
-    }
 
     return 0;
   }
 
-  static int64_t fail(int hostErrno) {
-    return -hostToDarwinError(hostErrno);
-  }
+  static int64_t fail(int hostErrno) { return -hostToDarwinError(hostErrno); }
 
-  bool known(int fd) const {
-    return fd >= 0 && (fd <= 2 || files.count(fd));
-  }
+  bool known(int fd) const { return fd >= 0 && (fd <= 2 || files.count(fd)); }
 
   void adopt(int fd) {
     files.insert(fd);
@@ -793,47 +821,43 @@ private:
     cloexec.erase(fd);
   }
 
-  bool readU32(uint64_t addr, uint32_t& v) {
-    return mem.read(addr, &v, 4);
-  }
+  bool readU32(uint64_t addr, uint32_t &v) { return mem.read(addr, &v, 4); }
 
-  bool writeU32(uint64_t addr, uint32_t v) {
-    return mem.store(addr, &v, 4);
-  }
+  bool writeU32(uint64_t addr, uint32_t v) { return mem.store(addr, &v, 4); }
 
-  // Copies the address ADDR (a socket address of the host) into the guest's buffer at BUF whose size is in the u32
-  // at LENP (an address longer than the buffer is cut, the length reported is the full one).
-  int64_t storeAddr(uint64_t buf, uint64_t lenp, const sockaddr* sa, socklen_t hostLen) {
-    if (!buf || !lenp) {
+  // Copies the address ADDR (a socket address of the host) into the guest's
+  // buffer at BUF whose size is in the u32 at LENP (an address longer than the
+  // buffer is cut, the length reported is the full one).
+  int64_t storeAddr(uint64_t buf, uint64_t lenp, const sockaddr *sa,
+                    socklen_t hostLen) {
+    if (!buf || !lenp)
       return 0;
-    }
 
     uint32_t room;
 
-    if (!readU32(lenp, room)) {
+    if (!readU32(lenp, room))
       return -EFault;
-    }
 
     std::vector<uint8_t> g = toGuestAddr(sa, hostLen);
     uint32_t n = (uint32_t)(g.size() < room ? g.size() : room);
 
-    if ((n && !mem.store(buf, g.data(), n)) || !writeU32(lenp, (uint32_t)g.size())) {
+    if ((n && !mem.store(buf, g.data(), n)) ||
+        !writeU32(lenp, (uint32_t)g.size())) {
       return -EFault;
     }
 
     return 0;
   }
 
-  int64_t loadAddr(uint64_t addr, uint64_t len, sockaddr_storage& ss, socklen_t& hostLen) {
-    if (len < 2 || len > MaxSockaddr) {
+  int64_t loadAddr(uint64_t addr, uint64_t len, sockaddr_storage &ss,
+                   socklen_t &hostLen) {
+    if (len < 2 || len > MaxSockaddr)
       return -EInval;
-    }
 
     uint8_t g[MaxSockaddr];
 
-    if (!mem.read(addr, g, len)) {
+    if (!mem.read(addr, g, len))
       return -EFault;
-    }
 
     return -toHostAddr(g, len, ss, hostLen);
   }
@@ -843,7 +867,8 @@ private:
   int64_t doBind();
   int64_t doAccept();
   int64_t doConnect();
-  template <class F> int64_t transfer(ssize_t& n, int guestFlags, size_t total, F call);
+  template <class F>
+  int64_t transfer(ssize_t &n, int guestFlags, size_t total, F call);
   int64_t doSendTo();
   int64_t doRecvFrom();
   int64_t doSendMsg();
@@ -853,7 +878,7 @@ private:
   int64_t doGetOpt();
   int64_t doPoll();
   int64_t doIoctl();
-  void resolve(const std::function<void()>& call);
+  void resolve(const std::function<void()> &call);
   int64_t doGetAddrInfo();
   int64_t doGetNameInfo();
 };
@@ -862,128 +887,125 @@ int64_t NetCall::run(NetOp op) {
   int fd = (int)(int32_t)a[0];
 
   switch (op) {
-    case NetOp::Socket:
-      return doSocket();
-    case NetOp::SocketPair:
-      return doSocketPair();
-    case NetOp::Poll:
-      return doPoll();
-    case NetOp::FdTableSize: {
-      // The size of the descriptor table on Darwin: 25 entries, doubled from 50 whenever a descriptor does not fit.
-      int top = files.empty() ? 2 : std::max(2, *files.rbegin());
-      int size = 25;
+  case NetOp::Socket:
+    return doSocket();
+  case NetOp::SocketPair:
+    return doSocketPair();
+  case NetOp::Poll:
+    return doPoll();
+  case NetOp::FdTableSize: {
+    // The size of the descriptor table on Darwin: 25 entries, doubled from 50
+    // whenever a descriptor does not fit.
+    int top = files.empty() ? 2 : std::max(2, *files.rbegin());
+    int size = 25;
 
-      while (size <= top) {
-        size = size < 50 ? 50 : size * 2;
-      }
+    while (size <= top)
+      size = size < 50 ? 50 : size * 2;
 
-      return size;
-    }
-    case NetOp::GetAddrInfo:
-      return doGetAddrInfo();
-    case NetOp::GetNameInfo:
-      return doGetNameInfo();
-    case NetOp::Interfaces:
-      return hostInterfaces(mem, a[0], a[1]);
-    default:
-      break;
+    return size;
+  }
+  case NetOp::GetAddrInfo:
+    return doGetAddrInfo();
+  case NetOp::GetNameInfo:
+    return doGetNameInfo();
+  case NetOp::Interfaces:
+    return hostInterfaces(mem, a[0], a[1]);
+  default:
+    break;
   }
 
-  if (!known(fd)) {
+  if (!known(fd))
     return -EBadF;
-  }
 
   switch (op) {
-    case NetOp::Bind: {
-      sockaddr_storage ss;
-      socklen_t hl;
+  case NetOp::Bind: {
+    sockaddr_storage ss;
+    socklen_t hl;
 
 #ifdef SO_DOMAIN
-      uint8_t fam = 0;
-      // The family of the address has to be the one of the socket, whatever its length.
-      int domain = 0;
-      socklen_t dl = sizeof domain;
+    uint8_t fam = 0;
+    // The family of the address has to be the one of the socket, whatever its
+    // length.
+    int domain = 0;
+    socklen_t dl = sizeof domain;
 
-      if (a[2] >= 2 && mem.read(a[1] + 1, &fam, 1) && getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &dl) == 0 &&
-          hostFamily(fam) != domain) {
-        return -EAfNoSupport;
-      }
+    if (a[2] >= 2 && mem.read(a[1] + 1, &fam, 1) &&
+        getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &dl) == 0 &&
+        hostFamily(fam) != domain) {
+      return -EAfNoSupport;
+    }
 #endif
 
-      int64_t r = loadAddr(a[1], a[2], ss, hl);
+    int64_t r = loadAddr(a[1], a[2], ss, hl);
 
-      if (r < 0) {
-        return r;
-      }
+    if (r < 0)
+      return r;
 
-      return bind(fd, (sockaddr*)&ss, hl) == 0 ? 0 : fail(errno);
-    }
+    return bind(fd, (sockaddr *)&ss, hl) == 0 ? 0 : fail(errno);
+  }
 
-    case NetOp::Listen:
-      return listen(fd, (int)(int32_t)a[1]) == 0 ? 0 : fail(errno);
-    case NetOp::Accept:
-      return doAccept();
-    case NetOp::Connect:
-      return doConnect();
-    case NetOp::SendTo:
-      return doSendTo();
-    case NetOp::RecvFrom:
-      return doRecvFrom();
-    case NetOp::SendMsg:
-      return doSendMsg();
-    case NetOp::RecvMsg:
-      return doRecvMsg();
-    case NetOp::Shutdown: {
-      int how = (int)(int32_t)a[1];
+  case NetOp::Listen:
+    return listen(fd, (int)(int32_t)a[1]) == 0 ? 0 : fail(errno);
+  case NetOp::Accept:
+    return doAccept();
+  case NetOp::Connect:
+    return doConnect();
+  case NetOp::SendTo:
+    return doSendTo();
+  case NetOp::RecvFrom:
+    return doRecvFrom();
+  case NetOp::SendMsg:
+    return doSendMsg();
+  case NetOp::RecvMsg:
+    return doRecvMsg();
+  case NetOp::Shutdown: {
+    int how = (int)(int32_t)a[1];
 
-      if (how < 0 || how > 2) {
-        return -EInval;
-      }
+    if (how < 0 || how > 2)
+      return -EInval;
 
 #ifdef __APPLE__
-      return shutdown(fd, how) != 0 ? fail(errno) : 0;
+    return shutdown(fd, how) != 0 ? fail(errno) : 0;
 #else
-      // Linux accepts the shutdown of an unconnected TCP socket in part (ENOTCONN, but later reads see the end of the
-      // stream).
-      if (unconnected(fd)) {
-        return -ENotConn;
-      }
+    // Linux accepts the shutdown of an unconnected TCP socket in part
+    // (ENOTCONN, but later reads see the end of the stream).
+    if (unconnected(fd))
+      return -ENotConn;
 
-      // Darwin refuses a side that is shut already, and a read side that the peer's FIN has shut. Linux accepts
-      // every shutdown of a connected socket.
-      int need = how == 0 ? 1 : how == 1 ? 2 : 3;
-      int have = shutSides.count(fd) ? shutSides[fd] : 0;
+    // Darwin refuses a side that is shut already, and a read side that the
+    // peer's FIN has shut. Linux accepts every shutdown of a connected socket.
+    int need = how == 0 ? 1 : how == 1 ? 2 : 3;
+    int have = shutSides.count(fd) ? shutSides[fd] : 0;
 
-      if (!(have & 1) && peerClosed(fd)) {
-        // A peer of AF_UNIX that closed shuts both sides; one that only shut its write side does not.
-        have |= unixSocket(fd) && hungUp(fd) ? 3 : 1;
-      }
-
-      if (have & need) {
-        return -ENotConn;
-      }
-
-      if (shutdown(fd, how) != 0) {
-        return fail(errno);
-      }
-
-      shutSides[fd] = have | need;
-      return 0;
-#endif
+    if (!(have & 1) && peerClosed(fd)) {
+      // A peer of AF_UNIX that closed shuts both sides; one that only shut its
+      // write side does not.
+      have |= unixSocket(fd) && hungUp(fd) ? 3 : 1;
     }
 
-    case NetOp::GetSockName:
-      return doName(false);
-    case NetOp::GetPeerName:
-      return doName(true);
-    case NetOp::SetSockOpt:
-      return doSetOpt();
-    case NetOp::GetSockOpt:
-      return doGetOpt();
-    case NetOp::Ioctl:
-      return doIoctl();
-    default:
-      return -EInval;
+    if (have & need)
+      return -ENotConn;
+
+    if (shutdown(fd, how) != 0)
+      return fail(errno);
+
+    shutSides[fd] = have | need;
+    return 0;
+#endif
+  }
+
+  case NetOp::GetSockName:
+    return doName(false);
+  case NetOp::GetPeerName:
+    return doName(true);
+  case NetOp::SetSockOpt:
+    return doSetOpt();
+  case NetOp::GetSockOpt:
+    return doGetOpt();
+  case NetOp::Ioctl:
+    return doIoctl();
+  default:
+    return -EInval;
   }
 }
 
@@ -993,9 +1015,8 @@ int hostSocket(int domain, int type, int protocol) {
 #else
   int fd = socket(domain, type, protocol);
 
-  if (fd >= 0) {
+  if (fd >= 0)
     fcntl(fd, F_SETFD, FD_CLOEXEC);
-  }
 
   return fd;
 #endif
@@ -1005,32 +1026,30 @@ int64_t NetCall::doSocket() {
   int family = hostFamily((int)(int32_t)a[0]);
   int type = (int)(int32_t)a[1];
 
-  if (family < 0 || family == AF_UNSPEC) {
+  if (family < 0 || family == AF_UNSPEC)
     return -EAfNoSupport;
-  }
 
   int proto = (int)(int32_t)a[2];
 
-  if (type < 1 || type > 5) {
+  if (type < 1 || type > 5)
     return -EProtoNoSupport;
-  }
 
-  // Darwin has no sequenced packets or reliable datagrams on AF_UNIX and no protocol numbers there, and tells apart
-  // a protocol that does not fit the type (EPROTOTYPE) from one it does not know.
-  if (family == AF_UNIX && (type > 3 || proto)) {
+  // Darwin has no sequenced packets or reliable datagrams on AF_UNIX and no
+  // protocol numbers there, and tells apart a protocol that does not fit the
+  // type (EPROTOTYPE) from one it does not know.
+  if (family == AF_UNIX && (type > 3 || proto))
     return -EProtoNoSupport;
-  }
 
   if ((family == AF_INET || family == AF_INET6) &&
-      ((type == SOCK_DGRAM && proto == IPPROTO_TCP) || (type == SOCK_STREAM && proto == IPPROTO_UDP))) {
+      ((type == SOCK_DGRAM && proto == IPPROTO_TCP) ||
+       (type == SOCK_STREAM && proto == IPPROTO_UDP))) {
     return -EProtoType;
   }
 
   int fd = hostSocket(family, type, proto);
 
-  if (fd < 0) {
+  if (fd < 0)
     return fail(errno);
-  }
 
   adopt(fd);
   return fd;
@@ -1040,13 +1059,11 @@ int64_t NetCall::doSocketPair() {
   int family = hostFamily((int)(int32_t)a[0]);
   int type = (int)(int32_t)a[1];
 
-  if (family != AF_UNIX) { // the only family Darwin has a socket pair for
+  if (family != AF_UNIX) // the only family Darwin has a socket pair for
     return -EOpNotSupp;
-  }
 
-  if (type < 1 || type > 5) {
+  if (type < 1 || type > 5)
     return -EInval;
-  }
 
   int sv[2];
 #ifdef SOCK_CLOEXEC
@@ -1060,9 +1077,8 @@ int64_t NetCall::doSocketPair() {
   }
 #endif
 
-  if (rc < 0) {
+  if (rc < 0)
     return fail(errno);
-  }
 
   int32_t out[2] = {sv[0], sv[1]};
 
@@ -1090,44 +1106,41 @@ int64_t NetCall::doAccept() {
 
   if (int64_t g = machine.blockingCall(true, nfd, [&] {
 #ifdef __linux__
-        return accept4(fd, (sockaddr*)&ss, &len, SOCK_CLOEXEC);
+        return accept4(fd, (sockaddr *)&ss, &len, SOCK_CLOEXEC);
 #else
-        return accept(fd, (sockaddr*)&ss, &len);
+        return accept(fd, (sockaddr *)&ss, &len);
 #endif
       })) {
     return g;
   }
 
 #ifndef __linux__
-  if (nfd >= 0) {
+  if (nfd >= 0)
     fcntl(nfd, F_SETFD, FD_CLOEXEC);
-  }
 #endif
 
-  if (nfd < 0) {
+  if (nfd < 0)
     return fail(closable.closed() ? ECONNABORTED : errno);
-  }
 
-  int64_t r = storeAddr(a[1], a[2], (sockaddr*)&ss, len);
+  int64_t r = storeAddr(a[1], a[2], (sockaddr *)&ss, len);
 
   if (r < 0) {
     close(nfd);
     return r;
   }
 
-  // Darwin's accepted socket inherits O_NONBLOCK of the listening socket, Linux's does not.
+  // Darwin's accepted socket inherits O_NONBLOCK of the listening socket,
+  // Linux's does not.
   int lf = fcntl(fd, F_GETFL);
 
-  if (lf >= 0 && (lf & O_NONBLOCK)) {
+  if (lf >= 0 && (lf & O_NONBLOCK))
     fcntl(nfd, F_SETFL, fcntl(nfd, F_GETFL) | O_NONBLOCK);
-  }
 
   adopt(nfd);
 
   // As on Darwin, it inherits SO_NOSIGPIPE.
-  if (noSigpipe.count(fd)) {
+  if (noSigpipe.count(fd))
     noSigpipe[nfd] = 1;
-  }
 
   return nfd;
 }
@@ -1137,49 +1150,55 @@ int64_t NetCall::doConnect() {
   socklen_t hl;
   int64_t r = loadAddr(a[1], a[2], ss, hl);
 
-  if (r < 0) {
+  if (r < 0)
     return r;
-  }
 
   int rc;
   const int fl = fcntl((int)(int32_t)a[0], F_GETFL);
 
-  // EINTR of a socket that does not block would tell the program that the connection is on its way.
+  // EINTR of a socket that does not block would tell the program that the
+  // connection is on its way.
   if (fl >= 0 && (fl & O_NONBLOCK)) {
-    return connect((int)(int32_t)a[0], (sockaddr*)&ss, hl) == 0 ? 0 : fail(errno);
+    return connect((int)(int32_t)a[0], (sockaddr *)&ss, hl) == 0 ? 0
+                                                                 : fail(errno);
   }
 
-  if (int64_t g = machine.blockingCall(false, rc, [&] { return connect((int)(int32_t)a[0], (sockaddr*)&ss, hl); })) {
+  if (int64_t g = machine.blockingCall(false, rc, [&] {
+        return connect((int)(int32_t)a[0], (sockaddr *)&ss, hl);
+      })) {
     return g;
   }
 
   return rc == 0 ? 0 : fail(errno);
 }
 
-// The host call of the send and receive functions, see Machine::blockingCall. With MSG_DONTWAIT it does not wait, and
-// no signal ends it.
-template <class F> int64_t NetCall::transfer(ssize_t& n, int guestFlags, size_t total, F call) {
+// The host call of the send and receive functions, see Machine::blockingCall.
+// With MSG_DONTWAIT it does not wait, and no signal ends it.
+template <class F>
+int64_t NetCall::transfer(ssize_t &n, int guestFlags, size_t total, F call) {
   if (toHostMsg(guestFlags) & MSG_DONTWAIT) {
-    machine.promptCall(n, [&] { return call(0); }, !(guestFlags & GUEST_MSG_LOCKED));
+    machine.promptCall(
+        n, [&] { return call(0); }, !(guestFlags & GUEST_MSG_LOCKED));
     return 0;
   }
 
   Signals::FdWait closable(calls.signals(), (int)(int32_t)a[0]);
   const int64_t g = machine.blockingTransfer(n, total, call);
 
-  if (closable.closed() && n < 0) {
+  if (closable.closed() && n < 0)
     errno = EBADF; // for the caller, which looks at it after this scope
-  }
 
   return g;
 }
 
-// Whether a receive with MSG_WAITALL waits for more after a part: only a stream has one.
+// Whether a receive with MSG_WAITALL waits for more after a part: only a stream
+// has one.
 static bool receivesAll(int fd, int hostFlags) {
   int type = 0;
   socklen_t len = sizeof type;
 
-  return (hostFlags & MSG_WAITALL) && !(hostFlags & MSG_PEEK) && getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 &&
+  return (hostFlags & MSG_WAITALL) && !(hostFlags & MSG_PEEK) &&
+         getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 &&
          type == SOCK_STREAM;
 }
 
@@ -1191,23 +1210,20 @@ int64_t NetCall::doSendTo() {
   sockaddr_storage ss;
   socklen_t hl = 0;
 
-  if (len > INT_MAX) { // as Darwin
+  if (len > INT_MAX) // as Darwin
     return -EInval;
-  }
 
   if (a[4]) {
     int64_t r = loadAddr(a[4], a[5], ss, hl);
 
-    if (r < 0) {
+    if (r < 0)
       return r;
-    }
   }
 
   Machine::HostBuffer data(mem, a[1], len, false);
 
-  if (len && !data.valid()) {
+  if (len && !data.valid())
     return -EFault;
-  }
 
   if (a[4]) { // a datagram socket with a peer does not take another address
     int type = 0;
@@ -1215,40 +1231,37 @@ int64_t NetCall::doSendTo() {
     sockaddr_storage ps;
     socklen_t pl = sizeof ps;
 
-    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 && type == SOCK_DGRAM &&
-        getpeername(fd, (sockaddr*)&ps, &pl) == 0) {
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 &&
+        type == SOCK_DGRAM && getpeername(fd, (sockaddr *)&ps, &pl) == 0) {
       return -EIsConn;
     }
   }
 
-  if (!(flags & MSG_DONTWAIT)) {
+  if (!(flags & MSG_DONTWAIT))
     calls.beforeTransfer(fd, true, len);
-  }
 
   ssize_t n;
   const bool noWait = sendsNoWait(fd);
   flags |= noWait ? MSG_DONTWAIT : 0;
 
   if (int64_t g = transfer(n, (int)(int32_t)a[3], len, [&](size_t done) {
-        return sendto(fd, data.data() + done, len - done, flags, a[4] ? (sockaddr*)&ss : nullptr, hl);
+        return sendto(fd, data.data() + done, len - done, flags,
+                      a[4] ? (sockaddr *)&ss : nullptr, hl);
       })) {
     return g;
   }
 
-  if (n < 0 && noWait && errno == EAGAIN) {
+  if (n < 0 && noWait && errno == EAGAIN)
     errno = ENOBUFS;
-  }
 
-  if (n < 0 && sendReset(fd)) {
+  if (n < 0 && sendReset(fd))
     errno = EPIPE;
-  }
 
   if (n < 0 && errno == EPIPE) {
     int64_t r = brokenPipe(fd, (int)(int32_t)a[3]);
 
-    if (r) {
+    if (r)
       return r;
-    }
   }
 
   return n < 0 ? fail(errno) : n;
@@ -1260,22 +1273,22 @@ int64_t NetCall::doRecvFrom() {
   int flags = toHostMsg((int)(int32_t)a[3]);
   uint64_t len = a[2];
 
-  if (len > INT_MAX) {
+  if (len > INT_MAX)
     return -EInval;
-  }
 
-  if (!(flags & MSG_DONTWAIT)) {
+  if (!(flags & MSG_DONTWAIT))
     calls.beforeTransfer(fd, false, len, receivesAll(fd, flags));
-  }
 
   Machine::HostBuffer data(mem, a[1], len, true);
   sockaddr_storage ss;
   socklen_t hl = sizeof ss;
   ssize_t n;
 
-  if (int64_t g = transfer(n, (int)(int32_t)a[3], receivesAll(fd, flags) ? len : 0, [&](size_t done) {
-        return recvfrom(fd, data.data() + done, len - done, flags, (sockaddr*)&ss, &hl);
-      })) {
+  if (int64_t g = transfer(n, (int)(int32_t)a[3],
+                           receivesAll(fd, flags) ? len : 0, [&](size_t done) {
+                             return recvfrom(fd, data.data() + done, len - done,
+                                             flags, (sockaddr *)&ss, &hl);
+                           })) {
     return g;
   }
 
@@ -1284,25 +1297,23 @@ int64_t NetCall::doRecvFrom() {
     hl = 0;
   }
 
-  if (n < 0) {
+  if (n < 0)
     return fail(errno);
-  }
 
-  if (n && !data.filled(std::min<uint64_t>(n, len))) {
+  if (n && !data.filled(std::min<uint64_t>(n, len)))
     return -EFault;
-  }
 
-  int64_t r = hl ? storeAddr(a[4], a[5], (sockaddr*)&ss, hl) : 0;
+  int64_t r = hl ? storeAddr(a[4], a[5], (sockaddr *)&ss, hl) : 0;
 
-  if (!hl && a[4] && a[5]) {
+  if (!hl && a[4] && a[5])
     writeU32(a[5], 0);
-  }
 
   return r < 0 ? r : n;
 }
 
-// struct msghdr of Darwin: name, namelen, iov, iovlen, control, controllen, flags. The pointers have the size of the
-// guest's, so the offsets depend on it.
+// struct msghdr of Darwin: name, namelen, iov, iovlen, control, controllen,
+// flags. The pointers have the size of the guest's, so the offsets depend on
+// it.
 struct MsgLayout {
   int name, namelen, iov, iovlen, control, controllen, flags;
 };
@@ -1312,12 +1323,11 @@ const MsgLayout MSG32 = {0, 4, 8, 12, 16, 20, 24};
 
 int64_t NetCall::doSendMsg() {
   int fd = (int)(int32_t)a[0];
-  const MsgLayout& L = ws == 8 ? MSG64 : MSG32;
+  const MsgLayout &L = ws == 8 ? MSG64 : MSG32;
   uint8_t h[48];
 
-  if (!mem.read(a[1], h, ws == 8 ? 48 : 28)) {
+  if (!mem.read(a[1], h, ws == 8 ? 48 : 28))
     return -EFault;
-  }
 
   uint64_t name = 0, control = 0, iov = 0;
   uint32_t namelen, iovlen, controllen;
@@ -1328,15 +1338,13 @@ int64_t NetCall::doSendMsg() {
   iovlen = get32(h + L.iovlen);
   controllen = get32(h + L.controllen);
 
-  if (iovlen > MaxIov) {
+  if (iovlen > MaxIov)
     return -EMsgSize;
-  }
 
   HostIov data;
 
-  if (!data.load(machine, iov, iovlen, false)) {
+  if (!data.load(machine, iov, iovlen, false))
     return data.fault ? -EFault : -EInval;
-  }
 
   sockaddr_storage ss;
   socklen_t hl = 0;
@@ -1344,9 +1352,8 @@ int64_t NetCall::doSendMsg() {
   if (name && namelen) {
     int64_t r = loadAddr(name, namelen, ss, hl);
 
-    if (r < 0) {
+    if (r < 0)
       return r;
-    }
   }
 
   // The control messages: SCM_RIGHTS and the packet information.
@@ -1355,9 +1362,8 @@ int64_t NetCall::doSendMsg() {
   if (control && controllen) {
     std::vector<uint8_t> g(controllen > 65536 ? 65536 : controllen);
 
-    if (!mem.read(control, g.data(), g.size())) {
+    if (!mem.read(control, g.data(), g.size()))
       return -EFault;
-    }
 
     size_t off = 0;
     std::vector<HostCmsg> messages;
@@ -1367,9 +1373,8 @@ int64_t NetCall::doSendMsg() {
       int level = (int)get32(&g[off + 4]);
       int type = (int)get32(&g[off + 8]);
 
-      if (clen < CmsgHeader || off + clen > g.size()) {
+      if (clen < CmsgHeader || off + clen > g.size())
         return -EInval;
-      }
 
       HostCmsg m;
 
@@ -1377,27 +1382,23 @@ int64_t NetCall::doSendMsg() {
         for (size_t i = off + CmsgHeader; i + 4 <= off + clen; i += 4) {
           int f = (int)get32(&g[i]);
 
-          if (!known(f)) {
+          if (!known(f))
             return -EBadF;
-          }
 
-          m.data.insert(m.data.end(), (uint8_t*)&f, (uint8_t*)&f + sizeof f);
+          m.data.insert(m.data.end(), (uint8_t *)&f, (uint8_t *)&f + sizeof f);
         }
 
         m.level = SOL_SOCKET;
         m.type = SCM_RIGHTS;
       } else {
-        const PktInfo* p = nullptr;
+        const PktInfo *p = nullptr;
 
-        for (const PktInfo& k : PktInfos) {
-          if (k.level == level && k.type == type && clen == CmsgHeader + k.size) {
+        for (const PktInfo &k : PktInfos)
+          if (k.level == level && k.type == type && clen == CmsgHeader + k.size)
             p = &k;
-          }
-        }
 
-        if (!p) {
+        if (!p)
           return -EInval;
-        }
 
         m.level = p->level;
         m.type = p->hostType;
@@ -1410,22 +1411,20 @@ int64_t NetCall::doSendMsg() {
 
     size_t space = 0;
 
-    for (auto& m : messages) {
+    for (auto &m : messages)
       space += CMSG_SPACE(m.data.size());
-    }
 
     cbuf.assign(space, 0);
     size_t pos = 0;
 
-    for (auto& m : messages) {
-      cmsghdr* c = (cmsghdr*)&cbuf[pos];
+    for (auto &m : messages) {
+      cmsghdr *c = (cmsghdr *)&cbuf[pos];
       c->cmsg_len = CMSG_LEN(m.data.size());
       c->cmsg_level = m.level;
       c->cmsg_type = m.type;
 
-      if (!m.data.empty()) {
+      if (!m.data.empty())
         memcpy(CMSG_DATA(c), m.data.data(), m.data.size());
-      }
 
       pos += CMSG_SPACE(m.data.size());
     }
@@ -1433,9 +1432,8 @@ int64_t NetCall::doSendMsg() {
 
   int flags = toHostMsg((int)(int32_t)a[2]);
 
-  if (!(flags & MSG_DONTWAIT)) {
+  if (!(flags & MSG_DONTWAIT))
     calls.beforeTransfer(fd, true, data.total());
-  }
 
   const bool noWait = sendsNoWait(fd);
   flags |= noWait ? MSG_DONTWAIT : 0;
@@ -1443,7 +1441,7 @@ int64_t NetCall::doSendMsg() {
   std::vector<iovec> rest;
   msghdr hm;
   memset(&hm, 0, sizeof hm);
-  hm.msg_name = hl ? (void*)&ss : nullptr;
+  hm.msg_name = hl ? (void *)&ss : nullptr;
   hm.msg_namelen = hl;
   hm.msg_iov = data.data();
   hm.msg_iovlen = data.count();
@@ -1451,34 +1449,32 @@ int64_t NetCall::doSendMsg() {
   hm.msg_controllen = cbuf.size();
   ssize_t n;
 
-  if (int64_t g = transfer(n, (int)(int32_t)a[2], data.total(), [&](size_t done) {
-        if (done) { // the control messages went with the first part
-          rest = data.rest(done);
-          hm.msg_iov = rest.data();
-          hm.msg_iovlen = rest.size();
-          hm.msg_control = nullptr;
-          hm.msg_controllen = 0;
-        }
+  if (int64_t g =
+          transfer(n, (int)(int32_t)a[2], data.total(), [&](size_t done) {
+            if (done) { // the control messages went with the first part
+              rest = data.rest(done);
+              hm.msg_iov = rest.data();
+              hm.msg_iovlen = rest.size();
+              hm.msg_control = nullptr;
+              hm.msg_controllen = 0;
+            }
 
-        return sendmsg(fd, &hm, flags);
-      })) {
+            return sendmsg(fd, &hm, flags);
+          })) {
     return g;
   }
 
-  if (n < 0 && noWait && errno == EAGAIN) {
+  if (n < 0 && noWait && errno == EAGAIN)
     errno = ENOBUFS;
-  }
 
-  if (n < 0 && sendReset(fd)) {
+  if (n < 0 && sendReset(fd))
     errno = EPIPE;
-  }
 
   if (n < 0 && errno == EPIPE) {
     int64_t r = brokenPipe(fd, (int)(int32_t)a[2]);
 
-    if (r) {
+    if (r)
       return r;
-    }
   }
 
   return n < 0 ? fail(errno) : n;
@@ -1486,12 +1482,11 @@ int64_t NetCall::doSendMsg() {
 
 int64_t NetCall::doRecvMsg() {
   int fd = (int)(int32_t)a[0];
-  const MsgLayout& L = ws == 8 ? MSG64 : MSG32;
+  const MsgLayout &L = ws == 8 ? MSG64 : MSG32;
   uint8_t h[48];
 
-  if (!mem.read(a[1], h, ws == 8 ? 48 : 28)) {
+  if (!mem.read(a[1], h, ws == 8 ? 48 : 28))
     return -EFault;
-  }
 
   uint64_t name = 0, control = 0, iov = 0;
   memcpy(&name, h + L.name, ws);
@@ -1501,29 +1496,28 @@ int64_t NetCall::doRecvMsg() {
   uint32_t iovlen = get32(h + L.iovlen);
   uint32_t controllen = get32(h + L.controllen);
 
-  if (iovlen > MaxIov) {
+  if (iovlen > MaxIov)
     return -EMsgSize;
-  }
 
   int flags = toHostMsg((int)(int32_t)a[2]);
 
-  if (!(flags & MSG_DONTWAIT)) {
+  if (!(flags & MSG_DONTWAIT))
     calls.beforeTransfer(fd, false, 0, receivesAll(fd, flags));
-  }
 
   HostIov data;
 
-  if (!data.load(machine, iov, iovlen, true)) {
+  if (!data.load(machine, iov, iovlen, true))
     return data.fault ? -EFault : -EInval;
-  }
 
   const size_t total = data.total();
   std::vector<iovec> rest;
   sockaddr_storage ss;
-  std::vector<uint8_t> cbuf(control && controllen ? (controllen > 32768 ? 65536 : controllen * 2 + 64) : 0);
+  std::vector<uint8_t> cbuf(
+      control && controllen ? (controllen > 32768 ? 65536 : controllen * 2 + 64)
+                            : 0);
   msghdr hm;
   memset(&hm, 0, sizeof hm);
-  hm.msg_name = name ? (void*)&ss : nullptr;
+  hm.msg_name = name ? (void *)&ss : nullptr;
   hm.msg_namelen = name ? sizeof ss : 0;
   hm.msg_iov = data.data();
   hm.msg_iovlen = data.count();
@@ -1535,16 +1529,17 @@ int64_t NetCall::doRecvMsg() {
   ssize_t n;
 
   // A second receive would lose control messages that the program asks for.
-  if (int64_t g = transfer(n, (int)(int32_t)a[2], cbuf.empty() && receivesAll(fd, flags) ? total : 0, [&](size_t done) {
-        if (done) {
-          rest = data.rest(done);
-          hm.msg_iov = rest.data();
-          hm.msg_iovlen = rest.size();
-        }
+  if (int64_t g = transfer(n, (int)(int32_t)a[2],
+                           cbuf.empty() && receivesAll(fd, flags) ? total : 0,
+                           [&](size_t done) {
+                             if (done) {
+                               rest = data.rest(done);
+                               hm.msg_iov = rest.data();
+                               hm.msg_iovlen = rest.size();
+                             }
 
-
-        return recvmsg(fd, &hm, flags);
-      })) {
+                             return recvmsg(fd, &hm, flags);
+                           })) {
     return g;
   }
 
@@ -1555,13 +1550,13 @@ int64_t NetCall::doRecvMsg() {
     hm.msg_flags = 0;
   }
 
-  if (n < 0) {
+  if (n < 0)
     return fail(errno);
-  }
 
   std::vector<int> received; // the descriptors in the message
 
-  for (cmsghdr* c = hm.msg_controllen ? CMSG_FIRSTHDR(&hm) : nullptr; c; c = CMSG_NXTHDR(&hm, c)) {
+  for (cmsghdr *c = hm.msg_controllen ? CMSG_FIRSTHDR(&hm) : nullptr; c;
+       c = CMSG_NXTHDR(&hm, c)) {
     if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
       const size_t at = received.size(), size = c->cmsg_len - CMSG_LEN(0);
       received.resize(at + size / sizeof(int));
@@ -1570,43 +1565,40 @@ int64_t NetCall::doRecvMsg() {
   }
 
   auto fault = [&]() -> int64_t {
-    for (int nf : received) {
+    for (int nf : received)
       close(nf);
-    }
 
     return -EFault;
   };
 
-  if (!data.filled(std::min<size_t>(n, total))) {
+  if (!data.filled(std::min<size_t>(n, total)))
     return fault();
-  }
 
   uint32_t outNameLen = 0;
   int outFlags = toDarwinMsg(hm.msg_flags);
 
   if (name && hm.msg_namelen) {
-    std::vector<uint8_t> g = toGuestAddr((sockaddr*)&ss, hm.msg_namelen);
+    std::vector<uint8_t> g = toGuestAddr((sockaddr *)&ss, hm.msg_namelen);
     uint32_t k = (uint32_t)(g.size() < namelen ? g.size() : namelen);
 
-    if (k && !mem.store(name, g.data(), k)) {
+    if (k && !mem.store(name, g.data(), k))
       return fault();
-    }
 
     outNameLen = (uint32_t)g.size();
   }
 
-  // Convert the control messages. A descriptor that does not fit is closed again and MSG_CTRUNC is set.
+  // Convert the control messages. A descriptor that does not fit is closed
+  // again and MSG_CTRUNC is set.
   std::vector<uint8_t> gc;
   std::vector<int> kept, dropped;
 
-  for (cmsghdr* c = hm.msg_controllen ? CMSG_FIRSTHDR(&hm) : nullptr; c; c = CMSG_NXTHDR(&hm, c)) {
-    const PktInfo* info = nullptr;
+  for (cmsghdr *c = hm.msg_controllen ? CMSG_FIRSTHDR(&hm) : nullptr; c;
+       c = CMSG_NXTHDR(&hm, c)) {
+    const PktInfo *info = nullptr;
 
-    for (const PktInfo& k : PktInfos) {
-      if (c->cmsg_level == k.level && c->cmsg_type == k.hostType) {
+    for (const PktInfo &k : PktInfos)
+      if (c->cmsg_level == k.level && c->cmsg_type == k.hostType)
         info = &k;
-      }
-    }
 
     if (info) {
       size_t at = gc.size();
@@ -1630,8 +1622,10 @@ int64_t NetCall::doRecvMsg() {
     }
 
     size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
-    const uint8_t* d = CMSG_DATA(c);
-    size_t room = controllen > gc.size() + CmsgHeader ? (controllen - gc.size() - CmsgHeader) / 4 : 0;
+    const uint8_t *d = CMSG_DATA(c);
+    size_t room = controllen > gc.size() + CmsgHeader
+                      ? (controllen - gc.size() - CmsgHeader) / 4
+                      : 0;
     size_t keep = count < room ? count : room;
 
     for (size_t i = 0; i < count; i++) {
@@ -1641,13 +1635,11 @@ int64_t NetCall::doRecvMsg() {
       (i < keep ? kept : dropped).push_back(nf);
     }
 
-    if (keep < count) {
+    if (keep < count)
       outFlags |= 0x20;
-    }
 
-    if (keep == 0) {
+    if (keep == 0)
       continue;
-    }
 
     size_t at2 = gc.size();
     gc.resize(at2 + ((CmsgHeader + keep * 4 + 3) & ~3u), 0);
@@ -1655,51 +1647,49 @@ int64_t NetCall::doRecvMsg() {
     put32(&gc[at2 + 4], SolSocket);
     put32(&gc[at2 + 8], ScmRights);
 
-    for (size_t i = 0; i < keep; i++) {
+    for (size_t i = 0; i < keep; i++)
       memcpy(&gc[at2 + CmsgHeader + i * 4], d + i * sizeof(int), 4);
-    }
   }
 
-  if (!gc.empty() && !mem.store(control, gc.data(), gc.size())) {
+  if (!gc.empty() && !mem.store(control, gc.data(), gc.size()))
     return fault();
-  }
 
   // Write back msg_namelen, msg_controllen and msg_flags.
   put32(h + L.namelen, outNameLen);
   put32(h + L.controllen, (uint32_t)gc.size());
   put32(h + L.flags, (uint32_t)outFlags);
 
-  if (!mem.store(a[1] + L.namelen, h + L.namelen, 4) || !mem.store(a[1] + L.controllen, h + L.controllen, 4) ||
+  if (!mem.store(a[1] + L.namelen, h + L.namelen, 4) ||
+      !mem.store(a[1] + L.controllen, h + L.controllen, 4) ||
       !mem.store(a[1] + L.flags, h + L.flags, 4)) {
     return fault();
   }
 
-  for (int nf : dropped) {
+  for (int nf : dropped)
     close(nf);
-  }
 
   for (int nf : kept) {
     files.insert(nf);
     cloexec.erase(nf);
     struct stat st;
 
-    if (fstat(nf, &st) == 0 && S_ISSOCK(st.st_mode)) {
+    if (fstat(nf, &st) == 0 && S_ISSOCK(st.st_mode))
       sockets.insert(nf);
-    }
   }
 
   return n;
 }
 
-// An option that is not known: ENOPROTOOPT at a level that Darwin has, else EINVAL (no such protocol).
+// An option that is not known: ENOPROTOOPT at a level that Darwin has, else
+// EINVAL (no such protocol).
 static int64_t badOption(int level) {
   switch (level) {
-    case SolSocket:
-    case 0:  // IPPROTO_IP
-    case 6:  // IPPROTO_TCP
-    case 17: // IPPROTO_UDP
-    case 41: // IPPROTO_IPV6
-      return -ENoProtoOpt;
+  case SolSocket:
+  case 0:  // IPPROTO_IP
+  case 6:  // IPPROTO_TCP
+  case 17: // IPPROTO_UDP
+  case 41: // IPPROTO_IPV6
+    return -ENoProtoOpt;
   }
 
   return -EInval;
@@ -1708,14 +1698,13 @@ static int64_t badOption(int level) {
 int64_t NetCall::doName(bool peer) {
   sockaddr_storage ss;
   socklen_t len = sizeof ss;
-  int rc = peer ? getpeername((int)(int32_t)a[0], (sockaddr*)&ss, &len)
-                : getsockname((int)(int32_t)a[0], (sockaddr*)&ss, &len);
+  int rc = peer ? getpeername((int)(int32_t)a[0], (sockaddr *)&ss, &len)
+                : getsockname((int)(int32_t)a[0], (sockaddr *)&ss, &len);
 
-  if (rc < 0) {
+  if (rc < 0)
     return fail(errno);
-  }
 
-  return storeAddr(a[1], a[2], (sockaddr*)&ss, len);
+  return storeAddr(a[1], a[2], (sockaddr *)&ss, len);
 }
 
 int64_t NetCall::doSetOpt() {
@@ -1724,149 +1713,137 @@ int64_t NetCall::doSetOpt() {
   uint64_t len = a[4];
   uint8_t in[260]; // struct group_source_req
 
-  if (len > sizeof in) {
+  if (len > sizeof in)
     return -EInval;
-  }
 
-  if (len && !mem.read(a[3], in, len)) {
+  if (len && !mem.read(a[3], in, len))
     return -EFault;
-  }
 
-  if (!mapOption((int)(int32_t)a[1], (int)(int32_t)a[2], o)) {
+  if (!mapOption((int)(int32_t)a[1], (int)(int32_t)a[2], o))
     return badOption((int)(int32_t)a[1]);
-  }
 
   int rc;
 
   switch (o.kind) {
-    case OptKind::NoSigpipe: {
-      if (len < 4) {
-        return -EInval;
-      }
+  case OptKind::NoSigpipe: {
+    if (len < 4)
+      return -EInval;
 
-      int32_t v = (int32_t)get32(in);
+    int32_t v = (int32_t)get32(in);
 
-      if (v) {
-        noSigpipe[fd] = 1;
-      } else {
-        noSigpipe.erase(fd);
-      }
+    if (v)
+      noSigpipe[fd] = 1;
+    else
+      noSigpipe.erase(fd);
 
-      return 0;
-    }
+    return 0;
+  }
 
-    case OptKind::Int: {
-      if (len < 1 || len > 4 || (o.level == SOL_SOCKET && len < 4)) {
-        return -EInval;
-      }
+  case OptKind::Int: {
+    if (len < 1 || len > 4 || (o.level == SOL_SOCKET && len < 4))
+      return -EInval;
 
-      int32_t v = 0;
+    int32_t v = 0;
 
-      if (len == 4) {
-        v = (int32_t)get32(in);
-      } else {
-        v = in[0]; // a u_char, as IP_MULTICAST_TTL takes it
-      }
+    if (len == 4)
+      v = (int32_t)get32(in);
+    else
+      v = in[0]; // a u_char, as IP_MULTICAST_TTL takes it
 
-      rc = setsockopt(fd, o.level, o.name, &v, sizeof v);
-      break;
-    }
+    rc = setsockopt(fd, o.level, o.name, &v, sizeof v);
+    break;
+  }
 
-    case OptKind::Timeval: {
-      if (len < (uint64_t)(ws == 8 ? 16 : 8)) {
-        return -EInval;
-      }
+  case OptKind::Timeval: {
+    if (len < (uint64_t)(ws == 8 ? 16 : 8))
+      return -EInval;
 
-      int64_t sec = 0;
-      int32_t usec;
-      memcpy(&sec, in, ws);
+    int64_t sec = 0;
+    int32_t usec;
+    memcpy(&sec, in, ws);
 
-      if (ws == 4) {
-        sec = (int32_t)sec;
-      }
+    if (ws == 4)
+      sec = (int32_t)sec;
 
-      usec = (int32_t)get32(in + (ws == 8 ? 8 : 4));
+    usec = (int32_t)get32(in + (ws == 8 ? 8 : 4));
 
-      if (sec < 0 || usec < 0 || usec >= 1000000) {
-        return -EInval;
-      }
+    if (sec < 0 || usec < 0 || usec >= 1000000)
+      return -EInval;
 
-      timeval tv;
-      tv.tv_sec = (time_t)sec;
-      tv.tv_usec = usec;
-      rc = setsockopt(fd, o.level, o.name, &tv, sizeof tv);
-      break;
-    }
+    timeval tv;
+    tv.tv_sec = (time_t)sec;
+    tv.tv_usec = usec;
+    rc = setsockopt(fd, o.level, o.name, &tv, sizeof tv);
+    break;
+  }
 
-    case OptKind::Linger: {
-      if (len < 8) {
-        return -EInval;
-      }
+  case OptKind::Linger: {
+    if (len < 8)
+      return -EInval;
 
-      linger l;
-      l.l_onoff = (int)get32(in);
-      l.l_linger = (int)get32(in + 4);
-      rc = setsockopt(fd, o.level, o.name, &l, sizeof l);
-      break;
-    }
+    linger l;
+    l.l_onoff = (int)get32(in);
+    l.l_linger = (int)get32(in + 4);
+    rc = setsockopt(fd, o.level, o.name, &l, sizeof l);
+    break;
+  }
 
 #ifdef IP_ADD_SOURCE_MEMBERSHIP
-    case OptKind::SourceMreq: {
-      // struct ip_mreq_source: Darwin has group, source, interface; Linux group, interface, source.
-      if (len != 12) {
-        return -EInval;
-      }
+  case OptKind::SourceMreq: {
+    // struct ip_mreq_source: Darwin has group, source, interface; Linux group,
+    // interface, source.
+    if (len != 12)
+      return -EInval;
 
-      ip_mreq_source m = {};
-      memcpy(&m.imr_multiaddr, in, 4);
-      memcpy(&m.imr_sourceaddr, in + 4, 4);
-      memcpy(&m.imr_interface, in + 8, 4);
-      rc = setsockopt(fd, o.level, o.name, &m, sizeof m);
-      break;
-    }
+    ip_mreq_source m = {};
+    memcpy(&m.imr_multiaddr, in, 4);
+    memcpy(&m.imr_sourceaddr, in + 4, 4);
+    memcpy(&m.imr_interface, in + 8, 4);
+    rc = setsockopt(fd, o.level, o.name, &m, sizeof m);
+    break;
+  }
 #endif
 
 #ifdef MCAST_JOIN_SOURCE_GROUP
-    case OptKind::GroupReq:
-    case OptKind::GroupSourceReq: {
-      // struct group_req and group_source_req: the interface index, then one or two sockaddr_storage, without the
-      // padding of the host.
-      bool source = o.kind == OptKind::GroupSourceReq;
+  case OptKind::GroupReq:
+  case OptKind::GroupSourceReq: {
+    // struct group_req and group_source_req: the interface index, then one or
+    // two sockaddr_storage, without the padding of the host.
+    bool source = o.kind == OptKind::GroupSourceReq;
 
-      if (len != (source ? 260u : 132u)) {
-        return -EInval;
-      }
+    if (len != (source ? 260u : 132u))
+      return -EInval;
 
-      group_source_req g = {};
-      g.gsr_interface = get32(in);
-      sockaddr_storage* to[] = {&g.gsr_group, &g.gsr_source};
+    group_source_req g = {};
+    g.gsr_interface = get32(in);
+    sockaddr_storage *to[] = {&g.gsr_group, &g.gsr_source};
 
-      for (int i = 0; i <= (int)source; i++) {
-        socklen_t hl;
-        uint64_t at = a[3] + 4 + i * 128;
-        uint8_t saLen = in[4 + i * 128];
-        int64_t r = loadAddr(at, saLen, *to[i], hl);
+    for (int i = 0; i <= (int)source; i++) {
+      socklen_t hl;
+      uint64_t at = a[3] + 4 + i * 128;
+      uint8_t saLen = in[4 + i * 128];
+      int64_t r = loadAddr(at, saLen, *to[i], hl);
 
-        if (r < 0) {
-          return r;
-        }
-      }
-
-      // group_req is the start of group_source_req.
-      rc = setsockopt(fd, o.level, o.name, &g, source ? sizeof g : sizeof(group_req));
-      break;
+      if (r < 0)
+        return r;
     }
+
+    // group_req is the start of group_source_req.
+    rc = setsockopt(fd, o.level, o.name, &g,
+                    source ? sizeof g : sizeof(group_req));
+    break;
+  }
 #endif
 
-    default:
-      rc = setsockopt(fd, o.level, o.name, in, (socklen_t)len);
-      break;
+  default:
+    rc = setsockopt(fd, o.level, o.name, in, (socklen_t)len);
+    break;
   }
 
-  // Darwin takes the socket options on a Unix socket, where they have no effect; Linux refuses SO_REUSEPORT.
-  if (rc != 0 && errno == EOPNOTSUPP && o.level == SOL_SOCKET && unixSocket(fd)) {
+  // Darwin takes the socket options on a Unix socket, where they have no
+  // effect; Linux refuses SO_REUSEPORT.
+  if (rc != 0 && errno == EOPNOTSUPP && o.level == SOL_SOCKET && unixSocket(fd))
     return 0;
-  }
 
   return rc == 0 ? 0 : fail(errno);
 }
@@ -1876,9 +1853,8 @@ int64_t NetCall::doGetOpt() {
   OptInfo o;
   uint32_t room;
 
-  if (!readU32(a[4], room)) {
+  if (!readU32(a[4], room))
     return -EFault;
-  }
 
   if (!mapLocalOption(fd, (int)(int32_t)a[1], (int)(int32_t)a[2], o) &&
       !mapOption((int)(int32_t)a[1], (int)(int32_t)a[2], o)) {
@@ -1891,120 +1867,118 @@ int64_t NetCall::doGetOpt() {
   int rc;
 
   switch (o.kind) {
-    case OptKind::NoSigpipe:
-      put32(out, noSigpipe.count(fd) ? 1 : 0);
+  case OptKind::NoSigpipe:
+    put32(out, noSigpipe.count(fd) ? 1 : 0);
+    outLen = 4;
+    rc = 0;
+    break;
+
+  case OptKind::Int: {
+    int32_t v = 0;
+    socklen_t l = sizeof v;
+    rc = getsockopt(fd, o.level, o.name, &v, &l);
+
+    if (rc == 0) {
+      if (o.level == SOL_SOCKET && o.name == SO_ERROR)
+        v = v ? hostToDarwinError(v) : 0;
+
+      put32(out, (uint32_t)v);
       outLen = 4;
-      rc = 0;
-      break;
-
-    case OptKind::Int: {
-      int32_t v = 0;
-      socklen_t l = sizeof v;
-      rc = getsockopt(fd, o.level, o.name, &v, &l);
-
-      if (rc == 0) {
-        if (o.level == SOL_SOCKET && o.name == SO_ERROR) {
-          v = v ? hostToDarwinError(v) : 0;
-        }
-
-        put32(out, (uint32_t)v);
-        outLen = 4;
-      }
-
-      break;
     }
 
-    case OptKind::Timeval: {
-      timeval tv;
-      socklen_t l = sizeof tv;
-      rc = getsockopt(fd, o.level, o.name, &tv, &l);
+    break;
+  }
 
-      if (rc == 0) {
-        int64_t sec = tv.tv_sec;
-        memcpy(out, &sec, ws);
-        put32(out + (ws == 8 ? 8 : 4), (uint32_t)tv.tv_usec);
-        outLen = ws == 8 ? 16 : 8;
-      }
+  case OptKind::Timeval: {
+    timeval tv;
+    socklen_t l = sizeof tv;
+    rc = getsockopt(fd, o.level, o.name, &tv, &l);
 
-      break;
+    if (rc == 0) {
+      int64_t sec = tv.tv_sec;
+      memcpy(out, &sec, ws);
+      put32(out + (ws == 8 ? 8 : 4), (uint32_t)tv.tv_usec);
+      outLen = ws == 8 ? 16 : 8;
     }
 
-    case OptKind::Linger: {
-      linger lg;
-      socklen_t l = sizeof lg;
-      rc = getsockopt(fd, o.level, o.name, &lg, &l);
+    break;
+  }
 
-      if (rc == 0) {
-        put32(out, (uint32_t)lg.l_onoff);
-        put32(out + 4, (uint32_t)lg.l_linger);
-        outLen = 8;
-      }
+  case OptKind::Linger: {
+    linger lg;
+    socklen_t l = sizeof lg;
+    rc = getsockopt(fd, o.level, o.name, &lg, &l);
 
-      break;
+    if (rc == 0) {
+      put32(out, (uint32_t)lg.l_onoff);
+      put32(out + 4, (uint32_t)lg.l_linger);
+      outLen = 8;
     }
+
+    break;
+  }
 
 #if defined(__linux__) && defined(SO_PEERCRED)
-    case OptKind::PeerCred:
-    case OptKind::PeerPid: {
-      ucred cred;
-      socklen_t l = sizeof cred;
-      rc = getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &l);
+  case OptKind::PeerCred:
+  case OptKind::PeerPid: {
+    ucred cred;
+    socklen_t l = sizeof cred;
+    rc = getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &l);
 
-      if (rc == 0 && cred.uid == (uid_t)-1) { // no peer
-        rc = -1;
-        errno = ENOTCONN;
-      } else if (rc == 0 && o.kind == OptKind::PeerPid) {
-        put32(out, (uint32_t)cred.pid);
-        outLen = 4;
-      } else if (rc == 0) { // struct xucred: version, uid, number of groups, 16 groups
-        put32(out + 4, cred.uid);
-        put32(out + 8, 1);
-        put32(out + 12, cred.gid);
-        outLen = 76;
-      }
-
-      break;
+    if (rc == 0 && cred.uid == (uid_t)-1) { // no peer
+      rc = -1;
+      errno = ENOTCONN;
+    } else if (rc == 0 && o.kind == OptKind::PeerPid) {
+      put32(out, (uint32_t)cred.pid);
+      outLen = 4;
+    } else if (rc == 0) {
+      // struct xucred: version, uid, number of groups, 16 groups
+      put32(out + 4, cred.uid);
+      put32(out + 8, 1);
+      put32(out + 12, cred.gid);
+      outLen = 76;
     }
+
+    break;
+  }
 #endif
 
-    default: {
-      socklen_t l = sizeof out;
-      rc = getsockopt(fd, o.level, o.name, out, &l);
-      outLen = l;
-      break;
-    }
+  default: {
+    socklen_t l = sizeof out;
+    rc = getsockopt(fd, o.level, o.name, out, &l);
+    outLen = l;
+    break;
+  }
   }
 
-  if (rc != 0) {
+  if (rc != 0)
     return fail(errno);
-  }
 
   uint32_t n = outLen < room ? outLen : room;
 
-  if ((n && !mem.store(a[3], out, n)) || !writeU32(a[4], n)) {
+  if ((n && !mem.store(a[3], out, n)) || !writeU32(a[4], n))
     return -EFault;
-  }
 
   return 0;
 }
 
-// poll(fds, nfds, timeout in ms). Returns the number of descriptors with events, or 0 when the timeout ended.
+// poll(fds, nfds, timeout in ms). Returns the number of descriptors with
+// events, or 0 when the timeout ended.
 int64_t NetCall::doPoll() {
   uint64_t nfds = a[1];
   int timeout = (int)(int32_t)a[2];
 
-  // The limit of the program, as in the host's poll. It also bounds the size of the lists below.
+  // The limit of the program, as in the host's poll. It also bounds the size of
+  // the lists below.
   rlimit rl;
 
-  if (getrlimit(RLIMIT_NOFILE, &rl) != 0 || nfds > rl.rlim_cur) {
+  if (getrlimit(RLIMIT_NOFILE, &rl) != 0 || nfds > rl.rlim_cur)
     return -EInval;
-  }
 
   std::vector<uint8_t> raw(nfds * 8);
 
-  if (nfds && !mem.read(a[0], raw.data(), raw.size())) {
+  if (nfds && !mem.read(a[0], raw.data(), raw.size()))
     return -EFault;
-  }
 
   std::vector<pollfd> hp(nfds);
   std::vector<int> invalid(nfds, 0);
@@ -2021,31 +1995,32 @@ int64_t NetCall::doPoll() {
     }
 
     hp[i].fd = fd;
-    hp[i].events = (short)mapBits(POLL_EVENTS, sizeof POLL_EVENTS / sizeof POLL_EVENTS[0], ev, true);
+    hp[i].events = (short)mapBits(
+        POLL_EVENTS, sizeof POLL_EVENTS / sizeof POLL_EVENTS[0], ev, true);
     hp[i].revents = 0;
   }
 
-  // pselect passes its signal mask (a[3], the set in a[4]). It stays for the handler when a signal ends the wait.
+  // pselect passes its signal mask (a[3], the set in a[4]). It stays for the
+  // handler when a signal ends the wait.
   struct WaitMask {
-    Syscalls* calls;
+    Syscalls *calls;
 
     ~WaitMask() {
-      if (calls) {
+      if (calls)
         calls->waitMaskEnd();
-      }
     }
   } waitMask = {nullptr};
 
   // a[5]: select, which ends when one of its descriptors is closed.
   std::vector<int> selected;
 
-  for (size_t i = 0; a[5] && i < hp.size(); i++) {
+  for (size_t i = 0; a[5] && i < hp.size(); i++)
     selected.push_back(hp[i].fd);
-  }
 
   Signals::FdWait closable(calls.signals(), selected.data(), selected.size());
 
-  // Darwin's pselect returns ready descriptors and leaves the signal that its mask would let in pending.
+  // Darwin's pselect returns ready descriptors and leaves the signal that its
+  // mask would let in pending.
   if (a[3] && poll(hp.data(), (nfds_t)nfds, 0) > 0) {
     timeout = 0;
   } else if (a[3]) {
@@ -2053,8 +2028,9 @@ int64_t NetCall::doPoll() {
     waitMask.calls = &calls;
   }
 
-  // A signal ends the wait with EINTR, also with SA_RESTART. After an interruption that is not for this thread, the
-  // wait goes on for the time that is left.
+  // A signal ends the wait with EINTR, also with SA_RESTART. After an
+  // interruption that is not for this thread, the wait goes on for the time
+  // that is left.
   int64_t interrupted = 0;
   auto doHost = [&](int ms) {
     timespec t0;
@@ -2067,15 +2043,16 @@ int64_t NetCall::doPoll() {
         if (ms > 0) {
           timespec t;
           clock_gettime(CLOCK_MONOTONIC, &t);
-          int64_t used = (t.tv_sec - t0.tv_sec) * 1000 + (t.tv_nsec - t0.tv_nsec) / 1000000;
+          int64_t used = (t.tv_sec - t0.tv_sec) * 1000 +
+                         (t.tv_nsec - t0.tv_nsec) / 1000000;
           left = used >= ms ? 0 : (int)(ms - used);
         }
 
         int r = poll(hp.data(), (nfds_t)nfds, left);
         bool closed = false;
 
-        // A descriptor that another thread closed during the wait: Linux reports it when it looks again, Darwin
-        // waits on.
+        // A descriptor that another thread closed during the wait: Linux
+        // reports it when it looks again, Darwin waits on.
         for (size_t i = 0; r > 0 && i < hp.size(); i++) {
           if (hp[i].fd >= 0 && (hp[i].revents & POLLNVAL)) {
             hp[i].fd = -1;
@@ -2085,9 +2062,8 @@ int64_t NetCall::doPoll() {
           }
         }
 
-        if (r != 0 || !closed) {
+        if (r != 0 || !closed)
           return r;
-        }
       }
     });
     return n;
@@ -2097,9 +2073,8 @@ int64_t NetCall::doPoll() {
   if (calls.cooperative()) {
     calls.willNotBlock = true;
 
-    if (doHost(0) == 0 && !interrupted && timeout != 0) {
+    if (doHost(0) == 0 && !interrupted && timeout != 0)
       calls.defer();
-    }
 
     timeout = 0;
   }
@@ -2111,18 +2086,18 @@ int64_t NetCall::doPoll() {
     return interrupted;
   }
 
-  if (n < 0) {
+  if (n < 0)
     return fail(errno);
-  }
 
   int count = 0;
 
   for (uint64_t i = 0; i < nfds; i++) {
-    int ev = (int)mapBits(POLL_EVENTS, sizeof POLL_EVENTS / sizeof POLL_EVENTS[0], (unsigned short)hp[i].revents, false);
+    int ev =
+        (int)mapBits(POLL_EVENTS, sizeof POLL_EVENTS / sizeof POLL_EVENTS[0],
+                     (unsigned short)hp[i].revents, false);
 
-    if (invalid[i]) {
+    if (invalid[i])
       ev = 0x20;
-    }
 
     // Darwin reports the end of a pipe or terminal as readable too.
     if (ev & 0x10) {
@@ -2134,55 +2109,53 @@ int64_t NetCall::doPoll() {
     uint16_t rev = (uint16_t)ev;
     memcpy(&raw[i * 8 + 6], &rev, 2);
 
-    if (ev) {
+    if (ev)
       count++;
-    }
   }
 
-  if (nfds && !mem.store(a[0], raw.data(), raw.size())) {
+  if (nfds && !mem.store(a[0], raw.data(), raw.size()))
     return -EFault;
-  }
 
   return count;
 }
 
-// fcntl(fd, cmd, arg) for the commands that concern the host descriptor: F_DUPFD 0, F_DUPFD_CLOEXEC 67, F_GETFL 3,
-// F_SETFL 4.
-// ioctl(fd, request, argp): 0 FIONBIO (argp points to an int), 1 FIONREAD, 2 SIOCATMARK.
+// fcntl(fd, cmd, arg) for the commands that concern the host descriptor:
+// F_DUPFD 0, F_DUPFD_CLOEXEC 67, F_GETFL 3, F_SETFL 4.
+// ioctl(fd, request, argp): 0 FIONBIO (argp points to an int), 1 FIONREAD, 2
+// SIOCATMARK.
 int64_t NetCall::doIoctl() {
   int fd = (int)(int32_t)a[0];
   int32_t v = 0;
 
   if (a[1] == 0) {
-    if (!mem.read(a[2], &v, 4)) {
+    if (!mem.read(a[2], &v, 4))
       return -EFault;
-    }
 
     int fl = fcntl(fd, F_GETFL);
 
-    if (fl < 0) {
+    if (fl < 0)
       return fail(errno);
-    }
 
     fl = v ? (fl | O_NONBLOCK) : (fl & ~O_NONBLOCK);
     return fcntl(fd, F_SETFL, fl) == 0 ? 0 : fail(errno);
   }
 
-  if (ioctl(fd, a[1] == 2 ? SIOCATMARK : FIONREAD, &v) < 0) {
+  if (ioctl(fd, a[1] == 2 ? SIOCATMARK : FIONREAD, &v) < 0)
     return fail(errno);
-  }
 
   return mem.store(a[2], &v, 4) ? 0 : -EFault;
 }
 
-// Runs a call of the resolver of the host, which opens sockets and files, without the loader lock.
-void NetCall::resolve(const std::function<void()>& call) {
+// Runs a call of the resolver of the host, which opens sockets and files,
+// without the loader lock.
+void NetCall::resolve(const std::function<void()> &call) {
   calls.beforeWait(); // the answer of a name server can take long
 
   if (!machine.cpu().threadsRun() && !HostCalls::onWorker()) {
 #ifdef __APPLE__
-    // The library keeps its connection to mDNSResponder. On a low number, the program could replace it with dup2, and
-    // the library would then take that file for its connection, wait a minute for an answer and close it.
+    // The library keeps its connection to mDNSResponder. On a low number, the
+    // program could replace it with dup2, and the library would then take that
+    // file for its connection, wait a minute for an answer and close it.
     LowFdsTaken high;
 #endif
     call();
@@ -2193,49 +2166,46 @@ void NetCall::resolve(const std::function<void()>& call) {
   runWithOwnFiles(call);
 }
 
-// getaddrinfo(node, service, hints, out, outsize). HINTS is null or four ints: flags, family, socktype, protocol.
-// The result is a list in the guest's buffer, in this layout (little endian, as the loader writes it):
-//   u32 count, then per entry: u32 family, socktype, protocol, addrlen, namelen; the address (Darwin layout) and
-//   the canonical name (with its NUL), each padded to 4 bytes.
+// getaddrinfo(node, service, hints, out, outsize). HINTS is null or four ints:
+// flags, family, socktype, protocol. The result is a list in the guest's
+// buffer, in this layout (little endian, as the loader writes it):
+//   u32 count, then per entry: u32 family, socktype, protocol, addrlen,
+//   namelen; the address (Darwin layout) and the canonical name (with its NUL),
+//   each padded to 4 bytes.
 // Returns 0 or the EAI code of Darwin.
 int64_t NetCall::doGetAddrInfo() {
   std::string node, service;
   bool hasNode = a[0] != 0, hasService = a[1] != 0;
 
-  if (hasNode) {
+  if (hasNode)
     node = mem.cstring(a[0]);
-  }
 
-  if (hasService) {
+  if (hasService)
     service = mem.cstring(a[1]);
-  }
 
   addrinfo hints;
-  addrinfo* hp = nullptr;
+  addrinfo *hp = nullptr;
 
   if (a[2]) {
     uint32_t h[4];
 
-    if (!mem.read(a[2], h, 16)) {
+    if (!mem.read(a[2], h, 16))
       return -EFault;
-    }
 
     memset(&hints, 0, sizeof hints);
 
-    if (h[0] & ~0x1f07u) {
+    if (h[0] & ~0x1f07u)
       return 3; // EAI_BADFLAGS
-    }
 
-    hints.ai_flags = mapBits(AI_FLAGS, sizeof AI_FLAGS / sizeof AI_FLAGS[0], (int)h[0], true);
+    hints.ai_flags = mapBits(AI_FLAGS, sizeof AI_FLAGS / sizeof AI_FLAGS[0],
+                             (int)h[0], true);
     int fam = hostFamily((int)h[1]);
 
-    if (fam < 0) {
+    if (fam < 0)
       return 5; // EAI_FAMILY
-    }
 
-    if (h[2] > 3) {
+    if (h[2] > 3)
       return 12; // EAI_BADHINTS: Darwin knows stream, datagram and raw
-    }
 
     hints.ai_family = fam;
     hints.ai_socktype = (int)h[2];
@@ -2244,56 +2214,58 @@ int64_t NetCall::doGetAddrInfo() {
 
 #ifdef AI_V4MAPPED
     in_addr v4;
-    // Darwin gives a numeric IPv4 address as a mapped one when AF_INET6 is asked for, without AI_ADDRCONFIG.
-    if (hasNode && fam == AF_INET6 && !(hints.ai_flags & AI_ADDRCONFIG) && inet_pton(AF_INET, node.c_str(), &v4) == 1) {
+    // Darwin gives a numeric IPv4 address as a mapped one when AF_INET6 is
+    // asked for, without AI_ADDRCONFIG.
+    if (hasNode && fam == AF_INET6 && !(hints.ai_flags & AI_ADDRCONFIG) &&
+        inet_pton(AF_INET, node.c_str(), &v4) == 1) {
       hints.ai_flags |= AI_V4MAPPED;
     }
 #endif
 
-    // AI_ADDRCONFIG does not apply to a numeric address on macOS. glibc fails for it on a host that has only the
-    // loopback interface.
+    // AI_ADDRCONFIG does not apply to a numeric address on macOS. glibc fails
+    // for it on a host that has only the loopback interface.
     in_addr numeric4;
     in6_addr numeric6;
     bool mapped = false;
 #ifdef AI_V4MAPPED
     mapped = hints.ai_flags & AI_V4MAPPED;
 #endif
-    if (hasNode && ((inet_pton(AF_INET, node.c_str(), &numeric4) == 1 && (fam != AF_INET6 || mapped)) ||
-                    (inet_pton(AF_INET6, node.c_str(), &numeric6) == 1 && fam != AF_INET))) {
+    if (hasNode && ((inet_pton(AF_INET, node.c_str(), &numeric4) == 1 &&
+                     (fam != AF_INET6 || mapped)) ||
+                    (inet_pton(AF_INET6, node.c_str(), &numeric6) == 1 &&
+                     fam != AF_INET))) {
       hints.ai_flags &= ~AI_ADDRCONFIG;
     }
   }
 
-  addrinfo* res = nullptr;
+  addrinfo *res = nullptr;
   int rc;
 
   resolve([&] {
-    rc = getaddrinfo(hasNode ? node.c_str() : nullptr, hasService ? service.c_str() : nullptr, hp, &res);
+    rc = getaddrinfo(hasNode ? node.c_str() : nullptr,
+                     hasService ? service.c_str() : nullptr, hp, &res);
   });
 
-  if (rc != 0) {
+  if (rc != 0)
     return darwinGaiError(rc);
-  }
 
   std::vector<uint8_t> out(4, 0);
   uint32_t count = 0;
   uint64_t room = a[4];
 
-  for (addrinfo* r = res; r; r = r->ai_next) {
+  for (addrinfo *r = res; r; r = r->ai_next) {
     std::vector<uint8_t> addr = toGuestAddr(r->ai_addr, r->ai_addrlen);
     int fam = darwinFamily(r->ai_family);
 
-    if (addr.empty() || fam < 0) {
+    if (addr.empty() || fam < 0)
       continue;
-    }
 
     std::string canon = r->ai_canonname ? r->ai_canonname : "";
     uint32_t nameLen = r->ai_canonname ? (uint32_t)canon.size() + 1 : 0;
     size_t add = 20 + ((addr.size() + 3) & ~3u) + ((nameLen + 3) & ~3u);
 
-    if (out.size() + add > room) {
+    if (out.size() + add > room)
       break;
-    }
 
     size_t at = out.size();
     out.resize(at + add, 0);
@@ -2304,18 +2276,16 @@ int64_t NetCall::doGetAddrInfo() {
     put32(&out[at + 16], nameLen);
     memcpy(&out[at + 20], addr.data(), addr.size());
 
-    if (nameLen) {
+    if (nameLen)
       memcpy(&out[at + 20 + ((addr.size() + 3) & ~3u)], canon.c_str(), nameLen);
-    }
 
     count++;
   }
 
   freeaddrinfo(res);
 
-  if (count == 0) {
+  if (count == 0)
     return 8; // EAI_NONAME: nothing the guest can use
-  }
 
   put32(out.data(), count);
   return mem.store(a[3], out.data(), out.size()) ? 0 : -EFault;
@@ -2327,61 +2297,58 @@ int64_t NetCall::doGetNameInfo() {
   socklen_t hl;
   int64_t r = loadAddr(a[0], a[1], ss, hl);
 
-  if (r < 0) {
+  if (r < 0)
     return r == -EAfNoSupport ? 5 : 3;
-  }
 
   uint32_t hostLen = (uint32_t)a[3] > 1025 ? 1025 : (uint32_t)a[3];
   uint32_t servLen = (uint32_t)a[5] > 64 ? 64 : (uint32_t)a[5];
   int flags = (int)(int32_t)a[6];
 
-  if (flags & ~0x13f) {
+  if (flags & ~0x13f)
     return 3;
-  }
 
   char host[1025], serv[64];
   int rc;
   auto call = [&] {
-    rc = getnameinfo((sockaddr*)&ss, hl, a[2] ? host : nullptr, a[2] ? hostLen : 0,
-                     a[4] ? serv : nullptr, a[4] ? servLen : 0,
-                     mapBits(NI_FLAGS, sizeof NI_FLAGS / sizeof NI_FLAGS[0], flags, true));
+    rc = getnameinfo(
+        (sockaddr *)&ss, hl, a[2] ? host : nullptr, a[2] ? hostLen : 0,
+        a[4] ? serv : nullptr, a[4] ? servLen : 0,
+        mapBits(NI_FLAGS, sizeof NI_FLAGS / sizeof NI_FLAGS[0], flags, true));
   };
 
   // An IPv4 address and a port as numbers need no file.
-  if (ss.ss_family == AF_INET && (!a[2] || (flags & 0x2)) && (!a[4] || (flags & 0x8))) {
+  if (ss.ss_family == AF_INET && (!a[2] || (flags & 0x2)) &&
+      (!a[4] || (flags & 0x8))) {
     call();
   } else {
     resolve(call);
   }
 
-  if (rc != 0) {
+  if (rc != 0)
     return darwinGaiError(rc);
-  }
 
-  if (a[2] && !mem.store(a[2], host, strlen(host) + 1)) {
+  if (a[2] && !mem.store(a[2], host, strlen(host) + 1))
     return -EFault;
-  }
 
-  if (a[4] && !mem.store(a[4], serv, strlen(serv) + 1)) {
+  if (a[4] && !mem.store(a[4], serv, strlen(serv) + 1))
     return -EFault;
-  }
 
   return 0;
 }
 
 } // namespace
 
-int socketError(int error) {
-  return hostToDarwinError(error);
-}
+int socketError(int error) { return hostToDarwinError(error); }
 
 bool sendsNoWait(int fd) {
 #ifdef __linux__
   int type = 0, domain = 0;
   socklen_t len = sizeof type;
 
-  return getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 && type == SOCK_DGRAM &&
-         getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) == 0 && domain == AF_UNIX;
+  return getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 &&
+         type == SOCK_DGRAM &&
+         getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) == 0 &&
+         domain == AF_UNIX;
 #else
   (void)fd;
   return false;
@@ -2389,36 +2356,36 @@ bool sendsNoWait(int fd) {
 }
 
 bool sendReset(int fd) {
-  if (errno != ECONNRESET) {
+  if (errno != ECONNRESET)
     return false;
-  }
 
   int type = 0;
   socklen_t tl = sizeof type;
-  bool reset = getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 && type == SOCK_STREAM;
+  bool reset = getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 &&
+               type == SOCK_STREAM;
   errno = ECONNRESET;
   return reset;
 }
 
 bool unixStreamReset(int fd) {
-  if (errno != ECONNRESET) {
+  if (errno != ECONNRESET)
     return false;
-  }
 
   sockaddr_storage ss;
   socklen_t sl = sizeof ss;
   int type = 0;
   socklen_t tl = sizeof type;
-  bool reset = getsockname(fd, (sockaddr*)&ss, &sl) == 0 && ss.ss_family == AF_UNIX &&
-               getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 && type == SOCK_STREAM;
+  bool reset = getsockname(fd, (sockaddr *)&ss, &sl) == 0 &&
+               ss.ss_family == AF_UNIX &&
+               getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 &&
+               type == SOCK_STREAM;
   errno = ECONNRESET;
   return reset;
 }
 
 void Syscalls::beforeTransfer(int fd, bool forWrite, size_t n, bool all) {
-  if (!cooperative()) {
+  if (!cooperative())
     return;
-  }
 
   const int flags = fcntl(fd, F_GETFL);
   struct stat st;
@@ -2427,8 +2394,10 @@ void Syscalls::beforeTransfer(int fd, bool forWrite, size_t n, bool all) {
   p.events = forWrite ? POLLOUT : POLLIN;
   p.revents = 0;
 
-  // A descriptor that is ready for writing has room for PIPE_BUF bytes, but the rest of a longer write can wait.
-  willNotBlock = (flags >= 0 && (flags & O_NONBLOCK)) || (!all && n <= PIPE_BUF && poll(&p, 1, 0) != 0) ||
+  // A descriptor that is ready for writing has room for PIPE_BUF bytes, but the
+  // rest of a longer write can wait.
+  willNotBlock = (flags >= 0 && (flags & O_NONBLOCK)) ||
+                 (!all && n <= PIPE_BUF && poll(&p, 1, 0) != 0) ||
                  (fstat(fd, &st) == 0 && S_ISREG(st.st_mode));
   beforeWait();
 }
@@ -2437,12 +2406,11 @@ void Syscalls::waitMaskBegin(uint32_t mask) {
   machine.sigs.waitMaskBegin(mask);
 }
 
-void Syscalls::waitMaskEnd() {
-  machine.sigs.waitMaskEnd();
-}
+void Syscalls::waitMaskEnd() { machine.sigs.waitMaskEnd(); }
 
 bool Syscalls::cooperative() const {
-  return !machine.cpu().realThreads() && machine.sched.multi() && !HostCalls::onWorker();
+  return !machine.cpu().realThreads() && machine.sched.multi() &&
+         !HostCalls::onWorker();
 }
 
 void Syscalls::sysNet(uint64_t op, uint64_t block) {
@@ -2453,13 +2421,13 @@ void Syscalls::sysNet(uint64_t op, uint64_t block) {
     return;
   }
 
-  NetCall call(machine, *this, files, sockets, cloexec, noSigpipe, shutSides, a);
+  NetCall call(machine, *this, files, sockets, cloexec, noSigpipe, shutSides,
+               a);
   const NetOp kind = static_cast<NetOp>(op);
   const int64_t r = call.run(kind);
 
-  if (r > 0 && (kind == NetOp::SendTo || kind == NetOp::SendMsg)) {
+  if (r > 0 && (kind == NetOp::SendTo || kind == NetOp::SendMsg))
     kqueues.wrote((int)(int32_t)a[0]);
-  }
 
   machine.setRet(r);
 }

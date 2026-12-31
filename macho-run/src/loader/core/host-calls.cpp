@@ -10,7 +10,8 @@
 struct HostCalls::Worker {
   std::mutex mu;
   std::condition_variable cv;
-  bool turn = false; // the worker runs, and the thread that runs the program waits for it
+  // the worker runs, and the thread that runs the program waits for it
+  bool turn = false;
   bool done = false;
   std::atomic<bool> answered{false};
   std::exception_ptr error;
@@ -27,17 +28,13 @@ struct HostCalls::Worker {
   }
 };
 
-static thread_local HostCalls::Worker* self;
+static thread_local HostCalls::Worker *self;
 
-bool HostCalls::onWorker() {
-  return self;
-}
+bool HostCalls::onWorker() { return self; }
 
-bool HostCalls::answered(const Worker* w) {
-  return w->answered;
-}
+bool HostCalls::answered(const Worker *w) { return w->answered; }
 
-void HostCalls::work(Worker& w) {
+void HostCalls::work(Worker &w) {
   self = &w;
 
   for (;;) {
@@ -55,8 +52,8 @@ void HostCalls::work(Worker& w) {
   }
 }
 
-HostCalls::Worker* HostCalls::start() {
-  Worker* w;
+HostCalls::Worker *HostCalls::start() {
+  Worker *w;
 
   if (!idle.empty()) {
     w = idle.back();
@@ -64,7 +61,7 @@ HostCalls::Worker* HostCalls::start() {
   } else {
     w = new Worker;
 #ifdef __linux__
-    native::RunnerAffinity* affinity = native::RunnerAffinity::ofThread();
+    native::RunnerAffinity *affinity = native::RunnerAffinity::ofThread();
     std::thread([this, w, affinity] {
       native::RunnerAffinity::share(affinity);
       work(*w);
@@ -78,17 +75,14 @@ HostCalls::Worker* HostCalls::start() {
   return run(*w) ? nullptr : w;
 }
 
-bool HostCalls::resume(Worker* w) {
-  return run(*w);
-}
+bool HostCalls::resume(Worker *w) { return run(*w); }
 
-bool HostCalls::run(Worker& w) {
+bool HostCalls::run(Worker &w) {
   w.give(true);
   w.await(false);
 
-  if (!w.done) {
+  if (!w.done)
     return false;
-  }
 
   idle.push_back(&w);
 

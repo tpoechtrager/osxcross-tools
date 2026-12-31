@@ -6,28 +6,35 @@ uint64_t g_stack_size = 0x800000;
 
 void Memory::mmapOrDie(uint64_t addr, uint64_t size, int prot) {
   if (!map(addr, size, prot)) {
-    throw Fail(EXIT_INTERNAL, fmt("internal error: cannot map 0x%llx bytes at 0x%llx",
-                                  (unsigned long long)size, (unsigned long long)addr));
+    throw Fail(EXIT_INTERNAL,
+               fmt("internal error: cannot map 0x%llx bytes at 0x%llx",
+                   (unsigned long long)size, (unsigned long long)addr));
   }
 }
 
-void Memory::mustRead(uint64_t addr, void* buf, size_t n) {
+void Memory::mustRead(uint64_t addr, void *buf, size_t n) {
   if (n && !read(addr, buf, n)) {
-    throw ProgramAddressFault(EXIT_INTERNAL, fmt("internal error: UcError('Invalid memory read') at 0x%llx",
-                                                 (unsigned long long)addr));
+    throw ProgramAddressFault(
+        EXIT_INTERNAL,
+        fmt("internal error: UcError('Invalid memory read') at 0x%llx",
+            (unsigned long long)addr));
   }
 }
 
-void Memory::mustWrite(uint64_t addr, const void* buf, size_t n) {
+void Memory::mustWrite(uint64_t addr, const void *buf, size_t n) {
   if (n && !write(addr, buf, n)) {
-    throw ProgramAddressFault(EXIT_INTERNAL, fmt("internal error: UcError('Invalid memory write') at 0x%llx",
-                                                 (unsigned long long)addr));
+    throw ProgramAddressFault(
+        EXIT_INTERNAL,
+        fmt("internal error: UcError('Invalid memory write') at 0x%llx",
+            (unsigned long long)addr));
   }
 }
 
-void Memory::mustStore(uint64_t addr, const void* buf, size_t n) {
+void Memory::mustStore(uint64_t addr, const void *buf, size_t n) {
   if (n && !store(addr, buf, n)) {
-    throw ProgramAddressFault(EXIT_INTERNAL, fmt("a system call cannot write to 0x%llx", (unsigned long long)addr));
+    throw ProgramAddressFault(
+        EXIT_INTERNAL,
+        fmt("a system call cannot write to 0x%llx", (unsigned long long)addr));
   }
 }
 
@@ -54,9 +61,8 @@ std::string Memory::cstring(uint64_t addr, size_t max) {
     uint8_t c;
     mustRead(addr + out.size(), &c, 1);
 
-    if (!c) {
+    if (!c)
       break;
-    }
 
     out.push_back((char)c);
   }
@@ -64,44 +70,41 @@ std::string Memory::cstring(uint64_t addr, size_t max) {
   return out;
 }
 
-std::string Memory::path(uint64_t addr) {
-  return hostPath(cstring(addr));
-}
+std::string Memory::path(uint64_t addr) { return hostPath(cstring(addr)); }
 
-uint8_t* hostBlock(const Bytes& d, uint64_t off, uint64_t filesize, uint64_t size) {
-  if (!d.mapped() || filesize > size || off + filesize > d.size()) {
+uint8_t *hostBlock(const Bytes &d, uint64_t off, uint64_t filesize,
+                   uint64_t size) {
+  if (!d.mapped() || filesize > size || off + filesize > d.size())
     return nullptr;
-  }
 
   uint64_t foff = d.fileOff() + off;
   const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
 
-  if (foff % page) {
+  if (foff % page)
     return nullptr;
-  }
 
-  void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-  if (p == MAP_FAILED) {
+  void *p = mmap(nullptr, size, PROT_READ | PROT_WRITE,
+                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (p == MAP_FAILED)
     return nullptr;
-  }
 
-  uint64_t fp = filesize & ~(page - 1); // a mapping of a part of a host page would show the file behind FILESIZE
-  if (fp &&
-      mmap(p, fp, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, d.fd(), foff) == MAP_FAILED) {
+  // a mapping of a part of a host page would show the file behind FILESIZE
+  uint64_t fp = filesize & ~(page - 1);
+  if (fp && mmap(p, fp, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, d.fd(),
+                 foff) == MAP_FAILED) {
     munmap(p, size);
     return nullptr;
   }
 
-  memcpy((uint8_t*)p + fp, d.data() + off + fp,
+  memcpy((uint8_t *)p + fp, d.data() + off + fp,
          filesize - fp); // the last partial page: the zeros after it stay
-  return (uint8_t*)p;
+  return (uint8_t *)p;
 }
 
-bool Memory::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off,
-                     uint64_t filesize, bool guest_writes) {
-  if (!map(addr, size, prot)) {
+bool Memory::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
+                     uint64_t off, uint64_t filesize, bool guest_writes) {
+  if (!map(addr, size, prot))
     return false;
-  }
 
   return !filesize || write(addr, d.data() + off, filesize);
 }
@@ -112,9 +115,8 @@ bool Memory::discard(uint64_t addr, uint64_t size) {
   for (uint64_t done = 0; done < size;) {
     size_t n = (size_t)std::min<uint64_t>(sizeof zeros, size - done);
 
-    if (!write(addr + done, zeros, n)) {
+    if (!write(addr + done, zeros, n))
       return false;
-    }
 
     done += n;
   }
@@ -122,20 +124,18 @@ bool Memory::discard(uint64_t addr, uint64_t size) {
   return true;
 }
 
-void Memory::writeAuthPointers(const std::vector<AuthPointer>& pointers) {
-  for (auto& p : pointers) {
+void Memory::writeAuthPointers(const std::vector<AuthPointer> &pointers) {
+  for (auto &p : pointers)
     writeWord(p.addr, p.value, 8);
-  }
 }
 
 size_t Memory::hostMappings() {
   static const size_t count = [] {
     unsigned long n = 65530;
 
-    if (FILE* f = fopen("/proc/sys/vm/max_map_count", "re")) {
-      if (fscanf(f, "%lu", &n) != 1) {
+    if (FILE *f = fopen("/proc/sys/vm/max_map_count", "re")) {
+      if (fscanf(f, "%lu", &n) != 1)
         n = 65530;
-      }
 
       fclose(f);
     }
@@ -151,7 +151,8 @@ void Memory::tooManyMappings() {
   if (!warned) {
     warned = true;
     fprintf(stderr,
-            "macho-run: warning: the program needs more mappings than the host allows (vm.max_map_count = %zu): mmap "
+            "macho-run: warning: the program needs more mappings than the host "
+            "allows (vm.max_map_count = %zu): mmap "
             "and mprotect fail with ENOMEM\n",
             hostMappings());
   }
@@ -160,26 +161,22 @@ void Memory::tooManyMappings() {
 bool Memory::coverTail(uint64_t addr) {
   const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
 
-  if (page >= programPage) {
+  if (page >= programPage)
     return false;
-  }
 
   const uint64_t start = addr - addr % programPage, end = start + programPage;
   std::lock_guard<std::mutex> l(tailLock);
   uint64_t a = start;
 
-  while (a < end && fileHasPage(a)) {
+  while (a < end && fileHasPage(a))
     a += page;
-  }
 
-  if (a == start) {
+  if (a == start)
     return false;
-  }
 
   if (a < end) {
-    if (!putZeros(a, end - a)) {
+    if (!putZeros(a, end - a))
       return false;
-    }
 
     if (isShared(start)) {
       tails[a] = end;
@@ -191,19 +188,16 @@ bool Memory::coverTail(uint64_t addr) {
 }
 
 void Memory::checkTails() {
-  if (!hasTails) {
+  if (!hasTails)
     return;
-  }
 
   std::lock_guard<std::mutex> l(tailLock);
 
-  for (auto it = tails.begin(); it != tails.end();) {
-    if (showFile(it->first, it->second - it->first)) {
+  for (auto it = tails.begin(); it != tails.end();)
+    if (showFile(it->first, it->second - it->first))
       it = tails.erase(it);
-    } else {
+    else
       ++it;
-    }
-  }
 
   hasTails = !tails.empty();
 }
@@ -219,17 +213,17 @@ void Memory::forgetTails(uint64_t addr, uint64_t end) {
 bool Memory::coverRange(uint64_t addr, uint64_t n) {
   const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
 
-  for (uint64_t a = addr - addr % page; a < addr + n; a += page) {
-    if (!fileHasPage(a) && !coverTail(a)) {
+  for (uint64_t a = addr - addr % page; a < addr + n; a += page)
+    if (!fileHasPage(a) && !coverTail(a))
       return false;
-    }
-  }
 
   return true;
 }
 
-bool Memory::copyFile(uint64_t addr, uint8_t* p, void* buf, size_t n, bool write) {
-  void* to = write ? p : buf;
-  const void* from = write ? buf : p;
-  return guardedCopy(to, from, n) || (coverRange(addr, n) && guardedCopy(to, from, n));
+bool Memory::copyFile(uint64_t addr, uint8_t *p, void *buf, size_t n,
+                      bool write) {
+  void *to = write ? p : buf;
+  const void *from = write ? buf : p;
+  return guardedCopy(to, from, n) ||
+         (coverRange(addr, n) && guardedCopy(to, from, n));
 }

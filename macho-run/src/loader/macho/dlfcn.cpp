@@ -1,4 +1,5 @@
-// dlopen, dlsym, dlclose and dladdr of the running program, for Call::Dyld (syscalls/dyld.cpp).
+// dlopen, dlsym, dlclose and dladdr of the running program, for Call::Dyld
+// (syscalls/dyld.cpp).
 #include "support/path.h"
 #include "macho/loader.h"
 #include <algorithm>
@@ -6,33 +7,40 @@
 
 namespace {
 // <dlfcn.h> of the SDKs.
-enum : uint64_t { RTLD_LOCAL = 0x4, RTLD_GLOBAL = 0x8, RTLD_NOLOAD = 0x10, RTLD_NODELETE = 0x80 };
-const int64_t RTLD_NEXT = -1, RTLD_DEFAULT = -2, RTLD_SELF = -3, RTLD_MAIN_ONLY = -5;
+enum : uint64_t {
+  RTLD_LOCAL = 0x4,
+  RTLD_GLOBAL = 0x8,
+  RTLD_NOLOAD = 0x10,
+  RTLD_NODELETE = 0x80
+};
+const int64_t RTLD_NEXT = -1, RTLD_DEFAULT = -2, RTLD_SELF = -3,
+              RTLD_MAIN_ONLY = -5;
 // The handle of the C library image. Handles of images are multiples of 16.
 const uint64_t LIBSYSTEM_HANDLE = 8;
 
 std::string handleName(int64_t h) {
   switch (h) {
-    case RTLD_NEXT:
-      return "RTLD_NEXT";
-    case RTLD_DEFAULT:
-      return "RTLD_DEFAULT";
-    case RTLD_SELF:
-      return "RTLD_SELF";
-    case RTLD_MAIN_ONLY:
-      return "RTLD_MAIN_ONLY";
+  case RTLD_NEXT:
+    return "RTLD_NEXT";
+  case RTLD_DEFAULT:
+    return "RTLD_DEFAULT";
+  case RTLD_SELF:
+    return "RTLD_SELF";
+  case RTLD_MAIN_ONLY:
+    return "RTLD_MAIN_ONLY";
   }
 
   return fmt("0x%llx", (unsigned long long)h);
 }
 } // namespace
 
-Image* DynLoader::imageAt(uint64_t addr) {
-  for (Image* k : images) {
-    for (auto& s : k->segs) {
+Image *DynLoader::imageAt(uint64_t addr) {
+  for (Image *k : images) {
+    for (auto &s : k->segs) {
       uint64_t lo = s.vmaddr + k->slide;
 
-      if (s.name != "__PAGEZERO" && s.vmsize && addr >= lo && addr - lo < s.vmsize) {
+      if (s.name != "__PAGEZERO" && s.vmsize && addr >= lo &&
+          addr - lo < s.vmsize) {
         return k;
       }
     }
@@ -42,13 +50,15 @@ Image* DynLoader::imageAt(uint64_t addr) {
 }
 
 bool DynLoader::isCode(uint64_t addr) {
-  const Image* img = imageAt(addr);
+  const Image *img = imageAt(addr);
   const uint64_t linked = img ? addr - img->slide : addr;
 
-  for (auto& seg : machoSegments(img ? img->d : ld)) {
-    for (auto& s : seg.secs) {
-      // The section of the C library (include/mrunlibc.h) has code without the flag.
-      if ((s.code || s.name == "__mrunlibc") && linked >= s.addr && linked - s.addr < s.size) {
+  for (auto &seg : machoSegments(img ? img->d : ld)) {
+    for (auto &s : seg.secs) {
+      // The section of the C library (include/mrunlibc.h) has code without the
+      // flag.
+      if ((s.code || s.name == "__mrunlibc") && linked >= s.addr &&
+          linked - s.addr < s.size) {
         return true;
       }
     }
@@ -57,29 +67,31 @@ bool DynLoader::isCode(uint64_t addr) {
   return false;
 }
 
-Image* DynLoader::fromHandle(uint64_t h) {
-  if (!h || (h & 15) || (h >> 4) > owned.size()) {
+Image *DynLoader::fromHandle(uint64_t h) {
+  if (!h || (h & 15) || (h >> 4) > owned.size())
     return nullptr;
-  }
 
-  Image* k = owned[(h >> 4) - 1].get();
-  return k->loaded && std::find(pending.begin(), pending.end(), k) == pending.end() ? k : nullptr;
+  Image *k = owned[(h >> 4) - 1].get();
+  return k->loaded &&
+                 std::find(pending.begin(), pending.end(), k) == pending.end()
+             ? k
+             : nullptr;
 }
 
-// The images of ONLY that ROOT needs, dependencies before the images that need them.
-std::vector<Image*> DynLoader::initOrderOf(Image* root, const std::unordered_set<Image*>& only) {
-  std::vector<Image*> out;
-  std::unordered_set<Image*> seen;
-  std::function<void(Image*)> visit = [&](Image* k) {
-    if (!k || k == STANDIN || !only.count(k) || seen.count(k)) {
+// The images of ONLY that ROOT needs, dependencies before the images that need
+// them.
+std::vector<Image *>
+DynLoader::initOrderOf(Image *root, const std::unordered_set<Image *> &only) {
+  std::vector<Image *> out;
+  std::unordered_set<Image *> seen;
+  std::function<void(Image *)> visit = [&](Image *k) {
+    if (!k || k == STANDIN || !only.count(k) || seen.count(k))
       return;
-    }
 
     seen.insert(k);
 
-    for (Image* di : k->depImages) {
+    for (Image *di : k->depImages)
       visit(di);
-    }
 
     out.push_back(k);
   };
@@ -87,45 +99,42 @@ std::vector<Image*> DynLoader::initOrderOf(Image* root, const std::unordered_set
   return out;
 }
 
-uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t caller,
-                           std::vector<std::array<uint64_t, 5>>& inits, std::string& err, bool preflight) {
-  const std::string what = fmt("dlopen(%s, 0x%04llX): ", path.c_str(), (unsigned long long)mode);
-  Image* from = imageAt(caller);
+uint64_t DynLoader::dlopen(const std::string &path, uint64_t mode,
+                           uint64_t caller,
+                           std::vector<std::array<uint64_t, 5>> &inits,
+                           std::string &err, bool preflight) {
+  const std::string what =
+      fmt("dlopen(%s, 0x%04llX): ", path.c_str(), (unsigned long long)mode);
+  Image *from = imageAt(caller);
 
-  if (!from) {
+  if (!from)
     from = images[0];
-  }
 
   const size_t before = images.size(), ownedBefore = owned.size();
   const uint64_t savedNext = nextBase;
   const auto savedFree = freeRanges;
-  Image* img = nullptr;
+  Image *img = nullptr;
 
   // Unmaps what this call loaded.
   auto discard = [&] {
     for (size_t i = before; i < images.size(); i++) {
-      Image* k = images[i];
+      Image *k = images[i];
 
-      for (auto& s : k->segs) {
-        if (s.vmsize && s.name != "__PAGEZERO") {
+      for (auto &s : k->segs)
+        if (s.vmsize && s.name != "__PAGEZERO")
           mem.unmap(s.vmaddr + k->slide, roundup(s.vmsize, page));
-        }
-      }
 
-      if (k->stubs) {
+      if (k->stubs)
         mem.unmap(k->stubs, k->stubSize);
-      }
 
       k->loaded = false;
 
-      for (auto it = byPath.begin(); it != byPath.end();) {
+      for (auto it = byPath.begin(); it != byPath.end();)
         it = it->second == k ? byPath.erase(it) : std::next(it);
-      }
     }
 
-    for (size_t i = ownedBefore; i < owned.size(); i++) {
+    for (size_t i = ownedBefore; i < owned.size(); i++)
       owned[i]->dropFile();
-    }
 
     images.resize(before);
     nextBase = savedNext;
@@ -139,33 +148,29 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
     openingBundle = false;
 
     if (!found) {
-      if (mode & RTLD_NOLOAD) {
+      if (mode & RTLD_NOLOAD)
         return 0;
-      }
 
       std::string tried;
 
-      for (auto& c : candidates(path, from)) {
+      for (auto &c : candidates(path, from))
         tried += (tried.empty() ? "'" : ", '") + c + "' (no such file)";
-      }
 
       err = what + "tried: " + tried;
       return 0;
     }
 
-    if (img == STANDIN) {
+    if (img == STANDIN)
       return LIBSYSTEM_HANDLE;
-    }
 
     if (images.size() > before) {
       loadDeps(img);
 
-      for (size_t i = before; i < images.size(); i++) {
+      for (size_t i = before; i < images.size(); i++)
         fix(images[i]);
-      }
 
       for (size_t i = before; i < images.size(); i++) {
-        for (auto& s : images[i]->segs) {
+        for (auto &s : images[i]->segs) {
           if (s.vmsize && s.name != "__PAGEZERO" &&
               !mem.protect(s.vmaddr + images[i]->slide, roundup(s.vmsize, page),
                            segmentProtection(s.initprot))) {
@@ -173,11 +178,12 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
           }
         }
 
-        patchImage(mem, images[i]->d, images[i]->slide, images[i]->stubs, images[i]->stubSize);
+        patchImage(mem, images[i]->d, images[i]->slide, images[i]->stubs,
+                   images[i]->stubSize);
         codeLoaded(mem, images[i]->d, images[i]->slide);
       }
     }
-  } catch (Fail& f) {
+  } catch (Fail &f) {
     openingBundle = false;
 
     discard();
@@ -190,88 +196,79 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
     return 1;
   }
 
-  // The new images: entries in mrun_images (a free one first) and mrun_tls_info, initializers.
-  std::unordered_set<Image*> fresh(images.begin() + before, images.end());
+  // The new images: entries in mrun_images (a free one first) and
+  // mrun_tls_info, initializers.
+  std::unordered_set<Image *> fresh(images.begin() + before, images.end());
 
   for (size_t i = before; i < images.size(); i++) {
-    Image* k = images[i];
+    Image *k = images[i];
     size_t s = 0;
 
-    while (s < slots.size() && (slots[s] || (int)s == standinSlot)) {
+    while (s < slots.size() && (slots[s] || (int)s == standinSlot))
       s++;
-    }
 
-    if (s == slots.size()) {
+    if (s == slots.size())
       slots.push_back(nullptr);
-    }
 
     slots[s] = k;
     k->slot = (int)s;
     writeSlot(s);
     writeTls(k);
 
-    if (mode & RTLD_LOCAL && !(mode & RTLD_GLOBAL)) {
+    if (mode & RTLD_LOCAL && !(mode & RTLD_GLOBAL))
       k->global = false;
-    }
   }
 
-  for (Image* k : initOrderOf(img, fresh)) {
+  for (Image *k : initOrderOf(img, fresh))
     inits.push_back(initEntry(k));
-  }
 
-  // Without RTLD_LOCAL, dyld makes the image global, also one that is loaded already.
-  if (!(mode & RTLD_LOCAL) || (mode & RTLD_GLOBAL)) {
+  // Without RTLD_LOCAL, dyld makes the image global, also one that is loaded
+  // already.
+  if (!(mode & RTLD_LOCAL) || (mode & RTLD_GLOBAL))
     img->global = true;
-  }
 
-  if (mode & RTLD_NODELETE) {
+  if (mode & RTLD_NODELETE)
     img->pinned = true;
-  }
 
   img->dlRefs++;
   return img->handle;
 }
 
-bool DynLoader::searchFrom(const std::vector<Image*>& order, const std::string& name,
-                           uint64_t& addr) {
+bool DynLoader::searchFrom(const std::vector<Image *> &order,
+                           const std::string &name, uint64_t &addr) {
   bool weak;
 
-  for (Image* k : order) {
-    if (search(k, name, addr, weak)) {
+  for (Image *k : order)
+    if (search(k, name, addr, weak))
       return true;
-    }
-  }
 
   return false;
 }
 
-uint64_t DynLoader::dlsym(uint64_t handle, const std::string& sym, uint64_t caller,
-                          std::string& err) {
+uint64_t DynLoader::dlsym(uint64_t handle, const std::string &sym,
+                          uint64_t caller, std::string &err) {
   const std::string name = "_" + sym; // the C name: dyld adds the underscore
   const int64_t h = (int64_t)handle;
-  std::vector<Image*> order;
+  std::vector<Image *> order;
 
   if (h == RTLD_DEFAULT) {
-    for (Image* k : images) {
-      if (k->global) {
+    for (Image *k : images)
+      if (k->global)
         order.push_back(k);
-      }
-    }
 
     order.push_back(STANDIN);
   } else if (h == RTLD_MAIN_ONLY) {
     order.push_back(images[0]);
   } else if (h == RTLD_NEXT || h == RTLD_SELF) {
-    // The images after the caller's (RTLD_NEXT) or from it on (RTLD_SELF), in load order. The C
-    // library image counts as the last one.
-    Image* from = imageAt(caller);
+    // The images after the caller's (RTLD_NEXT) or from it on (RTLD_SELF), in
+    // load order. The C library image counts as the last one.
+    Image *from = imageAt(caller);
 
     if (from) {
       auto it = std::find(images.begin(), images.end(), from);
 
-      if (h == RTLD_NEXT) {
+      if (h == RTLD_NEXT)
         ++it;
-      }
 
       order.assign(it, images.end());
       order.push_back(STANDIN);
@@ -281,110 +278,102 @@ uint64_t DynLoader::dlsym(uint64_t handle, const std::string& sym, uint64_t call
   } else if (handle == LIBSYSTEM_HANDLE) {
     order.push_back(STANDIN);
   } else {
-    Image* k = fromHandle(handle);
+    Image *k = fromHandle(handle);
 
     if (!k) {
-      err = fmt("dlsym(%s, %s): invalid handle", handleName(h).c_str(), sym.c_str());
+      err = fmt("dlsym(%s, %s): invalid handle", handleName(h).c_str(),
+                sym.c_str());
       return 0;
     }
 
     // The image and the dylibs it depends on, breadth first.
-    std::unordered_set<Image*> seen{k};
+    std::unordered_set<Image *> seen{k};
     order.push_back(k);
 
     for (size_t i = 0; i < order.size(); i++) {
-      if (order[i] == STANDIN) {
+      if (order[i] == STANDIN)
         continue;
-      }
 
-      for (Image* di : order[i]->depImages) {
-        if (di && seen.insert(di).second) {
+      for (Image *di : order[i]->depImages)
+        if (di && seen.insert(di).second)
           order.push_back(di);
-        }
-      }
     }
   }
 
   uint64_t addr;
 
   if (searchFrom(order, name, addr)) {
-    // As on macOS 26: the replacement of an interposed function, for every handle and also for the
-    // interposer itself (RTLD_NEXT included). AddressSanitizer checks with dlsym(RTLD_DEFAULT, "puts")
-    // that its interposing works.
+    // As on macOS 26: the replacement of an interposed function, for every
+    // handle and also for the interposer itself (RTLD_NEXT included).
+    // AddressSanitizer checks with dlsym(RTLD_DEFAULT, "puts") that its
+    // interposing works.
     return interposedAddress(addr);
   }
 
-  err = fmt("dlsym(%s, %s): symbol not found", handleName(h).c_str(), sym.c_str());
+  err = fmt("dlsym(%s, %s): symbol not found", handleName(h).c_str(),
+            sym.c_str());
   return 0;
 }
 
-bool DynLoader::dlclose(uint64_t handle, std::vector<std::array<uint64_t, 5>>& gone,
-                        std::string& err) {
-  if (handle == LIBSYSTEM_HANDLE) {
+bool DynLoader::dlclose(uint64_t handle,
+                        std::vector<std::array<uint64_t, 5>> &gone,
+                        std::string &err) {
+  if (handle == LIBSYSTEM_HANDLE)
     return true;
-  }
 
-  Image* k = fromHandle(handle);
+  Image *k = fromHandle(handle);
 
   if (!k || k->dlRefs == 0) {
-    err = fmt("dlclose(%s): invalid handle", handleName((int64_t)handle).c_str());
+    err =
+        fmt("dlclose(%s): invalid handle", handleName((int64_t)handle).c_str());
     return false;
   }
 
-  if (--k->dlRefs > 0 || k->pinned) {
+  if (--k->dlRefs > 0 || k->pinned)
     return true;
-  }
 
-  // Unload every image that neither the launch, RTLD_NODELETE nor an open handle keeps, directly or
-  // as a dependency.
-  std::unordered_set<Image*> live;
-  std::function<void(Image*)> keep = [&](Image* x) {
-    if (!x || x == STANDIN || live.count(x)) {
+  // Unload every image that neither the launch, RTLD_NODELETE nor an open
+  // handle keeps, directly or as a dependency.
+  std::unordered_set<Image *> live;
+  std::function<void(Image *)> keep = [&](Image *x) {
+    if (!x || x == STANDIN || live.count(x))
       return;
-    }
 
     live.insert(x);
 
-    for (Image* di : x->depImages) {
+    for (Image *di : x->depImages)
       keep(di);
-    }
   };
 
-  for (Image* x : images) {
-    if (x->pinned || x->dlRefs > 0) {
+  for (Image *x : images)
+    if (x->pinned || x->dlRefs > 0)
       keep(x);
-    }
-  }
 
-  std::unordered_set<Image*> dead;
+  std::unordered_set<Image *> dead;
 
-  for (Image* x : images) {
-    if (!live.count(x)) {
+  for (Image *x : images)
+    if (!live.count(x))
       dead.insert(x);
-    }
-  }
 
   // Terminators of an image run before those of the dylibs it needs.
-  std::vector<Image*> order;
-  std::unordered_set<Image*> done;
+  std::vector<Image *> order;
+  std::unordered_set<Image *> done;
 
-  for (Image* x : images) {
+  for (Image *x : images) {
     if (dead.count(x)) {
-      for (Image* y : initOrderOf(x, dead)) {
-        if (done.insert(y).second) {
+      for (Image *y : initOrderOf(x, dead))
+        if (done.insert(y).second)
           order.push_back(y);
-        }
-      }
     }
   }
 
   std::reverse(order.begin(), order.end());
 
-  for (Image* x : order) {
+  for (Image *x : order) {
     uint64_t term = 0, nterm = 0;
 
-    for (auto& seg : machoSegments(x->d)) {
-      for (auto& s : seg.secs) {
+    for (auto &seg : machoSegments(x->d)) {
+      for (auto &s : seg.secs) {
         if (s.type == S_MOD_TERM_FUNC_POINTERS) {
           term = s.addr + x->slide;
           nterm = s.size / x->w;
@@ -392,32 +381,29 @@ bool DynLoader::dlclose(uint64_t handle, std::vector<std::array<uint64_t, 5>>& g
       }
     }
 
-    gone.push_back({{x->base + x->slide, x->segEnd() + x->slide, term, nterm, x->slide}});
+    gone.push_back(
+        {{x->base + x->slide, x->segEnd() + x->slide, term, nterm, x->slide}});
     pending.push_back(x);
   }
 
   images.erase(std::remove_if(images.begin(), images.end(),
-                              [&](Image* x) { return dead.count(x) != 0; }),
+                              [&](Image *x) { return dead.count(x) != 0; }),
                images.end());
 
-  for (auto it = byPath.begin(); it != byPath.end();) {
+  for (auto it = byPath.begin(); it != byPath.end();)
     it = dead.count(it->second) ? byPath.erase(it) : std::next(it);
-  }
 
   return true;
 }
 
 void DynLoader::unloadPending() {
-  for (Image* k : pending) {
-    for (auto& s : k->segs) {
-      if (s.vmsize && s.name != "__PAGEZERO") {
+  for (Image *k : pending) {
+    for (auto &s : k->segs)
+      if (s.vmsize && s.name != "__PAGEZERO")
         mem.unmap(s.vmaddr + k->slide, roundup(s.vmsize, page));
-      }
-    }
 
-    if (k->stubs) {
+    if (k->stubs)
       mem.unmap(k->stubs, k->stubSize);
-    }
 
     if (k->slot >= 0) {
       slots[k->slot] = nullptr;
@@ -433,10 +419,10 @@ void DynLoader::unloadPending() {
   pending.clear();
 }
 
-// The symbol of the image D (slid by SLIDE) nearest at or below ADDR: its address and the guest
-// address of its name, 0 when __LINKEDIT is not mapped.
-bool DynLoader::symbolNear(const Bytes& d, uint64_t slide, uint64_t addr, uint64_t& symAddr,
-                           uint64_t& nameAddr) {
+// The symbol of the image D (slid by SLIDE) nearest at or below ADDR: its
+// address and the guest address of its name, 0 when __LINKEDIT is not mapped.
+bool DynLoader::symbolNear(const Bytes &d, uint64_t slide, uint64_t addr,
+                           uint64_t &symAddr, uint64_t &nameAddr) {
   bool w64 = get<uint32_t>(d, 0) == MH_MAGIC_64;
   LoadCommands commands(d, w64 ? 32 : 28);
   uint32_t cmd;
@@ -460,11 +446,12 @@ bool DynLoader::symbolNear(const Bytes& d, uint64_t slide, uint64_t addr, uint64
     uint64_t s = symoff + step * i;
     uint8_t type = get<uint8_t>(d, s + 4);
 
-    if ((type & 0xe0) || (type & 0x0e) != 0x0e) { // a debugging symbol, or not N_SECT
+    // a debugging symbol, or not N_SECT
+    if ((type & 0xe0) || (type & 0x0e) != 0x0e)
       continue;
-    }
 
-    uint64_t v = (w64 ? get<uint64_t>(d, s + 8) : get<uint32_t>(d, s + 8)) + slide;
+    uint64_t v =
+        (w64 ? get<uint64_t>(d, s + 8) : get<uint32_t>(d, s + 8)) + slide;
 
     if (v <= addr && (!found || v > symAddr)) {
       found = true;
@@ -474,34 +461,32 @@ bool DynLoader::symbolNear(const Bytes& d, uint64_t slide, uint64_t addr, uint64
     }
   }
 
-  if (thumb) {
+  if (thumb)
     symAddr |= 1; // as dyld: the address that a call takes
-  }
 
-  if (!found || best >= strsize) {
+  if (!found || best >= strsize)
     return false;
-  }
 
   nameAddr = 0;
 
-  for (auto& seg : machoSegments(d)) {
+  for (auto &seg : machoSegments(d)) {
     if (seg.name == "__LINKEDIT") {
       uint64_t fileoff = 0;
       LoadCommands c2(d, w64 ? 32 : 28);
 
       while (c2.next(cmd, o)) {
         if ((cmd == LC_SEGMENT_64 || cmd == LC_SEGMENT) &&
-            !strncmp((const char*)d.data() + o + 8, "__LINKEDIT", 16)) {
-          fileoff = cmd == LC_SEGMENT_64 ? get<uint64_t>(d, o + 40) : get<uint32_t>(d, o + 32);
+            !strncmp((const char *)d.data() + o + 8, "__LINKEDIT", 16)) {
+          fileoff = cmd == LC_SEGMENT_64 ? get<uint64_t>(d, o + 40)
+                                         : get<uint32_t>(d, o + 32);
         }
       }
 
       uint64_t a = seg.vmaddr + slide + stroff + best - fileoff;
       uint8_t c;
 
-      if (stroff + best >= fileoff && mem.read(a, &c, 1)) {
+      if (stroff + best >= fileoff && mem.read(a, &c, 1))
         nameAddr = c == '_' ? a + 1 : a; // dladdr gives the C name
-      }
     }
   }
 
@@ -509,8 +494,8 @@ bool DynLoader::symbolNear(const Bytes& d, uint64_t slide, uint64_t addr, uint64
 }
 
 bool DynLoader::dladdr(uint64_t addr, uint64_t out[4]) {
-  Image* k = imageAt(addr);
-  const Bytes* d = nullptr;
+  Image *k = imageAt(addr);
+  const Bytes *d = nullptr;
   uint64_t slide = 0, mh = 0;
   int slot = -1;
 
@@ -520,10 +505,9 @@ bool DynLoader::dladdr(uint64_t addr, uint64_t out[4]) {
     mh = k->base + k->slide;
     slot = k->slot;
   } else if (!ld.empty()) {
-    for (auto& seg : machoSegments(ld)) {
-      if (seg.name == "__TEXT") {
+    for (auto &seg : machoSegments(ld)) {
+      if (seg.name == "__TEXT")
         mh = seg.vmaddr;
-      }
 
       if (seg.name != "__PAGEZERO" && seg.vmsize && addr >= seg.vmaddr &&
           addr - seg.vmaddr < seg.vmsize) {
@@ -534,9 +518,8 @@ bool DynLoader::dladdr(uint64_t addr, uint64_t out[4]) {
     slot = standinSlot;
   }
 
-  if (!d) {
+  if (!d)
     return false;
-  }
 
   out[0] = slotName(slot);
   out[1] = mh;

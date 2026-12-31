@@ -1,6 +1,8 @@
-// System calls of green threads that wait in the host. The program runs on one thread of the loader. A call that would
-// block it is made by a worker, another thread of the loader, as with real threads: only one of them runs at a time,
-// except while the worker waits in the host (Machine::HostWait). The program's other threads run meanwhile.
+// System calls of green threads that wait in the host. The program runs on one
+// thread of the loader. A call that would block it is made by a worker, another
+// thread of the loader, as with real threads: only one of them runs at a time,
+// except while the worker waits in the host (Machine::HostWait). The program's
+// other threads run meanwhile.
 #pragma once
 #include <memory>
 #include <vector>
@@ -11,19 +13,21 @@ class HostCalls {
 public:
   struct Worker;
 
-  explicit HostCalls(Machine& m) : m(m) {}
-  HostCalls(const HostCalls&) = delete;
-  HostCalls& operator=(const HostCalls&) = delete;
+  explicit HostCalls(Machine &m) : m(m) {}
+  HostCalls(const HostCalls &) = delete;
+  HostCalls &operator=(const HostCalls &) = delete;
 
   // Whether the calling thread of the loader is a worker.
   static bool onWorker();
 
-  // Makes the system call of the current guest thread, up to its first wait. Returns null when the call is done.
-  Worker* start();
-  // The guest thread of W is the current one again, and the host has answered: goes on with the call. True: it is done.
-  bool resume(Worker* w);
+  // Makes the system call of the current guest thread, up to its first wait.
+  // Returns null when the call is done.
+  Worker *start();
+  // The guest thread of W is the current one again, and the host has answered:
+  // goes on with the call. True: it is done.
+  bool resume(Worker *w);
   // Whether the wait of W in the host is over.
-  static bool answered(const Worker* w);
+  static bool answered(const Worker *w);
 
   // On a worker, around a wait in the host.
   void waitBegins();
@@ -33,9 +37,9 @@ public:
   void forkChild();
 
 private:
-  Machine& m;
-  std::vector<Worker*> idle;
+  Machine &m;
+  std::vector<Worker *> idle;
 
-  void work(Worker& w);
-  bool run(Worker& w);
+  void work(Worker &w);
+  bool run(Worker &w);
 };

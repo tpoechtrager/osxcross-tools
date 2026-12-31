@@ -10,16 +10,18 @@ struct KEvent; // struct kevent64_s of Darwin
 
 class Kqueues {
 public:
-  Kqueues(Machine& m, Syscalls& calls);
+  Kqueues(Machine &m, Syscalls &calls);
   ~Kqueues();
-  Kqueues(const Kqueues&) = delete;
-  Kqueues& operator=(const Kqueues&) = delete;
+  Kqueues(const Kqueues &) = delete;
+  Kqueues &operator=(const Kqueues &) = delete;
 
-  // OP 0: kqueue(). OP 1: kevent with the arguments in BLOCK (see macho-runtime/libc/io/kqueue.c). The result is a value,
-  // or -errno of Darwin.
+  // OP 0: kqueue(). OP 1: kevent with the arguments in BLOCK (see
+  // macho-runtime/libc/io/kqueue.c). The result is a value, or -errno of
+  // Darwin.
   int64_t call(uint64_t op, uint64_t block);
 
-  // The guest closed FD (close, or dup2 onto it): a kqueue ends, and the events of the descriptor go away.
+  // The guest closed FD (close, or dup2 onto it): a kqueue ends, and the events
+  // of the descriptor go away.
   void closed(int fd);
   // Before a dup2 onto FD, and again with FAILED when it failed.
   void replacing(int fd, bool failed = false);
@@ -28,13 +30,16 @@ public:
   bool isKqueue(int fd) const;
   // The child of a fork has no kqueues, as on Darwin.
   void forkChild();
-  // Around fork(): a thread that ends removes its pipe without the lock of the loader.
+  // Around fork(): a thread that ends removes its pipe without the lock of the
+  // loader.
   static void forkLock(bool on);
 
-  // A signal was sent to the process (Darwin's number). Async-signal-safe: a handler of the host may call it.
+  // A signal was sent to the process (Darwin's number). Async-signal-safe: a
+  // handler of the host may call it.
   static void noteSignal(int sig);
-  // Wakes the threads that wait in kevent. Not from a signal handler. notifyNoted does it when noteSignal has
-  // counted a signal since the last call.
+  // Wakes the threads that wait in kevent. Not from a signal handler.
+  // notifyNoted does it when noteSignal has counted a signal since the last
+  // call.
   static void notify();
   static void notifyNoted();
 
@@ -42,24 +47,25 @@ public:
   struct Queue;
 
 private:
-  Machine& m;
-  Syscalls& calls;
+  Machine &m;
+  Syscalls &calls;
   std::vector<std::unique_ptr<Queue>> queues;
   uint64_t nextId = 1;
-  bool changesMade = false; // by the call that is deferred now (Syscalls::defer)
+  // by the call that is deferred now (Syscalls::defer)
+  bool changesMade = false;
 
-  Queue* find(int fd) const;
-  Queue* findId(uint64_t id) const;
+  Queue *find(int fd) const;
+  Queue *findId(uint64_t id) const;
   int64_t create();
-  int64_t kevent(const uint64_t* a);
-  int apply(Queue& q, const KEvent& ch);
-  int attach(Queue& q, Knote& k);
-  void watch(Queue& q, Knote& k);
-  void unwatch(Queue& q, Knote& k);
-  void detach(Queue& q, Knote& k);
-  size_t collect(Queue& q, std::vector<KEvent>& out, size_t max);
-  bool ready(Queue& q, Knote& k, short revents, KEvent& e);
-  void readInotify(Queue& q);
+  int64_t kevent(const uint64_t *a);
+  int apply(Queue &q, const KEvent &ch);
+  int attach(Queue &q, Knote &k);
+  void watch(Queue &q, Knote &k);
+  void unwatch(Queue &q, Knote &k);
+  void detach(Queue &q, Knote &k);
+  size_t collect(Queue &q, std::vector<KEvent> &out, size_t max);
+  bool ready(Queue &q, Knote &k, short revents, KEvent &e);
+  void readInotify(Queue &q);
   double mono() const;
   double real() const;
 };

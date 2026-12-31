@@ -38,16 +38,18 @@ struct FileRange {
   uint64_t lo, hi, hash[2];
 };
 
-// Not cryptographic: whoever could make a collision can also write to the files.
+// Not cryptographic: whoever could make a collision can also write to the
+// files.
 struct Hash {
-  uint64_t a = 0x243f6a8885a308d3ull, b = 0x13198a2e03707344ull, c = 0xa4093822299f31d0ull, d = 0x082efa98ec4e6c89ull;
+  uint64_t a = 0x243f6a8885a308d3ull, b = 0x13198a2e03707344ull,
+           c = 0xa4093822299f31d0ull, d = 0x082efa98ec4e6c89ull;
 
   static uint64_t mix(uint64_t x, uint64_t y) {
     const unsigned __int128 p = (unsigned __int128)x * y;
     return (uint64_t)p ^ (uint64_t)(p >> 64);
   }
 
-  void block(const uint8_t* p) {
+  void block(const uint8_t *p) {
     uint64_t w[8];
     memcpy(w, p, sizeof w);
     a = mix(a ^ w[0], w[1] ^ 0x9e3779b97f4a7c15ull);
@@ -56,14 +58,13 @@ struct Hash {
     d = mix(d ^ w[6], w[7] ^ 0xd6e8feb86659fd93ull);
   }
 
-  void add(const void* data, size_t n) {
-    const uint8_t* p = (const uint8_t*)data;
+  void add(const void *data, size_t n) {
+    const uint8_t *p = (const uint8_t *)data;
     uint8_t rest[64] = {};
     const uint64_t size = n;
 
-    for (; n >= 64; n -= 64, p += 64) {
+    for (; n >= 64; n -= 64, p += 64)
       block(p);
-    }
 
     memcpy(rest, p, n);
     memcpy(rest + 56, &size, 8);
@@ -84,39 +85,44 @@ struct Hash {
   }
 };
 
-// The build ID of the loader: the translations contain offsets of its functions. Empty if it has none.
+// The build ID of the loader: the translations contain offsets of its
+// functions. Empty if it has none.
 std::string buildId() {
   std::string id;
-  dl_iterate_phdr([](dl_phdr_info* info, size_t, void* out) {
-    for (int i = 0; i < info->dlpi_phnum; i++) {
-      const ElfW(Phdr)& ph = info->dlpi_phdr[i];
+  dl_iterate_phdr(
+      [](dl_phdr_info *info, size_t, void *out) {
+        for (int i = 0; i < info->dlpi_phnum; i++) {
+          const ElfW(Phdr) &ph = info->dlpi_phdr[i];
 
-      if (ph.p_type != PT_NOTE) {
-        continue;
-      }
+          if (ph.p_type != PT_NOTE)
+            continue;
 
-      const uint8_t *p = (const uint8_t*)(info->dlpi_addr + ph.p_vaddr), *end = p + ph.p_memsz;
+          const uint8_t *p = (const uint8_t *)(info->dlpi_addr + ph.p_vaddr),
+                        *end = p + ph.p_memsz;
 
-      while (p + sizeof(ElfW(Nhdr)) <= end) {
-        ElfW(Nhdr) n;
-        memcpy(&n, p, sizeof n);
-        const uint8_t *name = p + sizeof n, *desc = name + ((n.n_namesz + 3) & ~3u);
+          while (p + sizeof(ElfW(Nhdr)) <= end) {
+            ElfW(Nhdr) n;
+            memcpy(&n, p, sizeof n);
+            const uint8_t *name = p + sizeof n,
+                          *desc = name + ((n.n_namesz + 3) & ~3u);
 
-        if (n.n_type == NT_GNU_BUILD_ID && n.n_namesz == 4 && !memcmp(name, "GNU", 4)) {
-          ((std::string*)out)->assign((const char*)desc, n.n_descsz);
+            if (n.n_type == NT_GNU_BUILD_ID && n.n_namesz == 4 &&
+                !memcmp(name, "GNU", 4)) {
+              ((std::string *)out)->assign((const char *)desc, n.n_descsz);
+            }
+
+            p = desc + ((n.n_descsz + 3) & ~3u);
+          }
         }
 
-        p = desc + ((n.n_descsz + 3) & ~3u);
-      }
-    }
-
-    return 1; // only the first object, which is the program
-  }, &id);
+        return 1; // only the first object, which is the program
+      },
+      &id);
   return id;
 }
 
 // Whether only the user can write to the file or directory of FD.
-bool trusted(int fd, bool directory, struct stat& st) {
+bool trusted(int fd, bool directory, struct stat &st) {
   return fstat(fd, &st) == 0 && st.st_uid == geteuid() && !(st.st_mode & 022) &&
          (directory ? S_ISDIR(st.st_mode) : S_ISREG(st.st_mode));
 }
@@ -126,7 +132,7 @@ std::string prefix() {
   return std::string(DYNARMIC_COMMIT).substr(0, 16) + "-";
 }
 
-uint64_t idOf(const struct stat& st) {
+uint64_t idOf(const struct stat &st) {
   return (uint64_t)st.st_ino ^ (uint64_t)st.st_dev << 48;
 }
 
@@ -136,18 +142,18 @@ bool overlaps(uint64_t lo, uint64_t hi, uint64_t lo2, uint64_t hi2) {
 
 } // namespace
 
-std::unique_ptr<TranslationCache> TranslationCache::open(const std::string& path, uint64_t limit) {
-  if (path.empty() || !limit || buildId().empty()) {
+std::unique_ptr<TranslationCache>
+TranslationCache::open(const std::string &path, uint64_t limit) {
+  if (path.empty() || !limit || buildId().empty())
     return nullptr;
-  }
 
   LoaderFdLimit raised;
-  int fd = ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  int fd =
+      ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 
   if (fd < 0 && errno == ENOENT) {
-    for (size_t i = 1; (i = path.find('/', i)) != std::string::npos; i++) {
+    for (size_t i = 1; (i = path.find('/', i)) != std::string::npos; i++)
       mkdir(path.substr(0, i).c_str(), 0700);
-    }
 
     mkdir(path.c_str(), 0700);
     fd = ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -156,21 +162,20 @@ std::unique_ptr<TranslationCache> TranslationCache::open(const std::string& path
   struct stat st;
 
   if (fd < 0 || !trusted(fd, true, st)) {
-    if (fd >= 0) {
+    if (fd >= 0)
       close(fd);
-    }
 
     return nullptr;
   }
 
-  return std::unique_ptr<TranslationCache>(new TranslationCache(loaderFd(fd), limit));
+  return std::unique_ptr<TranslationCache>(
+      new TranslationCache(loaderFd(fd), limit));
 }
 
-TranslationCache::~TranslationCache() {
-  close(dir);
-}
+TranslationCache::~TranslationCache() { close(dir); }
 
-TranslationCache::Range TranslationCache::rangeOf(uint64_t lo, uint64_t hi, const uint8_t* memory) {
+TranslationCache::Range TranslationCache::rangeOf(uint64_t lo, uint64_t hi,
+                                                  const uint8_t *memory) {
   Range r = {lo, hi, {}};
   Hash h;
   h.add(memory, hi - lo);
@@ -178,25 +183,26 @@ TranslationCache::Range TranslationCache::rangeOf(uint64_t lo, uint64_t hi, cons
   return r;
 }
 
-void TranslationCache::imageLoaded(uint64_t lo, uint64_t hi, const uint8_t* memory) {
+void TranslationCache::imageLoaded(uint64_t lo, uint64_t hi,
+                                   const uint8_t *memory) {
   Image image;
-  static_cast<Range&>(image) = rangeOf(lo, hi, memory);
+  static_cast<Range &>(image) = rangeOf(lo, hi, memory);
   image.memory = memory;
 
   std::lock_guard<std::mutex> l(mu);
   images.push_back(image);
 
-  if (code) {
+  if (code)
     use(image);
-  }
 }
 
 // The caller holds mu.
-void TranslationCache::use(const Image& image) {
+void TranslationCache::use(const Image &image) {
   bool found = false;
 
-  for (Entry& e : entries) {
-    if (e.lo == image.lo && e.hi == image.hi && !memcmp(e.hash, image.hash, sizeof e.hash)) {
+  for (Entry &e : entries) {
+    if (e.lo == image.lo && e.hi == image.hi &&
+        !memcmp(e.hash, image.hash, sizeof e.hash)) {
       e.present = found = true;
       e.taken = false;
     } else if (overlaps(e.lo, e.hi, image.lo, image.hi)) {
@@ -204,35 +210,34 @@ void TranslationCache::use(const Image& image) {
     }
   }
 
-  if (found) {
+  if (found)
     usable += Jit::ActivateCachedRange(*code, image.lo, image.hi);
-  } else {
+  else
     Jit::DiscardCachedRange(*code, image.lo, image.hi);
-  }
 }
 
-void TranslationCache::start(const std::shared_ptr<Jit::SharedCode>& c, uint64_t settings, uint64_t space,
+void TranslationCache::start(const std::shared_ptr<Jit::SharedCode> &c,
+                             uint64_t settings, uint64_t space,
                              uint64_t program) {
   std::lock_guard<std::mutex> l(mu);
 
-  if (images.empty()) {
+  if (images.empty())
     return;
-  }
 
-  // The dylibs do not count here. They are compared one by one, so a new version of one of them costs only its own
-  // translations.
-  const Image* image = &images[0];
+  // The dylibs do not count here. They are compared one by one, so a new
+  // version of one of them costs only its own translations.
+  const Image *image = &images[0];
 
-  for (const Image& i : images) {
-    if (program >= i.lo && program < i.hi) {
+  for (const Image &i : images)
+    if (program >= i.lo && program < i.hi)
       image = &i;
-    }
-  }
 
   Hash h;
   uint64_t out[2];
   const std::string id = buildId();
-  const uint64_t numbers[] = {image->lo, image->hi, image->hash[0], image->hash[1], Jit::HostFeatures(), settings};
+  const uint64_t numbers[] = {image->lo,           image->hi,
+                              image->hash[0],      image->hash[1],
+                              Jit::HostFeatures(), settings};
   h.add(DYNARMIC_COMMIT, strlen(DYNARMIC_COMMIT));
   h.add(id.data(), id.size());
   h.add(numbers, sizeof numbers);
@@ -240,20 +245,21 @@ void TranslationCache::start(const std::shared_ptr<Jit::SharedCode>& c, uint64_t
   memcpy(key, out, sizeof key);
 
   code = c;
-  name = prefix() + fmt("%016llx%016llx", (unsigned long long)out[0], (unsigned long long)out[1]);
+  name = prefix() + fmt("%016llx%016llx", (unsigned long long)out[0],
+                        (unsigned long long)out[1]);
 
   if (!load()) {
     entries.clear();
   } else if (Jit::SpaceRemaining(*code) < space / 2) {
-    // Every version of the file leaves gaps where code was that is not used any more. Start again.
+    // Every version of the file leaves gaps where code was that is not used any
+    // more. Start again.
     Jit::ResetCode(*code);
     entries.clear();
     loaded = 0;
   }
 
-  for (const Image& image : images) {
+  for (const Image &image : images)
     use(image);
-  }
 }
 
 bool TranslationCache::load() {
@@ -261,16 +267,16 @@ bool TranslationCache::load() {
   const int fd = openat(dir, name.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
   struct stat st;
 
-  if (fd < 0) {
+  if (fd < 0)
     return false;
-  }
 
-  void* map = MAP_FAILED;
+  void *map = MAP_FAILED;
   const bool usable = trusted(fd, false, st);
   fileId = idOf(st);
 
   if (usable && (uint64_t)st.st_size > DataAlign) {
-    map = mmap(nullptr, (size_t)st.st_size, PROT_READ, MAP_PRIVATE | MAP_POPULATE, fd, 0);
+    map = mmap(nullptr, (size_t)st.st_size, PROT_READ,
+               MAP_PRIVATE | MAP_POPULATE, fd, 0);
   }
 
   if (map == MAP_FAILED) {
@@ -278,17 +284,18 @@ bool TranslationCache::load() {
     return false;
   }
 
-  const uint8_t* p = (const uint8_t*)map;
+  const uint8_t *p = (const uint8_t *)map;
   const size_t size = (size_t)st.st_size;
   FileHeader header;
   memcpy(&header, p, sizeof header);
   size_t data = 0;
 
-  if (!memcmp(header.magic, Magic, sizeof Magic) && !memcmp(header.key, key, sizeof key) && header.count < 1 << 16 &&
+  if (!memcmp(header.magic, Magic, sizeof Magic) &&
+      !memcmp(header.key, key, sizeof key) && header.count < 1 << 16 &&
       sizeof header + header.count * sizeof(FileRange) < size) {
     Hash h;
     uint64_t out[2];
-    const FileRange* ranges = (const FileRange*)(p + sizeof header);
+    const FileRange *ranges = (const FileRange *)(p + sizeof header);
     h.add(ranges, header.count * sizeof *ranges);
     h.result(out);
 
@@ -301,18 +308,20 @@ bool TranslationCache::load() {
         entries.push_back(e);
       }
 
-      data = roundup(sizeof header + header.count * sizeof(FileRange), DataAlign);
+      data =
+          roundup(sizeof header + header.count * sizeof(FileRange), DataAlign);
     }
   }
 
   // It checks the hash of its part before it uses any of it.
-  loaded = data && data < size ? Jit::LoadImageCache(*code, p + data, size - data, key, 0) : 0;
+  loaded = data && data < size
+               ? Jit::LoadImageCache(*code, p + data, size - data, key, 0)
+               : 0;
   munmap(map, size);
 
   if (loaded) {
-    if (time(nullptr) - st.st_mtime > 600) { // for clean(): the file was used
+    if (time(nullptr) - st.st_mtime > 600) // for clean(): the file was used
       futimens(fd, nullptr);
-    }
   }
 
   close(fd);
@@ -322,21 +331,24 @@ bool TranslationCache::load() {
 void TranslationCache::codeChanged(uint64_t addr, uint64_t size) {
   std::lock_guard<std::mutex> l(mu);
 
-  if (!code) {
+  if (!code)
     return; // no image has its final contents yet
-  }
 
-  // The blocks of the file that nobody has used stay: an image may be loaded there next, with the same code.
-  for (Entry& e : entries) {
-    if (overlaps(e.lo, e.hi, addr < 4 ? 0 : addr - 4, addr + size + 4)) { // as DynarmicCpu::codeChanged
+  // The blocks of the file that nobody has used stay: an image may be loaded
+  // there next, with the same code.
+  for (Entry &e : entries) {
+    // as DynarmicCpu::codeChanged
+    if (overlaps(e.lo, e.hi, addr < 4 ? 0 : addr - 4, addr + size + 4)) {
       e.taken = true;
       e.present = false;
     }
   }
 
-  images.erase(std::remove_if(images.begin(), images.end(), [&](const Image& i) {
-    return overlaps(i.lo, i.hi, addr, addr + size);
-  }), images.end());
+  images.erase(std::remove_if(images.begin(), images.end(),
+                              [&](const Image &i) {
+                                return overlaps(i.lo, i.hi, addr, addr + size);
+                              }),
+               images.end());
 }
 
 void TranslationCache::forked() {
@@ -350,23 +362,23 @@ void TranslationCache::dropped() {
   code = nullptr;
 }
 
-// What goes into the file: the images of the program, and the parts of the file that it did not need this time and
-// whose memory has no other code. As pairs for dynarmic, in the order of the addresses.
-std::vector<std::pair<uint64_t, uint64_t>> TranslationCache::keep(std::vector<Range>& ranges) {
+// What goes into the file: the images of the program, and the parts of the file
+// that it did not need this time and whose memory has no other code. As pairs
+// for dynarmic, in the order of the addresses.
+std::vector<std::pair<uint64_t, uint64_t>>
+TranslationCache::keep(std::vector<Range> &ranges) {
   ranges.assign(images.begin(), images.end());
 
-  for (const Entry& e : entries) {
-    if (!e.taken && !e.present) {
+  for (const Entry &e : entries)
+    if (!e.taken && !e.present)
       ranges.push_back(e);
-    }
-  }
 
-  std::sort(ranges.begin(), ranges.end(), [](const Range& a, const Range& b) { return a.lo < b.lo; });
+  std::sort(ranges.begin(), ranges.end(),
+            [](const Range &a, const Range &b) { return a.lo < b.lo; });
   std::vector<std::pair<uint64_t, uint64_t>> pairs;
 
-  for (const Range& r : ranges) {
+  for (const Range &r : ranges)
     pairs.push_back({r.lo, r.hi});
-  }
 
   return pairs;
 }
@@ -374,27 +386,32 @@ std::vector<std::pair<uint64_t, uint64_t>> TranslationCache::keep(std::vector<Ra
 void TranslationCache::save() {
   std::lock_guard<std::mutex> l(mu);
 
-  if (!code) {
+  if (!code)
     return;
-  }
 
   std::vector<Range> ranges;
   const uint64_t grown = Jit::ImageCacheGrowth(*code, keep(ranges));
 
-  // Writing a file should save more time in the next runs than it takes. MACHO_RUN_TEST_CODE_CACHE_NEW=<blocks>: for
-  // the tests only, writes also what is not worth it.
-  const char* test = getenv("MACHO_RUN_TEST_CODE_CACHE_NEW");
+  // Writing a file should save more time in the next runs than it takes.
+  // MACHO_RUN_TEST_CODE_CACHE_NEW=<blocks>: for the tests only, writes also
+  // what is not worth it.
+  const char *test = getenv("MACHO_RUN_TEST_CODE_CACHE_NEW");
 
-  if (grown < before + (test ? strtoul(test, nullptr, 10) : 100 + loaded / 32)) {
+  if (grown <
+      before + (test ? strtoul(test, nullptr, 10) : 100 + loaded / 32)) {
     report(grown, false);
     return;
   }
 
-  // The memory of an image that nobody has written to is still that of its file, which may have changed meanwhile.
-  images.erase(std::remove_if(images.begin(), images.end(), [](const Image& i) {
-    const Range now = rangeOf(i.lo, i.hi, i.memory);
-    return memcmp(now.hash, i.hash, sizeof now.hash) != 0;
-  }), images.end());
+  // The memory of an image that nobody has written to is still that of its
+  // file, which may have changed meanwhile.
+  images.erase(std::remove_if(images.begin(), images.end(),
+                              [](const Image &i) {
+                                const Range now = rangeOf(i.lo, i.hi, i.memory);
+                                return memcmp(now.hash, i.hash,
+                                              sizeof now.hash) != 0;
+                              }),
+               images.end());
 
   keep(ranges);
 
@@ -403,32 +420,35 @@ void TranslationCache::save() {
   before = written ? grown : before;
 }
 
-// MACHO_RUN_CODE_CACHE_STATS=1: for the tests, and to find out why a program starts slowly.
+// MACHO_RUN_CODE_CACHE_STATS=1: for the tests, and to find out why a program
+// starts slowly.
 void TranslationCache::report(uint64_t grown, bool written) const {
-  const char* on = getenv("MACHO_RUN_CODE_CACHE_STATS");
+  const char *on = getenv("MACHO_RUN_CODE_CACHE_STATS");
 
   if (on && !strcmp(on, "1")) {
-    fprintf(stderr, "macho-run: translations: %llu in the file, %llu usable, %llu new, %s\n", (unsigned long long)loaded,
-            (unsigned long long)usable, (unsigned long long)grown, written ? "written" : "not written");
+    fprintf(stderr,
+            "macho-run: translations: %llu in the file, %llu usable, %llu new, "
+            "%s\n",
+            (unsigned long long)loaded, (unsigned long long)usable,
+            (unsigned long long)grown, written ? "written" : "not written");
   }
 }
 
-// Writes a new file and puts it in the place of the old one. A process that finds another one at it leaves the work to
-// that one.
-bool TranslationCache::write(const std::vector<Range>& ranges) {
+// Writes a new file and puts it in the place of the old one. A process that
+// finds another one at it leaves the work to that one.
+bool TranslationCache::write(const std::vector<Range> &ranges) {
   rlimit size;
 
   // A larger file than ulimit -f allows would end the process by SIGXFSZ.
-  if (getrlimit(RLIMIT_FSIZE, &size) != 0 || size.rlim_cur != RLIM_INFINITY) {
+  if (getrlimit(RLIMIT_FSIZE, &size) != 0 || size.rlim_cur != RLIM_INFINITY)
     return false;
-  }
 
   LoaderFdLimit raised;
-  const int lock = openat(dir, "lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+  const int lock =
+      openat(dir, "lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
 
-  if (lock < 0) {
+  if (lock < 0)
     return false;
-  }
 
   const std::string temporary = name + fmt(".%d.tmp", (int)getpid());
   bool ok = false;
@@ -436,14 +456,15 @@ bool TranslationCache::write(const std::vector<Range>& ranges) {
 
   if (flock(lock, LOCK_EX | LOCK_NB) == 0) {
     unlinkat(dir, temporary.c_str(), 0);
-    fd = openat(dir, temporary.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    fd = openat(dir, temporary.c_str(),
+                O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
   }
 
-  if (FILE* f = fd >= 0 ? fdopen(fd, "w") : nullptr) {
+  if (FILE *f = fd >= 0 ? fdopen(fd, "w") : nullptr) {
     std::vector<FileRange> out;
     std::vector<std::pair<uint64_t, uint64_t>> pairs;
 
-    for (const Range& r : ranges) {
+    for (const Range &r : ranges) {
       out.push_back({r.lo, r.hi, {r.hash[0], r.hash[1]}});
       pairs.push_back({r.lo, r.hi});
     }
@@ -461,15 +482,19 @@ bool TranslationCache::write(const std::vector<Range>& ranges) {
 
     fwrite(&header, sizeof header, 1, f);
     fwrite(out.data(), sizeof out[0], out.size(), f);
-    const size_t data = roundup(sizeof header + out.size() * sizeof out[0], DataAlign);
+    const size_t data =
+        roundup(sizeof header + out.size() * sizeof out[0], DataAlign);
 
-    ok = fseek(f, (long)data, SEEK_SET) == 0 && Jit::SaveImageCache(*code, f, key, 0, pairs) != 0 && fflush(f) == 0 &&
+    ok = fseek(f, (long)data, SEEK_SET) == 0 &&
+         Jit::SaveImageCache(*code, f, key, 0, pairs) != 0 && fflush(f) == 0 &&
          !ferror(f);
 
     struct stat mine, theirs;
 
-    // Another process has written since this one looked for the file, and it knows more.
-    if (ok && fstat(fd, &mine) == 0 && fstatat(dir, name.c_str(), &theirs, AT_SYMLINK_NOFOLLOW) == 0 &&
+    // Another process has written since this one looked for the file, and it
+    // knows more.
+    if (ok && fstat(fd, &mine) == 0 &&
+        fstatat(dir, name.c_str(), &theirs, AT_SYMLINK_NOFOLLOW) == 0 &&
         idOf(theirs) != fileId && theirs.st_size >= mine.st_size) {
       ok = false;
     }
@@ -477,11 +502,10 @@ bool TranslationCache::write(const std::vector<Range>& ranges) {
     ok = ok && renameat(dir, temporary.c_str(), dir, name.c_str()) == 0;
     fclose(f);
 
-    if (!ok) {
+    if (!ok)
       unlinkat(dir, temporary.c_str(), 0);
-    } else {
+    else
       clean();
-    }
   } else if (fd >= 0) {
     close(fd);
   }
@@ -490,8 +514,9 @@ bool TranslationCache::write(const std::vector<Range>& ranges) {
   return ok;
 }
 
-// Removes the files of other versions of dynarmic, what killed processes have left, and then the files that were not
-// used for the longest time, until the rest fits into the limit. The caller has the lock.
+// Removes the files of other versions of dynarmic, what killed processes have
+// left, and then the files that were not used for the longest time, until the
+// rest fits into the limit. The caller has the lock.
 void TranslationCache::clean() {
   struct File {
     std::string name;
@@ -502,28 +527,31 @@ void TranslationCache::clean() {
   std::vector<File> files;
   uint64_t total = 0;
   const int fd = openat(dir, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-  DIR* d = fd >= 0 ? fdopendir(fd) : nullptr;
+  DIR *d = fd >= 0 ? fdopendir(fd) : nullptr;
 
   if (!d) {
-    if (fd >= 0) {
+    if (fd >= 0)
       close(fd);
-    }
 
     return;
   }
 
-  while (const dirent* e = readdir(d)) {
+  while (const dirent *e = readdir(d)) {
     const std::string n = e->d_name;
     const size_t dash = n.find('-');
     struct stat st;
 
-    // Only names that this code makes: 16 digits of the commit, a dash and 32 digits of the key.
-    if (dash != 16 || n.size() < 49 || n.find_first_not_of("0123456789abcdef-") < 49 ||
-        fstatat(dir, n.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(st.st_mode)) {
+    // Only names that this code makes: 16 digits of the commit, a dash and 32
+    // digits of the key.
+    if (dash != 16 || n.size() < 49 ||
+        n.find_first_not_of("0123456789abcdef-") < 49 ||
+        fstatat(dir, n.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(st.st_mode)) {
       continue;
     }
 
-    const bool temporary = n.size() > 49; // of a process that was killed: this one has the lock
+    // of a process that was killed: this one has the lock
+    const bool temporary = n.size() > 49;
 
     if (temporary || n.compare(0, 17, prefix()) != 0) {
       unlinkat(dir, n.c_str(), 0);
@@ -535,12 +563,12 @@ void TranslationCache::clean() {
   }
 
   closedir(d);
-  std::sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.used < b.used; });
+  std::sort(files.begin(), files.end(),
+            [](const File &a, const File &b) { return a.used < b.used; });
 
-  for (const File& f : files) {
-    if (total <= limit) {
+  for (const File &f : files) {
+    if (total <= limit)
       break;
-    }
 
     unlinkat(dir, f.name.c_str(), 0);
     total -= f.size;

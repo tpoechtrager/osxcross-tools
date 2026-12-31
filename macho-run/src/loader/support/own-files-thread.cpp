@@ -20,7 +20,7 @@
 namespace {
 
 struct Job {
-  const std::function<void()>* call;
+  const std::function<void()> *call;
   bool done = false;
 };
 
@@ -28,28 +28,27 @@ struct Workers {
   const pid_t pid = getpid();
   std::mutex mu;
   std::condition_variable work, finished;
-  std::deque<Job*> jobs;
-  int free = 0; // threads without a job
+  std::deque<Job *> jobs;
+  int free = 0;        // threads without a job
   bool shared = false; // the host does not give a thread its own table
 };
 
-// Gives the calling thread an empty descriptor table. A copy of a descriptor of the program would keep a pipe open that
-// the program closes.
+// Gives the calling thread an empty descriptor table. A copy of a descriptor of
+// the program would keep a pipe open that the program closes.
 bool ownTable() {
 #ifdef SYS_close_range
-  const bool empty = syscall(SYS_close_range, 0U, ~0U, CLOSE_RANGE_UNSHARE) == 0;
+  const bool empty =
+      syscall(SYS_close_range, 0U, ~0U, CLOSE_RANGE_UNSHARE) == 0;
 #else
   const bool empty = false;
 #endif
 
   if (!empty) { // before Linux 5.9
-    if (unshare(CLONE_FILES) != 0) {
+    if (unshare(CLONE_FILES) != 0)
       return false;
-    }
 
-    for (int fd = 0; fd < 2 * fdBase(); fd++) {
+    for (int fd = 0; fd < 2 * fdBase(); fd++)
       close(fd);
-    }
   }
 
   // Else messages of the library to stderr would go into one of its own files.
@@ -61,8 +60,8 @@ bool ownTable() {
   return true;
 }
 
-void* serve(void* arg) {
-  Workers& w = *(Workers*)arg;
+void *serve(void *arg) {
+  Workers &w = *(Workers *)arg;
   const bool own = ownTable();
   std::unique_lock<std::mutex> l(w.mu);
   w.shared = w.shared || !own;
@@ -77,7 +76,7 @@ void* serve(void* arg) {
       w.work.wait(l);
     }
 
-    Job* j = w.jobs.front();
+    Job *j = w.jobs.front();
     w.jobs.pop_front();
     w.free--;
     l.unlock();
@@ -90,16 +89,15 @@ void* serve(void* arg) {
 }
 
 // The state is never freed, because the threads wait until the process ends.
-Workers& workers() {
-  static std::atomic<Workers*> current{nullptr};
-  Workers* w = current;
+Workers &workers() {
+  static std::atomic<Workers *> current{nullptr};
+  Workers *w = current;
 
   if (!w || w->pid != getpid()) { // after fork: the threads are in the parent
-    Workers* fresh = new Workers;
+    Workers *fresh = new Workers;
 
-    if (current.compare_exchange_strong(w, fresh)) {
+    if (current.compare_exchange_strong(w, fresh))
       return *fresh;
-    }
 
     delete fresh;
   }
@@ -107,11 +105,12 @@ Workers& workers() {
   return *w;
 }
 
-bool startWorker(Workers& w) {
+bool startWorker(Workers &w) {
   sigset_t all, old;
   pthread_t t;
   sigfillset(&all);
-  pthread_sigmask(SIG_SETMASK, &all, &old); // the signals belong to the other threads
+  // the signals belong to the other threads
+  pthread_sigmask(SIG_SETMASK, &all, &old);
   const bool ok = pthread_create(&t, nullptr, serve, &w) == 0;
   pthread_sigmask(SIG_SETMASK, &old, nullptr);
 
@@ -125,8 +124,8 @@ bool startWorker(Workers& w) {
 
 } // namespace
 
-void runWithOwnFiles(const std::function<void()>& call) {
-  Workers& w = workers();
+void runWithOwnFiles(const std::function<void()> &call) {
+  Workers &w = workers();
   Job j;
   j.call = &call;
   std::unique_lock<std::mutex> l(w.mu);
@@ -142,7 +141,5 @@ void runWithOwnFiles(const std::function<void()>& call) {
   w.finished.wait(l, [&] { return j.done; });
 }
 #else
-void runWithOwnFiles(const std::function<void()>& call) {
-  call();
-}
+void runWithOwnFiles(const std::function<void()> &call) { call(); }
 #endif

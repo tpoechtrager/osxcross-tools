@@ -1,21 +1,24 @@
-/* Which A64 instruction a word is, for the CPU features that code for Apple's platforms uses and an ARMv8.0 CPU lacks.
- * A reserved encoding is A64_UNKNOWN. */
+/* Which A64 instruction a word is, for the CPU features that code for Apple's
+ * platforms uses and an ARMv8.0 CPU lacks. A reserved encoding is A64_UNKNOWN.
+ */
 #ifndef INSN_AARCH64_H
 #define INSN_AARCH64_H
 #include <stdint.h>
 
 enum a64_kind {
   A64_UNKNOWN,
-  A64_ATOMIC, /* LSE: ldadd, ldclr, ldeor, ldset, ldsmax, ldsmin, ldumax, ldumin, swp */
-  A64_CAS,    /* LSE */
-  A64_CASP,   /* LSE */
-  A64_LDAPR,  /* RCpc */
-  A64_LDAPUR, /* RCpc2: ldapur and stlur, with their forms for bytes and halfwords */
-  A64_EOR3,   /* SHA3 */
-  A64_BCAX,   /* SHA3 */
-  A64_RAX1,   /* SHA3 */
-  A64_XAR,    /* SHA3 */
-  A64_DOT,    /* DotProd: udot, sdot */
+  /* LSE: ldadd, ldclr, ldeor, ldset, ldsmax, ldsmin, ldumax, ldumin, swp */
+  A64_ATOMIC,
+  A64_CAS,   /* LSE */
+  A64_CASP,  /* LSE */
+  A64_LDAPR, /* RCpc */
+  /* RCpc2: ldapur and stlur, with their forms for bytes and halfwords */
+  A64_LDAPUR,
+  A64_EOR3, /* SHA3 */
+  A64_BCAX, /* SHA3 */
+  A64_RAX1, /* SHA3 */
+  A64_XAR,  /* SHA3 */
+  A64_DOT,  /* DotProd: udot, sdot */
   A64_DOT_ELEMENT,
   A64_RDM,
   A64_FP16,
@@ -23,14 +26,14 @@ enum a64_kind {
   A64_FCMA,
   A64_JSCVT,
   A64_AES,
-  A64_PMULL,   /* of two doublewords; that of bytes is in every ARMv8 CPU */
+  A64_PMULL, /* of two doublewords; that of bytes is in every ARMv8 CPU */
   A64_SHA1,
   A64_SHA256,
   A64_SHA512,
   A64_CRC32,
   A64_FRINTTS,
-  A64_FLAGM,   /* cfinv, rmif, setf8, setf16 */
-  A64_FLAGM2,  /* axflag, xaflag */
+  A64_FLAGM,  /* cfinv, rmif, setf8, setf16 */
+  A64_FLAGM2, /* axflag, xaflag */
   A64_SB,
   A64_DIT,     /* msr and mrs of PSTATE.DIT */
   A64_SSBS,    /* the same of PSTATE.SSBS */
@@ -38,7 +41,8 @@ enum a64_kind {
   A64_DPB2,    /* dc cvadp */
   A64_SPECRES, /* cfp, dvp and cpp rctx */
   A64_LOR,     /* ldlar, stllr */
-  /* Pointer authentication outside the hint space, which a CPU without it does not execute as nop. */
+  /* Pointer authentication outside the hint space, which a CPU without it does
+   * not execute as nop. */
   A64_PAUTH_BRANCH, /* braa, blraa, retaa and their forms */
   A64_PAUTH_LOAD,   /* ldraa, ldrab */
   A64_PAUTH_DATA,   /* pac, aut and xpac of a register */
@@ -54,10 +58,12 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0x3f20fc00, 0x38208000, A64_ATOMIC}, /* swp */
       {0x3fa07c00, 0x08a07c00, A64_CAS},
       {0xbfa17c01, 0x08207c00, A64_CASP}, /* with an even Rs and Rt */
-      /* Rs should be 31. LLVM and a Cortex-A510 ignore it, on a Cortex-A710 another one is undefined. */
+      /* Rs should be 31. LLVM and a Cortex-A510 ignore it, on a Cortex-A710
+       * another one is undefined. */
       {0x3fe0fc00, 0x38a0c000, A64_LDAPR},
       {0x3fa00c00, 0x19000000, A64_LDAPUR}, /* stlur, ldapur: opc is 0x */
-      {0xbfa00c00, 0x19800000, A64_LDAPUR}, /* ldapursb, ldapursh to X or W: opc is 1x */
+      /* ldapursb, ldapursh to X or W: opc is 1x */
+      {0xbfa00c00, 0x19800000, A64_LDAPUR},
       {0xffe00c00, 0x99800000, A64_LDAPUR}, /* ldapursw */
       {0xffe08000, 0xce000000, A64_EOR3},
       {0xffe08000, 0xce200000, A64_BCAX},
@@ -74,14 +80,16 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xbfc0d400, 0x2f80d000, A64_RDM},
       {0xffc0d400, 0x7f40d000, A64_RDM},
       {0xffc0d400, 0x7f80d000, A64_RDM},
-      /* FCMA: fcmla and fcadd of halves, singles (size 01, 10) and doubles (size 11, only with Q) */
+      /* FCMA: fcmla and fcadd of halves, singles (size 01, 10) and doubles
+       * (size 11, only with Q) */
       {0xbfe0e400, 0x2e40c400, A64_FCMA},
       {0xbfe0e400, 0x2e80c400, A64_FCMA},
       {0xffe0e400, 0x6ec0c400, A64_FCMA},
       {0xbfe0ec00, 0x2e40e400, A64_FCMA},
       {0xbfe0ec00, 0x2e80e400, A64_FCMA},
       {0xffe0ec00, 0x6ec0e400, A64_FCMA},
-      {0xffc09c00, 0x2f401000, A64_FCMA}, /* by element: half without Q has index 0 or 1 */
+      /* by element: half without Q has index 0 or 1 */
+      {0xffc09c00, 0x2f401000, A64_FCMA},
       {0xffc09400, 0x6f401000, A64_FCMA},
       {0xffe09400, 0x6f801000, A64_FCMA},
       {0xfffffc00, 0x1e7e0000, A64_JSCVT},
@@ -91,16 +99,19 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xbfc0b400, 0x2f808000, A64_FHM},
       /* FP16, scalar. fcvt from and to half precision is in every ARMv8 CPU. */
       {0x7fe6fc00, 0x1ee00000, A64_FP16}, /* fcvt[npmz][su] */
-      {0x7ff8fc00, 0x1ee00000, A64_FP16}, /* scvtf, ucvtf, fcvta[su], fmov with a general register */
+      /* scvtf, ucvtf, fcvta[su], fmov with a general register */
+      {0x7ff8fc00, 0x1ee00000, A64_FP16},
       {0xfffe0000, 0x9ec20000, A64_FP16}, /* scvtf, ucvtf of a fixed-point X */
-      {0xfffe8000, 0x1ec28000, A64_FP16}, /* the same of W: at most 32 fractional bits */
+      /* the same of W: at most 32 fractional bits */
+      {0xfffe8000, 0x1ec28000, A64_FP16},
       {0xfffe0000, 0x9ed80000, A64_FP16}, /* fcvtz[su] to a fixed-point X */
       {0xfffe8000, 0x1ed88000, A64_FP16}, /* the same to W */
       {0xfffe7c00, 0x1ee04000, A64_FP16}, /* fmov, fabs, fneg, fsqrt */
       {0xfffe7c00, 0x1ee44000, A64_FP16}, /* frint[npmz] */
       {0xfffffc00, 0x1ee64000, A64_FP16}, /* frinta */
       {0xffff7c00, 0x1ee74000, A64_FP16}, /* frintx, frinti */
-      /* Rm should be 0 for a comparison with 0. LLVM and the Cortex-A510, A710 and X2 ignore it. */
+      /* Rm should be 0 for a comparison with 0. LLVM and the Cortex-A510, A710
+       * and X2 ignore it. */
       {0xffe0fc07, 0x1ee02000, A64_FP16}, /* fcmp, fcmpe */
       {0xffe01fe0, 0x1ee01000, A64_FP16}, /* fmov of an immediate */
       {0xffe00c00, 0x1ee00400, A64_FP16}, /* fccmp, fccmpe */
@@ -111,7 +122,8 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       /* FP16, vectors: three registers of the same type */
       {0x9f60fc00, 0x0e400400, A64_FP16}, /* fmaxnm, fminnm, fmaxnmp, fminnmp */
       {0xbf60fc00, 0x0e400c00, A64_FP16}, /* fmla, fmls */
-      {0x9f60dc00, 0x0e401400, A64_FP16}, /* fadd, fsub, faddp, fabd, fmax, fmin, fmaxp, fminp */
+      /* fadd, fsub, faddp, fabd, fmax, fmin, fmaxp, fminp */
+      {0x9f60dc00, 0x0e401400, A64_FP16},
       {0x9fe0fc00, 0x0e401c00, A64_FP16}, /* fmulx, fmul */
       {0xbfe0fc00, 0x0e402400, A64_FP16}, /* fcmeq */
       {0xbf60f400, 0x2e402400, A64_FP16}, /* fcmge, fcmgt, facge, facgt */
@@ -160,12 +172,12 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       /* AES: aese, aesd, aesmc, aesimc */
       {0xffffcc00, 0x4e284800, A64_AES},
       {0xbfe0fc00, 0x0ee0e000, A64_PMULL},
-      {0xffe0fc00, 0x5e000000, A64_SHA1}, /* sha1c */
-      {0xffe0fc00, 0x5e001000, A64_SHA1}, /* sha1p */
-      {0xffe0fc00, 0x5e002000, A64_SHA1}, /* sha1m */
-      {0xffe0fc00, 0x5e003000, A64_SHA1}, /* sha1su0 */
-      {0xfffffc00, 0x5e280800, A64_SHA1}, /* sha1h */
-      {0xfffffc00, 0x5e281800, A64_SHA1}, /* sha1su1 */
+      {0xffe0fc00, 0x5e000000, A64_SHA1},   /* sha1c */
+      {0xffe0fc00, 0x5e001000, A64_SHA1},   /* sha1p */
+      {0xffe0fc00, 0x5e002000, A64_SHA1},   /* sha1m */
+      {0xffe0fc00, 0x5e003000, A64_SHA1},   /* sha1su0 */
+      {0xfffffc00, 0x5e280800, A64_SHA1},   /* sha1h */
+      {0xfffffc00, 0x5e281800, A64_SHA1},   /* sha1su1 */
       {0xffe0fc00, 0x5e004000, A64_SHA256}, /* sha256h */
       {0xffe0fc00, 0x5e005000, A64_SHA256}, /* sha256h2 */
       {0xffe0fc00, 0x5e006000, A64_SHA256}, /* sha256su1 */
@@ -174,7 +186,8 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xffe0fc00, 0xce608400, A64_SHA512}, /* sha512h2 */
       {0xffe0fc00, 0xce608800, A64_SHA512}, /* sha512su1 */
       {0xfffffc00, 0xcec08000, A64_SHA512}, /* sha512su0 */
-      /* CRC32: bytes and halfwords, words, doublewords; bit 12 selects the Castagnoli polynomial */
+      /* CRC32: bytes and halfwords, words, doublewords; bit 12 selects the
+       * Castagnoli polynomial */
       {0xffe0e800, 0x1ac04000, A64_CRC32},
       {0xffe0ec00, 0x1ac04800, A64_CRC32},
       {0xffe0ec00, 0x9ac04c00, A64_CRC32},
@@ -182,10 +195,10 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xffbe7c00, 0x1e284000, A64_FRINTTS},
       {0x9fffec00, 0x0e21e800, A64_FRINTTS},
       {0xdfffec00, 0x4e61e800, A64_FRINTTS},
-      {0xffffffff, 0xd500401f, A64_FLAGM}, /* cfinv */
-      {0xffe07c10, 0xba000400, A64_FLAGM}, /* rmif */
-      {0xfffffc1f, 0x3a00080d, A64_FLAGM}, /* setf8 */
-      {0xfffffc1f, 0x3a00480d, A64_FLAGM}, /* setf16 */
+      {0xffffffff, 0xd500401f, A64_FLAGM},  /* cfinv */
+      {0xffe07c10, 0xba000400, A64_FLAGM},  /* rmif */
+      {0xfffffc1f, 0x3a00080d, A64_FLAGM},  /* setf8 */
+      {0xfffffc1f, 0x3a00480d, A64_FLAGM},  /* setf16 */
       {0xffffffff, 0xd500403f, A64_FLAGM2}, /* xaflag */
       {0xffffffff, 0xd500405f, A64_FLAGM2}, /* axflag */
       {0xffffffff, 0xd50330ff, A64_SB},
@@ -195,13 +208,14 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xffdfffe0, 0xd51b42c0, A64_SSBS},
       {0xffffffe0, 0xd50b7c20, A64_DPB},
       {0xffffffe0, 0xd50b7d20, A64_DPB2},
-      {0xffffffe0, 0xd50b7380, A64_SPECRES}, /* cfp */
-      {0xffffffe0, 0xd50b73a0, A64_SPECRES}, /* dvp */
-      {0xffffffe0, 0xd50b73e0, A64_SPECRES}, /* cpp */
-      {0x3ffffc00, 0x089f7c00, A64_LOR},     /* stllr */
-      {0x3ffffc00, 0x08df7c00, A64_LOR},     /* ldlar */
+      {0xffffffe0, 0xd50b7380, A64_SPECRES},      /* cfp */
+      {0xffffffe0, 0xd50b73a0, A64_SPECRES},      /* dvp */
+      {0xffffffe0, 0xd50b73e0, A64_SPECRES},      /* cpp */
+      {0x3ffffc00, 0x089f7c00, A64_LOR},          /* stllr */
+      {0x3ffffc00, 0x08df7c00, A64_LOR},          /* ldlar */
       {0xfffffbff, 0xd65f0bff, A64_PAUTH_BRANCH}, /* retaa, retab */
-      {0xffdff81f, 0xd61f081f, A64_PAUTH_BRANCH}, /* braaz, brabz, blraaz, blrabz */
+      /* braaz, brabz, blraaz, blrabz */
+      {0xffdff81f, 0xd61f081f, A64_PAUTH_BRANCH},
       {0xffdff800, 0xd71f0800, A64_PAUTH_BRANCH}, /* braa, brab, blraa, blrab */
       {0xff200400, 0xf8200400, A64_PAUTH_LOAD},
       {0xffffe000, 0xdac10000, A64_PAUTH_DATA}, /* pacia ... autdb */
@@ -221,73 +235,73 @@ static inline int a64_is_pauth(enum a64_kind kind) {
 }
 
 /* The name of the feature, "" for A64_UNKNOWN. */
-static inline const char* a64_feature(enum a64_kind kind) {
+static inline const char *a64_feature(enum a64_kind kind) {
   switch (kind) {
-    case A64_ATOMIC:
-    case A64_CAS:
-    case A64_CASP:
-      return "LSE";
-    case A64_LDAPR:
-      return "RCpc";
-    case A64_LDAPUR:
-      return "RCpc2";
-    case A64_EOR3:
-    case A64_BCAX:
-    case A64_RAX1:
-    case A64_XAR:
-      return "SHA3";
-    case A64_DOT:
-    case A64_DOT_ELEMENT:
-      return "DotProd";
-    case A64_RDM:
-      return "RDM";
-    case A64_FP16:
-      return "FP16";
-    case A64_FHM:
-      return "FHM";
-    case A64_FCMA:
-      return "FCMA";
-    case A64_JSCVT:
-      return "JSCVT";
-    case A64_AES:
-      return "AES";
-    case A64_PMULL:
-      return "PMULL";
-    case A64_SHA1:
-      return "SHA1";
-    case A64_SHA256:
-      return "SHA256";
-    case A64_SHA512:
-      return "SHA512";
-    case A64_CRC32:
-      return "CRC32";
-    case A64_FRINTTS:
-      return "FRINTTS";
-    case A64_FLAGM:
-      return "FlagM";
-    case A64_FLAGM2:
-      return "FlagM2";
-    case A64_SB:
-      return "SB";
-    case A64_DIT:
-      return "DIT";
-    case A64_SSBS:
-      return "SSBS";
-    case A64_DPB:
-      return "DPB";
-    case A64_DPB2:
-      return "DPB2";
-    case A64_SPECRES:
-      return "SPECRES";
-    case A64_LOR:
-      return "LOR";
-    case A64_PAUTH_BRANCH:
-    case A64_PAUTH_LOAD:
-    case A64_PAUTH_DATA:
-    case A64_PACGA:
-      return "PAuth";
-    case A64_UNKNOWN:
-      break;
+  case A64_ATOMIC:
+  case A64_CAS:
+  case A64_CASP:
+    return "LSE";
+  case A64_LDAPR:
+    return "RCpc";
+  case A64_LDAPUR:
+    return "RCpc2";
+  case A64_EOR3:
+  case A64_BCAX:
+  case A64_RAX1:
+  case A64_XAR:
+    return "SHA3";
+  case A64_DOT:
+  case A64_DOT_ELEMENT:
+    return "DotProd";
+  case A64_RDM:
+    return "RDM";
+  case A64_FP16:
+    return "FP16";
+  case A64_FHM:
+    return "FHM";
+  case A64_FCMA:
+    return "FCMA";
+  case A64_JSCVT:
+    return "JSCVT";
+  case A64_AES:
+    return "AES";
+  case A64_PMULL:
+    return "PMULL";
+  case A64_SHA1:
+    return "SHA1";
+  case A64_SHA256:
+    return "SHA256";
+  case A64_SHA512:
+    return "SHA512";
+  case A64_CRC32:
+    return "CRC32";
+  case A64_FRINTTS:
+    return "FRINTTS";
+  case A64_FLAGM:
+    return "FlagM";
+  case A64_FLAGM2:
+    return "FlagM2";
+  case A64_SB:
+    return "SB";
+  case A64_DIT:
+    return "DIT";
+  case A64_SSBS:
+    return "SSBS";
+  case A64_DPB:
+    return "DPB";
+  case A64_DPB2:
+    return "DPB2";
+  case A64_SPECRES:
+    return "SPECRES";
+  case A64_LOR:
+    return "LOR";
+  case A64_PAUTH_BRANCH:
+  case A64_PAUTH_LOAD:
+  case A64_PAUTH_DATA:
+  case A64_PACGA:
+    return "PAuth";
+  case A64_UNKNOWN:
+    break;
   }
 
   return "";
