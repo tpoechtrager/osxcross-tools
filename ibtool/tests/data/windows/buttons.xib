@@ -91,6 +91,42 @@
                         <string key="toolTip">Two
 lines</string>
                     </customView>
+                    <popUpButton verticalHuggingPriority="750" id="pp-1">
+                        <rect key="frame" x="20" y="10" width="100" height="25"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                        <popUpButtonCell key="cell" type="recessed" bezelStyle="recessed" alignment="left" lineBreakMode="truncatingTail" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" controlSize="small" id="pp-1-cell">
+                            <font key="font" metaFont="system"/>
+                            <menu key="menu" id="pp-1-menu">
+                                <items>
+                                    <menuItem title="One" id="pp-1-item"/>
+                                </items>
+                            </menu>
+                        </popUpButtonCell>
+                    </popUpButton>
+                    <popUpButton verticalHuggingPriority="750" id="pp-2">
+                        <rect key="frame" x="130" y="10" width="100" height="25"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                        <popUpButtonCell key="cell" type="square" bezelStyle="shadowlessSquare" alignment="left" lineBreakMode="truncatingTail" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" pullsDown="YES" id="pp-2-cell">
+                            <font key="font" metaFont="system"/>
+                            <menu key="menu" id="pp-2-menu">
+                                <items>
+                                    <menuItem title="One" id="pp-2-item"/>
+                                </items>
+                            </menu>
+                        </popUpButtonCell>
+                    </popUpButton>
+                    <popUpButton verticalHuggingPriority="750" id="pp-3">
+                        <rect key="frame" x="240" y="10" width="100" height="25"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                        <popUpButtonCell key="cell" type="roundRect" bezelStyle="roundedRect" alignment="left" lineBreakMode="truncatingTail" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" id="pp-3-cell">
+                            <font key="font" metaFont="system"/>
+                            <menu key="menu" id="pp-3-menu">
+                                <items>
+                                    <menuItem title="One" id="pp-3-item"/>
+                                </items>
+                            </menu>
+                        </popUpButtonCell>
+                    </popUpButton>
                 </subviews>
             </view>
         </window>

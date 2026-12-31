@@ -81,6 +81,23 @@ Choices readChoices(document::Reader &reader, const document::Node &menu,
   return choices;
 }
 
+// The types and bezel styles that pop-up buttons were measured with. Other
+// pairs, such as check boxes, are refused.
+bool isMeasuredLook(const std::string &type, const std::string &bezelStyle) {
+  const struct {
+    const char *type, *bezelStyle;
+  } looks[] = {
+      {"push", "rounded"},          {"bevel", "regularSquare"},
+      {"bevel", "rounded"},         {"square", "shadowlessSquare"},
+      {"recessed", "recessed"},     {"smallSquare", "smallSquare"},
+      {"roundRect", "roundedRect"}, {"roundTextured", "texturedRounded"},
+  };
+  for (const auto &look : looks)
+    if (type == look.type && bezelStyle == look.bezelStyle)
+      return true;
+  return false;
+}
+
 // Compiles the menu and writes the keys of the cell about it and the choice.
 // Returns whether the shown item has a state.
 bool fillChoices(document::Reader &reader, resources::Object &cell,
@@ -154,9 +171,12 @@ void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
   const std::string ownTitle = reader.string("title", "");
   flags2.set(TruncatesLastLine,
              reader.flag("truncatesLastVisibleLine", false));
-  // What other types do to a pop-up button is not measured for all targets.
-  reader.expect("type", "push");
-  const ButtonLook button = readButtonLook(reader, "push", look, builder);
+  const std::string type = reader.text("type", "");
+  checkButtonType(reader, type);
+  const std::string bezelStyle = reader.text("bezelStyle", "");
+  if (!isMeasuredLook(type, bezelStyle))
+    reader.refuse("type");
+  const ButtonLook button = readButtonLook(reader, type, look, builder);
   flags.set(CellBezel, button.bezel);
   // Neither has an effect on the NIB.
   reader.integer("tag", 0);
@@ -169,7 +189,11 @@ void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
   object.setInteger("NSCellFlags", flags.value());
   object.setInteger("NSCellFlags2", flags2.value());
   object.setObject("NSSupport",
-                   readFont(reader, PopUpFontFlags, builder));
+                   readFont(reader,
+                            type == "recessed" || type == "roundRect"
+                                ? 0
+                                : PopUpFontFlags,
+                            builder));
   object.setObject("NSControlView", builder.getParent(reader.getNode()));
   fillButtonKeys(reader, object, button, nullptr, /*translate=*/false,
                  builder);
