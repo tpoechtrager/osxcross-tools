@@ -28,8 +28,8 @@ namespace {
 
 // Makes 'out' from a raw disk or of nothing; 'change' runs while it is
 // written.
-bool make(const std::string &dir, bool convert, bool overwrite, const std::function<void()> &change,
-          std::string &error) {
+bool make(const std::string &dir, bool convert, bool overwrite,
+          const std::function<void()> &change, std::string &error) {
   bool changed = false;
   const diskimage::Progress progress = [&](uint64_t done, uint64_t total) {
     if (!changed && total != 0 && done == total) {
@@ -80,8 +80,8 @@ TEST("an image replaces only what was at its path when it was begun") {
 
       // A file that appears.
       CHECK(!make(
-          dir, convert, overwrite,
-          [&] { REQUIRE(ut::writeFile(out, "new")); }, error));
+          dir, convert, overwrite, [&] { REQUIRE(ut::writeFile(out, "new")); },
+          error));
       CHECK_CONTAINS(error, "exists");
       CHECK_EQ(read(out), "new");
 
@@ -92,7 +92,8 @@ TEST("an image replaces only what was at its path when it was begun") {
       REQUIRE(ut::writeFile(dir + "/other", "other"));
       CHECK(!make(
           dir, convert, overwrite,
-          [&] { REQUIRE(rename((dir + "/other").c_str(), out.c_str()) == 0); }, error));
+          [&] { REQUIRE(rename((dir + "/other").c_str(), out.c_str()) == 0); },
+          error));
       CHECK_CONTAINS(error, "is not the file that is replaced");
       CHECK_EQ(read(out), "other");
 
@@ -108,5 +109,4 @@ TEST("an image replaces only what was at its path when it was begun") {
       CHECK_EQ(info.type, platform::FILE_REGULAR);
     }
   }
-
 }
