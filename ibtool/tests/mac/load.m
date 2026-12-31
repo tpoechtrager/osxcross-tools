@@ -31,6 +31,30 @@ static void setUndefinedKey(id self, __unused SEL cmd, id value,
   [outlets addObject:@[ self, key, value ?: [NSNull null] ]];
 }
 
+static void noOrder(__unused id self, __unused SEL cmd) {}
+static void noOrderArgument(__unused id self, __unused SEL cmd,
+                            __unused id sender) {}
+static void noOrderRelative(__unused id self, __unused SEL cmd,
+                            __unused NSWindowOrderingMode place,
+                            __unused NSInteger other) {}
+
+// A window that is visible at launch must not show up.
+static void keepWindowsHidden(void) {
+  Class window = [NSWindow class];
+  method_setImplementation(
+      class_getInstanceMethod(window, @selector(orderFrontRegardless)),
+      (IMP)noOrder);
+  method_setImplementation(
+      class_getInstanceMethod(window, @selector(orderFront:)),
+      (IMP)noOrderArgument);
+  method_setImplementation(
+      class_getInstanceMethod(window, @selector(makeKeyAndOrderFront:)),
+      (IMP)noOrderArgument);
+  method_setImplementation(
+      class_getInstanceMethod(window, @selector(orderWindow:relativeTo:)),
+      (IMP)noOrderRelative);
+}
+
 static NSString *describe(id object) {
   if (!object || object == [NSNull null])
     return @"nil";
@@ -38,7 +62,78 @@ static NSString *describe(id object) {
     return [NSString stringWithFormat:@"item '%@'", [object title]];
   if ([object isKindOfClass:[NSMenu class]])
     return [NSString stringWithFormat:@"menu '%@'", [object title]];
+  if ([object isKindOfClass:[NSView class]])
+    return [NSString stringWithFormat:@"%@ %@",
+                                      NSStringFromClass([object class]),
+                                      NSStringFromRect([object frame])];
   return NSStringFromClass([object class]);
+}
+
+// A property without addresses.
+static NSString *describeValue(id value) {
+  if ([value isKindOfClass:[NSFont class]])
+    return [NSString stringWithFormat:@"%@ %g", [value fontName],
+                                      [value pointSize]];
+  if ([value isKindOfClass:[NSImage class]])
+    return [NSString stringWithFormat:@"image %@ %@", [value name],
+                                      NSStringFromSize([value size])];
+  if ([value isKindOfClass:[NSView class]] ||
+      [value isKindOfClass:[NSMenuItem class]])
+    return describe(value);
+  return [NSString stringWithFormat:@"%@", value ?: @"nil"];
+}
+
+// The properties that are compared, by the class that has them.
+static void dumpValues(id object, NSMutableString *out) {
+  const struct {
+    Class type;
+    NSString *keys;
+  } table[] = {
+      {[NSWindow class], @"title styleMask frame releasedWhenClosed "
+                         @"autorecalculatesKeyViewLoop contentMinSize "
+                         @"allowsToolTipsWhenApplicationIsInactive"},
+      {[NSView class], @"autoresizingMask autoresizesSubviews hidden "
+                       @"focusRingType wantsLayer toolTip"},
+      {[NSControl class], @"enabled tag alignment lineBreakMode controlSize "
+                          @"continuous refusesFirstResponder "
+                          @"usesSingleLineMode font stringValue"},
+      {[NSButton class], @"title alternateTitle keyEquivalent "
+                         @"keyEquivalentModifierMask bezelStyle bordered "
+                         @"state image alternateImage imagePosition "
+                         @"imageScaling"},
+      {[NSTextField class], @"editable selectable bezeled drawsBackground "
+                            @"textColor backgroundColor"},
+      {[NSPopUpButton class], @"pullsDown preferredEdge indexOfSelectedItem "
+                              @"titleOfSelectedItem"},
+      {[NSImageView class], @"image imageScaling imageAlignment "
+                            @"imageFrameStyle animates editable"},
+      {[NSBox class], @"boxType titlePosition transparent title"},
+      {[NSScrollView class], @"borderType hasVerticalScroller "
+                             @"hasHorizontalScroller autohidesScrollers "
+                             @"usesPredominantAxisScrolling verticalLineScroll "
+                             @"verticalPageScroll drawsBackground"},
+      {[NSClipView class], @"drawsBackground backgroundColor documentView"},
+      {[NSScroller class], @"enabled doubleValue"},
+      {[NSTextView class], @"editable selectable richText importsGraphics "
+                           @"usesFindPanel usesFindBar string textColor "
+                           @"backgroundColor insertionPointColor minSize "
+                           @"maxSize verticallyResizable "
+                           @"horizontallyResizable"},
+  };
+  for (size_t i = 0; i < sizeof(table) / sizeof(*table); ++i) {
+    if (![object isKindOfClass:table[i].type])
+      continue;
+    for (NSString *key in [table[i].keys componentsSeparatedByString:@" "])
+      [out appendFormat:@" %@=%@", key,
+                        describeValue([object valueForKey:key])];
+  }
+  if ([object isKindOfClass:[NSControl class]] ||
+      [object isKindOfClass:[NSMenuItem class]]) {
+    SEL action = [object action];
+    [out appendFormat:@" action=%@ target=%@",
+                      action ? NSStringFromSelector(action) : @"nil",
+                      describe([object target])];
+  }
 }
 
 // The identifiers that AppKit makes up follow the order in which it connects
@@ -70,6 +165,23 @@ static void dump(id object, int depth, NSMutableString *out) {
     [out appendFormat:@" autoenables=%d\n", menu.autoenablesItems];
     for (NSMenuItem *item in menu.itemArray)
       dump(item, depth + 1, out);
+    return;
+  }
+  if ([object isKindOfClass:[NSWindow class]]) {
+    NSWindow *window = object;
+    dumpValues(window, out);
+    [out appendString:@"\n"];
+    dump(window.contentView, depth + 1, out);
+    return;
+  }
+  if ([object isKindOfClass:[NSView class]]) {
+    NSView *view = object;
+    dumpValues(view, out);
+    [out appendString:@"\n"];
+    if ([object isKindOfClass:[NSPopUpButton class]])
+      dump([object menu], depth + 1, out);
+    for (NSView *subview in view.subviews)
+      dump(subview, depth + 1, out);
     return;
   }
   [out appendString:@"\n"];
@@ -114,6 +226,7 @@ int main(int argc, char **argv) {
     }
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    keepWindowsHidden();
     method_setImplementation(
         class_getInstanceMethod([NSObject class],
                                 @selector(setValue:forUndefinedKey:)),
