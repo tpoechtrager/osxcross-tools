@@ -57,6 +57,19 @@ bool isViewList(const document::Node &list);
 // constraints. Only looks; fillViewKeys() reads and checks the attribute.
 bool isTranslated(const document::Node &view);
 
+// The bits of an autoresizing mask in NSvFlags.
+const uint32_t FlexibleMinX = 1;
+const uint32_t WidthSizable = 2;
+const uint32_t FlexibleMaxX = 4;
+const uint32_t FlexibleMinY = 8;
+const uint32_t HeightSizable = 16;
+const uint32_t FlexibleMaxY = 32;
+
+// The bits of the element's <autoresizingMask>; 'given' says whether it has
+// one.
+uint32_t readAutoresizingMask(document::Reader &reader, nib::Builder &builder,
+                              bool &given);
+
 // The bit of a view that has no focus ring. Controls do not have it.
 uint32_t readFocusRing(document::Reader &reader);
 

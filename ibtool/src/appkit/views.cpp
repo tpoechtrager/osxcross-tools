@@ -29,13 +29,7 @@ namespace appkit {
 
 namespace {
 
-// NSvFlags.
-const uint32_t FlexibleMinX = 1;
-const uint32_t WidthSizable = 2;
-const uint32_t FlexibleMaxX = 4;
-const uint32_t FlexibleMinY = 8;
-const uint32_t HeightSizable = 16;
-const uint32_t FlexibleMaxY = 32;
+// NSvFlags, with the bits of the autoresizing mask in views.h.
 const uint32_t AutoresizesSubviews = 0x100;
 const uint32_t NoFocusRing = 0x1000;
 const uint32_t Hidden = 0x80000000;
@@ -63,22 +57,14 @@ std::string formatNumber(double value) {
 // The mask of the element; 'given' says whether the document has one.
 uint32_t readResizingMask(document::Reader &reader, nib::Builder &builder,
                           bool &given) {
-  const document::Node *node =
-      reader.child("autoresizingMask", "autoresizingMask");
-  given = node != nullptr;
+  const uint32_t mask = readAutoresizingMask(reader, builder, given);
   // Without the element, a view of Auto Layout stays at the top left. Apple's
   // ibtool writes another mask without Auto Layout.
-  if (!node) {
-    if (!builder.getPass().head.autolayout)
-      reader.refuseElement("without an autoresizing mask needs Auto Layout");
-    return FlexibleMaxX | FlexibleMinY;
-  }
-  document::Reader mask(*node, builder.getPass().problems);
-  uint32_t result = 0;
-  for (const Mask &entry : ResizingMasks)
-    if (mask.yes(entry.attribute))
-      result |= entry.mask;
-  return result;
+  if (given)
+    return mask;
+  if (!builder.getPass().head.autolayout)
+    reader.refuseElement("without an autoresizing mask needs Auto Layout");
+  return FlexibleMaxX | FlexibleMinY;
 }
 
 // Whether the archive of an object of this class can have the key.
@@ -373,6 +359,21 @@ const document::Node *getViewAbove(const document::Node &node) {
         key == "verticalScroller")))
     return parent;
   return nullptr;
+}
+
+uint32_t readAutoresizingMask(document::Reader &reader, nib::Builder &builder,
+                              bool &given) {
+  const document::Node *node =
+      reader.child("autoresizingMask", "autoresizingMask");
+  given = node != nullptr;
+  if (!node)
+    return 0;
+  document::Reader mask(*node, builder.getPass().problems);
+  uint32_t result = 0;
+  for (const Mask &entry : ResizingMasks)
+    if (mask.yes(entry.attribute))
+      result |= entry.mask;
+  return result;
 }
 
 bool readDimensions(document::Reader &size, double &width, double &height) {

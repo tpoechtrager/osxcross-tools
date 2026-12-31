@@ -266,15 +266,6 @@ resources::Object *makeSharedData(document::Reader &reader,
   return data;
 }
 
-// Whether the mask of the view has this bit.
-bool hasMask(document::Reader &reader, const char *attribute,
-             nib::Builder &builder) {
-  const document::Node *node =
-      reader.child("autoresizingMask", "autoresizingMask");
-  return node && document::Reader(*node, builder.getPass().problems)
-                     .yes(attribute);
-}
-
 // The minimum size is not in the output. Apple's ibtool raises the maximum to
 // the sizes that the views have before it places them, those of the document,
 // and to that of the scroll view. A text view that follows the width of its
@@ -298,7 +289,9 @@ void setMaximumSize(document::Reader &reader, resources::Object &object,
   }
   double least = std::max({text->width, clip->width, scroll->width});
   const double tallest = std::max(clip->height, scroll->height);
-  if (!horizontally && hasMask(reader, "widthSizable", builder))
+  bool given = false;
+  const uint32_t mask = readAutoresizingMask(reader, builder, given);
+  if (!horizontally && (mask & WidthSizable))
     least = std::max(least, text->width + scroll->width - clip->width);
   // Without Auto Layout, only a maximum that nothing raises is measured.
   if (!builder.getPass().head.autolayout && (width < least || height < tallest))
