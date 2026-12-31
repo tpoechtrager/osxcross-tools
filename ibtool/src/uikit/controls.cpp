@@ -114,6 +114,10 @@ void fillActivityIndicator(document::Reader &reader, resources::Object &object,
   object.setInteger("UIActivityIndicatorViewStyle", getOldStyle(style));
   if (!hides)
     object.setBoolean("UIHidesWhenStopped", false);
+  // It is hidden while it is stopped, whatever the document says.
+  // With hidden="YES" setViewValues() has said so.
+  if (hides && !animating && !reader.flag("hidden", false))
+    object.setBoolean("UIHidden", true);
   if (animating)
     object.setBoolean("UIAnimating", true);
   object.setObject("UIColor", nullptr);

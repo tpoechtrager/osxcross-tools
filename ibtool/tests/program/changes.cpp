@@ -594,6 +594,10 @@ bool isWithoutEffect(const xml::Element &element,
         return getValue(child, "style").find("Material") == std::string::npos;
     return false;
   }
+  // A stopped indicator that hides when it stops is hidden in any case.
+  if (element.name == "activityIndicatorView" && attribute == "hidden")
+    return getValue(element, "hidesWhenStopped") == "YES" &&
+           getValue(element, "animating") != "YES";
   // The largest number of 32 bits is no maximum.
   if (attribute == "maximumNumberOfTouches")
     return getValue(element, attribute) == "4294967295";
