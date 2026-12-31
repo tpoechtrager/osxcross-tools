@@ -50,6 +50,21 @@ bool readRequired(document::Reader &reader, const char *name,
   return true;
 }
 
+// A number of a stack view. Apple's ibtool writes what it gets; only the
+// range that was measured is accepted.
+double readMeasured(document::Reader &reader, const char *name, double missing,
+                    double lowest, double highest) {
+  const double value = reader.number(name, missing);
+  if (value < lowest || value > highest)
+    reader.refuse(name);
+  return value;
+}
+
+double readPriority(document::Reader &reader, const char *name,
+                    double missing) {
+  return readMeasured(reader, name, missing, -1000, 100000);
+}
+
 // Whether the stack view is a subview of a content view that resizes with its
 // window. In a window with another content view, Apple's ibtool changes the
 // mask of that view.
@@ -90,9 +105,10 @@ void fillStackView(document::Reader &reader, resources::Object &object,
   const document::Choice distributions[] = {
       {"fill", 0}, {"fillEqually", 1}, {nullptr, 0}};
   const int64_t filled = reader.choice("distribution", distributions, 0);
-  const double hugging = reader.number("horizontalStackHuggingPriority", 0);
+  const double hugging =
+      readPriority(reader, "horizontalStackHuggingPriority", 0);
   // Which of the two goes where was not measured for different ones.
-  if (reader.number("verticalStackHuggingPriority", 0) != hugging)
+  if (readPriority(reader, "verticalStackHuggingPriority", 0) != hugging)
     reader.refuseElement("with two different hugging priorities is not "
                          "supported");
 
@@ -113,13 +129,16 @@ void fillStackView(document::Reader &reader, resources::Object &object,
   }
   object.setNumber(
       "NSStackViewVerticalClippingResistance",
-      reader.number("verticalClippingResistancePriority", 1000));
+      readPriority(reader, "verticalClippingResistancePriority",
+                   1000));
   object.setNumber(
       "NSStackViewHorizontalClippingResistance",
-      reader.number("horizontalClippingResistancePriority", 1000));
+      readPriority(reader, "horizontalClippingResistancePriority",
+                   1000));
   object.setNumber("NSStackViewVerticalHugging", hugging);
   object.setNumber("NSStackViewHorizontalHugging", hugging);
-  object.setNumber("NSStackViewSpacing", reader.number("spacing", 8));
+  object.setNumber("NSStackViewSpacing",
+                   readMeasured(reader, "spacing", 8, -5, 1000));
   object.setInteger("NSStackViewdistribution", filled);
   for (const char *edge : {"top", "left", "right", "bottom"})
     object.setNumber(std::string("NSStackViewEdgeInsets.") + edge, 0);

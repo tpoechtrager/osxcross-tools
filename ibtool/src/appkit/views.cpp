@@ -143,7 +143,16 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   Flags flags(view.flags);
-  const uint32_t mask = readResizingMask(reader, builder);
+  uint32_t mask = readResizingMask(reader, builder);
+  // Apple's ibtool writes NSDoNotTranslateAutoresizingMask for a view that a
+  // constraint is about, also a placeholder, and for a view of its own, but
+  // not for a content view. The mask of such a view does not count.
+  const bool untranslated =
+      !reader.flag("translatesAutoresizingMaskIntoConstraints", true) &&
+      (builder.isConstrained(node) ||
+       node.getParent()->getName() == "objects");
+  if (untranslated)
+    mask = FlexibleMaxX | FlexibleMinY;
   // A scroll view sizes its content view, which keeps no mask.
   if (node.getName() != "clipView")
     flags.set(mask);
@@ -178,11 +187,7 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   reader.yes("misplaced");
   // Has no effect.
   reader.flag("fixedFrame", false);
-  // Apple's ibtool writes it for a view that a constraint is about, also a
-  // placeholder, and for a view of its own, but not for a content view.
-  if (!reader.flag("translatesAutoresizingMaskIntoConstraints", true) &&
-      (builder.isConstrained(node) ||
-       node.getParent()->getName() == "objects"))
+  if (untranslated)
     object.setBoolean("NSDoNotTranslateAutoresizingMask", true);
 
   // A scroller has a layer with and without "wantsLayer".

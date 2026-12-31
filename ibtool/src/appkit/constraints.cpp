@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <string>
 #include <tuple>
 
@@ -101,6 +102,10 @@ bool isPair(shared::Attribute first, shared::Attribute second) {
          (first == BASELINE && second == FIRST_BASELINE);
 }
 
+bool isBaseline(shared::Attribute attribute) {
+  return attribute == shared::BASELINE || attribute == shared::FIRST_BASELINE;
+}
+
 // An edge of a view, the only ones with a measured symbolic constant.
 bool isEdgePair(shared::Attribute first, shared::Attribute second) {
   using namespace shared;
@@ -110,18 +115,6 @@ bool isEdgePair(shared::Attribute first, shared::Attribute second) {
          (first == TOP && (second == TOP || second == BOTTOM)) ||
          (first == BOTTOM && second == BOTTOM);
 }
-
-// A constraint of the document.
-struct Entry {
-  const document::Node *node;
-  const document::Node *first, *second;
-  // The subview that the constraint belongs to, null for the view itself.
-  const document::Node *group;
-  shared::Constraint constraint;
-  bool placeholder, symbolic;
-  // In the group.
-  std::tuple<int, int, int, int, int> order;
-};
 
 // The views from 'view' down to 'item', without 'view'; false if 'item' is not
 // inside of 'view' through the subviews of views and custom views.
@@ -322,34 +315,60 @@ bool isOwner(const document::Node &view, const std::vector<Entry> &entries) {
   return true;
 }
 
-void makeViewConstraints(const document::Node &view,
-                         const document::Node &list, nib::Builder &builder,
-                         ViewConstraints &constraints) {
+// Reads the <constraints> list of 'view' into 'result' and tells the builder
+// what its constraints are about. 'placeholders' gets the items of those.
+void readList(const document::Node &view, const document::Node &list,
+              nib::Builder &builder, Constraints &result,
+              std::set<const document::Node *> &placeholders) {
   document::Problems &problems = builder.getPass().problems;
   document::Reader reader(list, problems);
   std::vector<Entry> entries;
   for (const document::Node *node : list.getChildren()) {
-    if (node->getName() != "constraint" ||
-        !document::Reader(*node, problems).requireID())
+    if (node->getName() != "constraint") {
+      problems.add(*node,
+                   document::describe(*node) + " is not supported here.");
       continue;
+    }
     Entry entry = Entry();
-    if (!readEntry(*node, view, builder, entry))
+    if (!document::Reader(*node, problems).requireID() ||
+        !readEntry(*node, view, builder, entry))
       continue;
-    // A placeholder has no object.
-    if (entry.placeholder)
-      builder.leaveOut(*node);
-    else
-      entries.push_back(entry);
+    const bool aligned[] = {isBaseline(entry.constraint.firstAttribute),
+                            isBaseline(entry.constraint.secondAttribute)};
+    const document::Node *items[] = {entry.first, entry.second};
+    for (size_t i = 0; i < 2; ++i) {
+      if (!items[i])
+        continue;
+      builder.setConstrained(*items[i]);
+      if (aligned[i])
+        builder.setAligned(*items[i]);
+      if (entry.placeholder) {
+        placeholders.insert(items[i]);
+      } else {
+        builder.setBound(*items[i]);
+      }
+    }
+    entries.push_back(entry);
   }
-  resources::Object *owner = builder.findObject(view);
-  if (entries.empty() || !owner)
+  if (entries.empty())
     return;
-
   if (!isOwner(view, entries)) {
     problems.add(list, "The constraints of " + document::describe(view) +
                            " are not supported.");
     return;
   }
+
+  // A placeholder has no object.
+  for (const Entry &entry : entries)
+    if (entry.placeholder)
+      builder.leaveOut(*entry.node);
+  entries.erase(std::remove_if(entries.begin(), entries.end(),
+                               [](const Entry &e) { return e.placeholder; }),
+                entries.end());
+  if (entries.empty())
+    return;
+  builder.setLaidOut(view);
+
   const nib::Frames &frames = builder.getPass().frames;
   for (size_t i = 0; i < entries.size(); ++i)
     for (size_t j = 0; j < i; ++j)
@@ -362,68 +381,79 @@ void makeViewConstraints(const document::Node &view,
             [&](const Entry &a, const Entry &b) {
               return compare(a, b, view, frames) < 0;
             });
+  result.views[view.getIndex()] = ViewList{&view, entries};
+}
 
-  resources::Graph &graph = builder.getGraph();
-  resources::Object *array = graph.list("NSArray");
-  owner->setObject("NSViewConstraints", array);
-  for (Entry &entry : entries) {
-    entry.constraint.first = builder.getObject(*entry.first);
-    entry.constraint.second =
-        entry.second ? builder.getObject(*entry.second) : nullptr;
-    if (entry.symbolic)
-      entry.constraint.symbol = graph.text("NSString", "NSSpace");
-    resources::Object *object = builder.compile(*entry.node);
-    if (!object || !entry.constraint.first ||
-        (entry.second && !entry.constraint.second)) {
-      problems.add(*entry.node, "A constraint with this item is not "
-                                "supported.");
-      continue;
+void readLists(const document::Node &node, nib::Builder &builder,
+               Constraints &result,
+               std::set<const document::Node *> &placeholders) {
+  if (!builder.contains(node))
+    return;
+  document::Problems &problems = builder.getPass().problems;
+  const nib::Element *element =
+      nib::findElement(Elements, ElementCount, node.getName());
+  size_t lists = 0;
+  for (const document::Node *child : node.getChildren()) {
+    if (child->getName() == "constraints") {
+      // Constraints of a document without Auto Layout are not measured.
+      if (!builder.getPass().head.autolayout)
+        problems.add(*child,
+                     "Constraints without Auto Layout are not supported.");
+      else if (!element || !(element->roles & nib::IsView) || lists++)
+        problems.add(*child, "<constraints> is not supported here.");
+      else
+        readList(node, *child, builder, result, placeholders);
     }
-    shared::setConstraint(*object, entry.constraint, true);
-    array->append(object);
-    builder.setParent(*entry.node, owner);
-    constraints[view.getIndex()].push_back(entry.node);
+    readLists(*child, builder, result, placeholders);
   }
 }
 
 } // unnamed namespace
 
-void findConstrainedViews(const document::Node &node, nib::Builder &builder) {
-  if (node.getName() == "constraint" && node.getParent() &&
-      node.getParent()->getName() == "constraints") {
-    // Placeholders count too.
-    document::Reader reader(node, builder.getPass().problems);
-    const document::Node *view = node.getParent()->getParent();
-    const document::Node *first =
-        reader.has("firstItem") ? reader.reference("firstItem") : view;
-    const document::Node *second = reader.reference("secondItem");
-    const auto note = [&](const document::Node *item, const char *attribute) {
-      if (!item)
-        return;
-      builder.setConstrained(*item);
-      const std::string name = reader.text(attribute, "");
-      if (name == "baseline" || name == "firstBaseline")
-        builder.setAligned(*item);
-    };
-    note(first, "firstAttribute");
-    note(second, "secondAttribute");
+void readConstraints(const std::vector<const document::Node *> &roots,
+                     nib::Builder &builder, Constraints &constraints) {
+  std::set<const document::Node *> placeholders;
+  for (const document::Node *root : roots)
+    readLists(*root, builder, constraints, placeholders);
+  // Apple's ibtool lays out such a view, but there is nothing that says how.
+  for (const document::Node *item : placeholders) {
+    document::Reader reader(*item, builder.getPass().problems);
+    if (!builder.isBound(*item) &&
+        !reader.flag("translatesAutoresizingMaskIntoConstraints", true))
+      reader.refuseElement("with placeholder constraints only is not "
+                           "supported");
   }
-  for (const document::Node *child : node.getChildren())
-    findConstrainedViews(*child, builder);
 }
 
-void makeConstraints(const document::Node &node, nib::Builder &builder,
-                     ViewConstraints &constraints) {
-  for (const document::Node *child : node.getChildren()) {
-    if (child->getName() == "constraints" && builder.findObject(node)) {
-      // Constraints of a document without Auto Layout are not measured.
-      if (!builder.getPass().head.autolayout)
-        builder.getPass().problems.add(
-            *child, "Constraints without Auto Layout are not supported.");
-      else
-        makeViewConstraints(node, *child, builder, constraints);
+void makeConstraints(const Constraints &constraints, nib::Builder &builder,
+                     ViewConstraints &archived) {
+  document::Problems &problems = builder.getPass().problems;
+  resources::Graph &graph = builder.getGraph();
+  for (const auto &view : constraints.views) {
+    resources::Object *owner = builder.findObject(*view.second.view);
+    if (!owner)
+      continue;
+    resources::Object *array = graph.list("NSArray");
+    owner->setObject("NSViewConstraints", array);
+    for (const Entry &entry : view.second.entries) {
+      shared::Constraint constraint = entry.constraint;
+      constraint.first = builder.getObject(*entry.first);
+      constraint.second =
+          entry.second ? builder.getObject(*entry.second) : nullptr;
+      if (entry.symbolic)
+        constraint.symbol = graph.text("NSString", "NSSpace");
+      resources::Object *object = builder.compile(*entry.node);
+      if (!object || !constraint.first ||
+          (entry.second && !constraint.second)) {
+        problems.add(*entry.node, "A constraint with this item is not "
+                                  "supported.");
+        continue;
+      }
+      shared::setConstraint(*object, constraint, true);
+      array->append(object);
+      builder.setParent(*entry.node, owner);
+      archived[view.first].push_back(entry.node);
     }
-    makeConstraints(*child, builder, constraints);
   }
 }
 

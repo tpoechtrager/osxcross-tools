@@ -50,7 +50,12 @@ void fillProgressIndicator(document::Reader &reader, resources::Object &object,
   if (!reader.flag("displayedWhenStopped", true))
     flags |= HiddenWhenStopped;
   object.setInteger("NSpiFlags", flags);
-  if (const double maximum = reader.number("maxValue", 0))
+  // Written as it is, also below the minimum of 0; what was not measured is
+  // refused.
+  const double maximum = reader.number("maxValue", 0);
+  if (maximum < -100 || maximum > 100000)
+    reader.refuse("maxValue");
+  if (maximum)
     object.setNumber("NSMaxValue", maximum);
   else
     reader.refuseElement("with maxValue of 0 is not supported");

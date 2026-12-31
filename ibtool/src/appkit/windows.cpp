@@ -28,16 +28,24 @@ namespace appkit {
 
 namespace {
 
-// Whether the view has a constraint of its own that is not a placeholder.
-bool hasConstraints(const document::Node &view, nib::Builder &builder) {
-  for (const document::Node *list : view.getChildren())
-    if (list->getName() == "constraints")
-      for (const document::Node *node : list->getChildren()) {
-        document::Reader reader(*node, builder.getPass().problems);
-        if (!reader.flag("placeholder", false))
-          return true;
-      }
-  return false;
+// Whether constraints give the content view and everything directly in it
+// their frames. A window then may have another size than the view: with views
+// that follow their autoresizing masks, Apple's ibtool lays them out and rounds
+// what AppKit would not.
+bool isLaidOut(const document::Node &view, nib::Builder &builder) {
+  if (!builder.isLaidOut(view))
+    return false;
+  for (const document::Node *list : view.getChildren()) {
+    if (list->getName() != "subviews")
+      continue;
+    for (const document::Node *child : list->getChildren()) {
+      document::Reader reader(*child, builder.getPass().problems);
+      if (!builder.isBound(*child) ||
+          reader.flag("translatesAutoresizingMaskIntoConstraints", true))
+        return false;
+    }
+  }
+  return true;
 }
 
 // NSWTFlags.
@@ -265,13 +273,12 @@ void fillWindow(document::Reader &reader, resources::Object &object,
   } else {
     builder.setParent(*view, &object);
     object.setObject("NSWindowView", builder.compile(*view));
-    // Apple's ibtool lays out a view of another size. With constraints in
-    // the view, the window gives it its size when the NIB is loaded, and the
+    // Apple's ibtool lays out a view of another size. With constraints for
+    // all of it, the window gives it its size when the NIB is loaded, and the
     // frame of the document is kept.
     const nib::Rect *frame = builder.getPass().frames.find(*view);
     const nib::Rect given = readRect(reader, "contentRect", builder);
-    const bool laidOut = builder.getPass().head.autolayout &&
-                         hasConstraints(*view, builder);
+    const bool laidOut = isLaidOut(*view, builder);
     if (frame && (frame->x || frame->y ||
                   (!laidOut && (frame->width != given.width ||
                                 frame->height != given.height))))

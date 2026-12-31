@@ -201,13 +201,12 @@ bool compile(const document::Document &document, const target::Target &target,
                           Elements,     ElementCount,
                           problems,     frames};
   nib::Builder builder(pass, contents.part);
-  for (const document::Node *root : contents.part.roots)
-    findConstrainedViews(*root, builder);
+  Constraints constraints;
+  readConstraints(contents.part.roots, builder, constraints);
   for (const document::Node *root : contents.part.roots)
     builder.compile(*root);
-  ViewConstraints constraints;
-  for (const document::Node *root : contents.part.roots)
-    makeConstraints(*root, builder, constraints);
+  ViewConstraints archived;
+  makeConstraints(constraints, builder, archived);
 
   ObjectData data;
   data.visibleWindows = builder.getVisibleWindows();
@@ -215,7 +214,7 @@ bool compile(const document::Document &document, const target::Target &target,
   if (head.storyboard)
     collectScene(contents, builder, data);
   else
-    addXibTree(document.getRoot(), constraints, builder, data);
+    addXibTree(document.getRoot(), archived, builder, data);
   if (!problems.empty() || !data.owner)
     return false;
 

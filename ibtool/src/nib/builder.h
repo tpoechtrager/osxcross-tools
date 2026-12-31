@@ -159,6 +159,18 @@ public:
   bool isConstrained(const document::Node &view) const {
     return constrained.count(view.getIndex()) != 0;
   }
+  // The views that a constraint which is no placeholder is about.
+  void setBound(const document::Node &view) { bound.insert(view.getIndex()); }
+  bool isBound(const document::Node &view) const {
+    return bound.count(view.getIndex()) != 0;
+  }
+  // The views with constraints of their own that are no placeholders.
+  void setLaidOut(const document::Node &view) {
+    laidOut.insert(view.getIndex());
+  }
+  bool isLaidOut(const document::Node &view) const {
+    return laidOut.count(view.getIndex()) != 0;
+  }
   // The views whose baseline a constraint is about.
   void setAligned(const document::Node &view) {
     aligned.insert(view.getIndex());
@@ -193,7 +205,7 @@ private:
   std::map<size_t, std::unique_ptr<Note>> notes;
   std::vector<resources::Object *> visibleWindows;
   std::map<size_t, std::vector<resources::Object *>> constraints;
-  std::set<size_t> constrained, aligned;
+  std::set<size_t> constrained, aligned, bound, laidOut;
 };
 
 } // namespace nib
