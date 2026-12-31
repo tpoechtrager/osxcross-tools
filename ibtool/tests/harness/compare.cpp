@@ -251,6 +251,14 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
     return;
   }
 
+  // Apple's color profiles are not ours to write.
+  Tree profiles;
+  bool icc = false;
+  if (loadTree(ours, profiles, error) && !removeColorProfiles(profiles)) {
+    icc = removeColorProfiles(a);
+    removeColorProfiles(x);
+  }
+
   const bool strict = compareArchives(a, b, "").empty();
   // The reason why no tolerance of the order applies.
   std::string problem;
@@ -283,6 +291,8 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
   }
   const std::vector<std::string> differences =
       compareArchives(x, y, name + ": ");
+  if (differences.empty() && icc)
+    ++comparison.tolerated["icc"];
   if (differences.empty() && !strict) {
     if (sorting.permuted)
       ++comparison.tolerated["order"];
@@ -408,6 +418,7 @@ bool writeProduct(const std::string &path, const std::string &name,
     // Before anything is sorted, which would hide wrong numbers.
     if (!loadTree(data, tree, error) || !checkRebuild(tree, path, error))
       return false;
+    removeColorProfiles(tree);
     sortConnections(tree, storyboard, sorting);
     if (!sorting.distinct || !sorting.keysFollow)
       return false;

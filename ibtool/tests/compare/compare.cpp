@@ -792,3 +792,54 @@ TEST("a list of pairs that cannot be used is refused") {
   REQUIRE(harness::readList(path, rows, error));
   CHECK_EQ(rows.size(), 1u);
 }
+
+namespace {
+
+// A NIB with a gray color space, with a profile of these bytes or none ("").
+void makeColorSpace(const std::string &path, const std::string &profile,
+                    int64_t model) {
+  resources::ClassRules rules;
+  std::string error;
+  REQUIRE(rules.parse(nib::AppKitClassRules, nib::AppKitClassRuleCount,
+                      error));
+  resources::Graph graph(rules, 100);
+  resources::Object *space = graph.make("NSColorSpace", "NSColorSpace");
+  space->setInteger("NSID", 9);
+  space->setInteger("NSModel", model);
+  if (!profile.empty())
+    space->setObject("NSICC",
+                     graph.data("NSData", util::Bytes(profile.begin(),
+                                                      profile.end())));
+  resources::Object *root = graph.make("NSObject", "NSObject");
+  root->setObject("IB.objectdata", space);
+  util::Bytes bytes;
+  REQUIRE(resources::encodeNib(graph, *root, resources::NIB_APPKIT, bytes,
+                               error));
+  REQUIRE(ut::writeFile(path, util::toString(bytes)));
+}
+
+} // unnamed namespace
+
+TEST("a color space of ours may lack the profile of the reference") {
+  const std::string a = ut::tmpDir() + "/a.nib", b = ut::tmpDir() + "/b.nib";
+  makeColorSpace(a, "profile", 0);
+  makeColorSpace(b, "", 0);
+  harness::Comparison comparison = compare(a, b);
+  CHECK(comparison.same());
+  CHECK(comparison.tolerated["icc"] == 1);
+
+  // Not the other way round, and not with another profile of ours.
+  CHECK(!compare(b, a).same());
+  makeColorSpace(b, "another", 0);
+  CHECK(!compare(a, b).same());
+
+  // Everything else still counts.
+  makeColorSpace(b, "", 1);
+  CHECK(!compare(a, b).same());
+
+  std::string text, without;
+  REQUIRE(harness::writeProductsText(a, text));
+  makeColorSpace(b, "", 0);
+  REQUIRE(harness::writeProductsText(b, without));
+  CHECK(text.substr(text.find('\n')) == without.substr(without.find('\n')));
+}

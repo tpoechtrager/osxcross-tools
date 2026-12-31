@@ -61,6 +61,10 @@ struct Sorting {
 // those of accessibility. NSOidsKeys follows the permutation of a list.
 void sortConnections(Tree &tree, bool storyboard, Sorting &sorting);
 
+// Removes the color profiles ("NSICC" of NSColorSpace) with their data. True
+// if there was one.
+bool removeColorProfiles(Tree &tree);
+
 // Whether the objects have the numbers that the encoder gives them.
 bool isNumbered(const Tree &tree);
 

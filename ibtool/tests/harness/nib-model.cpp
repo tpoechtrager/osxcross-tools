@@ -634,6 +634,91 @@ void sortConnections(Tree &tree, bool storyboard, Sorting &sorting) {
     sort(follow(archive, 0, "UINibConnectionsKey"), false);
 }
 
+// Drops the classes and keys that no object uses any more.
+void dropUnused(NibArchive &archive) {
+  std::vector<bool> classes(archive.classes.size()), keys(archive.keys.size());
+  for (const NibArchive::Object &object : archive.objects) {
+    classes[object.classIndex] = true;
+    for (const NibArchive::Value &value : object.values)
+      keys[value.key] = true;
+  }
+  for (size_t i = 0; i < classes.size(); ++i)
+    if (classes[i])
+      for (const uint32_t fallback : archive.classes[i].fallbacks)
+        classes[fallback] = true;
+
+  std::vector<uint32_t> classAt(classes.size()), keyAt(keys.size());
+  std::vector<NibArchive::Class> usedClasses;
+  std::vector<std::string> usedKeys;
+  for (size_t i = 0; i < classes.size(); ++i) {
+    classAt[i] = static_cast<uint32_t>(usedClasses.size());
+    if (classes[i])
+      usedClasses.push_back(archive.classes[i]);
+  }
+  for (size_t i = 0; i < keys.size(); ++i) {
+    keyAt[i] = static_cast<uint32_t>(usedKeys.size());
+    if (keys[i])
+      usedKeys.push_back(archive.keys[i]);
+  }
+  for (NibArchive::Class &entry : usedClasses)
+    for (uint32_t &fallback : entry.fallbacks)
+      fallback = classAt[fallback];
+  for (NibArchive::Object &object : archive.objects) {
+    object.classIndex = classAt[object.classIndex];
+    for (NibArchive::Value &value : object.values)
+      value.key = keyAt[value.key];
+  }
+  archive.classes.swap(usedClasses);
+  archive.keys.swap(usedKeys);
+}
+
+bool removeColorProfiles(Tree &tree) {
+  bool removed = false;
+  for (auto &entry : tree.embedded)
+    removed = removeColorProfiles(*entry.second) || removed;
+
+  NibArchive &archive = tree.archive;
+  std::vector<bool> profile(archive.objects.size());
+  bool found = false;
+  for (size_t i = 0; i < archive.objects.size(); ++i) {
+    if (getClass(archive, i) != "NSColorSpace")
+      continue;
+    std::vector<NibArchive::Value> &values = archive.objects[i].values;
+    for (size_t at = 0; at < values.size(); ++at) {
+      if (archive.keys[values[at].key] != "NSICC" ||
+          values[at].type != NibArchive::OBJECT)
+        continue;
+      profile[values[at].integer] = found = true;
+      values.erase(values.begin() + at);
+      break;
+    }
+  }
+  if (!found)
+    return removed;
+
+  // Data that something else refers to stays.
+  const std::vector<size_t> references = countReferences(archive);
+  std::vector<size_t> at(archive.objects.size());
+  std::vector<NibArchive::Object> objects;
+  for (size_t i = 0; i < archive.objects.size(); ++i) {
+    at[i] = objects.size();
+    if (!profile[i] || references[i])
+      objects.push_back(archive.objects[i]);
+  }
+  for (NibArchive::Object &object : objects)
+    for (NibArchive::Value &value : object.values)
+      if (value.type == NibArchive::OBJECT)
+        value.integer = static_cast<int64_t>(at[value.integer]);
+  archive.objects.swap(objects);
+  dropUnused(archive);
+
+  std::map<size_t, std::shared_ptr<Tree>> embedded;
+  for (const auto &entry : tree.embedded)
+    embedded[at[entry.first]] = entry.second;
+  tree.embedded.swap(embedded);
+  return true;
+}
+
 bool isNumbered(const Tree &tree) {
   for (const auto &entry : tree.embedded)
     if (!isNumbered(*entry.second))
