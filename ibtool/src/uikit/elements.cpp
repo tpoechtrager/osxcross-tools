@@ -14,6 +14,7 @@
 #include "uikit/elements.h"
 
 #include "uikit/controllers.h"
+#include "uikit/gestures.h"
 #include "uikit/guides.h"
 #include "uikit/image-views.h"
 #include "uikit/proxies.h"
@@ -29,6 +30,8 @@ const nib::Element Elements[] = {
      "subviews"},
     {"imageView", "UIImageView", makeViewObject, fillImageView,
      nib::AsObject | nib::AsSubview | nib::IsView, nullptr, nullptr},
+    {"tapGestureRecognizer", "UITapGestureRecognizer", makeViewObject,
+     fillTapRecognizer, nib::AsObject, nullptr, nullptr},
     {"viewLayoutGuide", "UILayoutGuide", nib::makePlain, fillSafeAreaGuide, 0,
      "view/safeArea", nullptr},
     {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr, 0,

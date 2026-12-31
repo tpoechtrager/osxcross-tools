@@ -1,0 +1,105 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 11
+  UINibConnectionsKey object 12
+  UINibVisibleWindowsKey object 25
+  UINibAccessibilityConfigurationsKey object 25
+  UINibTraitStorageListsKey object 25
+  UINibKeyValuePairsKey object 25
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 7
+7 UITapRecognizer
+8 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+9 UITapGestureRecognizer
+  UIGestureRecognizer.disabled true
+  UIGestureRecognizer.cancelsTouchesInView false
+  UIGestureRecognizer.delaysTouchesBegan true
+  UIGestureRecognizer.delaysTouchesEnded false
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 10
+10 UITapRecognizer
+  UITapRecognizer.numberOfTapsRequired int8 2
+  UITapRecognizer.numberOfTouchesRequired int8 3
+11 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+12 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 23
+13 UIRuntimeOutletCollectionConnection
+  UILabel object 14
+  UISource object 8
+  UIDestination object 15
+  runtimeCollectionClassName object 16
+  addsContentToExistingCollection true
+14 NSString
+  NS.bytes data "gestureRecognizers"
+15 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 9
+16 NSString
+  NS.bytes data "NSArray"
+17 UIRuntimeOutletConnection
+  UILabel object 18
+  UISource object 6
+  UIDestination object 2
+18 NSString
+  NS.bytes data "delegate"
+19 UIRuntimeOutletConnection
+  UILabel object 20
+  UISource object 8
+  UIDestination object 6
+20 NSString
+  NS.bytes data "tap"
+21 UIRuntimeEventConnection
+  UILabel object 22
+  UISource object 6
+  UIDestination object 2
+22 NSString
+  NS.bytes data "tap:"
+23 UIRuntimeEventConnection
+  UILabel object 24
+  UISource object 9
+  UIDestination object 8
+24 NSString
+  NS.bytes data "two:"
+25 NSArray
+  NSInlinedValue true

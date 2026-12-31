@@ -86,6 +86,8 @@ const std::vector<TestDocument> TestDocuments = {
      "ios/runtime-attributes-xib", false, true},
     {"ios/accessibility.xib",
      "ios/accessibility-xib", false, true},
+    {"ios/gestures.xib",
+     "ios/gestures-xib", false, true},
     {"ios/views.xib",
      "ios/views-xib", false, true},
     {"ios/connections.xib",

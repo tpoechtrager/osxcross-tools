@@ -66,6 +66,7 @@ LIB_SRCS = \
   uikit/constraints.cpp \
   uikit/controllers.cpp \
   uikit/elements.cpp \
+  uikit/gestures.cpp \
   uikit/guides.cpp \
   uikit/image-views.cpp \
   uikit/layout.cpp \
