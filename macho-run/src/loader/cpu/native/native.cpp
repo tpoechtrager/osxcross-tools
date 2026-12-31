@@ -44,7 +44,7 @@
 #include "../../../macho-runtime/include/mrun-interface.h"
 #include "cpu/cpu.h"
 #include "cpu/host-features.h"
-#include "macho/macho.h"
+#include "support/directories.h"
 #include "support/interface.h"
 #include "support/own-descriptors.h"
 #include "support/process-times.h"

@@ -13,6 +13,7 @@
 
 #include "core/runtime-choice.h"
 #include "macho/macho.h"
+#include "support/directories.h"
 #include <sys/stat.h>
 
 std::string runtimePlatform(const std::string &dir) {

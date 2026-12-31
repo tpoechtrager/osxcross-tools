@@ -178,9 +178,6 @@ bool forMacOrSimulator(const Bytes &d);
 // may execute but not read.
 void useOpenedProgram(const std::string &path, int fd);
 
-extern std::string machoRunDir; // the macho-run directory
-extern std::string runtimeDir;  // its build/macho-runtime/
-
 // Map a static image and return its entry point. BITS is 32 or 64.
 uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
                    int bits);

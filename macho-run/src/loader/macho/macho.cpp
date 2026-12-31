@@ -13,13 +13,11 @@
 
 #include <fcntl.h>
 #include "macho/macho.h"
+#include "support/directories.h"
 #include "support/own-descriptors.h"
 #include <cstdio>
 #include <set>
 #include <sys/stat.h>
-
-std::string machoRunDir;
-std::string runtimeDir;
 
 static std::string lcName(uint32_t cmd) {
   static const std::unordered_map<uint32_t, const char *> Names = {

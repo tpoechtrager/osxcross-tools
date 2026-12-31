@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "support/directories.h"
 #include "support/own-descriptors.h"
 #include "support/path.h"
 #include "support/terminal-settings.h"

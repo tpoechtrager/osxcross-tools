@@ -17,6 +17,7 @@
 #include "core/runtime-choice.h"
 #include "cpu/host-features.h"
 #include "support/color.h"
+#include "support/directories.h"
 #include "support/interface.h"
 #include "support/path.h"
 #include "syscalls/system-version.h"
