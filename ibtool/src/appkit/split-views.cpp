@@ -23,8 +23,8 @@ namespace appkit {
 
 namespace {
 
-// The priority that is not written, and the highest one. Apple's ibtool
-// crashes on higher ones and on ones that are not above 0.
+// The priority that is not written, and the highest one, as floats. Apple's
+// ibtool crashes on higher ones and on ones that are not above 0.
 const float UsualPriority = 250;
 const float HighestPriority = 1000;
 
@@ -94,14 +94,23 @@ void addPriorities(document::Reader &reader, resources::Object &object,
   resources::Object *priorities = nullptr;
   for (size_t i = 0; i < values.size(); ++i) {
     document::Reader value(*values[i], builder.getPass().problems);
-    const float priority =
-        static_cast<float>(value.number("value", UsualPriority));
-    if (values[i]->getName() != "real" || !(priority > 0) ||
-        priority > HighestPriority) {
+    // Without a value, Apple's ibtool fails.
+    const bool real = values[i]->getName() == "real" && value.has("value");
+    const double given = value.number("value", UsualPriority);
+    // The double first: the conversion of one out of the range of a float is
+    // not defined.
+    float priority = 0;
+    if (given > 0 && given < HighestPriority + 1)
+      priority = static_cast<float>(given);
+    if (!real || !(priority > 0) || priority > HighestPriority) {
       value.refuseElement("is not supported here");
       continue;
     }
-    if (priority == UsualPriority)
+    // From macOS 15.0 on, Apple's ibtool leaves out only exactly the usual
+    // one, not one that becomes it as a float.
+    if (builder.getPass().target.deployment >= target::Version(15, 0)
+            ? given == UsualPriority
+            : priority == UsualPriority)
       continue;
     if (!priorities)
       priorities = graph.dictionary("NSMutableDictionary");
