@@ -157,3 +157,23 @@ TEST("a safe area and a view at one place are ordered by their ids") {
     CHECK_EQ(order[1], "9");
   }
 }
+
+TEST("sizes of labels that a float does not take") {
+  for (const char *attributes :
+       {"preferredMaxLayoutWidth=\"1e100\"",
+        "adjustsFontSizeToFit=\"YES\" "
+        "minimumScaleFactor=\"1e100\"",
+        "adjustsFontSizeToFit=\"YES\" minimumFontSize=\"1e100\""})
+    checkRefused(makeXib(Proxies + std::string("<label id=\"l\" ") +
+                         attributes + ">" + makeRect("0", "0", "10", "10") +
+                         "</label>"),
+                 "is not supported");
+  // The factor that comes out of a small font.
+  checkRefused(makeXib(Proxies + std::string("<label id=\"l\" "
+                                             "adjustsFontSizeToFit=\"YES\" "
+                                             "minimumFontSize=\"10\">") +
+                       makeRect("0", "0", "10", "10") +
+                       "<fontDescription key=\"fontDescription\" "
+                       "type=\"system\" pointSize=\"1e-100\"/></label>"),
+               "\"minimumFontSize\"");
+}

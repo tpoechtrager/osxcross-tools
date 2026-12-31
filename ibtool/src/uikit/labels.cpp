@@ -14,6 +14,7 @@
 #include "uikit/labels.h"
 
 #include <cmath>
+#include <limits>
 
 #include "nib/localized-text.h"
 #include "uikit/colors.h"
@@ -49,6 +50,12 @@ void setText(document::Reader &reader, resources::Object &label,
                                          reader.string("text", "")));
 }
 
+// Whether a float takes the value: the graph cannot see that one was too large
+// for the conversion.
+bool fitsFloat(double value) {
+  return std::fabs(value) <= std::numeric_limits<float>::max();
+}
+
 // The smallest size or factor to which the text shrinks. Each gives the
 // other with the size of the font.
 void setMinimum(document::Reader &reader, resources::Object &label,
@@ -60,7 +67,8 @@ void setMinimum(document::Reader &reader, resources::Object &label,
   const char *attribute = hasFactor ? "minimumScaleFactor" : "minimumFontSize";
   const double value = reader.number(attribute, 0);
   // The size that a text style counts with is not that of its font.
-  if (!shrinks || (hasFactor && hasSize) || fontSize == 0 || !(value > 0)) {
+  if (!shrinks || (hasFactor && hasSize) || fontSize == 0 || !(value > 0) ||
+      !fitsFloat(value)) {
     reader.refuse(attribute);
     return;
   }
@@ -74,6 +82,10 @@ void setMinimum(document::Reader &reader, resources::Object &label,
     size = std::floor(quarters + 0.5) / 4;
   } else {
     factor = value / fontSize;
+  }
+  if (!fitsFloat(size) || !fitsFloat(factor)) {
+    reader.refuse(attribute);
+    return;
   }
   label.setNumber("UIMinimumFontSize", static_cast<float>(size));
   label.setNumber("UIMinimumScaleFactor", static_cast<float>(factor));
@@ -166,9 +178,10 @@ void fillLabel(document::Reader &reader, resources::Object &object,
     object.setBoolean("UIAdjustsLetterSpacingToFit", true);
   if (reader.has("preferredMaxLayoutWidth")) {
     const double width = reader.number("preferredMaxLayoutWidth", 0);
-    if (!(width > 0))
+    if (!(width > 0) || !fitsFloat(width))
       reader.refuse("preferredMaxLayoutWidth");
-    object.setNumber("UIPreferredMaxLayoutWidth", static_cast<float>(width));
+    else
+      object.setNumber("UIPreferredMaxLayoutWidth", static_cast<float>(width));
   }
   setOwnConstraints(node, object, builder);
 }
