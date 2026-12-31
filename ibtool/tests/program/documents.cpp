@@ -90,6 +90,7 @@ const std::vector<TestDocument> TestDocuments = {
      "ios/gestures-xib", false, true},
     {"ios/labels.xib",
      "ios/labels-xib", false, true},
+    {"ios/view-attributes.xib", "ios/view-attributes-xib", false, true},
     {"ios/stack-views.xib",
      "ios/stack-views-xib", false, true},
     {"ios/views.xib",

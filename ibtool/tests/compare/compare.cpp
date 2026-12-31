@@ -312,7 +312,7 @@ const struct {
 } Forms[] = {
     {"class",
      [](NibArchive &a) {
-       a.classes[a.objects[find(a, "UIView")].classIndex].name = "UILabel";
+       a.classes[a.objects[find(a, "UIView")].classIndex].name = "UIFont";
      }},
     {"fallback",
      [](NibArchive &a) {

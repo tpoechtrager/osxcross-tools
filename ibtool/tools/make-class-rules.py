@@ -81,6 +81,17 @@ VIEW_KEYS = """UIBounds:D UICenter:D UISubviews:r UIBackgroundColor:r
     UIViewLargeContentStoredProperties:r"""
 MEASURED = {
     ("uikit", "UIImageView"): VIEW_KEYS + " UIImage:r",
+    ("uikit", "UILabel"): VIEW_KEYS + """ UIText:r
+        UIAdjustsFontForContentSizeCategory:b UIFont:r UITextColor:r
+        UIHighlightedColor:r UIShadowOffset:D UINumberOfLines:i
+        UIBaselineAdjustment:i UIAdjustsFontSizeToFit:b UIMinimumFontSize:f
+        UILineBreakMode:i UITextAlignment:i UIMinimumScaleFactor:f
+        UIAdjustsLetterSpacingToFit:b UIPreferredMaxLayoutWidth:f
+        UIDisableUpdateTextColorOnTraitCollectionChange:b""",
+    ("uikit", "UIStackView"): VIEW_KEYS + """ UIStackViewArrangedSubviews:r
+        UIStackViewAxis:i UIStackViewDistribution:i UIStackViewAlignment:i
+        UIStackViewSpacing:d UIStackViewBaselineRelative:b
+        UIStackViewLayoutMarginsRelative:b""",
     ("uikit", "UIView"): VIEW_KEYS,
     ("uikit", "UIRuntimeAccessibilityConfiguration"):
         "UIAccessibileObject:r UIAccessibilityHint:r "
