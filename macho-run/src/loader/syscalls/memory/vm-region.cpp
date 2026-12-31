@@ -80,9 +80,6 @@ uint64_t AddressSpace::darwinMax() {
   return a.x86 ? DarwinMaxX86 : deviceLayout ? DeviceVmMax : DarwinMaxArm64;
 }
 
-// The end of the address space that the program can map: 4 GB for 32-bit
-// programs; for 64-bit ones the smallest of the limits of the host, the CPU
-// runner and Darwin.
 uint64_t AddressSpace::addressLimit() {
   return machine.arch().wide
              ? std::min(
@@ -146,16 +143,12 @@ bool AddressSpace::vmRegion(uint64_t addr, uint64_t *start, uint64_t *end,
   return false;
 }
 
-// A MAP_FIXED mapping outside the areas of mmap holds A.
 bool AddressSpace::inFar(uint64_t a) const {
   auto it = farMaps.upper_bound(a);
 
   return it != farMaps.begin() && a < std::prev(it)->second;
 }
 
-// [a, e) is below the limit and holds nothing but MAP_FIXED mappings outside
-// the areas of mmap and memory of vm_allocate, which a new one replaces, and
-// what the runner can remove.
 bool AddressSpace::farFree(uint64_t a, uint64_t e) {
   uint64_t s, t, page = machine.arch().page;
   int prot;
@@ -180,7 +173,6 @@ bool AddressSpace::farFree(uint64_t a, uint64_t e) {
   return true;
 }
 
-// munmap: the MAP_FIXED mappings outside the areas of mmap in [a, e).
 void AddressSpace::releaseFar(uint64_t a, uint64_t e) {
   auto it = farMaps.upper_bound(a);
 

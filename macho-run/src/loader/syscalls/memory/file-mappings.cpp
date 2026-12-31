@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// Mappings of files: the copy that MAP_PRIVATE needs to behave as on macOS.
+// See "Mappings of files" in docs/development/loader/memory.md.
 #include "core/machine.h"
 #include "syscalls/blocking.h"
 #include "syscalls/files/descriptors.h"
@@ -22,7 +24,6 @@
 #include <unistd.h>
 #include <vector>
 
-// The program is about to cut the file ST to SIZE bytes.
 void AddressSpace::beforeCut(const struct stat &st, uint64_t size) {
   for (auto it = privateMaps.begin(); it != privateMaps.end();) {
     if (it->second.ino == st.st_ino && it->second.dev == st.st_dev &&
@@ -35,8 +36,6 @@ void AddressSpace::beforeCut(const struct stat &st, uint64_t size) {
   }
 }
 
-// The program is about to open the file ST for writing. Larger mappings follow
-// the file, see mapPrivate.
 void AddressSpace::beforeWriting(const struct stat &st) {
   for (auto it = privateMaps.begin(); it != privateMaps.end();) {
     if (it->second.ino == st.st_ino && it->second.dev == st.st_dev &&
@@ -49,8 +48,6 @@ void AddressSpace::beforeWriting(const struct stat &st) {
   }
 }
 
-// Whether the program can write to the file ST now. With many descriptors, it
-// does not look at them all.
 bool AddressSpace::mayWrite(const struct stat &st) const {
   const size_t lookMax = 100;
 
@@ -74,9 +71,6 @@ bool AddressSpace::mayWrite(const struct stat &st) const {
                      writes);
 }
 
-// pread for a copy of a file. UNLOCK: what is not in the page cache is read
-// without the lock of the loader, so that the other threads do not wait for the
-// disk.
 ssize_t AddressSpace::readForCopy(int fd, uint8_t *buf, size_t n, uint64_t off,
                                   bool unlock) {
 #if defined(__linux__) && defined(RWF_NOWAIT)
@@ -92,8 +86,6 @@ ssize_t AddressSpace::readForCopy(int fd, uint8_t *buf, size_t n, uint64_t off,
   return unlock ? unlocked(machine, call) : call();
 }
 
-// mmap(MAP_PRIVATE) of the file FD (ST) with FILEBYTES bytes from OFF on.
-// RESERVED: no other thread gets the range.
 bool AddressSpace::mapPrivate(uint64_t addr, uint64_t size, int prot, int fd,
                               uint64_t off, uint64_t filebytes,
                               const struct stat &st, bool reserved) {

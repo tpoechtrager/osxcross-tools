@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The system calls on memory, one method each (memory-calls.h).
 #include "core/machine.h"
 #include "guest/call-numbers.h"
 #include "guest/darwin-errors.h"
@@ -47,6 +48,7 @@ int64_t MemoryCalls::mmapBlock(uint64_t block) {
   return space.map(b[0], b[1], (int)b[2], (int)b[3], (int)b[4], b[5], false);
 }
 
+// munmap(addr, len): what is not mapped is skipped
 int64_t MemoryCalls::munmap(uint64_t addr, uint64_t len) {
   const uint64_t page = machine.arch().page;
   const uint64_t size = roundup(len, page);
@@ -274,6 +276,7 @@ int64_t MemoryCalls::vmRemap(uint64_t block) {
   const uint64_t vmFlagsOverwrite = 0x4000;
   bool overwrite = flags == vmFlagsOverwrite;
 
+  // only a fixed address: no VM_FLAGS_ANYWHERE
   if ((flags && !overwrite) || target % page || src % page || size % page)
     return darwin::MACH_INVALID_ARGUMENT;
 

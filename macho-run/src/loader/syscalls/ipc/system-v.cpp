@@ -11,11 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// System V semaphores, shared memory and message queues: the objects of the
-// host, with Darwin's numbers and errno values. The operations and the status
-// words are those of macho-runtime/include/mrunipc.h. With the green threads a
-// call that would block is tried without waiting first and then waits on
-// another thread of the loader.
+// The calls of SystemVIpc. With green threads a call that would block is tried
+// without waiting first and then waits on another thread of the loader.
 #include "core/machine.h"
 #include "syscalls/blocking.h"
 #include "syscalls/memory/address-space.h"
@@ -96,10 +93,12 @@ void SystemVIpc::blocking(int flags, int64_t &r, Call call) {
   }
 }
 
+// semget(key, nsems, flags)
 int64_t SystemVIpc::semGet(const Args &a) {
   return result(semget((key_t)a[0], (int)a[1], (int)a[2]));
 }
 
+// semop(id, sops, nsops): struct sembuf is the same
 int64_t SystemVIpc::semOp(const Args &a) {
   Memory &m = machine.mem();
   const int id = (int)a[0];
@@ -130,6 +129,7 @@ int64_t SystemVIpc::semOp(const Args &a) {
   return r;
 }
 
+// semctl(id, semnum, cmd, value, array or status)
 int64_t SystemVIpc::semControl(const Args &a) {
   const int id = (int)a[0];
   const int num = (int)a[1], cmd = (int)a[2];
@@ -206,10 +206,12 @@ int64_t SystemVIpc::semStatus(const Args &a) {
              : -darwin::BAD_ADDRESS;
 }
 
+// shmget(key, size, flags)
 int64_t SystemVIpc::shmGet(const Args &a) {
   return result(shmget((key_t)a[0], (size_t)a[1], (int)a[2]));
 }
 
+// shmat(id, addr, flags)
 int64_t SystemVIpc::shmAttach(const Args &a) {
   const int id = (int)a[0];
   shmid_ds ds;
@@ -220,6 +222,7 @@ int64_t SystemVIpc::shmAttach(const Args &a) {
   return space.attachShm(id, a[1], (int)a[2], ds.shm_segsz);
 }
 
+// shmctl(id, cmd, status)
 int64_t SystemVIpc::shmControl(const Args &a) {
   Memory &m = machine.mem();
   const int id = (int)a[0];
@@ -259,6 +262,7 @@ int64_t SystemVIpc::shmControl(const Args &a) {
   return m.store(a[2], st, sizeof st) ? 0 : -darwin::BAD_ADDRESS;
 }
 
+// msgget(key, flags)
 int64_t SystemVIpc::msgGet(const Args &a) {
   return result(msgget((key_t)a[0], (int)a[1]));
 }
@@ -286,6 +290,7 @@ int64_t SystemVIpc::msgSend(const Args &a) {
   return r;
 }
 
+// msgrcv(id, text, size, flags, type, mtype out)
 int64_t SystemVIpc::msgReceive(const Args &a) {
   Memory &m = machine.mem();
   const int id = (int)a[0];
@@ -310,6 +315,7 @@ int64_t SystemVIpc::msgReceive(const Args &a) {
   return r;
 }
 
+// msgctl(id, cmd, status)
 int64_t SystemVIpc::msgControl(const Args &a) {
   Memory &m = machine.mem();
   const int id = (int)a[0];

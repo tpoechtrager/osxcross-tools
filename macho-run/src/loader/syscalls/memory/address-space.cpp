@@ -12,6 +12,8 @@
  ***********************************************************************/
 
 #include "syscalls/memory/address-space.h"
+// Releasing memory, vm_allocate, vm_remap, System V segments and what vfork
+// needs.
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include <sys/mman.h>
@@ -51,8 +53,6 @@ void cutRanges(std::map<uint64_t, T> &map, uint64_t a, uint64_t e) {
 }
 } // namespace
 
-// A MAP_SHARED mapping of a file overlaps [a, e); READ_ONLY_ONLY: one of a
-// descriptor that was not open for writing.
 bool AddressSpace::fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly) {
   auto it = fileMaps.upper_bound(a);
 
@@ -74,8 +74,6 @@ void AddressSpace::forgetFileMaps(uint64_t a, uint64_t e) {
   cutRanges(privateMaps, a, e);
 }
 
-// munmap and vm_deallocate: the mappings of mmap and of vm_allocate in [a, e).
-// What is not mapped is skipped.
 void AddressSpace::unmapRange(uint64_t a, uint64_t e) {
   Memory &m = machine.mem();
   uint64_t page = machine.arch().page;
@@ -93,7 +91,6 @@ void AddressSpace::unmapRange(uint64_t a, uint64_t e) {
   releaseVm(a, e);
 }
 
-// The pages of vm_allocate in [a, e).
 void AddressSpace::releaseVm(uint64_t a, uint64_t e) {
   Memory &m = machine.mem();
   uint64_t page = machine.arch().page;
@@ -123,10 +120,10 @@ void AddressSpace::initMaps() {
   }
 }
 
-// MORE children of vfork use the memory of this process. Such a child takes
-// over a change of the mappings at its next system call or fault. Until then it
-// would still reach the old memory at an address that has been unmapped and
-// given out again, so released addresses are not reused in that time.
+// A child of vfork takes over a change of the mappings at its next system call
+// or fault. Until then it would still reach the old memory at an address that
+// has been unmapped and given out again, so released addresses are not reused
+// while there is such a child.
 void AddressSpace::share(int more) {
   const bool before = sharing != 0;
   sharing += more;
@@ -138,7 +135,6 @@ void AddressSpace::share(int more) {
   }
 }
 
-// Every container as its number of words and the words.
 std::vector<uint64_t> AddressSpace::save() const {
   std::vector<uint64_t> out = {mapsReady};
 
@@ -317,8 +313,6 @@ bool AddressSpace::remap(uint64_t target, uint64_t size, uint64_t src,
   return true;
 }
 
-// shmat: the segment at ADDR (SHM_RND rounds it down) or at a free address of
-// the area of mmap. Returns the address or -errno.
 int64_t AddressSpace::attachShm(int id, uint64_t addr, int flags,
                                 uint64_t bytes) {
   Memory &m = machine.mem();

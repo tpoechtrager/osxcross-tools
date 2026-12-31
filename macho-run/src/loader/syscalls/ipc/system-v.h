@@ -14,41 +14,59 @@
 #ifndef OSXCROSS_MACHO_RUN_SYSCALLS_IPC_SYSTEM_V_H
 #define OSXCROSS_MACHO_RUN_SYSCALLS_IPC_SYSTEM_V_H
 
+// The calls of System V semaphores, shared memory and message queues
+// (Call::SYSV_IPC): the objects are those of the host, so that other processes
+// share them, with Darwin's numbers and errno values. The operations and the
+// status words are those of
+// macho-runtime/include/mrunipc.h.
+
 #include <cstdint>
 
 class AddressSpace;
 class Machine;
 
+// Syscalls owns the one object. The callers hold the lock of the loader. A
+// semop, msgsnd or msgrcv that has to wait releases it, and with green threads
+// it can throw Syscalls::Deferred and start again on a worker. Before the wait
+// these calls only read the arguments.
 class SystemVIpc {
 public:
   SystemVIpc(Machine &machine, AddressSpace &space)
       : machine(machine), space(space) {}
 
-  // The operation 'op' of mrunipc.h with the arguments in 'block'. Returns the
-  // result or -errno.
+  // The operation 'op' with its arguments at 'block'. Returns the result, or
+  // -errno of Darwin.
   int64_t serve(uint64_t op, uint64_t block);
 
 private:
-  // the words of the block of arguments
+  // The arguments, eight words. a[0] is the id, except for the *get calls
+  // (the key) and shmdt (the address).
   typedef uint64_t Args[8];
 
   Machine &machine;
-  AddressSpace &space;
+  AddressSpace &space; // for shmat and shmdt
 
-  // A blocking call of the host: CALL(FLAGS) returns -errno of Darwin or the
-  // result, and leaves errno. A signal ends it with EINTR, also after a handler
-  // with SA_RESTART.
+  // A call of the host that can block: 'call(flags)' returns the result or
+  // -errno of Darwin, and leaves errno. Stores what the program gets in 'r'. A
+  // signal ends the wait with EINTR, also after a handler with SA_RESTART.
   template <class Call> void blocking(int flags, int64_t &r, Call call);
+
+  // ---- Semaphores ----
+
   int64_t semGet(const Args &a);
-  // semop(id, sops, nsops)
   int64_t semOp(const Args &a);
-  // semctl(id, semnum, cmd, value, array or status)
   int64_t semControl(const Args &a);
-  // IPC_STAT, IPC_SET, GETALL and SETALL of semctl
+  // IPC_STAT, IPC_SET, GETALL and SETALL of semctl.
   int64_t semStatus(const Args &a);
+
+  // ---- Shared memory ----
+
   int64_t shmGet(const Args &a);
   int64_t shmAttach(const Args &a);
   int64_t shmControl(const Args &a);
+
+  // ---- Message queues ----
+
   int64_t msgGet(const Args &a);
   int64_t msgSend(const Args &a);
   int64_t msgReceive(const Args &a);

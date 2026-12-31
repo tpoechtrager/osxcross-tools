@@ -121,6 +121,7 @@ private:
   void prepareChildTimes();
   void takeChildTimes(int pid, uint64_t &user, uint64_t &system);
   Descriptors descriptors; // which descriptors are the program's
+  // the mappings of the program, and the calls on them and on System V objects
   AddressSpace space{machine, descriptors};
   MemoryCalls memory{machine, space};
   SystemVIpc systemV{machine, space};

@@ -24,8 +24,12 @@
 #include <map>
 #include <vector>
 
+// One area of mmap. The loader has two, below and above 4 GB (AddressSpace).
+// Each block is followed by one guard page that no other block gets. It has no
+// lock: the callers hold the lock of the loader.
 class AddrRanges {
 public:
+  // Makes [lo, hi) the area, with nothing in use.
   void init(uint64_t lo, uint64_t hi) {
     freeRanges.clear();
     usedRanges.clear();
@@ -34,10 +38,12 @@ public:
     freeRanges[lo] = hi;
   }
 
+  // the area [begin(), end())
   uint64_t begin() const { return lowest; }
 
   uint64_t end() const { return limit; }
 
+  // Whether [a, e) is not empty and lies in the area.
   bool contains(uint64_t a, uint64_t e) const {
     return lowest <= a && a < e && e <= limit;
   }
@@ -61,6 +67,7 @@ public:
     return false;
   }
 
+  // the same without a wish for an alignment
   bool alloc(uint64_t size, uint64_t page, uint64_t *addr) {
     return alloc(size, page, addr, page);
   }
@@ -230,6 +237,7 @@ private:
     return false;
   }
 
+  // Puts [s, e) into the free list and merges it with its neighbours.
   void put(uint64_t s, uint64_t e) {
     if (heldRanges && e > floorAddress)
       floorAddress = e;

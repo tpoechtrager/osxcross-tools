@@ -14,6 +14,8 @@
 #ifndef OSXCROSS_MACHO_RUN_SYSCALLS_MEMORY_MAP_FLAGS_H
 #define OSXCROSS_MACHO_RUN_SYSCALLS_MEMORY_MAP_FLAGS_H
 
+// The flags of Darwin's mmap, which mmap.cpp and memory-calls.cpp read.
+
 #include <cstdint>
 
 // <sys/mman.h> of Darwin.

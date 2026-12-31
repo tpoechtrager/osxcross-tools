@@ -11,7 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// mmap: the checks of Darwin, the choice of the address and the mapping.
+// AddressSpace::map: the checks of Darwin's mmap, the choice of the address and
+// the mapping. The address hint is ignored. See "Allocating addresses" in
+// docs/development/loader/memory.md.
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "syscalls/files/descriptors.h"
@@ -147,6 +149,7 @@ int64_t AddressSpace::map(uint64_t addr, uint64_t len, int prot, int flags,
     }
   }
 
+  // Choose the address: MAP_FIXED takes the given one.
   AddrRanges *r = machine.arch().wide && !low ? &highMap : &lowMap;
 
   if (fixed) {
@@ -158,6 +161,7 @@ int64_t AddressSpace::map(uint64_t addr, uint64_t len, int prot, int flags,
     return -darwin::NO_MEMORY;
   }
 
+  // Map. Behind the end of the file there is nothing to copy.
   const uint64_t filebytes = !anon && (uint64_t)st.st_size > off
                                  ? std::min<uint64_t>(size, st.st_size - off)
                                  : 0;
