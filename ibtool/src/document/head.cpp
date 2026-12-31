@@ -126,7 +126,7 @@ void readIos(Reader &reader, Problems &problems, Head &head) {
   if (head.storyboard || reader.has("useTraitCollections"))
     reader.expect("useTraitCollections", "YES");
   reader.expect("propertyAccessControl", "none");
-  reader.flag("launchScreen", false); // changes nothing
+  head.launchScreen = reader.flag("launchScreen", false);
   head.safeAreas = reader.flag("useSafeAreas", false);
   head.colorMatched = reader.flag("colorMatched", false);
   if (const Node *dependencies = reader.child("dependencies", ""))

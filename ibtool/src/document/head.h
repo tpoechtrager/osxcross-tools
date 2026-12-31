@@ -24,8 +24,8 @@ namespace document {
 struct Head {
   Head()
       : storyboard(false), ios(false), direct(false), autolayout(false),
-        safeAreas(false), colorMatched(false), hasToolsVersion(false),
-        toolsVersion(0), toolsMinorVersion(false) {}
+        safeAreas(false), colorMatched(false), launchScreen(false),
+        hasToolsVersion(false), toolsVersion(0), toolsMinorVersion(false) {}
 
   bool storyboard;
   bool ios;
@@ -34,6 +34,7 @@ struct Head {
   bool autolayout; // of macOS: useAutolayout="YES"
   bool safeAreas;    // of iOS: useSafeAreas="YES"
   bool colorMatched; // of iOS
+  bool launchScreen; // of iOS
   // The version of Xcode's Interface Builder of a macOS document: its first
   // number, and whether others follow it.
   bool hasToolsVersion;
