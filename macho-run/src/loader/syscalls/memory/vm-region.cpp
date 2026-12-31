@@ -208,36 +208,3 @@ void AddressSpace::releaseFar(uint64_t a, uint64_t e) {
     machine.mem().unmap(cs, ce - cs);
   }
 }
-
-// Call::VM_QUERY(what, addr, block). WHAT 0: the first region that ends above
-// ADDR; the block gets its start, end and protection (three 64-bit words);
-// returns 0, or -1 when there is none. WHAT 1: the block gets the lowest mapped
-// address and the end of the address space (task_info TASK_VM_INFO min_address
-// and max_address).
-void Syscalls::sysVmQuery(uint64_t what, uint64_t addr, uint64_t block) {
-  Memory &m = machine.mem();
-  uint64_t s = 0, e = 0;
-  int prot = 0;
-
-  if (what == 0) {
-    if (!space.vmRegion(addr, &s, &e, &prot)) {
-      machine.setRet((uint64_t)-1);
-      return;
-    }
-
-    uint64_t b[3] = {s, e, (uint64_t)prot};
-    m.mustWrite(block, b, sizeof b);
-    machine.setRet(0);
-    return;
-  }
-
-  if (what == 1) {
-    uint64_t b[2] = {space.vmRegion(machine.arch().page, &s, &e, &prot) ? s : 0,
-                     space.addressLimit()};
-    m.mustWrite(block, b, sizeof b);
-    machine.setRet(0);
-    return;
-  }
-
-  machine.setRet((uint64_t)-1);
-}

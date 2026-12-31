@@ -40,6 +40,12 @@ public:
   // The state of the mappings, for the child of a vfork (vfork.cpp).
   std::vector<uint64_t> save() const;
   void load(const std::vector<uint64_t> &words);
+  // mmap with the flags of Darwin. Returns the address or -errno.
+  int64_t map(uint64_t addr, uint64_t len, int prot, int flags, int fd,
+              uint64_t off, bool low);
+  void sync(uint64_t start, uint64_t end, bool async);
+  bool allocate(uint64_t size, uint64_t &addr);
+  bool remap(uint64_t target, uint64_t size, uint64_t src, bool overwrite);
   void share(int more);
   void endSharing() { share(-sharing); }
 
@@ -101,6 +107,13 @@ public:
   bool vmRegion(uint64_t addr, uint64_t *start, uint64_t *end, int *prot);
   bool farFree(uint64_t a, uint64_t e);
   void releaseFar(uint64_t a, uint64_t e);
+  // mmap.cpp
+  template <class Inside, class Outside>
+  void forFixedParts(uint64_t addr, uint64_t size, Inside inside,
+                     Outside outside);
+  int checkMappedFile(int &fd, bool writes, struct stat &st, int &mode) const;
+  bool takeFixed(uint64_t addr, uint64_t size);
+  void giveBackFixed(uint64_t addr, uint64_t size);
 };
 
 #endif // OSXCROSS_MACHO_RUN_SYSCALLS_MEMORY_ADDRESS_SPACE_H

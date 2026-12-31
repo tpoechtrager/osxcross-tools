@@ -24,6 +24,7 @@
 #include "syscalls/files/descriptors.h"
 #include "syscalls/kqueue.h"
 #include "syscalls/memory/address-space.h"
+#include "syscalls/memory/memory-calls.h"
 
 class Signals;
 class Machine;
@@ -120,6 +121,7 @@ private:
   void takeChildTimes(int pid, uint64_t &user, uint64_t &system);
   Descriptors descriptors; // which descriptors are the program's
   AddressSpace space{machine, descriptors};
+  MemoryCalls memory{machine, space};
   Kqueues kqueues{machine, *this};
   DescriptorCalls files{machine, *this, descriptors, kqueues};
 
@@ -154,12 +156,8 @@ private:
   // With --trace: writes where the program called abort().
   void traceAbort();
   void dispatchTraced();
-  void memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2);
-  int64_t mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int fd,
-                   uint64_t off, bool low);
   int64_t shmAttach(int id, uint64_t addr, int flags);
   void sysIpc(uint64_t op, uint64_t block);
-  void sysVmQuery(uint64_t what, uint64_t addr, uint64_t block);
   std::vector<std::string> pointerVector(uint64_t addr);
   std::vector<std::string> processEnv(uint64_t addr);
   int startProcess(bool exec, std::string path, std::vector<std::string> argv,

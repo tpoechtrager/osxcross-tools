@@ -13,6 +13,9 @@
 
 #include "syscalls/memory/address-space.h"
 #include "core/machine.h"
+#include "guest/darwin-errors.h"
+#include <sys/mman.h>
+#include <unistd.h>
 #include <algorithm>
 
 namespace {
@@ -189,4 +192,126 @@ void AddressSpace::load(const std::vector<uint64_t> &words) {
 
   for (uint64_t n = *w++; n; n--, w += 3)
     fileMaps[w[0]] = {w[1], w[2] != 0};
+}
+
+void AddressSpace::sync(uint64_t start, uint64_t end, bool async) {
+  Memory &m = machine.mem();
+
+  for (auto &f : fileMaps) {
+    uint64_t a = std::max(f.first, start), e = std::min(f.second.end, end);
+    uint8_t *p = a < e ? m.hostPtr(a, e - a, false) : nullptr;
+
+    // the host wants the start of one of its pages, which can be larger than
+    // the guest's
+    if (p) {
+      const uintptr_t head = (uintptr_t)p % (uintptr_t)sysconf(_SC_PAGESIZE);
+      msync(p - head, e - a + head, async ? MS_ASYNC : MS_SYNC);
+    }
+  }
+}
+
+bool AddressSpace::allocate(uint64_t size, uint64_t &addr) {
+  Memory &m = machine.mem();
+  const uint64_t page = machine.arch().page;
+  // the whole pages, as on Darwin
+  const uint64_t length = roundup(size, page);
+  uint64_t pg = std::max(VmBase / page, vmFloor), n = length / page;
+
+  if (pg + n > VmLimit / page)
+    pg = VmBase / page;
+
+  while (pg + n <= VmLimit / page) {
+    uint64_t busy = 0;
+    bool any = false;
+
+    for (uint64_t p = pg; p < pg + n; p++) {
+      if (vmPages.count(p) || inFar(p * page)) {
+        busy = p;
+        any = true;
+      }
+    }
+
+    if (!any)
+      break;
+
+    pg = busy + 1;
+  }
+
+  addr = pg * page;
+
+  if (size == 0 || length < size || length != (size_t)length)
+    return false;
+
+  if (pg + n <= VmLimit / page) {
+    m.mmapOrDie(addr, length, MEM_R | MEM_W);
+
+    for (uint64_t p = pg; p < pg + n; p++)
+      vmPages.insert(p);
+  } else {
+    // the area of vm_allocate is small: what does not fit there goes where
+    // mmap puts its mappings
+    initMaps();
+    AddrRanges &area = machine.arch().wide ? highMap : lowMap;
+
+    if (!area.alloc(length, page, &addr))
+      return false;
+
+    if (!m.map(addr, length, MEM_R | MEM_W)) {
+      area.cancel(addr, length, page);
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool AddressSpace::remap(uint64_t target, uint64_t size, uint64_t src,
+                         bool overwrite) {
+  Memory &m = machine.mem();
+  const uint64_t page = machine.arch().page;
+  uint64_t lo = target / page, hi = roundup(target + size, page) / page;
+
+  bool bad = false;
+  // A target from vm_allocate that did not fit into its area: only to replace
+  // it.
+  AddrRanges *area = nullptr;
+
+  if (overwrite && mapsReady && lo < hi) {
+    for (AddrRanges *r : {&lowMap, &highMap})
+      if (r->contains(lo * page, hi * page) && r->covers(lo * page, hi * page))
+        area = r;
+  }
+
+  for (uint64_t p = lo; p < hi && !area; p++) {
+    if ((!overwrite && vmPages.count(p)) || p * page < VmBase ||
+        p * page >= VmLimit) {
+      bad = true;
+    }
+  }
+
+  if (bad) {
+    // KERN_NO_SPACE: without VM_FLAGS_OVERWRITE the target must be a free
+    // hole
+    return false;
+  }
+
+  // a copy: the emulator cannot share pages
+  Bytes data = m.readBytes(src, size);
+
+  if (area) {
+    area->take(lo * page, hi * page, page, [&](uint64_t s, uint64_t n) {
+      forgetFileMaps(s, s + n);
+      m.unmap(s, n);
+    });
+  } else if (overwrite) {
+    unmapRange(lo * page, hi * page);
+  }
+
+  m.mmapOrDie(target, size, MEM_R | MEM_X);
+  m.mustWrite(target, data.data(), data.size());
+
+  for (uint64_t p = lo; p < hi && !area; p++)
+    vmPages.insert(p);
+
+  return true;
 }

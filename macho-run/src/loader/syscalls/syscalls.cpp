@@ -318,8 +318,9 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     execProgram(num == guest::Call::EXECVE, arg0, arg1, arg2,
                 machine.reg(Reg::ARG3));
     return;
-  default: // mmap() and the other calls on memory (memory.cpp)
-    return memoryCall(num, arg0, arg1, arg2);
+  default: // mmap() and the other calls on memory (memory/memory-calls.cpp)
+    machine.setRet(memory.serve(num, arg0, arg1, arg2));
+    return;
   }
 }
 
