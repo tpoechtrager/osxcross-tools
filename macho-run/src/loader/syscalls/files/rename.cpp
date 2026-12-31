@@ -16,7 +16,7 @@
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "syscalls/blocking.h"
-#include "syscalls/syscalls.h"
+#include "syscalls/files/file-calls.h"
 #include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
@@ -83,27 +83,22 @@ bool movesIntoItself(int fromfd, const std::string &from, int tofd,
 #endif
 } // namespace
 
-void Syscalls::sysRenameFlags(uint64_t block) {
+int64_t FileCalls::renameFlags(uint64_t block) {
   Memory &m = machine.mem();
   int64_t a[5];
 
-  if (!m.read(block, a, sizeof a)) {
-    machine.setRet(-EFAULT);
-    return;
-  }
+  if (!m.read(block, a, sizeof a))
+    return -EFAULT;
 
   const uint64_t flags = (uint32_t)a[4];
 
   if ((flags & ~(Secluded | Swap | Exclusive | NoFollowAny | ResolveBeneath)) ||
       (flags & (Swap | Exclusive)) == (Swap | Exclusive)) {
-    machine.setRet(-darwin::INVALID_ARGUMENT);
-    return;
+    return -darwin::INVALID_ARGUMENT;
   }
 
-  if (flags & (Secluded | NoFollowAny | ResolveBeneath)) {
-    machine.setRet(-darwin::NOT_SUPPORTED);
-    return;
-  }
+  if (flags & (Secluded | NoFollowAny | ResolveBeneath))
+    return -darwin::NOT_SUPPORTED;
 
   std::string from = m.path(a[1]), to = m.path(a[3]);
   int dirfd = AT_FDCWD, dirfd2 = AT_FDCWD;
@@ -111,8 +106,7 @@ void Syscalls::sysRenameFlags(uint64_t block) {
   // A directory descriptor does not matter for an absolute path.
   if ((from[0] != '/' && !descriptors.hostDirectory(a[0], dirfd)) ||
       (to[0] != '/' && !descriptors.hostDirectory(a[2], dirfd2))) {
-    machine.setRet(-darwin::BAD_DESCRIPTOR);
-    return;
+    return -darwin::BAD_DESCRIPTOR;
   }
 
   int rc;
@@ -136,21 +130,18 @@ void Syscalls::sysRenameFlags(uint64_t block) {
     if (errno == ENOSYS ||
         (!movesIntoItself(dirfd, from, dirfd2, to) &&
          !((flags & Swap) && movesIntoItself(dirfd2, to, dirfd, from)))) {
-      machine.setRet(-darwin::NOT_SUPPORTED);
-      return;
+      return -darwin::NOT_SUPPORTED;
     }
 
     errno = EINVAL;
   }
 #else
-  if (flags) {
-    machine.setRet(-darwin::NOT_SUPPORTED);
-    return;
-  }
+  if (flags)
+    return -darwin::NOT_SUPPORTED;
 
   rc = unlocked(machine, [&] {
     return renameat(dirfd, from.c_str(), dirfd2, to.c_str());
   });
 #endif
-  machine.setRet(rc ? -fileError(errno) : 0);
+  return rc ? -fileError(errno) : 0;
 }

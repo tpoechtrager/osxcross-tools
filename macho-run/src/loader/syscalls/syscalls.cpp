@@ -285,10 +285,10 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     machine.signals().abortProgram();
     return;
   case guest::Call::FILE_INFO: // stat(), access(), realpath() and others
-    sysStat(arg0, arg1, arg2);
+    machine.setRet(fileCalls.info(arg0, arg1, arg2));
     return;
   case guest::Call::FILE_OP: // calls on files, by the operation in the block
-    sysFileops(arg0);
+    machine.setRet(fileCalls.operation(arg0));
     return;
   case guest::Call::SPAWN: // posix_spawn()
     machine.setRet(processCalls.spawn(arg0));
@@ -325,7 +325,7 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     sysDyld(arg0);
     return;
   case guest::Call::RENAME_FLAGS: // renameatx_np()
-    sysRenameFlags(arg0);
+    machine.setRet(fileCalls.renameFlags(arg0));
     return;
   case guest::Call::MACH_SESSION: // the directory for Mach IPC
     sysMachSession(arg0, arg1);

@@ -21,6 +21,7 @@
 #include <cstdint>
 #include "syscalls/files/descriptor-calls.h"
 #include "syscalls/files/descriptors.h"
+#include "syscalls/files/file-calls.h"
 #include "syscalls/ipc/semaphores.h"
 #include "syscalls/ipc/system-v.h"
 #include "syscalls/events/kqueue.h"
@@ -91,6 +92,7 @@ private:
   NamedSemaphores semaphores{machine, *this};
   Kqueues kqueues{machine, *this};
   DescriptorCalls files{machine, *this, descriptors, kqueues};
+  FileCalls fileCalls{machine, descriptors, files, space};
   ProcessCalls processCalls{machine, *this,   children, descriptors,
                             files,   kqueues, space};
 
@@ -102,8 +104,6 @@ private:
   // With --trace: writes where the program called abort().
   void traceAbort();
   void dispatchTraced();
-  void sysStat(uint64_t r0, uint64_t r1, uint64_t r2);
-  void sysFileops(uint64_t r0);
   void sysClock(uint64_t kind);
   void sysHostInfo(uint64_t what);
   void sysTerminalInfo(uint64_t fd);
@@ -116,7 +116,6 @@ private:
   void sysDyld(uint64_t req);
   void sysSysInfo(uint64_t what, uint64_t buf, uint64_t size);
   void sysMachSession(uint64_t buf, uint64_t size);
-  void sysRenameFlags(uint64_t block);
 };
 
 #endif // OSXCROSS_MACHO_RUN_SYSCALLS_SYSCALLS_H
