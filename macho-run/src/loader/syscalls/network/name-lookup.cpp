@@ -82,6 +82,45 @@ int darwinGaiError(int e) {
   return 4;
 }
 
+// The list of the program for 'res', at most 'room' bytes: the number of
+// entries and then each of them.
+std::vector<uint8_t> addrInfoList(const addrinfo *res, uint64_t room,
+                                  uint32_t &count) {
+  std::vector<uint8_t> out(4, 0);
+  count = 0;
+
+  for (const addrinfo *r = res; r; r = r->ai_next) {
+    std::vector<uint8_t> addr = toGuestAddr(r->ai_addr, r->ai_addrlen);
+    int fam = darwinFamily(r->ai_family);
+
+    if (addr.empty() || fam < 0)
+      continue;
+
+    std::string canon = r->ai_canonname ? r->ai_canonname : "";
+    uint32_t nameLen = r->ai_canonname ? (uint32_t)canon.size() + 1 : 0;
+    size_t add = 20 + ((addr.size() + 3) & ~3u) + ((nameLen + 3) & ~3u);
+
+    if (out.size() + add > room)
+      break;
+
+    size_t at = out.size();
+    out.resize(at + add, 0);
+    put32(&out[at], (uint32_t)fam);
+    put32(&out[at + 4], (uint32_t)r->ai_socktype);
+    put32(&out[at + 8], (uint32_t)r->ai_protocol);
+    put32(&out[at + 12], (uint32_t)addr.size());
+    put32(&out[at + 16], nameLen);
+    memcpy(&out[at + 20], addr.data(), addr.size());
+
+    if (nameLen)
+      memcpy(&out[at + 20 + ((addr.size() + 3) & ~3u)], canon.c_str(), nameLen);
+
+    count++;
+  }
+
+  return out;
+}
+
 } // namespace
 
 // Runs a call of the resolver of the host, which opens sockets and files,
@@ -111,6 +150,62 @@ void NetCall::resolve(const std::function<void()> &call) {
 //   namelen; the address (Darwin layout) and the canonical name (with its NUL),
 //   each padded to 4 bytes.
 // Returns 0 or the EAI code of Darwin.
+// Reads the hints at 'addr' for the name 'node' (null: none). Returns 0, an EAI
+// code of Darwin or -errno.
+int64_t NetCall::readHints(uint64_t addr, const std::string *node,
+                           addrinfo &hints) {
+  uint32_t h[4];
+
+  if (!mem.read(addr, h, 16))
+    return -darwin::BAD_ADDRESS;
+
+  memset(&hints, 0, sizeof hints);
+
+  if (h[0] & ~0x1f07u)
+    return 3; // EAI_BADFLAGS
+
+  hints.ai_flags =
+      mapBits(AiFlags, sizeof AiFlags / sizeof AiFlags[0], (int)h[0], true);
+  int fam = hostFamily((int)h[1]);
+
+  if (fam < 0)
+    return 5; // EAI_FAMILY
+
+  if (h[2] > 3)
+    return 12; // EAI_BADHINTS: Darwin knows stream, datagram and raw
+
+  hints.ai_family = fam;
+  hints.ai_socktype = (int)h[2];
+  hints.ai_protocol = (int)h[3];
+
+#ifdef AI_V4MAPPED
+  in_addr v4;
+  // Darwin gives a numeric IPv4 address as a mapped one when AF_INET6 is
+  // asked for, without AI_ADDRCONFIG.
+  if (node && fam == AF_INET6 && !(hints.ai_flags & AI_ADDRCONFIG) &&
+      inet_pton(AF_INET, node->c_str(), &v4) == 1) {
+    hints.ai_flags |= AI_V4MAPPED;
+  }
+#endif
+
+  // AI_ADDRCONFIG does not apply to a numeric address on macOS. glibc fails
+  // for it on a host that has only the loopback interface.
+  in_addr numeric4;
+  in6_addr numeric6;
+  bool mapped = false;
+#ifdef AI_V4MAPPED
+  mapped = hints.ai_flags & AI_V4MAPPED;
+#endif
+  if (node && ((inet_pton(AF_INET, node->c_str(), &numeric4) == 1 &&
+                (fam != AF_INET6 || mapped)) ||
+               (inet_pton(AF_INET6, node->c_str(), &numeric6) == 1 &&
+                fam != AF_INET))) {
+    hints.ai_flags &= ~AI_ADDRCONFIG;
+  }
+
+  return 0;
+}
+
 int64_t NetCall::doGetAddrInfo() {
   std::string node, service;
   bool hasNode = a[0] != 0, hasService = a[1] != 0;
@@ -125,55 +220,10 @@ int64_t NetCall::doGetAddrInfo() {
   addrinfo *hp = nullptr;
 
   if (a[2]) {
-    uint32_t h[4];
+    if (int64_t r = readHints(a[2], hasNode ? &node : nullptr, hints))
+      return r;
 
-    if (!mem.read(a[2], h, 16))
-      return -darwin::BAD_ADDRESS;
-
-    memset(&hints, 0, sizeof hints);
-
-    if (h[0] & ~0x1f07u)
-      return 3; // EAI_BADFLAGS
-
-    hints.ai_flags =
-        mapBits(AiFlags, sizeof AiFlags / sizeof AiFlags[0], (int)h[0], true);
-    int fam = hostFamily((int)h[1]);
-
-    if (fam < 0)
-      return 5; // EAI_FAMILY
-
-    if (h[2] > 3)
-      return 12; // EAI_BADHINTS: Darwin knows stream, datagram and raw
-
-    hints.ai_family = fam;
-    hints.ai_socktype = (int)h[2];
-    hints.ai_protocol = (int)h[3];
     hp = &hints;
-
-#ifdef AI_V4MAPPED
-    in_addr v4;
-    // Darwin gives a numeric IPv4 address as a mapped one when AF_INET6 is
-    // asked for, without AI_ADDRCONFIG.
-    if (hasNode && fam == AF_INET6 && !(hints.ai_flags & AI_ADDRCONFIG) &&
-        inet_pton(AF_INET, node.c_str(), &v4) == 1) {
-      hints.ai_flags |= AI_V4MAPPED;
-    }
-#endif
-
-    // AI_ADDRCONFIG does not apply to a numeric address on macOS. glibc fails
-    // for it on a host that has only the loopback interface.
-    in_addr numeric4;
-    in6_addr numeric6;
-    bool mapped = false;
-#ifdef AI_V4MAPPED
-    mapped = hints.ai_flags & AI_V4MAPPED;
-#endif
-    if (hasNode && ((inet_pton(AF_INET, node.c_str(), &numeric4) == 1 &&
-                     (fam != AF_INET6 || mapped)) ||
-                    (inet_pton(AF_INET6, node.c_str(), &numeric6) == 1 &&
-                     fam != AF_INET))) {
-      hints.ai_flags &= ~AI_ADDRCONFIG;
-    }
   }
 
   addrinfo *res = nullptr;
@@ -187,38 +237,8 @@ int64_t NetCall::doGetAddrInfo() {
   if (rc != 0)
     return darwinGaiError(rc);
 
-  std::vector<uint8_t> out(4, 0);
   uint32_t count = 0;
-  uint64_t room = a[4];
-
-  for (addrinfo *r = res; r; r = r->ai_next) {
-    std::vector<uint8_t> addr = toGuestAddr(r->ai_addr, r->ai_addrlen);
-    int fam = darwinFamily(r->ai_family);
-
-    if (addr.empty() || fam < 0)
-      continue;
-
-    std::string canon = r->ai_canonname ? r->ai_canonname : "";
-    uint32_t nameLen = r->ai_canonname ? (uint32_t)canon.size() + 1 : 0;
-    size_t add = 20 + ((addr.size() + 3) & ~3u) + ((nameLen + 3) & ~3u);
-
-    if (out.size() + add > room)
-      break;
-
-    size_t at = out.size();
-    out.resize(at + add, 0);
-    put32(&out[at], (uint32_t)fam);
-    put32(&out[at + 4], (uint32_t)r->ai_socktype);
-    put32(&out[at + 8], (uint32_t)r->ai_protocol);
-    put32(&out[at + 12], (uint32_t)addr.size());
-    put32(&out[at + 16], nameLen);
-    memcpy(&out[at + 20], addr.data(), addr.size());
-
-    if (nameLen)
-      memcpy(&out[at + 20 + ((addr.size() + 3) & ~3u)], canon.c_str(), nameLen);
-
-    count++;
-  }
+  std::vector<uint8_t> out = addrInfoList(res, a[4], count);
 
   freeaddrinfo(res);
 

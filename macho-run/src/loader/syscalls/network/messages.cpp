@@ -12,8 +12,6 @@
  ***********************************************************************/
 
 // The calls that send and receive.
-// IPV6_RECVPKTINFO and IPV6_PKTINFO with struct in6_pktinfo on a macOS host.
-#define __APPLE_USE_RFC_3542
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "signals/signals.h"
@@ -26,9 +24,7 @@
 #include <climits>
 #include <cstring>
 #include <vector>
-#include <netinet/in.h>
 #include <sys/socket.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -64,28 +60,6 @@ int toDarwinMsg(int flags) {
   return mapBits(MsgFlags, sizeof MsgFlags / sizeof MsgFlags[0], flags, false) &
          MsgReceived;
 }
-
-// The packet information of a datagram (the address and interface to send from,
-// or those it arrived at). struct in_pktinfo and in6_pktinfo are the same on
-// Darwin and the host; the types are not.
-struct PktInfo {
-  int level, type, hostType;
-  size_t size;
-};
-
-const PktInfo PktInfos[] = {
-#ifdef IP_PKTINFO
-    {IPPROTO_IP, 26, IP_PKTINFO, 12},
-#endif
-#ifdef IPV6_PKTINFO
-    {IPPROTO_IPV6, 46, IPV6_PKTINFO, 20},
-#endif
-};
-
-struct HostCmsg {
-  int level, type;
-  std::vector<uint8_t> data;
-};
 
 } // namespace
 
@@ -238,22 +212,41 @@ struct MsgLayout {
 const MsgLayout Msg64 = {0, 8, 16, 24, 32, 40, 44};
 const MsgLayout Msg32 = {0, 4, 8, 12, 16, 20, 24};
 
-int64_t NetCall::doSendMsg() {
-  int fd = (int)(int32_t)a[0];
-  const MsgLayout &offsets = ws == 8 ? Msg64 : Msg32;
-  uint8_t h[48];
+// A struct msghdr as the program passed it.
+struct MsgHeader {
+  const MsgLayout &offsets;
+  uint8_t raw[48];
+  uint64_t name, control, iov;
+  uint32_t namelen, iovlen, controllen;
+};
+
+bool NetCall::loadMsgHeader(MsgHeader &msg) {
+  const MsgLayout &offsets = msg.offsets;
+  uint8_t *h = msg.raw;
 
   if (!mem.read(a[1], h, ws == 8 ? 48 : 28))
+    return false;
+
+  msg.name = msg.control = msg.iov = 0;
+  memcpy(&msg.name, h + offsets.name, ws);
+  memcpy(&msg.iov, h + offsets.iov, ws);
+  memcpy(&msg.control, h + offsets.control, ws);
+  msg.namelen = get32(h + offsets.namelen);
+  msg.iovlen = get32(h + offsets.iovlen);
+  msg.controllen = get32(h + offsets.controllen);
+  return true;
+}
+
+int64_t NetCall::doSendMsg() {
+  int fd = (int)(int32_t)a[0];
+  MsgHeader msg{ws == 8 ? Msg64 : Msg32, {}, 0, 0, 0, 0, 0, 0};
+
+  if (!loadMsgHeader(msg))
     return -darwin::BAD_ADDRESS;
 
-  uint64_t name = 0, control = 0, iov = 0;
-  uint32_t namelen, iovlen, controllen;
-  memcpy(&name, h + offsets.name, ws);
-  memcpy(&iov, h + offsets.iov, ws);
-  memcpy(&control, h + offsets.control, ws);
-  namelen = get32(h + offsets.namelen);
-  iovlen = get32(h + offsets.iovlen);
-  controllen = get32(h + offsets.controllen);
+  const uint64_t name = msg.name, control = msg.control, iov = msg.iov;
+  const uint32_t namelen = msg.namelen, iovlen = msg.iovlen,
+                 controllen = msg.controllen;
 
   if (iovlen > MAX_IOV)
     return -darwin::MESSAGE_TOO_LONG;
@@ -273,79 +266,11 @@ int64_t NetCall::doSendMsg() {
       return r;
   }
 
-  // The control messages: SCM_RIGHTS and the packet information.
   std::vector<uint8_t> cbuf;
 
   if (control && controllen) {
-    std::vector<uint8_t> g(controllen > 65536 ? 65536 : controllen);
-
-    if (!mem.read(control, g.data(), g.size()))
-      return -darwin::BAD_ADDRESS;
-
-    size_t off = 0;
-    std::vector<HostCmsg> messages;
-
-    while (off + CMSG_HEADER <= g.size()) {
-      uint32_t clen = get32(&g[off]);
-      int level = (int)get32(&g[off + 4]);
-      int type = (int)get32(&g[off + 8]);
-
-      if (clen < CMSG_HEADER || off + clen > g.size())
-        return -darwin::INVALID_ARGUMENT;
-
-      HostCmsg m;
-
-      if (level == DARWIN_SOL_SOCKET && type == DARWIN_SCM_RIGHTS) {
-        for (size_t i = off + CMSG_HEADER; i + 4 <= off + clen; i += 4) {
-          int f = (int)get32(&g[i]);
-
-          if (!known(f))
-            return -darwin::BAD_DESCRIPTOR;
-
-          m.data.insert(m.data.end(), (uint8_t *)&f, (uint8_t *)&f + sizeof f);
-        }
-
-        m.level = SOL_SOCKET;
-        m.type = SCM_RIGHTS;
-      } else {
-        const PktInfo *p = nullptr;
-
-        for (const PktInfo &k : PktInfos)
-          if (k.level == level && k.type == type &&
-              clen == CMSG_HEADER + k.size)
-            p = &k;
-
-        if (!p)
-          return -darwin::INVALID_ARGUMENT;
-
-        m.level = p->level;
-        m.type = p->hostType;
-        m.data.assign(&g[off + CMSG_HEADER], &g[off + CMSG_HEADER] + p->size);
-      }
-
-      messages.push_back(m);
-      off += (clen + 3) & ~3u;
-    }
-
-    size_t space = 0;
-
-    for (auto &m : messages)
-      space += CMSG_SPACE(m.data.size());
-
-    cbuf.assign(space, 0);
-    size_t pos = 0;
-
-    for (auto &m : messages) {
-      cmsghdr *c = (cmsghdr *)&cbuf[pos];
-      c->cmsg_len = CMSG_LEN(m.data.size());
-      c->cmsg_level = m.level;
-      c->cmsg_type = m.type;
-
-      if (!m.data.empty())
-        memcpy(CMSG_DATA(c), m.data.data(), m.data.size());
-
-      pos += CMSG_SPACE(m.data.size());
-    }
+    if (int64_t r = sentControl(control, controllen, cbuf))
+      return r;
   }
 
   int flags = toHostMsg((int)(int32_t)a[2]);
@@ -398,21 +323,71 @@ int64_t NetCall::doSendMsg() {
   return n < 0 ? fail(errno) : n;
 }
 
+// Writes what recvmsg received, 'n' bytes, to the program. Returns 'n' or
+// -errno; the descriptors in the message are then closed.
+int64_t NetCall::storeReceived(msghdr &hm, MsgHeader &msg, HostIov &data,
+                               ssize_t n) {
+  const std::vector<int> received = receivedDescriptors(hm);
+
+  auto fault = [&]() -> int64_t {
+    for (int nf : received)
+      close(nf);
+
+    return -darwin::BAD_ADDRESS;
+  };
+
+  if (!data.filled(std::min<size_t>(n, data.total())))
+    return fault();
+
+  uint32_t outNameLen = 0;
+  int outFlags = toDarwinMsg(hm.msg_flags);
+
+  if (msg.name && hm.msg_namelen) {
+    std::vector<uint8_t> g =
+        toGuestAddr((sockaddr *)hm.msg_name, hm.msg_namelen);
+    uint32_t k = (uint32_t)(g.size() < msg.namelen ? g.size() : msg.namelen);
+
+    if (k && !mem.store(msg.name, g.data(), k))
+      return fault();
+
+    outNameLen = (uint32_t)g.size();
+  }
+
+  // Convert the control messages. A descriptor that does not fit is closed
+  // again and MSG_CTRUNC is set.
+  std::vector<uint8_t> gc;
+  std::vector<int> kept, dropped;
+  receivedControl(hm, msg.controllen, gc, kept, dropped, outFlags);
+
+  if (!gc.empty() && !mem.store(msg.control, gc.data(), gc.size()))
+    return fault();
+
+  // Write back msg_namelen, msg_controllen and msg_flags.
+  put32(msg.raw + msg.offsets.namelen, outNameLen);
+  put32(msg.raw + msg.offsets.controllen, (uint32_t)gc.size());
+  put32(msg.raw + msg.offsets.flags, (uint32_t)outFlags);
+
+  if (!mem.store(a[1] + msg.offsets.namelen, msg.raw + msg.offsets.namelen,
+                 4) ||
+      !mem.store(a[1] + msg.offsets.controllen,
+                 msg.raw + msg.offsets.controllen, 4) ||
+      !mem.store(a[1] + msg.offsets.flags, msg.raw + msg.offsets.flags, 4)) {
+    return fault();
+  }
+
+  takeDescriptors(kept, dropped);
+  return n;
+}
+
 int64_t NetCall::doRecvMsg() {
   int fd = (int)(int32_t)a[0];
-  const MsgLayout &offsets = ws == 8 ? Msg64 : Msg32;
-  uint8_t h[48];
+  MsgHeader msg{ws == 8 ? Msg64 : Msg32, {}, 0, 0, 0, 0, 0, 0};
 
-  if (!mem.read(a[1], h, ws == 8 ? 48 : 28))
+  if (!loadMsgHeader(msg))
     return -darwin::BAD_ADDRESS;
 
-  uint64_t name = 0, control = 0, iov = 0;
-  memcpy(&name, h + offsets.name, ws);
-  memcpy(&iov, h + offsets.iov, ws);
-  memcpy(&control, h + offsets.control, ws);
-  uint32_t namelen = get32(h + offsets.namelen);
-  uint32_t iovlen = get32(h + offsets.iovlen);
-  uint32_t controllen = get32(h + offsets.controllen);
+  const uint64_t name = msg.name, control = msg.control, iov = msg.iov;
+  const uint32_t iovlen = msg.iovlen, controllen = msg.controllen;
 
   if (iovlen > MAX_IOV)
     return -darwin::MESSAGE_TOO_LONG;
@@ -471,128 +446,5 @@ int64_t NetCall::doRecvMsg() {
   if (n < 0)
     return fail(errno);
 
-  std::vector<int> received; // the descriptors in the message
-
-  for (cmsghdr *c = hm.msg_controllen ? CMSG_FIRSTHDR(&hm) : nullptr; c;
-       c = CMSG_NXTHDR(&hm, c)) {
-    if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
-      const size_t at = received.size(), size = c->cmsg_len - CMSG_LEN(0);
-      received.resize(at + size / sizeof(int));
-      memcpy(received.data() + at, CMSG_DATA(c), size);
-    }
-  }
-
-  auto fault = [&]() -> int64_t {
-    for (int nf : received)
-      close(nf);
-
-    return -darwin::BAD_ADDRESS;
-  };
-
-  if (!data.filled(std::min<size_t>(n, total)))
-    return fault();
-
-  uint32_t outNameLen = 0;
-  int outFlags = toDarwinMsg(hm.msg_flags);
-
-  if (name && hm.msg_namelen) {
-    std::vector<uint8_t> g = toGuestAddr((sockaddr *)&ss, hm.msg_namelen);
-    uint32_t k = (uint32_t)(g.size() < namelen ? g.size() : namelen);
-
-    if (k && !mem.store(name, g.data(), k))
-      return fault();
-
-    outNameLen = (uint32_t)g.size();
-  }
-
-  // Convert the control messages. A descriptor that does not fit is closed
-  // again and MSG_CTRUNC is set.
-  std::vector<uint8_t> gc;
-  std::vector<int> kept, dropped;
-
-  for (cmsghdr *c = hm.msg_controllen ? CMSG_FIRSTHDR(&hm) : nullptr; c;
-       c = CMSG_NXTHDR(&hm, c)) {
-    const PktInfo *info = nullptr;
-
-    for (const PktInfo &k : PktInfos)
-      if (c->cmsg_level == k.level && c->cmsg_type == k.hostType)
-        info = &k;
-
-    if (info) {
-      size_t at = gc.size();
-
-      if (controllen < at + CMSG_HEADER + info->size) {
-        outFlags |= 0x20;
-        continue;
-      }
-
-      gc.resize(at + CMSG_HEADER + info->size, 0);
-      put32(&gc[at], (uint32_t)(CMSG_HEADER + info->size));
-      put32(&gc[at + 4], (uint32_t)info->level);
-      put32(&gc[at + 8], (uint32_t)info->type);
-      memcpy(&gc[at + CMSG_HEADER], CMSG_DATA(c), info->size);
-      continue;
-    }
-
-    if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) {
-      outFlags |= 0x20;
-      continue;
-    }
-
-    size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
-    const uint8_t *d = CMSG_DATA(c);
-    size_t room = controllen > gc.size() + CMSG_HEADER
-                      ? (controllen - gc.size() - CMSG_HEADER) / 4
-                      : 0;
-    size_t keep = count < room ? count : room;
-
-    for (size_t i = 0; i < count; i++) {
-      int nf;
-      memcpy(&nf, d + i * sizeof(int), sizeof nf);
-
-      (i < keep ? kept : dropped).push_back(nf);
-    }
-
-    if (keep < count)
-      outFlags |= 0x20;
-
-    if (keep == 0)
-      continue;
-
-    size_t at2 = gc.size();
-    gc.resize(at2 + ((CMSG_HEADER + keep * 4 + 3) & ~3u), 0);
-    put32(&gc[at2], (uint32_t)(CMSG_HEADER + keep * 4));
-    put32(&gc[at2 + 4], DARWIN_SOL_SOCKET);
-    put32(&gc[at2 + 8], DARWIN_SCM_RIGHTS);
-
-    for (size_t i = 0; i < keep; i++)
-      memcpy(&gc[at2 + CMSG_HEADER + i * 4], d + i * sizeof(int), 4);
-  }
-
-  if (!gc.empty() && !mem.store(control, gc.data(), gc.size()))
-    return fault();
-
-  // Write back msg_namelen, msg_controllen and msg_flags.
-  put32(h + offsets.namelen, outNameLen);
-  put32(h + offsets.controllen, (uint32_t)gc.size());
-  put32(h + offsets.flags, (uint32_t)outFlags);
-
-  if (!mem.store(a[1] + offsets.namelen, h + offsets.namelen, 4) ||
-      !mem.store(a[1] + offsets.controllen, h + offsets.controllen, 4) ||
-      !mem.store(a[1] + offsets.flags, h + offsets.flags, 4)) {
-    return fault();
-  }
-
-  for (int nf : dropped)
-    close(nf);
-
-  for (int nf : kept) {
-    descriptors.add(nf, false);
-    struct stat st;
-
-    if (fstat(nf, &st) == 0 && S_ISSOCK(st.st_mode))
-      descriptors.markSocket(nf);
-  }
-
-  return n;
+  return storeReceived(hm, msg, data, n);
 }

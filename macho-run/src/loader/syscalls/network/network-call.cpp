@@ -67,18 +67,8 @@ int64_t NetCall::run(NetOp op) {
     return doSocketPair();
   case NetOp::POLL:
     return doPoll();
-  case NetOp::FD_TABLE_SIZE: {
-    // The size of the descriptor table on Darwin: 25 entries, doubled from 50
-    // whenever a descriptor does not fit.
-    const std::set<int> &files = descriptors.opened();
-    int top = files.empty() ? 2 : std::max(2, *files.rbegin());
-    int size = 25;
-
-    while (size <= top)
-      size = size < 50 ? 50 : size * 2;
-
-    return size;
-  }
+  case NetOp::FD_TABLE_SIZE:
+    return fdTableSize();
   case NetOp::GET_ADDR_INFO:
     return doGetAddrInfo();
   case NetOp::GET_NAME_INFO:
@@ -93,32 +83,8 @@ int64_t NetCall::run(NetOp op) {
     return -darwin::BAD_DESCRIPTOR;
 
   switch (op) {
-  case NetOp::BIND: {
-    sockaddr_storage ss;
-    socklen_t hl;
-
-#ifdef SO_DOMAIN
-    uint8_t fam = 0;
-    // The family of the address has to be the one of the socket, whatever its
-    // length.
-    int domain = 0;
-    socklen_t dl = sizeof domain;
-
-    if (a[2] >= 2 && mem.read(a[1] + 1, &fam, 1) &&
-        getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &dl) == 0 &&
-        hostFamily(fam) != domain) {
-      return -darwin::ADDRESS_FAMILY_NOT_SUPPORTED;
-    }
-#endif
-
-    int64_t r = loadAddr(a[1], a[2], ss, hl);
-
-    if (r < 0)
-      return r;
-
-    return bind(fd, (sockaddr *)&ss, hl) == 0 ? 0 : fail(errno);
-  }
-
+  case NetOp::BIND:
+    return doBind();
   case NetOp::LISTEN:
     return listen(fd, (int)(int32_t)a[1]) == 0 ? 0 : fail(errno);
   case NetOp::ACCEPT:
@@ -133,42 +99,8 @@ int64_t NetCall::run(NetOp op) {
     return doSendMsg();
   case NetOp::RECV_MSG:
     return doRecvMsg();
-  case NetOp::SHUTDOWN: {
-    int how = (int)(int32_t)a[1];
-
-    if (how < 0 || how > 2)
-      return -darwin::INVALID_ARGUMENT;
-
-#ifdef __APPLE__
-    return shutdown(fd, how) != 0 ? fail(errno) : 0;
-#else
-    // Linux accepts the shutdown of an unconnected TCP socket in part
-    // (ENOTCONN, but later reads see the end of the stream).
-    if (unconnected(fd))
-      return -darwin::NOT_CONNECTED;
-
-    // Darwin refuses a side that is shut already, and a read side that the
-    // peer's FIN has shut. Linux accepts every shutdown of a connected socket.
-    int need = how == 0 ? 1 : how == 1 ? 2 : 3;
-    int have = descriptors.shutSidesOf(fd);
-
-    if (!(have & 1) && peerClosed(fd)) {
-      // A peer of AF_UNIX that closed shuts both sides; one that only shut its
-      // write side does not.
-      have |= unixSocket(fd) && hungUp(fd) ? 3 : 1;
-    }
-
-    if (have & need)
-      return -darwin::NOT_CONNECTED;
-
-    if (shutdown(fd, how) != 0)
-      return fail(errno);
-
-    descriptors.setShutSides(fd, have | need);
-    return 0;
-#endif
-  }
-
+  case NetOp::SHUTDOWN:
+    return doShutdown();
   case NetOp::GET_SOCK_NAME:
     return doName(false);
   case NetOp::GET_PEER_NAME:
@@ -182,6 +114,83 @@ int64_t NetCall::run(NetOp op) {
   default:
     return -darwin::INVALID_ARGUMENT;
   }
+}
+
+int64_t NetCall::fdTableSize() const {
+  // The size of the descriptor table on Darwin: 25 entries, doubled from 50
+  // whenever a descriptor does not fit.
+  const std::set<int> &files = descriptors.opened();
+  int top = files.empty() ? 2 : std::max(2, *files.rbegin());
+  int size = 25;
+
+  while (size <= top)
+    size = size < 50 ? 50 : size * 2;
+
+  return size;
+}
+
+int64_t NetCall::doBind() {
+  const int fd = (int)(int32_t)a[0];
+  sockaddr_storage ss;
+  socklen_t hl;
+
+#ifdef SO_DOMAIN
+  uint8_t fam = 0;
+  // The family of the address has to be the one of the socket, whatever its
+  // length.
+  int domain = 0;
+  socklen_t dl = sizeof domain;
+
+  if (a[2] >= 2 && mem.read(a[1] + 1, &fam, 1) &&
+      getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &dl) == 0 &&
+      hostFamily(fam) != domain) {
+    return -darwin::ADDRESS_FAMILY_NOT_SUPPORTED;
+  }
+#endif
+
+  int64_t r = loadAddr(a[1], a[2], ss, hl);
+
+  if (r < 0)
+    return r;
+
+  return bind(fd, (sockaddr *)&ss, hl) == 0 ? 0 : fail(errno);
+}
+
+int64_t NetCall::doShutdown() {
+  const int fd = (int)(int32_t)a[0];
+  int how = (int)(int32_t)a[1];
+
+  if (how < 0 || how > 2)
+    return -darwin::INVALID_ARGUMENT;
+
+#ifdef __APPLE__
+  return shutdown(fd, how) != 0 ? fail(errno) : 0;
+#else
+  // Linux accepts the shutdown of an unconnected TCP socket in part
+  // (ENOTCONN, but later reads see the end of the stream).
+  if (unconnected(fd))
+    return -darwin::NOT_CONNECTED;
+
+  // Darwin refuses a side that is shut already, and a read side that the
+  // peer's FIN has shut. Linux accepts every shutdown of a connected socket.
+  int need = how == 0 ? 1 : how == 1 ? 2 : 3;
+  int have = descriptors.shutSidesOf(fd);
+
+  if (!(have & 1) && peerClosed(fd)) {
+    // A peer of AF_UNIX that closed shuts both sides; one that only shut its
+    // write side does not.
+    have |= unixSocket(fd) && hungUp(fd) ? 3 : 1;
+  }
+
+  if (have & need)
+    return -darwin::NOT_CONNECTED;
+
+  if (shutdown(fd, how) != 0)
+    return fail(errno);
+
+  descriptors.setShutSides(fd, have | need);
+  return 0;
+#endif
 }
 
 int64_t NetCall::doSocket() {

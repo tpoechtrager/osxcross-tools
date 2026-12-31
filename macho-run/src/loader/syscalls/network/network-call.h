@@ -26,6 +26,9 @@
 #include <cerrno>
 #include <cstring>
 #include <functional>
+#include <netdb.h>
+#include <string>
+#include <vector>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/types.h>
@@ -98,6 +101,47 @@ inline uint32_t get32(const uint8_t *p) {
   memcpy(&v, p, 4);
   return v;
 }
+
+enum class OptKind {
+  INT,
+  TIMEVAL,
+  LINGER,
+  RAW,
+  NO_SIGPIPE,
+  SOURCE_MREQ,
+  GROUP_REQ,
+  GROUP_SOURCE_REQ,
+  BYTES,
+  PEER_CRED,
+  PEER_PID
+};
+
+struct OptInfo {
+  int level;
+  int name;
+  OptKind kind;
+};
+
+// The descriptors in the SCM_RIGHTS messages of 'hm'.
+std::vector<int> receivedDescriptors(msghdr &hm);
+
+// Converts the control messages of 'hm' into 'gc', at most 'controllen' bytes.
+// A descriptor that does not fit is left in 'dropped' and MSG_CTRUNC is set in
+// 'outFlags'.
+void receivedControl(msghdr &hm, uint32_t controllen, std::vector<uint8_t> &gc,
+                     std::vector<int> &kept, std::vector<int> &dropped,
+                     int &outFlags);
+
+class HostIov;
+struct MsgHeader; // messages.cpp
+
+// The descriptors of one poll: the array of the program (8 bytes each), that
+// for the host, and which of them the program may not use (POLLNVAL).
+struct PollSet {
+  std::vector<uint8_t> raw;
+  std::vector<pollfd> host;
+  std::vector<int> invalid;
+};
 
 // Everything that one call needs. Constructed for each call.
 class NetCall {
@@ -216,6 +260,8 @@ private:
   int64_t doSocket();
   int64_t doSocketPair();
   int64_t doBind();
+  int64_t doShutdown();
+  int64_t fdTableSize() const;
   int64_t doAccept();
   int64_t doConnect();
   template <class F>
@@ -223,14 +269,52 @@ private:
   int64_t doSendTo();
   int64_t doRecvFrom();
   int64_t doSendMsg();
+  bool loadMsgHeader(MsgHeader &msg);
+  int64_t storeReceived(msghdr &hm, MsgHeader &msg, HostIov &data, ssize_t n);
+  int64_t sentControl(uint64_t control, uint32_t controllen,
+                      std::vector<uint8_t> &cbuf);
+  // The program gets the descriptors 'kept'; 'dropped' are closed.
+  void takeDescriptors(const std::vector<int> &kept,
+                       const std::vector<int> &dropped);
   int64_t doRecvMsg();
   int64_t doName(bool peer);
   int64_t doSetOpt();
   int64_t doGetOpt();
+
+  // ---- Socket options (socket-options.cpp) ----
+
+  // 'in' and 'len' are the value that the program passed.
+  int64_t setResult(int fd, const OptInfo &o, int rc);
+  int64_t setIntOption(int fd, const OptInfo &o, const uint8_t *in,
+                       uint64_t len);
+  int64_t setTimeoutOption(int fd, const OptInfo &o, const uint8_t *in,
+                           uint64_t len);
+  int64_t setLingerOption(int fd, const OptInfo &o, const uint8_t *in,
+                          uint64_t len);
+  int64_t setSourceMembership(int fd, const OptInfo &o, const uint8_t *in,
+                              uint64_t len);
+  int64_t setGroupMembership(int fd, const OptInfo &o, const uint8_t *in,
+                             uint64_t len);
+  // Writes the value of the option, at most 128 bytes, to 'out'. Returns that
+  // of the host call, with errno.
+  int getOption(int fd, const OptInfo &o, uint8_t *out, uint32_t &outLen);
+  int getIntOption(int fd, const OptInfo &o, uint8_t *out, uint32_t &outLen);
+  int getTimeoutOption(int fd, const OptInfo &o, uint8_t *out,
+                       uint32_t &outLen);
+  int getLingerOption(int fd, const OptInfo &o, uint8_t *out, uint32_t &outLen);
+  int getPeerOption(int fd, const OptInfo &o, uint8_t *out, uint32_t &outLen);
+
   int64_t doPoll();
+  // Reads the array of the program into 'set'. Sets 'timeout' to 0 when an
+  // entry is an event already.
+  int64_t loadPollSet(PollSet &set, int &timeout);
+  int pollHost(std::vector<pollfd> &hp, int ms, int64_t &interrupted);
+  // Writes the events back and returns how many entries have some.
+  int64_t storePollResults(PollSet &set);
   int64_t doIoctl();
   void resolve(const std::function<void()> &call);
   int64_t doGetAddrInfo();
+  int64_t readHints(uint64_t addr, const std::string *node, addrinfo &hints);
   int64_t doGetNameInfo();
 };
 
