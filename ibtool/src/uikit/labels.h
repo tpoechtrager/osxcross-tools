@@ -14,11 +14,24 @@
 #ifndef OSXCROSS_IBTOOL_UIKIT_LABELS_H
 #define OSXCROSS_IBTOOL_UIKIT_LABELS_H
 
-// UILabel.
+// UILabel, and what other views with a text have, too.
+
+#include <cstdint>
 
 #include "nib/builder.h"
 
 namespace uikit {
+
+// The lineBreakMode of 'reader'. 'usual' is that of the class, which is not
+// written, as the missing attribute.
+void setLineBreakMode(document::Reader &reader, resources::Object &object,
+                      int64_t usual);
+
+// The <size> of 'reader' with the key 'key', written as 'archiveKey' unless
+// both numbers are zero. Without the element, the height is 'missingHeight'.
+void setShadowOffset(document::Reader &reader, resources::Object &object,
+                     const char *key, const char *archiveKey,
+                     double missingHeight, nib::Builder &builder);
 
 // The fill function of <label>.
 void fillLabel(document::Reader &reader, resources::Object &object,

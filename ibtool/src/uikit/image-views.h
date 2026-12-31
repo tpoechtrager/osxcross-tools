@@ -18,6 +18,11 @@
 
 namespace uikit {
 
+// The placeholder for the image that 'attribute' of 'reader' names, which UIKit
+// replaces by that of the app; null if it is refused.
+resources::Object *makeImage(document::Reader &reader, const char *attribute,
+                             nib::Builder &builder);
+
 // The fill function of <imageView>.
 void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);

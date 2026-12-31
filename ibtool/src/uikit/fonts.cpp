@@ -106,11 +106,12 @@ resources::Object *getFont(const Weight &weight, double size,
 
 } // unnamed namespace
 
-Font makeFont(document::Reader &reader, const char *key,
+Font makeFont(document::Reader &reader, const char *key, int missing,
               nib::Builder &builder) {
   const document::Node *node = reader.child("fontDescription", key);
   if (!node)
-    return Font{getFont(Weights[0], 17, nullptr, builder), 17};
+    return Font{getFont(Weights[0], missing, nullptr, builder),
+                static_cast<double>(missing)};
   document::Reader font(*node, builder.getPass().problems);
 
   if (font.has("style")) {

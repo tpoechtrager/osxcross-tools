@@ -20,15 +20,12 @@
 
 namespace uikit {
 
-namespace {
-
-// The image is a placeholder that UIKit replaces by that of the app.
-void setImage(document::Reader &reader, resources::Object &view,
-              nib::Builder &builder) {
-  const std::string name = reader.text("image", "");
+resources::Object *makeImage(document::Reader &reader, const char *attribute,
+                             nib::Builder &builder) {
+  const std::string name = reader.text(attribute, "");
   if (name.empty()) {
-    reader.refuse("image");
-    return;
+    reader.refuse(attribute);
+    return nullptr;
   }
   // Apple's output is the same without the resource, and its size changes
   // nothing.
@@ -43,10 +40,8 @@ void setImage(document::Reader &reader, resources::Object &view,
   image->setObject("UISystemSymbolResourceName", nullptr);
   image->setObject("UISymbolImageConfiguration", nullptr);
   image->setObject("UIResourceCatalogName", nullptr);
-  view.setObject("UIImage", image);
+  return image;
 }
-
-} // unnamed namespace
 
 void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
@@ -55,7 +50,8 @@ void fillImageView(document::Reader &reader, resources::Object &object,
     return;
 
   if (reader.has("image"))
-    setImage(reader, object, builder);
+    if (resources::Object *image = makeImage(reader, "image", builder))
+      object.setObject("UIImage", image);
 
   setOwnConstraints(node, object, builder);
 }

@@ -13,6 +13,7 @@
 
 #include "uikit/elements.h"
 
+#include "uikit/buttons.h"
 #include "uikit/controllers.h"
 #include "uikit/gestures.h"
 #include "uikit/guides.h"
@@ -46,6 +47,7 @@ const nib::Element Elements[] = {
      View, nullptr, nullptr},
     {"stackView", "UIStackView", makeViewObject, fillStackView,
      View, nullptr, "subviews"},
+    {"button", "UIButton", makeViewObject, fillButton, View, nullptr, nullptr},
     {"viewLayoutGuide", "UILayoutGuide", nib::makePlain, fillSafeAreaGuide, 0,
      "view/safeArea", nullptr},
     {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr, 0,

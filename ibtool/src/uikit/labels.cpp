@@ -29,11 +29,10 @@ const document::Choice Alignments[] = {{"left", 0},      {"center", 1},
                                        {"right", 2},     {"justified", 3},
                                        {"natural", 4},   {nullptr, 0}};
 
-// -1 is the usual one, which is not written.
 const document::Choice LineBreaks[] = {
     {"wordWrap", 0},       {"characterWrap", 1},
     {"clip", 2},           {"headTruncation", 3},
-    {"tailTruncation", -1}, {"middleTruncation", 5},
+    {"tailTruncation", 4}, {"middleTruncation", 5},
     {nullptr, 0}};
 
 const document::Choice Baselines[] = {
@@ -123,19 +122,27 @@ void setColors(document::Reader &reader, resources::Object &label,
                   color ? color : makeBlackColor("blackColor", builder));
 }
 
-void setShadowOffset(document::Reader &reader, resources::Object &label,
-                     nib::Builder &builder) {
-  double width = 0, height = -1;
-  if (const document::Node *node = reader.child("size", "shadowOffset")) {
+} // unnamed namespace
+
+void setLineBreakMode(document::Reader &reader, resources::Object &object,
+                      int64_t usual) {
+  const int64_t mode = reader.choice("lineBreakMode", LineBreaks, usual);
+  if (mode != usual)
+    object.setInteger("UILineBreakMode", mode);
+}
+
+void setShadowOffset(document::Reader &reader, resources::Object &object,
+                     const char *key, const char *archiveKey,
+                     double missingHeight, nib::Builder &builder) {
+  double width = 0, height = missingHeight;
+  if (const document::Node *node = reader.child("size", key)) {
     document::Reader size(*node, builder.getPass().problems);
     width = size.number("width", 0);
     height = size.number("height", 0);
   }
   if (width != 0 || height != 0)
-    label.setData("UIShadowOffset", packDoubles({width, height}));
+    object.setData(archiveKey, packDoubles({width, height}));
 }
-
-} // unnamed namespace
 
 void fillLabel(document::Reader &reader, resources::Object &object,
                nib::Builder &builder) {
@@ -144,15 +151,14 @@ void fillLabel(document::Reader &reader, resources::Object &object,
     return;
 
   setText(reader, object, builder);
-  const Font font = makeFont(reader, "fontDescription", builder);
+  const Font font = makeFont(reader, "fontDescription", 17, builder);
   object.setObject("UIFont", font.object);
   setColors(reader, object, builder);
-  setShadowOffset(reader, object, builder);
+  setShadowOffset(reader, object, "shadowOffset", "UIShadowOffset", -1,
+                  builder);
   object.setInteger("UITextAlignment",
                     reader.choice("textAlignment", Alignments, 0));
-  const int64_t breaking = reader.choice("lineBreakMode", LineBreaks, -1);
-  if (breaking >= 0)
-    object.setInteger("UILineBreakMode", breaking);
+  setLineBreakMode(reader, object, /*usual=*/4); // tailTruncation
   const int64_t lines = reader.integer("numberOfLines", 1);
   if (lines < 0)
     reader.refuse("numberOfLines");

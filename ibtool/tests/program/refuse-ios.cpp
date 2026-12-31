@@ -360,3 +360,31 @@ TEST("outlet collections may be in any order") {
   harness::compareProducts(a, b, other);
   CHECK(!other.same());
 }
+
+TEST("what was not measured about buttons") {
+  const auto check = [](const std::string &attributes,
+                        const std::string &content, const char *message) {
+    checkRefused(makeTree("<button id=\"b\" " + attributes + ">" +
+                              makeRect("0", "0", "50", "30") + content +
+                              "</button>",
+                          ""),
+                 message);
+  };
+  check("buttonType=\"detailDisclosure\"", "", "buttonType");
+  check("buttonType=\"close\"", "", "buttonType");
+  check("hasAttributedTitle=\"YES\"", "", "hasAttributedTitle");
+  check("role=\"destructive\"", "", "role");
+  check("", "<buttonConfiguration key=\"configuration\" style=\"plain\"/>",
+        "buttonConfiguration");
+  check("", "<state key=\"normal\" image=\"x\" catalog=\"system\"/>",
+        "catalog");
+  check("",
+        "<state key=\"normal\"><imageReference key=\"image\" image=\"x\"/>"
+        "</state>",
+        "imageReference");
+  check("",
+        "<state key=\"normal\"><preferredSymbolConfiguration "
+        "key=\"preferredSymbolConfiguration\" scale=\"large\"/></state>",
+        "preferredSymbolConfiguration");
+  check("", "<state key=\"application\" title=\"A\"/>", "state");
+}

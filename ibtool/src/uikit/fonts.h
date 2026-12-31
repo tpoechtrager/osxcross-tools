@@ -29,8 +29,8 @@ struct Font {
 };
 
 // The font of the <fontDescription> child of 'reader' with this key, or the
-// system font of 17 points without one.
-Font makeFont(document::Reader &reader, const char *key,
+// system font of 'missing' points without one.
+Font makeFont(document::Reader &reader, const char *key, int missing,
               nib::Builder &builder);
 
 } // namespace uikit

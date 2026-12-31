@@ -60,6 +60,7 @@ LIB_SRCS = \
   target/class-names.cpp \
   target/target.cpp \
   uikit/accessibility.cpp \
+  uikit/buttons.cpp \
   uikit/color-math.cpp \
   uikit/colors.cpp \
   uikit/compile.cpp \
