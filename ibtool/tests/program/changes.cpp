@@ -241,10 +241,42 @@ findIgnored(xml::Element &root) {
   return ignored;
 }
 
+// The view in a content view that is neither a text view nor a table, or null.
+const xml::Element *findPlainView(const xml::Element &element) {
+  if (element.name == "clipView")
+    for (const xml::Element &child : element.children)
+      if (child.name == "subviews")
+        for (const xml::Element &view : child.children)
+          if (view.name == "view" || view.name == "customView")
+            return &view;
+  return nullptr;
+}
+
+// Whether another value makes a view or columns not fit, which is refused:
+// the border and the scrollers of a scroll view with a plain view of just its
+// size, and the columns of tableresize.xib and tablefractions.xib that follow
+// their table.
+bool hasToFit(const std::string &document, const xml::Element &element,
+              const std::string &attribute) {
+  if (document == "windows/tableresize.xib" ||
+      document == "windows/tablefractions.xib")
+    return element.name == "tableColumnResizingMask" &&
+           attribute == "resizeWithTable";
+  if (element.name != "scrollView" ||
+      (attribute != "borderType" && attribute != "hasHorizontalScroller" &&
+       attribute != "hasVerticalScroller"))
+    return false;
+  for (const xml::Element &child : element.children)
+    if (findPlainView(child))
+      return true;
+  return false;
+}
+
 // What Apple's ibtool takes nothing from, with another value that is as valid
 // ("" if there is none): the attributes of the content view without an id of a
 // collection view cell, all of what that view drops, the size of such a cell in
-// the layout of the editor, and what only the editor shows.
+// the layout of the editor, what only the editor shows, and the origin of a
+// plain view in a content view.
 std::map<std::pair<const xml::Element *, std::string>, std::string>
 findUnused(xml::Element &root) {
   std::map<std::pair<const xml::Element *, std::string>, std::string> unused;
@@ -252,6 +284,11 @@ findUnused(xml::Element &root) {
     for (const auto &attribute : element.attributes)
       if (attribute.first == "ambiguous" || attribute.first == "misplaced")
         unused[{&element, attribute.first}] = "";
+    if (const xml::Element *view = findPlainView(element))
+      for (const xml::Element &child : view->children)
+        if (child.name == "rect")
+          for (const char *attribute : {"x", "y"})
+            unused[{&child, attribute}] = "7";
     if (element.name != "collectionViewCell")
       return;
     for (xml::Element &child : element.children) {
@@ -448,16 +485,12 @@ const size_t Parts = 8;
 // origin.xib is left out: its views are those of the other documents, and those
 // of combined.xib are its own. So are the copies with the attributes of
 // attributes.xib, systemimages.xib, whose views differ only by the image, and
-// tablewidths.xib, tablefractions.xib and tableresize.xib, whose columns only
-// fit with their values, and scrollviews.xib, whose views only fit theirs.
+// tablewidths.xib, whose columns only fit with their values.
 std::vector<TestDocument> documentsOfPart(size_t part) {
   std::vector<TestDocument> documents;
   for (size_t i = part; i < TestDocuments.size(); i += Parts) {
     const std::string path = TestDocuments[i].path;
     if (path != "windows/origin.xib" && path != "windows/tablewidths.xib" &&
-        path != "windows/tablefractions.xib" &&
-        path != "windows/tableresize.xib" &&
-        path != "windows/scrollviews.xib" &&
         path != "windows/attributes-tables.xib" &&
         path != "windows/attributes-splits.xib" &&
         path != "windows/systemimages.xib" && path != "windows/combined.xib")
@@ -632,6 +665,8 @@ void checkChangedValues(size_t part) {
           checkRefused(root);
           element.attributes[i].second = value;
         }
+        if (hasToFit(document.path, element, attribute))
+          continue;
         const bool ifLaidOut =
             entry->other && entry->other == std::string(RemovedIfLaidOut);
         if (entry->other == Removed || ifLaidOut) {
