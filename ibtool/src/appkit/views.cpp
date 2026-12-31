@@ -49,6 +49,10 @@ const Mask ResizingMasks[] = {
     {"flexibleMaxX", FlexibleMaxX}, {"flexibleMinY", FlexibleMinY},
     {"heightSizable", HeightSizable}, {"flexibleMaxY", FlexibleMaxY}};
 
+// The priorities of a missing attribute.
+const int MissingHugging = 250;
+const int MissingResistance = 750;
+
 std::string formatNumber(double value) {
   char text[32];
   std::snprintf(text, sizeof(text), "%.15g", value == 0 ? 0.0 : value);
@@ -72,11 +76,12 @@ uint32_t readResizingMask(document::Reader &reader, nib::Builder &builder) {
 // NSHuggingPriority or NSAntiCompressionPriority: only if it is not the one
 // of the class.
 void setPriority(document::Reader &reader, const char *horizontal,
-                 const char *vertical, int usualHorizontal,
+                 const char *vertical, int missing, int usualHorizontal,
                  int usualVertical, const char *key,
                  resources::Object &object, nib::Builder &builder) {
-  const int64_t h = reader.integer(horizontal, usualHorizontal);
-  const int64_t v = reader.integer(vertical, usualVertical);
+  // What a missing attribute stands for need not be what the class has.
+  const int64_t h = reader.integer(horizontal, missing);
+  const int64_t v = reader.integer(vertical, missing);
   if (h < 1 || h > 1000)
     reader.refuse(horizontal);
   if (v < 1 || v > 1000)
@@ -149,6 +154,8 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   if (superview)
     object.setObject("NSSuperview", superview);
 
+  // Set by the editor for a frame that does not fit the constraints.
+  reader.yes("misplaced");
   // These have no effect without constraints.
   reader.flag("fixedFrame", false);
   reader.flag("translatesAutoresizingMaskIntoConstraints", true);
@@ -158,11 +165,11 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   object.setObject("NSNibTouchBar", nullptr);
   object.setBoolean("NSViewWantsBestResolutionOpenGLSurface", true);
   setPriority(reader, "horizontalHuggingPriority", "verticalHuggingPriority",
-              view.horizontalHugging, view.verticalHugging,
+              MissingHugging, view.horizontalHugging, view.verticalHugging,
               "NSHuggingPriority", object, builder);
   setPriority(reader, "horizontalCompressionResistancePriority",
-              "verticalCompressionResistancePriority", 750, 750,
-              "NSAntiCompressionPriority", object, builder);
+              "verticalCompressionResistancePriority", MissingResistance,
+              750, 750, "NSAntiCompressionPriority", object, builder);
   object.setObject("IBNSSafeAreaLayoutGuide", nullptr);
   object.setObject("IBNSLayoutMarginsGuide", nullptr);
   object.setInteger("IBNSClipsToBounds", 0);
@@ -177,7 +184,8 @@ uint32_t readFocusRing(document::Reader &reader) {
 } // unnamed namespace
 
 bool isView(const std::string &name) {
-  for (const char *view : {"view", "customView", "button", "textField", "imageView"})
+  for (const char *view : {"view", "customView", "button", "textField",
+                           "imageView", "popUpButton", "box"})
     if (name == view)
       return true;
   return false;

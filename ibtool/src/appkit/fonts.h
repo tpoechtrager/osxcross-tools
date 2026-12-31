@@ -20,10 +20,21 @@
 
 namespace appkit {
 
+// NSfFlags of the default font of a cell, the system font of size 13; 0 for a
+// cell without one.
+const int ButtonFontFlags = 1044;
+const int PopUpFontFlags = 1558;
+
+// The system font of that name, size and NSfFlags, one object for equal fonts
+// in a NIB.
+resources::Object *makeSystemFont(const char *name, int size, int flags,
+                                  nib::Builder &builder);
+
 // The font of the <font key="font"> of the element, one object for equal
-// fonts in a NIB. Null, with a problem, for one that is not known or without
-// the element.
-resources::Object *readFont(document::Reader &reader, nib::Builder &builder);
+// fonts in a NIB. 'standardFlags' are those of the cell's default font. Null,
+// with a problem, for one that is not known or without the element.
+resources::Object *readFont(document::Reader &reader, int standardFlags,
+                            nib::Builder &builder);
 
 } // namespace appkit
 

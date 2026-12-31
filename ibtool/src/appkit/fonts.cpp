@@ -21,42 +21,93 @@ namespace appkit {
 
 namespace {
 
-struct Font {
-  const char *metaFont;
-  int size; // the first row of a metaFont has the size without "size"
-  const char *name;
+struct Size {
+  int size;
   int flags; // NSfFlags
+  // One object for all cells with this font in a NIB, else each has its own.
+  bool shared;
 };
 
-const char Regular[] = ".AppleSystemUIFont";
-const char Bold[] = ".AppleSystemUIFontBold";
+// The flags of the system font follow its size.
+const Size Regular[] = {{9, 3614, true},  {10, 1044, true},
+                        {11, 3100, true}, {12, 4883, true},
+                        {13, 1044, true}, {14, 1044, true},
+                        {15, 1044, true}, {16, 1044, true},
+                        {18, 1044, true}, {24, 1044, true},
+                        {36, 1044, true}, {0, 0, false}};
+const Size Bold[] = {{9, 3871, true},
+                     {11, 3357, true},
+                     {13, 2072, true},
+                     {24, 2072, true},
+                     {0, 0, false}};
+
+// The other metaFonts have the same flags in these sizes. Apple's ibtool
+// shares their fonts in one size only, or in none that was measured.
+const Size Message[] = {{11, 1558, false}, {13, 1558, true}, {0, 0, false}};
+const Size Menu[] = {{11, 1301, false}, {13, 1301, true}, {0, 0, false}};
+const Size Content[] = {
+    {11, 2586, false}, {12, 2586, true}, {13, 2586, false}, {0, 0, false}};
+const Size Label[] = {
+    {10, 2843, true}, {11, 2843, false}, {13, 2843, false}, {0, 0, false}};
+const Size Palette[] = {{11, 1815, true}, {13, 1815, false}, {0, 0, false}};
+const Size ToolTip[] = {{11, 2329, true}, {13, 2329, false}, {0, 0, false}};
+const Size MenuBar[] = {
+    {11, 4112, false}, {13, 4112, true}, {14, 4112, false}, {0, 0, false}};
+
+const char RegularName[] = ".AppleSystemUIFont";
+const char BoldName[] = ".AppleSystemUIFontBold";
+
+struct Font {
+  const char *metaFont;
+  int standard; // the size without "size"
+  const char *name;
+  const Size *sizes;
+};
 
 // Measured with Xcode 27.3.
 const Font Fonts[] = {
-    {"system", 13, Regular, 1044},
-    {"system", 9, Regular, 3614},
-    {"system", 11, Regular, 3100},
-    {"system", 16, Regular, 1044},
-    {"smallSystem", 11, Regular, 3100},
-    {"miniSystem", 9, Regular, 3614},
-    {"message", 13, Regular, 1558},
-    {"message", 11, Regular, 1558},
-    {"menu", 13, Regular, 1301},
-    {"menu", 11, Regular, 1301},
-    {"controlContent", 12, Regular, 2586},
-    {"controlContent", 11, Regular, 2586},
-    {"label", 10, Regular, 2843},
-    {"palette", 11, Regular, 1815},
-    {"toolTip", 11, Regular, 2329},
-    {"menuBar", 14, Regular, 4112},
-    {"systemBold", 13, Bold, 2072},
-    {"systemBold", 11, Bold, 3357},
-    {"smallSystemBold", 11, Bold, 3357},
+    {"system", 13, RegularName, Regular},
+    {"smallSystem", 11, RegularName, Regular},
+    {"miniSystem", 9, RegularName, Regular},
+    {"message", 13, RegularName, Message},
+    {"menu", 13, RegularName, Menu},
+    {"controlContent", 12, RegularName, Content},
+    {"label", 10, RegularName, Label},
+    {"palette", 11, RegularName, Palette},
+    {"toolTip", 11, RegularName, ToolTip},
+    {"menuBar", 14, RegularName, MenuBar},
+    {"systemBold", 13, BoldName, Bold},
+    {"smallSystemBold", 11, BoldName, Bold},
+    {"miniSystemBold", 9, BoldName, Bold},
 };
+
+// The size of the default font of a button.
+const int ButtonSize = 13;
+
+resources::Object *makeFont(const char *name, int size, int flags,
+                            nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *object = graph.make("NSFont", "NSFont");
+  object->setObject("NSName", graph.text("NSString", name));
+  object->setNumber("NSSize", size);
+  object->setInteger("NSfFlags", flags);
+  return object;
+}
 
 } // unnamed namespace
 
-resources::Object *readFont(document::Reader &reader, nib::Builder &builder) {
+resources::Object *makeSystemFont(const char *name, int size, int flags,
+                                  nib::Builder &builder) {
+  resources::Object *&object = builder.getNamed(
+      std::string("font:") + name + ":" + std::to_string(size) + ":" +
+      std::to_string(flags));
+  if (!object)
+    object = makeFont(name, size, flags, builder);
+  return object;
+}
+
+resources::Object *readFont(document::Reader &reader, int standardFlags,
+                            nib::Builder &builder) {
   const document::Node *node = reader.child("font", "font");
   if (!node) {
     reader.refuseElement("without a font is not supported");
@@ -68,19 +119,20 @@ resources::Object *readFont(document::Reader &reader, nib::Builder &builder) {
   const double size = font.number("size", 0);
 
   for (const Font &entry : Fonts) {
-    if (metaFont != entry.metaFont || (sized && size != entry.size))
+    if (metaFont != entry.metaFont)
       continue;
-    resources::Object *&object = builder.getNamed(
-        std::string("font:") + entry.name + ":" +
-        std::to_string(entry.size) + ":" + std::to_string(entry.flags));
-    if (object)
-      return object;
-    resources::Graph &graph = builder.getGraph();
-    object = graph.make("NSFont", "NSFont");
-    object->setObject("NSName", graph.text("NSString", entry.name));
-    object->setNumber("NSSize", entry.size);
-    object->setInteger("NSfFlags", entry.flags);
-    return object;
+    for (const Size *at = entry.sizes; at->size; ++at) {
+      if (at->size != (sized ? size : entry.standard))
+        continue;
+      // A cell with a default font of the system in this size has that
+      // font.
+      if (standardFlags && entry.name == RegularName &&
+          at->size == ButtonSize)
+        return makeSystemFont(entry.name, at->size, standardFlags, builder);
+      if (at->shared)
+        return makeSystemFont(entry.name, at->size, at->flags, builder);
+      return makeFont(entry.name, at->size, at->flags, builder);
+    }
   }
   font.refuseElement("with this metaFont and size is not supported");
   return nullptr;

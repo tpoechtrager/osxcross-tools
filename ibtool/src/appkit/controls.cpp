@@ -107,7 +107,8 @@ void fillControlKeys(document::Reader &reader, resources::Object &object,
   const CellValues values = readCellValues(cell);
   if (reader.has("tag"))
     object.setInteger("NSTag", reader.integer("tag", 0));
-  object.setBoolean("NSEnabled", values.enabled);
+  // Apple's ibtool has it so even if the cell is disabled.
+  object.setBoolean("NSEnabled", true);
   // In a document of Base.lproj, the control can be mirrored.
   object.setBoolean("NSAllowsLogicalLayoutDirection",
                     builder.getPass().target.localized);

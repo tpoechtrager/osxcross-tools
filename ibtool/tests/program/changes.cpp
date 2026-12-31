@@ -319,7 +319,8 @@ TEST("wrong values are refused and other ones change the output") {
           continue;
         ut::Context context(std::string(document.path) + " " +
                             element.name + " " + attribute + "=" + value);
-        const Attribute *entry = findAttribute(element.name, attribute, isIos(root));
+        const Attribute *entry =
+            findAttribute(element.name, attribute, isIos(root));
         CHECK(entry);
         if (!entry)
           continue;

@@ -211,7 +211,7 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
   object.setObject("NSContents",
                    nib::makeLocalizedText(builder, node, "title",
                                           reader.text("title", "")));
-  object.setObject("NSSupport", readFont(reader, builder));
+  object.setObject("NSSupport", readFont(reader, ButtonFontFlags, builder));
   object.setObject("NSControlView", builder.getParent(node));
   if (reader.has("image"))
     object.setObject("NSNormalImage",

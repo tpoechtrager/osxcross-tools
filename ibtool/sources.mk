@@ -2,6 +2,7 @@
 # main.cpp, relative to src/.
 LIB_SRCS = \
   appkit/buttons.cpp \
+  appkit/boxes.cpp \
   appkit/colors.cpp \
   appkit/compile.cpp \
   appkit/connections.cpp \
@@ -12,6 +13,7 @@ LIB_SRCS = \
   appkit/menus.cpp \
   appkit/object-data.cpp \
   appkit/objects.cpp \
+  appkit/pop-up-buttons.cpp \
   appkit/scene.cpp \
   appkit/text-fields.cpp \
   appkit/views.cpp \

@@ -24,6 +24,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/first-xib", false, false},
     {"windows/images.xib",
      "windows/images-xib", false, false},
+    {"windows/controls.xib",
+     "windows/controls-xib", false, false},
     {"launch/safearea.storyboard",
      "launch/safearea-storyboard", true, true},
     {"launch/guides.storyboard",

@@ -72,6 +72,16 @@ void fillImageView(document::Reader &reader, resources::Object &object,
 void fillImageCell(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);
 
+// pop-up-buttons.cpp
+void fillPopUpButton(document::Reader &reader, resources::Object &object,
+                     nib::Builder &builder);
+void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
+                         nib::Builder &builder);
+
+// boxes.cpp
+void fillBox(document::Reader &reader, resources::Object &object,
+             nib::Builder &builder);
+
 // menus.cpp
 resources::Object *createMenuItem(document::Reader &reader,
                                   const nib::Element &element,

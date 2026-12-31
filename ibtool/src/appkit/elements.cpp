@@ -19,6 +19,7 @@ namespace appkit {
 
 const nib::Element Elements[] = {
     {"application", "NSCustomObject", createApplication, fillApplication},
+    {"box", "NSBox", nib::makeSwappable, fillBox},
     {"button", "NSButton", nib::makeSwappable, fillButton},
     {"buttonCell", "NSButtonCell", nib::makePlain, fillButtonCell},
     {"customObject", "NSCustomObject", createCustomObject, nullptr},
@@ -27,6 +28,9 @@ const nib::Element Elements[] = {
     {"imageView", "NSImageView", nib::makeSwappable, fillImageView},
     {"menu", "NSMenu", nib::makePlain, fillMenu},
     {"menuItem", "NSMenuItem", createMenuItem, fillMenuItem},
+    {"popUpButton", "NSPopUpButton", nib::makeSwappable, fillPopUpButton},
+    {"popUpButtonCell", "NSPopUpButtonCell", nib::makePlain,
+     fillPopUpButtonCell},
     {"textField", "NSTextField", nib::makeSwappable, fillTextField},
     {"textFieldCell", "NSTextFieldCell", nib::makePlain, fillTextFieldCell},
     {"userDefaultsController", "NSUserDefaultsController",
