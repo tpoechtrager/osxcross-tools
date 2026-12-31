@@ -128,18 +128,35 @@ TEST("colors that Apple's ibtool converts, other than black and white") {
 TEST("a table whose scroll view the views beside it size") {
   // The top and bottom of the second scroll view at those of the first and
   // third, below macOS 15.0.
+  const std::pair<std::string, std::string> tied = {
+      "</subviews>\n            </view>",
+      "</subviews>\n<constraints>"
+      "<constraint firstItem=\"scr-2\" firstAttribute=\"top\" "
+      "secondItem=\"scr-1\" secondAttribute=\"bottom\" id=\"con-1\"/>"
+      "<constraint firstItem=\"scr-3\" firstAttribute=\"top\" "
+      "secondItem=\"scr-2\" secondAttribute=\"bottom\" id=\"con-2\"/>"
+      "<constraint firstItem=\"scr-2\" firstAttribute=\"bottom\" "
+      "secondItem=\"scr-4\" secondAttribute=\"top\" id=\"con-3\"/>"
+      "</constraints>\n            </view>"};
+  // A height that does not have to be the one of the document.
+  const auto with = [](const std::string &height) {
+    return std::make_pair(
+        std::string("id=\"scr-2\">"),
+        "id=\"scr-2\"><constraints><constraint firstAttribute=\"height\" " +
+            height + " id=\"con-9\"/></constraints>");
+  };
+  const char *const message = "that the views beside it give";
   check({
+      {"windows/tables.xib", {tied}, message},
       {"windows/tables.xib",
-       {{"</subviews>\n            </view>",
-         "</subviews>\n<constraints>"
-         "<constraint firstItem=\"scr-2\" firstAttribute=\"top\" "
-         "secondItem=\"scr-1\" secondAttribute=\"bottom\" id=\"con-1\"/>"
-         "<constraint firstItem=\"scr-3\" firstAttribute=\"top\" "
-         "secondItem=\"scr-2\" secondAttribute=\"bottom\" id=\"con-2\"/>"
-         "<constraint firstItem=\"scr-2\" firstAttribute=\"bottom\" "
-         "secondItem=\"scr-4\" secondAttribute=\"top\" id=\"con-3\"/>"
-         "</constraints>\n            </view>"}},
-       "that the views beside it give"},
+       {tied, with("relation=\"greaterThanOrEqual\" constant=\"1\"")},
+       message},
+      {"windows/tables.xib",
+       {tied, with("constant=\"90\" placeholder=\"YES\"")},
+       message},
+      {"windows/tables.xib",
+       {tied, with("constant=\"90\" priority=\"250\"")},
+       message},
   });
 }
 

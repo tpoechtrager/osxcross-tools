@@ -30,6 +30,7 @@
 //   - Constraints that are equal in everything are ordered by their ids.
 
 #include "appkit/constraints.h"
+#include "appkit/sized-scroll-views.h"
 #include "appkit/spanning-buttons.h"
 #include "appkit/views.h"
 
@@ -375,7 +376,7 @@ bool isOwner(const document::Node &view, const std::vector<Entry> &entries) {
 // what its constraints are about. 'placeholders' gets the items of those.
 void readList(const document::Node &view, const document::Node &list,
               nib::Builder &builder, Constraints &result,
-              std::set<const document::Node *> &placeholders) {
+              std::set<const document::Node *> &placeholders, AllTies &ties) {
   document::Problems &problems = builder.getPass().problems;
   document::Reader reader(list, problems);
   std::vector<Entry> entries;
@@ -413,6 +414,9 @@ void readList(const document::Node &view, const document::Node &list,
     for (const document::Node *guide : entry.guides)
       if (guide && !entry.placeholder)
         builder.setBound(*guide);
+    addTies({entry.first, entry.second},
+            {entry.guides[0], entry.guides[1]}, entry.constraint,
+            entry.placeholder, ties);
     entries.push_back(entry);
   }
   if (entries.empty())
@@ -466,7 +470,7 @@ void readList(const document::Node &view, const document::Node &list,
 
 void readLists(const document::Node &node, nib::Builder &builder,
                Constraints &result,
-               std::set<const document::Node *> &placeholders) {
+               std::set<const document::Node *> &placeholders, AllTies &ties) {
   if (!builder.contains(node))
     return;
   document::Problems &problems = builder.getPass().problems;
@@ -482,9 +486,9 @@ void readLists(const document::Node &node, nib::Builder &builder,
       else if (!element || !(element->roles & nib::IsView) || lists++)
         problems.add(*child, "<constraints> is not supported here.");
       else
-        readList(node, *child, builder, result, placeholders);
+        readList(node, *child, builder, result, placeholders, ties);
     }
-    readLists(*child, builder, result, placeholders);
+    readLists(*child, builder, result, placeholders, ties);
   }
 }
 
@@ -530,8 +534,10 @@ bool hasGivenFrame(const document::Node &view, const nib::Builder &builder) {
 void readConstraints(const std::vector<const document::Node *> &roots,
                      nib::Builder &builder, Constraints &constraints) {
   std::set<const document::Node *> placeholders;
+  AllTies ties;
   for (const document::Node *root : roots)
-    readLists(*root, builder, constraints, placeholders);
+    readLists(*root, builder, constraints, placeholders, ties);
+  refuseSizedScrollViews(ties, builder);
   // Apple's ibtool lays out such a view, but there is nothing that says how.
   for (const document::Node *item : placeholders) {
     if (!builder.isBound(*item) && !isTranslated(*item))
