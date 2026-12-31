@@ -55,6 +55,7 @@ LIB_SRCS = \
   program/options.cpp \
   program/program.cpp \
   shared/constraints.cpp \
+  shared/values.cpp \
   storyboard/scene.cpp \
   target/class-names.cpp \
   target/target.cpp \

@@ -14,21 +14,15 @@
 #include "uikit/runtime-attributes.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <string>
 #include <utility>
 
+#include "shared/values.h"
 #include "uikit/colors.h"
 
 namespace uikit {
 
 namespace {
-
-std::string formatNumber(double value) {
-  char text[32];
-  std::snprintf(text, sizeof(text), "%.17g", value == 0 ? 0.0 : value);
-  return text;
-}
 
 // "{1.5, -2}" of the two attributes of 'reader', which have to be there.
 std::string readPair(document::Reader &reader, const char *first,
@@ -38,7 +32,8 @@ std::string readPair(document::Reader &reader, const char *first,
                          second + "\"");
   const double a = reader.number(first, 0);
   const double b = reader.number(second, 0);
-  return "{" + formatNumber(a) + ", " + formatNumber(b) + "}";
+  return "{" + shared::formatNumber(a) + ", " + shared::formatNumber(b) +
+         "}";
 }
 
 // The NSValue of <point>, <size> or <rect>; 'special' says which.

@@ -19,6 +19,7 @@
 #include <string>
 
 #include "nib/custom-class.h"
+#include "shared/values.h"
 #include "target/class-names.h"
 
 #include "uikit/colors.h"
@@ -76,13 +77,6 @@ const document::Choice Semantics[] = {
     {"spatial", 2},          {"forceLeftToRight", 3},
     {"forceRightToLeft", 4}, {nullptr, 0}};
 
-const struct {
-  const char *name;
-  unsigned bit;
-} Masks[] = {{"flexibleMinX", 1},  {"widthSizable", 2},
-             {"flexibleMaxX", 4},  {"flexibleMinY", 8},
-             {"heightSizable", 16}, {"flexibleMaxY", 32}};
-
 bool isAtTop(const document::Node &view) {
   return view.getParent() && view.getParent()->getName() == "objects";
 }
@@ -95,10 +89,7 @@ void setAutoresizingMask(document::Reader &reader, resources::Object &view,
   if (const document::Node *mask =
           reader.child("autoresizingMask", "autoresizingMask")) {
     document::Reader flags(*mask, builder.getPass().problems);
-    bits = 0;
-    for (const auto &flag : Masks)
-      if (flags.yes(flag.name))
-        bits |= flag.bit;
+    bits = shared::readAutoresizingBits(flags);
   }
   if (!translates && isAtTop(reader.getNode()))
     bits = 36;
