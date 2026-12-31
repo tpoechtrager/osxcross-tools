@@ -424,8 +424,8 @@ std::vector<std::pair<std::string, uint64_t>> GdbStub::imageList() {
         list.push_back({img->path, img->base + img->slide});
   }
 
-  if (!m.libPath.empty())
-    list.push_back({m.libPath, m.libHeader});
+  if (!m.programInfo().libPath.empty())
+    list.push_back({m.programInfo().libPath, m.programInfo().libHeader});
 
   return list;
 }
@@ -1321,18 +1321,19 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
 
   if (p == "qHostInfo" || p == "qProcessInfo") {
     lldb = true;
-    const char *os =
-        ai.x86 ? "macosx"
-        : ai.kind == ARCH_ARM64_32 || (m.progSub & 0xffffff) == ARM_V7K
-            ? "watchos"
-            : "ios";
+    const char *os = ai.x86 ? "macosx"
+                     : ai.kind == ARCH_ARM64_32 ||
+                             (m.programInfo().cpuSubtype & 0xffffff) == ARM_V7K
+                         ? "watchos"
+                         : "ios";
     bool proc = p == "qProcessInfo";
     std::string r =
-        proc
-            ? fmt("pid:%x;parent-pid:%x;real-uid:%x;real-gid:%x;cputype:%x;"
-                  "cpusubtype:%x;",
-                  getpid(), getppid(), getuid(), getgid(), m.progCpu, m.progSub)
-            : fmt("cputype:%u;cpusubtype:%u;", m.progCpu, m.progSub);
+        proc ? fmt("pid:%x;parent-pid:%x;real-uid:%x;real-gid:%x;cputype:%x;"
+                   "cpusubtype:%x;",
+                   getpid(), getppid(), getuid(), getgid(),
+                   m.programInfo().cpuType, m.programInfo().cpuSubtype)
+             : fmt("cputype:%u;cpusubtype:%u;", m.programInfo().cpuType,
+                   m.programInfo().cpuSubtype);
 
     if (m.arm64e()) // LLDB ignores the signature in the bits above
       r += "addressing_bits:47;";

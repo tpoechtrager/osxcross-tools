@@ -323,7 +323,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     } else if (query == FileInfo::REALPATH && isFrameworksPath(m.path(r0))) {
       path = FrameworksPath;
     } else if (query == FileInfo::EXECUTABLE_PATH) {
-      path = machine.executablePath;
+      path = machine.programInfo().executablePath;
     } else {
       char buf[4096];
 

@@ -47,7 +47,7 @@ static void onWatchdog(int) {
 
 // The timer does not survive a fork: a forked guest process arms it again.
 void Machine::armWatchdog() {
-  if (watchdogAt <= 0)
+  if (info.watchdogAt <= 0)
     return;
 
   struct sigaction sa;
@@ -56,7 +56,7 @@ void Machine::armWatchdog() {
   sa.sa_flags = 0;
   sigaction(SIGALRM, &sa, nullptr);
 
-  double left = watchdogAt - nowS();
+  double left = info.watchdogAt - nowS();
   itimerval tv = {{0, 0},
                   {(time_t)left, (suseconds_t)((left - (time_t)left) * 1e6)}};
 
@@ -76,7 +76,7 @@ int Machine::threadsResult(int r) {
     return 0;
 
   throw Fail(EXIT_TIMEOUT,
-             fmt("time limit reached after %.1fs", nowS() - startedAt));
+             fmt("time limit reached after %.1fs", nowS() - info.startedAt));
 }
 
 void Machine::endProcess(const std::function<int()> &result) {
@@ -122,14 +122,14 @@ int Machine::execute(uint64_t entry) {
   // Execution ends only through exit/abort, a fault, the end of the last thread
   // or the time limit.
   uint64_t until = ai->reg64 ? ~0ull - 15 : 0xfffffff0ull;
-  const double t0 = startedAt = nowS(),
+  const double t0 = info.startedAt = nowS(),
                wall = a.timeout > 0 ? t0 + a.timeout : 0;
   uint64_t used = 0, start = entry;
   bool extend = false;
 
   if (wall) {
     // the normal checks get a second to end the run first
-    watchdogAt = wall + 1.0;
+    info.watchdogAt = wall + 1.0;
     armWatchdog();
   }
 

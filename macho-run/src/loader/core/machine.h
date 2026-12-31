@@ -23,6 +23,7 @@
 #include "cpu/cpu.h"
 #include "debugger/gdb-stub.h"
 #include "core/options.h"
+#include "core/program-info.h"
 #include "macho/loader.h"
 #include "signals/signals.h"
 #include "syscalls/syscalls.h"
@@ -81,7 +82,8 @@ public:
   const ArchInfo &arch() const { return *ai; }
 
   bool arm64e() const { // the program
-    return progCpu == CpuTypeArm64 && (progSub & 0xffffff) == CpuSubtypeArm64e;
+    return info.cpuType == CpuTypeArm64 &&
+           (info.cpuSubtype & 0xffffff) == CpuSubtypeArm64e;
   }
 
   void setRet(int64_t v) {
@@ -89,6 +91,8 @@ public:
   }
 
   std::string where();
+
+  const ProgramInfo &programInfo() const { return info; }
 
   const Options &options() const { return args; }
 
@@ -126,19 +130,7 @@ private:
   Signals sigs;
   // dyld-linked programs: dlopen and friends at run time
   std::unique_ptr<DynLoader> dyld;
-  // wall clock time (seconds) at which the program started
-  double startedAt = 0;
-  // wall clock time (seconds) at which the host timer ends the process
-  double watchdogAt = 0;
-  // For the debugger: the C library image of a dyld-linked program, the image
-  // of a static one (path, mach header), and the CPU type and subtype of the
-  // program.
-  std::string libPath;
-  // The absolute path of the program as it was started, for
-  // _NSGetExecutablePath.
-  std::string executablePath;
-  uint64_t libHeader = 0;
-  uint32_t progCpu = 0, progSub = 0;
+  ProgramInfo info;
 
   void notePtrauth(const std::string &reason);
   bool checkPointers(const Bytes &image, std::string &reason);

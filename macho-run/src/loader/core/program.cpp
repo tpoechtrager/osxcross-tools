@@ -170,8 +170,8 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
   uint64_t entry, mainAddr = 0;
 
   calls.deviceLayout = ai->wide && !ai->x86 && forEmbeddedDevice(d);
-  progCpu = get<uint32_t>(d, 4);
-  progSub = get<uint32_t>(d, 8);
+  info.cpuType = get<uint32_t>(d, 4);
+  info.cpuSubtype = get<uint32_t>(d, 8);
 
   std::string reason;
   bool checked = arm64e() && checkPointers(d, reason);
@@ -201,13 +201,13 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
 
   // _NSGetExecutablePath: the path of the launch behind the current directory,
   // with symbolic links and "..".
-  executablePath =
+  info.executablePath =
       a.program.compare(0, 2, "./") == 0 ? a.program.substr(2) : a.program;
 
-  if (executablePath.empty() || executablePath[0] != '/') {
+  if (info.executablePath.empty() || info.executablePath[0] != '/') {
     char cwd[PATH_MAX];
-    executablePath =
-        joinPath(getcwd(cwd, sizeof cwd) ? cwd : "/", executablePath);
+    info.executablePath =
+        joinPath(getcwd(cwd, sizeof cwd) ? cwd : "/", info.executablePath);
   }
 
   if (dyn) {
@@ -235,8 +235,8 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
         missing.empty() ? "" : noteRuntime(args, missing, variant);
 
     entry = loadMacho(m, ld, lib, ai->wide ? 64 : 32);
-    libPath = lib;
-    libHeader = textAddress(ld);
+    info.libPath = lib;
+    info.libHeader = textAddress(ld);
     syms = ai->reg64 || ai->x86 ? machoSymbols(ld) : machoSymbols32(ld);
 
     const auto number = syms.find("_mrun_interface");
@@ -287,8 +287,8 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
     dyld->publish(ld, syms);
   } else {
     entry = loadImage(m, d, a.program);
-    libPath = a.program;
-    libHeader = textAddress(d);
+    info.libPath = a.program;
+    info.libHeader = textAddress(d);
     startPtrauth();
     fixStaticPointers(m, d, a.program);
 
