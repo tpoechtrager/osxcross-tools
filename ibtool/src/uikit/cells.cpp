@@ -42,6 +42,17 @@ const document::Choice AccessoryTypes[] = {{"disclosureIndicator", 1},
 
 const document::Choice FocusStyles[] = {{"custom", 1}, {nullptr, 0}};
 
+// Whether 'owner' has constraints for Apple's ibtool, which counts
+// placeholders although they have no object.
+bool hasConstraints(const document::Node &owner) {
+  for (const document::Node *list : owner.getChildren())
+    if (list->getName() == "constraints")
+      for (const document::Node *constraint : list->getChildren())
+        if (constraint->getName() == "constraint")
+          return true;
+  return false;
+}
+
 resources::Object *makeBox(nib::Builder &builder, const char *className,
                            double x, double y, double width, double height) {
   resources::Object *view =
@@ -295,7 +306,7 @@ void fillCollectionViewCell(document::Reader &reader,
         view->setObject("UIViewLayoutGuides", makeList(builder, {area}));
         additions.guides.push_back(area);
       }
-    constrained = !all.constraints.empty();
+    constrained = hasConstraints(node);
     setContent(*content, *view, all, additions, builder);
     // The walk takes them from the cell, the constraints last.
     if (empty)
@@ -402,7 +413,7 @@ void fillContentView(document::Reader &reader, resources::Object &object,
   setContent(node, object, content, Additions(), builder);
   Note &note = getNote(node, builder);
   note.children = content.children;
-  note.constrained = !content.constraints.empty();
+  note.constrained = hasConstraints(node);
 }
 
 } // namespace uikit

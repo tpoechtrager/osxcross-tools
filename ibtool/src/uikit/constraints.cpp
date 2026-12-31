@@ -524,16 +524,16 @@ resources::Object *makeConstraint(Entry &entry, nib::Builder &builder) {
 // before the constraints of the views around it are read.
 void findConstrained(const document::Node &node, nib::Builder &builder) {
   if (node.getName() == "constraint") {
-    std::string first, second, placeholder;
+    std::string first, second;
     for (const auto &attribute : node.getAttributes())
       if (attribute.first == "firstItem")
         first = attribute.second;
       else if (attribute.first == "secondItem")
         second = attribute.second;
-      else if (attribute.first == "placeholder")
-        placeholder = attribute.second;
+    // A placeholder counts too, although it has no object. One about a guide
+    // does not count for the view of the guide.
     const document::Node *list = node.getParent();
-    if (placeholder != "YES" && list && list->getParent()) {
+    if (list && list->getParent()) {
       const document::Document &document = builder.getPass().document;
       const document::Node *items[] = {
           first.empty() ? list->getParent() : document.find(first),
