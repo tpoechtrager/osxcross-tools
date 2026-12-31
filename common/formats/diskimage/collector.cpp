@@ -268,10 +268,17 @@ private:
       source = std::make_shared<AttributeSource>(cache, path, name, value);
 
     if (name == ResourceForkName) {
-      // Only files have a resource fork.
-      if (entry.type == image::VOLUME_FILE && !value.empty())
-        entry.resourceFork = source;
+      if (value.empty())
+        return true;
 
+      // Only files have a resource fork.
+      if (entry.type != image::VOLUME_FILE) {
+        error = path + ": the resource fork of a folder or link cannot be "
+                       "stored";
+        return false;
+      }
+
+      entry.resourceFork = source;
       return true;
     }
 
