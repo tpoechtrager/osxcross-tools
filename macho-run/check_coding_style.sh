@@ -44,13 +44,13 @@ report() {
 # The .cpp files of more than 600 lines.
 longFiles() {
   cat <<'END'
-src/loader/core/gdbstub.cpp
 src/loader/core/scheduler.cpp
 src/loader/cpu/dynarmic/dynarmic.cpp
 src/loader/cpu/dynarmic/threads.cpp
 src/loader/cpu/native/memory.cpp
 src/loader/cpu/native/native.cpp
 src/loader/cpu/unicorn/unicorn.cpp
+src/loader/debugger/gdb-stub.cpp
 src/loader/macho/binding.cpp
 src/loader/macho/loader.cpp
 src/loader/macho/macho.cpp
@@ -71,8 +71,6 @@ END
 longFunctions() {
   cat <<'END'
 src/loader/core/execute.cpp execute
-src/loader/core/gdbstub.cpp handle
-src/loader/core/gdbstub.cpp setupRegs
 src/loader/core/old-runtime-fixup.cpp installProcessStubs
 src/loader/core/program.cpp prepareProgram
 src/loader/core/scheduler.cpp control
@@ -84,6 +82,8 @@ src/loader/cpu/native/fork.cpp copyProcess
 src/loader/cpu/native/native.cpp sendBlock
 src/loader/cpu/unicorn/unicorn.cpp run
 src/loader/cpu/unicorn/unicorn.cpp ucReg
+src/loader/debugger/gdb-stub.cpp handle
+src/loader/debugger/gdb-stub.cpp setupRegs
 src/loader/driver/options.cpp parseOptions
 src/loader/macho/binding.cpp chainedFixups
 src/loader/macho/binding.cpp walkBinds

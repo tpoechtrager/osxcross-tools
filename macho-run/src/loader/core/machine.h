@@ -19,9 +19,9 @@
 
 #include <cerrno>
 #include "core/call-workers.h"
-#include "core/gdbstub.h"
 #include "core/scheduler.h"
 #include "cpu/cpu.h"
+#include "debugger/gdb-stub.h"
 #include "driver/options.h"
 #include "macho/loader.h"
 #include "syscalls/signals.h"

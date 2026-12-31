@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "core/gdbstub.h"
+#include "debugger/gdb-stub.h"
 #include "support/color.h"
 #include "support/own-descriptors.h"
 #include <algorithm>

@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_CORE_GDBSTUB_H
-#define OSXCROSS_MACHO_RUN_CORE_GDBSTUB_H
+#ifndef OSXCROSS_MACHO_RUN_DEBUGGER_GDB_STUB_H
+#define OSXCROSS_MACHO_RUN_DEBUGGER_GDB_STUB_H
 
 // A stub of the GDB remote serial protocol (macho-run --gdb PORT) for LLDB and
 // GDB. It serves the registers and the memory of the guest, breakpoints, single
@@ -149,4 +149,4 @@ private:
   void closeConnection();
 };
 
-#endif // OSXCROSS_MACHO_RUN_CORE_GDBSTUB_H
+#endif // OSXCROSS_MACHO_RUN_DEBUGGER_GDB_STUB_H
