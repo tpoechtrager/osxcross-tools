@@ -58,6 +58,7 @@ LIB_SRCS = \
   storyboard/scene.cpp \
   target/class-names.cpp \
   target/target.cpp \
+  uikit/accessibility.cpp \
   uikit/color-math.cpp \
   uikit/colors.cpp \
   uikit/compile.cpp \

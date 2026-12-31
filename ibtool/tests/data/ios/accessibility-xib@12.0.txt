@@ -1,0 +1,184 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 14
+  UINibConnectionsKey object 15
+  UINibVisibleWindowsKey object 15
+  UINibAccessibilityConfigurationsKey object 16
+  UINibTraitStorageListsKey object 15
+  UINibKeyValuePairsKey object 15
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 13
+8 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00€K@"
+  UISubviews object 9
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+9 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 10
+10 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00ÀW@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+11 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00à`@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+12 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00àe@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+13 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00àj@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+14 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 10
+15 NSArray
+  NSInlinedValue true
+16 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 31
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 38
+  UINibEncoderEmptyKey object 43
+17 UIRuntimeAccessibilityConfiguration
+  UIAccessibileObject object 6
+  UIAccessibilityLabel object 18
+18 NSLocalizableString
+  NS.bytes data "Root"
+  NSKey object 19
+  NSDev object 20
+19 NSString
+  NS.bytes data "roo-vi-001.accessibilityLabel"
+20 NSString
+  NS.bytes data "Root"
+21 UIRuntimeAccessibilityConfiguration
+  UIAccessibileObject object 8
+  UIAccessibilityHint object 22
+  UIAccessibilityIdentifier object 25
+  UIAccessibilityLabel object 26
+  UIAccessibilityTraits object 29
+  UIIsAccessibilityElement object 30
+22 NSLocalizableString
+  NS.bytes data "Hint"
+  NSKey object 23
+  NSDev object 24
+23 NSString
+  NS.bytes data "v01-vi-001.accessibilityHint"
+24 NSString
+  NS.bytes data "Hint"
+25 NSString
+  NS.bytes data "one"
+26 NSLocalizableString
+  NS.bytes data "One"
+  NSKey object 27
+  NSDev object 28
+27 NSString
+  NS.bytes data "v01-vi-001.accessibilityLabel"
+28 NSString
+  NS.bytes data "One"
+29 NSNumber
+  NS.intval int32 65541
+30 NSNumber
+  NS.intval int8 1
+31 UIRuntimeAccessibilityConfiguration
+  UIAccessibileObject object 10
+  UIAccessibilityLabel object 32
+32 NSLocalizableString
+  NS.bytes data "Inner"
+  NSKey object 33
+  NSDev object 34
+33 NSString
+  NS.bytes data "v02-vi-001.accessibilityLabel"
+34 NSString
+  NS.bytes data "Inner"
+35 UIRuntimeAccessibilityConfiguration
+  UIAccessibileObject object 11
+  UIAccessibilityTraits object 36
+  UIIsAccessibilityElement object 37
+36 NSNumber
+  NS.intval int16 506
+37 NSNumber
+  NS.intval int8 0
+38 UIRuntimeAccessibilityConfiguration
+  UIAccessibileObject object 12
+  UIAccessibilityLabel object 39
+  UIAccessibilityTraits object 42
+39 NSLocalizableString
+  NS.bytes data "two\x0alines"
+  NSKey object 40
+  NSDev object 41
+40 NSString
+  NS.bytes data "v04-vi-001.accessibilityLabel"
+41 NSString
+  NS.bytes data "two\x0alines"
+42 NSNumber
+  NS.intval int16 32256
+43 UIRuntimeAccessibilityConfiguration
+  UIAccessibileObject object 13

@@ -21,6 +21,7 @@
 #include "document/head.h"
 #include "nib/builder.h"
 #include "nib/class-rules.h"
+#include "uikit/accessibility.h"
 #include "uikit/connections.h"
 #include "uikit/controllers.h"
 #include "uikit/elements.h"
@@ -47,13 +48,14 @@ resources::Object *makeOutlet(resources::Graph &graph, const char *label,
 }
 
 // The object at the top of a NIB. All its empty lists are one object.
-// 'connections', 'traitStorages' and 'keyValuePairs' may be null.
+// The lists after 'objects' may be null.
 resources::Object *makeRoot(resources::Graph &graph,
                             resources::Object &topLevel,
                             resources::Object &objects,
                             resources::Object *connections,
                             resources::Object *traitStorages,
-                            resources::Object *keyValuePairs) {
+                            resources::Object *keyValuePairs,
+                            resources::Object *accessibility) {
   resources::Object *root = graph.make("NSObject", "NSObject");
   resources::Object *nothing = graph.list("NSArray");
   root->setObject("UINibTopLevelObjectsKey", &topLevel);
@@ -61,7 +63,8 @@ resources::Object *makeRoot(resources::Graph &graph,
   root->setObject("UINibConnectionsKey",
                   connections ? connections : nothing);
   root->setObject("UINibVisibleWindowsKey", nothing);
-  root->setObject("UINibAccessibilityConfigurationsKey", nothing);
+  root->setObject("UINibAccessibilityConfigurationsKey",
+                  accessibility ? accessibility : nothing);
   root->setObject("UINibTraitStorageListsKey",
                   traitStorages ? traitStorages : nothing);
   root->setObject("UINibKeyValuePairsKey",
@@ -99,7 +102,7 @@ bool makeControllerNib(const nib::Pass &pass, const Scene &scene,
   connections->append(
       makeOutlet(graph, "sceneViewController", *owner, *controller));
   return builder.finish(
-      *makeRoot(graph, *topLevel, *objects, connections, nullptr, nullptr),
+      *makeRoot(graph, *topLevel, *objects, connections, nullptr, nullptr, nullptr),
       data);
 }
 
@@ -170,7 +173,7 @@ bool makeViewNib(const nib::Pass &pass, const document::Node &view,
   return builder.finish(
       *makeRoot(graph, *topLevel, *objects, connections,
                 traitStorages->getItems().empty() ? nullptr : traitStorages,
-                nullptr),
+                nullptr, nullptr),
       data);
 }
 
@@ -195,6 +198,7 @@ bool makeXibNib(const nib::Pass &pass,
     leaveOutGuides(*object, builder);
 
   resources::Object *connections = makeConnections(builder);
+  resources::Object *accessibility = makeAccessibility(builder);
   resources::Object *topLevel = graph.list("NSArray");
   for (resources::Object *object : top)
     topLevel->append(object);
@@ -206,7 +210,8 @@ bool makeXibNib(const nib::Pass &pass,
   return builder.finish(
       *makeRoot(graph, *topLevel, *listed,
                 connections->getItems().empty() ? nullptr : connections,
-                nullptr, pairs->getItems().empty() ? nullptr : pairs),
+                nullptr, pairs->getItems().empty() ? nullptr : pairs,
+                accessibility->getItems().empty() ? nullptr : accessibility),
       data);
 }
 
