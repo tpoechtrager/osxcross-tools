@@ -256,7 +256,7 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
       blockList.push_back(block);
     }
 
-    tableList.push_back(info);
+    tableList.push_back(std::move(info));
   }
 
   std::stable_sort(blockList.begin(), blockList.end(),
