@@ -54,3 +54,21 @@ c01f49e73fa9ed7c06b9eba6e3bc52bbffbcb06a
 
 # [macho-run] Refactor: Rename class HostCalls to CallWorkers
 6ccec8bbbc007ec327d260d9017ad8bbc8b8e481
+
+# [macho-run] Refactor: Define hostBlock() in support/ where it is declared
+3f631daf7b86b80ca3e464c2d8b02b1e1b762e44
+
+# [macho-run] Refactor: Move syscalls/ipc.cpp to syscalls/ipc/system-v.cpp
+f352fa31d002ef97d79b37e636d3a7cb5ed93c78
+
+# [macho-run] Refactor: Move semaphores.cpp to syscalls/ipc/
+bf7bc028dc1d68fb3ded042360c456f01cc40f4f
+
+# [macho-run] Refactor: Move vm-region.cpp to syscalls/memory/
+ca770e9c7ab7724329e19786a867da3e219f6e05
+
+# [macho-run] Refactor: Move syscalls/memory.cpp to syscalls/memory/memory-calls.cpp
+d7094a69509c9f822ce28a8f937ebcbefa1a0a53
+
+# [macho-run] Refactor: Move the functions of AddressSpace to address-space.cpp and file-mappings.cpp
+1874741e694a0479e16c08e740f0a0a0196cbe7e
