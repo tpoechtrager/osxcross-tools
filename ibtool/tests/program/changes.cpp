@@ -307,6 +307,39 @@ TEST("an element outside of its place is refused") {
   }
 }
 
+// A view at the origin has the size of its frame in another key, which its
+// class rule needs to have. A new class of views belongs into the document.
+TEST("every kind of view is compiled at the origin") {
+  std::set<std::string> found;
+  xml::Element root = load("windows/origin.xib");
+  visit(root, [&](xml::Element &element, const std::string &) {
+    for (const xml::Element &child : element.children) {
+      std::string key, x, y;
+      for (const auto &attribute : child.attributes) {
+        if (attribute.first == "key")
+          key = attribute.second;
+        if (attribute.first == "x")
+          x = attribute.second;
+        if (attribute.first == "y")
+          y = attribute.second;
+      }
+      const auto zero = [](const std::string &value) {
+        return value == "0" || value == "0.0";
+      };
+      if (child.name == "rect" && key == "frame" && zero(x) && zero(y))
+        found.insert(element.name);
+    }
+  });
+  CHECK(isAccepted(compileAll(root)));
+  for (size_t i = 0; i < appkit::ElementCount; ++i) {
+    const nib::Element &entry = appkit::Elements[i];
+    ut::Context context(entry.name);
+    // A clip view does not fill its scroll view at the origin.
+    if ((entry.roles & nib::IsView) && std::string(entry.name) != "clipView")
+      CHECK(found.count(entry.name));
+  }
+}
+
 TEST("subviews of what has none are refused") {
   xml::Element root = load("windows/controls.xib");
   REQUIRE(isAccepted(compileAll(root)));

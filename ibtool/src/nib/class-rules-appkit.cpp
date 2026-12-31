@@ -105,8 +105,8 @@ const char *const AppKitClassRules[] = {
     "NSControlLineBreakMode:i NSControlWritingDirection:i "
     "NSControlSendActionMask:i NSIsBordered:b NSColor:r",
     "NSComboBox\t-\t-\tNSClassName:r NSOriginalClassName:r "
-    "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSFrameSize:r "
-    "NSSubviews:r NSFrame:r NSSuperview:r~ NSNextKeyView:r~ "
+    "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSSubviews:r NSFrame:r "
+    "NSFrameSize:r NSSuperview:r~ NSNextKeyView:r~ "
     "NSViewWantsBestResolutionOpenGLSurface:b "
     "NSDoNotTranslateAutoresizingMask:b NSHuggingPriority:r "
     "NSReuseIdentifierKey:r NSViewConstraints:r IBNSSafeAreaLayoutGuide:r "
@@ -422,8 +422,9 @@ const char *const AppKitClassRules[] = {
     "NSPredicateTemplateRightAttributeType:i NSPredicateTemplateViews:r "
     "NSPredicateTemplateLeftIsWildcard:b NSPredicateTemplateRightIsWildcard:b",
     "NSProgressIndicator\t-\t-\tNSClassName:r NSOriginalClassName:r "
-    "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSFrame:r NSSuperview:r~ "
-    "NSViewIsLayerTreeHost:b NSViewWantsBestResolutionOpenGLSurface:b "
+    "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSFrame:r NSFrameSize:r "
+    "NSSuperview:r~ NSViewIsLayerTreeHost:b "
+    "NSViewWantsBestResolutionOpenGLSurface:b "
     "NSDoNotTranslateAutoresizingMask:b NSViewConstraints:r "
     "NSHuggingPriority:r IBNSSafeAreaLayoutGuide:r IBNSLayoutMarginsGuide:r "
     "IBNSClipsToBounds:i NSpiFlags:i NSMinValue:d NSMaxValue:d "
@@ -534,7 +535,7 @@ const char *const AppKitClassRules[] = {
     "NSSegmentStyle:i NSIsNotBordered:b NSSegmentDistribution:i",
     "NSSegmentedControl\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSSubviews:r NSFrame:r "
-    "NSSuperview:r~ NSViewWantsBestResolutionOpenGLSurface:b "
+    "NSFrameSize:r NSSuperview:r~ NSViewWantsBestResolutionOpenGLSurface:b "
     "NSDoNotTranslateAutoresizingMask:b NSReuseIdentifierKey:r "
     "NSHuggingPriority:r NSViewConstraints:r NSAntiCompressionPriority:r "
     "IBNSSafeAreaLayoutGuide:r IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i "
@@ -549,7 +550,7 @@ const char *const AppKitClassRules[] = {
     "NSShadow\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSShadowBlurRadius:d NSShadowColor:r",
     "NSSlider\t-\t-\tNSClassName:r NSOriginalClassName:r NSNextResponder:r~ "
-    "NSNibTouchBar:r NSvFlags:i NSFrame:r NSSuperview:r~ "
+    "NSNibTouchBar:r NSvFlags:i NSFrame:r NSFrameSize:r NSSuperview:r~ "
     "NSViewWantsBestResolutionOpenGLSurface:b "
     "NSDoNotTranslateAutoresizingMask:b NSHuggingPriority:r "
     "NSReuseIdentifierKey:r NSViewConstraints:r IBNSSafeAreaLayoutGuide:r "
@@ -601,8 +602,8 @@ const char *const AppKitClassRules[] = {
     "NSStackViewContainerVisibilityPriorities:r "
     "NSStackViewContainerNonDroppedViews:r",
     "NSStepper\t-\t-\tNSClassName:r NSOriginalClassName:r NSNextResponder:r~ "
-    "NSNibTouchBar:r NSvFlags:i NSSubviews:r NSFrame:r NSSuperview:r~ "
-    "NSViewWantsBestResolutionOpenGLSurface:b "
+    "NSNibTouchBar:r NSvFlags:i NSSubviews:r NSFrame:r NSFrameSize:r "
+    "NSSuperview:r~ NSViewWantsBestResolutionOpenGLSurface:b "
     "NSDoNotTranslateAutoresizingMask:b NSHuggingPriority:r "
     "NSReuseIdentifierKey:r NSViewConstraints:r IBNSSafeAreaLayoutGuide:r "
     "IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i NSTag:i NSEnabled:b "
@@ -701,9 +702,9 @@ const char *const AppKitClassRules[] = {
     "NSLayoutManager:r NSTextLayoutManager:r NSTextView:r NSWidth:d "
     "NSMinWidth:d NSTCFlags:i",
     "NSTextField\t-\t-\tNSClassName:r NSOriginalClassName:r "
-    "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSFrameSize:r "
-    "NSSubviews:r NSFrame:r NSSuperview:r~ NSNextKeyView:r~ "
-    "NSViewIsLayerTreeHost:b NSViewWantsBestResolutionOpenGLSurface:b "
+    "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSSubviews:r NSFrame:r "
+    "NSFrameSize:r NSSuperview:r~ NSNextKeyView:r~ NSViewIsLayerTreeHost:b "
+    "NSViewWantsBestResolutionOpenGLSurface:b "
     "NSDoNotTranslateAutoresizingMask:b NSReuseIdentifierKey:r "
     "NSViewConstraints:r NSHuggingPriority:r NSAntiCompressionPriority:r "
     "IBNSSafeAreaLayoutGuide:r IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i "
@@ -744,7 +745,7 @@ const char *const AppKitClassRules[] = {
     "NSTextHighlightAttributes:r NSWritingToolsFlags:i",
     "NSTokenField\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSSubviews:r "
-    "NSDragTypes:r NSFrame:r NSSuperview:r~ "
+    "NSDragTypes:r NSFrame:r NSFrameSize:r NSSuperview:r~ "
     "NSViewWantsBestResolutionOpenGLSurface:b NSAntiCompressionPriority:r "
     "NSHuggingPriority:r NSReuseIdentifierKey:r IBNSSafeAreaLayoutGuide:r "
     "IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i NSTag:i NSEnabled:b "

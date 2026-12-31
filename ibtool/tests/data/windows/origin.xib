@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="23504" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+<dependencies><deployment identifier="macosx"/><plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="23504"/></dependencies>
+<objects>
+<customObject id="-2" userLabel="File's Owner" customClass="Controller"/>
+<customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+<customObject id="-3" userLabel="Application" customClass="NSObject"/>
+<window title="W" releasedWhenClosed="NO" animationBehavior="default" id="w">
+<windowStyleMask key="styleMask" titled="YES" resizable="YES"/>
+<windowPositionMask key="initialPositionMask" leftStrut="YES" bottomStrut="YES"/>
+<rect key="contentRect" x="196" y="240" width="1300" height="1100"/>
+<rect key="screenRect" x="0.0" y="0.0" width="2560" height="1415"/>
+<view key="contentView" id="cv"><rect key="frame" x="0.0" y="0.0" width="1300" height="1100"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews>
+<customView id="h0"><rect key="frame" x="10" y="10" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<box autoresizesSubviews="NO" verticalHuggingPriority="750" boxType="separator" id="o0-s1"><rect key="frame" x="0" y="0" width="200" height="5" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /></box>
+</subviews></customView>
+<customView id="h1"><rect key="frame" x="320" y="10" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<button verticalHuggingPriority="750" id="o1-b-recessed">
+                        <rect key="frame" x="0" y="0" width="120" height="25" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <buttonCell key="cell" type="recessed" title="Recessed" bezelStyle="recessed" alignment="center" borderStyle="border" inset="2" id="o1-b-recessed-cell">
+                            <font key="font" metaFont="system" />
+                        </buttonCell>
+                    </button>
+</subviews></customView>
+<customView id="h2"><rect key="frame" x="630" y="10" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<customView id="o2-d">
+                            <rect key="frame" x="0" y="0" width="340" height="180" />
+                        </customView>
+</subviews></customView>
+<customView id="h3"><rect key="frame" x="940" y="10" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<imageView horizontalHuggingPriority="251" verticalHuggingPriority="251" id="o3-img-1">
+                        <rect key="frame" x="0" y="0" width="90" height="32" />
+                        <autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMaxY="YES" />
+                        <imageCell key="cell" refusesFirstResponder="YES" alignment="left" image="NSGoLeftTemplate" id="o3-cim-1" />
+                    </imageView>
+</subviews></customView>
+<customView id="h4"><rect key="frame" x="10" y="220" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<matrix verticalHuggingPriority="750" allowsEmptySelection="NO" id="o4-g"><rect key="frame" x="0" y="0" width="204" height="18" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><color key="backgroundColor" white="0.5" alpha="1" colorSpace="custom" customColorSpace="calibratedWhite" />
+<buttonCell key="prototype" type="radio" title="Radio" imagePosition="left" alignment="left" inset="2" id="o4-gp"><behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES" /><font key="font" metaFont="system" /></buttonCell>
+<cells><column>
+<buttonCell type="radio" title="" imagePosition="left" alignment="left" inset="2" id="o4-g1"><behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES" /><font key="font" metaFont="system" /></buttonCell></column></cells></matrix>
+</subviews></customView>
+<customView id="h5"><rect key="frame" x="320" y="220" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<popUpButton verticalHuggingPriority="750" id="o5-pp-1">
+                        <rect key="frame" x="0" y="0" width="100" height="25" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <popUpButtonCell key="cell" type="recessed" bezelStyle="recessed" alignment="left" lineBreakMode="truncatingTail" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" controlSize="small" id="o5-pp-1-cell">
+                            <font key="font" metaFont="system" />
+                            <menu key="menu" id="o5-pp-1-menu">
+                                <items>
+                                    <menuItem title="One" id="o5-pp-1-item" />
+                                </items>
+                            </menu>
+                        </popUpButtonCell>
+                    </popUpButton>
+</subviews></customView>
+<customView id="h6"><rect key="frame" x="630" y="220" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<progressIndicator maxValue="50" bezeled="NO" controlSize="small" style="bar" id="o6-g1">
+                        <rect key="frame" x="0" y="0" width="20" height="20" />
+                    </progressIndicator>
+</subviews></customView>
+<customView id="h7"><rect key="frame" x="940" y="220" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<scrollView fixedFrame="YES" horizontalLineScroll="10" horizontalPageScroll="10" verticalLineScroll="10" verticalPageScroll="10" hasHorizontalScroller="NO" usesPredominantAxisScrolling="NO" id="o7-scr-1">
+                        <rect key="frame" x="0" y="0" width="302" height="62" />
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" flexibleMinY="YES" />
+                        <clipView key="contentView" drawsBackground="NO" id="o7-clp-1">
+                            <rect key="frame" x="1" y="1" width="300" height="60" />
+                            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                            <subviews>
+                                <textView editable="NO" importsGraphics="NO" verticallyResizable="YES" findStyle="panel" allowsNonContiguousLayout="YES" id="o7-txv-1">
+                                    <rect key="frame" x="0.0" y="0.0" width="300" height="60" />
+                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                    <color key="textColor" name="textColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                    <size key="minSize" width="300" height="60" />
+                                    <size key="maxSize" width="500" height="10000" />
+                                    <color key="insertionPointColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                </textView>
+                            </subviews>
+                        </clipView>
+                        <scroller key="horizontalScroller" hidden="YES" wantsLayer="YES" doubleValue="1" verticalHuggingPriority="750" horizontal="YES" id="o7-hsc-1">
+                            <rect key="frame" x="0" y="0" width="87" height="18" />
+                            <autoresizingMask key="autoresizingMask" />
+                        </scroller>
+                        <scroller key="verticalScroller" wantsLayer="YES" verticalHuggingPriority="750" horizontal="NO" id="o7-vsc-1">
+                            <rect key="frame" x="284" y="1" width="17" height="60" />
+                            <autoresizingMask key="autoresizingMask" />
+                        </scroller>
+                    </scrollView>
+</subviews></customView>
+<customView id="h8"><rect key="frame" x="10" y="430" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<secureTextField verticalHuggingPriority="750" allowsCharacterPickerTouchBarItem="YES" id="o8-p-two">
+                        <rect key="frame" x="0" y="0" width="100" height="21" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <secureTextFieldCell key="cell" lineBreakMode="clipping" title="x" echosBullets="NO" controlSize="large" id="o8-p-two-cell">
+                            <font key="font" metaFont="system" />
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                        </secureTextFieldCell>
+                    </secureTextField>
+</subviews></customView>
+<customView id="h9"><rect key="frame" x="320" y="430" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<comboBox verticalHuggingPriority="750" id="o9-c-two">
+                        <rect key="frame" x="0" y="0" width="120" height="26" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <comboBoxCell key="cell" lineBreakMode="clipping" selectable="YES" borderStyle="bezel" buttonBordered="NO" usesDataSource="YES" controlSize="small" id="o9-c-two-cell">
+                            <font key="font" metaFont="system" />
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                        </comboBoxCell>
+                    </comboBox>
+</subviews></customView>
+<customView id="h10"><rect key="frame" x="630" y="430" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<searchField verticalHuggingPriority="750" tag="4" identifier="find" textCompletion="NO" id="o10-f-one">
+                        <rect key="frame" x="0" y="0" width="120" height="22" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <searchFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" borderStyle="bezel" placeholderString="Find" bezelStyle="round" continuous="YES" sendsSearchStringImmediately="YES" sendsWholeSearchString="YES" recentsAutosaveName="Recent" maximumRecents="10" id="o10-f-one-cell" customClass="FindCell">
+                            <font key="font" metaFont="system" />
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                        </searchFieldCell>
+                    </searchField>
+</subviews></customView>
+<customView id="h11"><rect key="frame" x="940" y="430" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<segmentedControl verticalHuggingPriority="750" id="o11-g-two">
+                        <rect key="frame" x="0" y="0" width="200" height="24" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <segmentedCell key="cell" trackingMode="momentary" style="texturedSquare" controlSize="small" id="o11-g-two-cell">
+                            <font key="font" metaFont="smallSystem" />
+                            <segments>
+                                <segment label="a" />
+                                <segment label="b" />
+                            </segments>
+                        </segmentedCell>
+                    </segmentedControl>
+</subviews></customView>
+<customView id="h12"><rect key="frame" x="10" y="640" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<tokenField verticalHuggingPriority="750" tag="7" identifier="labels" id="o12-k-one">
+                        <rect key="frame" x="0" y="0" width="200" height="21" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <tokenFieldCell key="cell" selectable="YES" editable="YES" borderStyle="bezel" alignment="left" placeholderString="Labels" drawsBackground="YES" allowsEditingTextAttributes="YES" tokenStyle="rounded" id="o12-k-one-cell">
+                            <font key="font" metaFont="system" />
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                        </tokenFieldCell>
+                    </tokenField>
+</subviews></customView>
+<customView id="h13"><rect key="frame" x="320" y="640" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<slider verticalHuggingPriority="750" id="o13-l-one">
+                        <rect key="frame" x="0" y="0" width="100" height="26" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <sliderCell key="cell" continuous="YES" state="on" alignment="left" minValue="1" maxValue="9" doubleValue="5" tickMarkPosition="above" numberOfTickMarks="5" allowsTickMarkValuesOnly="YES" sliderType="linear" id="o13-l-one-cell" customClass="LevelCell" />
+                    </slider>
+</subviews></customView>
+<customView id="h14"><rect key="frame" x="630" y="640" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<stackView distribution="fill" orientation="horizontal" alignment="bottom" spacing="19" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" detachesHiddenViews="YES" id="o14-s1">
+                        <rect key="frame" x="0" y="0" width="0.0" height="24" />
+                    </stackView>
+</subviews></customView>
+<customView id="h15"><rect key="frame" x="940" y="640" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<stepper horizontalHuggingPriority="750" verticalHuggingPriority="750" id="o15-s-two">
+                        <rect key="frame" x="0" y="0" width="19" height="28" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <stepperCell key="cell" alignment="left" maxValue="100" autorepeat="NO" enabled="NO" focusRingType="none" id="o15-s-two-cell" />
+                    </stepper>
+</subviews></customView>
+<customView id="h16"><rect key="frame" x="10" y="850" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<textField verticalHuggingPriority="750" id="o16-lk-17">
+  <rect key="frame" x="0" y="0" width="200" height="30" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+  <textFieldCell key="cell" lineBreakMode="clipping" title="o16-lk-17" id="o16-lk-17-c">
+    <font key="font" metaFont="system" />
+    </textFieldCell>
+</textField>
+</subviews></customView>
+<customView id="h18"><rect key="frame" x="630" y="850" width="300" height="200"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews>
+<visualEffectView blendingMode="withinWindow" material="titlebar" state="active" emphasized="YES" hidden="YES" customClass="Effect" id="o18-e2">
+<rect key="frame" x="0" y="0" width="40" height="40" />
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+</visualEffectView>
+</subviews></customView>
+<box title="B" id="bx"><rect key="frame" x="10" y="900" width="100" height="60"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><view key="contentView" id="bxv"><rect key="frame" x="0" y="0" width="92" height="44"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/></view></box>
+</subviews></view></window>
+</objects>
+<resources>
+<image name="NSGoLeftTemplate" width="9" height="12" />
+</resources>
+</document>
