@@ -71,7 +71,7 @@ bool Syscalls::parentRuns(uint64_t num) {
     int64_t b[6];
     const int64_t anonymous = 0x1000;
 
-    if (machine.mem().read(machine.reg(R_A0), b, sizeof b) &&
+    if (machine.mem().read(machine.reg(Reg::ARG0), b, sizeof b) &&
         !(b[3] & anonymous) && b[4] >= 0 &&
         (b[4] <= 2 || files.count((int)b[4]))) {
       fd = (int)b[4];
@@ -81,8 +81,8 @@ bool Syscalls::parentRuns(uint64_t num) {
   }
 
   case guest::Call::SysvIpc:
-    if (machine.reg(R_A0) != IPC_MRUN_SHMAT &&
-        machine.reg(R_A0) != IPC_MRUN_SHMDT) {
+    if (machine.reg(Reg::ARG0) != IPC_MRUN_SHMAT &&
+        machine.reg(Reg::ARG0) != IPC_MRUN_SHMDT) {
       return false;
     }
 

@@ -16,23 +16,23 @@ const char *const SYSTEM_VERSION_PATH =
 
 namespace {
 
-unsigned g_version; // 0: the program is not one of macOS
-int g_fd = -1;      // the descriptor of the loader
-dev_t g_dev;
-ino_t g_ino;
+unsigned versionText; // 0: the program is not one of macOS
+int versionFd = -1;   // the descriptor of the loader
+dev_t versionDevice;
+ino_t versionInode;
 
 std::string plist() {
-  const unsigned major = g_version / 10000, minor = g_version / 100 % 100,
-                 patch = g_version % 100;
+  const unsigned major = versionText / 10000, minor = versionText / 100 % 100,
+                 patch = versionText % 100;
   std::string version = std::to_string(major) + "." + std::to_string(minor);
 
   if (patch)
     version += "." + std::to_string(patch);
 
   const std::string build =
-      g_version == MRUN_MACOS_VERSION
+      versionText == MRUN_MACOS_VERSION
           ? MRUN_MACOS_BUILD
-          : std::to_string(mrun_darwin_major_of_macos(g_version)) + "A0";
+          : std::to_string(mrun_darwin_major_of_macos(versionText)) + "A0";
   std::string s = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                   "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
                   "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
@@ -94,10 +94,10 @@ int newFile() {
 
 } // namespace
 
-void provideSystemVersion(unsigned version) { g_version = version; }
+void provideSystemVersion(unsigned version) { versionText = version; }
 
 bool isSystemVersionPath(const char *path, bool *slash) {
-  if (!g_version || !path || path[0] != '/')
+  if (!versionText || !path || path[0] != '/')
     return false;
 
   // Repeated slashes, "." and "..".
@@ -131,7 +131,7 @@ bool isSystemVersionPath(const char *path, bool *slash) {
 }
 
 int systemVersionDescriptor() {
-  if (g_fd < 0) {
+  if (versionFd < 0) {
     LoaderFdLimit raised;
     int fd = newFile();
 
@@ -139,16 +139,16 @@ int systemVersionDescriptor() {
       return fd;
 
     struct stat st;
-    g_fd = loaderFd(fd);
+    versionFd = loaderFd(fd);
 
-    if (g_fd < 0 || fstat(g_fd, &st) < 0)
+    if (versionFd < 0 || fstat(versionFd, &st) < 0)
       return -errno;
 
-    g_dev = st.st_dev;
-    g_ino = st.st_ino;
+    versionDevice = st.st_dev;
+    versionInode = st.st_ino;
   }
 
-  return g_fd;
+  return versionFd;
 }
 
 int openSystemVersion(int hostFlags) {
@@ -181,7 +181,8 @@ int accessSystemVersion(int mode) {
 }
 
 void ownSystemVersion(int64_t *v) {
-  if (g_fd >= 0 && v[0] == darwinDevice(g_dev) && v[1] == (int64_t)g_ino) {
+  if (versionFd >= 0 && v[0] == darwinDevice(versionDevice) &&
+      v[1] == (int64_t)versionInode) {
     v[2] = S_IFREG | 0444; // mode
     v[3] = 1;              // links
     v[4] = v[5] = 0;       // root:wheel

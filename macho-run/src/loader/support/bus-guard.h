@@ -6,24 +6,24 @@
 // get shorter at any time, also through another process.
 
 // The point to which the handler of SIGBUS jumps, of this thread. Null: none.
-extern thread_local sigjmp_buf *g_busGuard;
+extern thread_local sigjmp_buf *activeBusGuard;
 
 // Runs FN, which accesses mapped files and does nothing else. False when a page
 // is behind the end of its file: FN has not finished then. Needs
 // watchBusErrors().
 template <class F> bool guarded(F fn) {
-  sigjmp_buf here, *before = g_busGuard;
+  sigjmp_buf here, *before = activeBusGuard;
 
   if (sigsetjmp(here, 0)) {
-    g_busGuard = before;
+    activeBusGuard = before;
     return false;
   }
 
-  g_busGuard = &here;
+  activeBusGuard = &here;
   __asm__ volatile("" : : : "memory");
   fn();
   __asm__ volatile("" : : : "memory");
-  g_busGuard = before;
+  activeBusGuard = before;
   return true;
 }
 

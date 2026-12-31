@@ -24,20 +24,20 @@ void Machine::setupArch(ArchKind k) {
     std::vector<std::string> argv = {args.argv0};
 
     argv.insert(argv.end(), args.args.begin(), args.args.end());
-    cpu_ = makeNativeCpu(k, argv, this, !args.greenThreads);
+    backend = makeNativeCpu(k, argv, this, !args.greenThreads);
     return;
   }
 
   if (args.dynarmic) {
 #if HAVE_DYNARMIC
-    cpu_ = makeDynarmicCpu(this, k == ARCH_ARM64_32, !args.greenThreads,
-                           args.codeCacheDir, args.codeCacheSize);
+    backend = makeDynarmicCpu(this, k == ARCH_ARM64_32, !args.greenThreads,
+                              args.codeCacheDir, args.codeCacheSize);
     return;
 #endif
   }
 
 #if HAVE_UNICORN
-  cpu_ = makeUnicornCpu(k, co, this);
+  backend = makeUnicornCpu(k, co, this);
 #else
   (void)co;
   throw Fail(EXIT_BAD_IMAGE, "this build has no Unicorn: use --native");
@@ -48,14 +48,14 @@ std::string Machine::where() {
   std::string s;
 
   if (ai->x86) {
-    s = fmt("pc=0x%llx sp=0x%llx", (unsigned long long)reg(R_PC),
-            (unsigned long long)reg(R_SP));
+    s = fmt("pc=0x%llx sp=0x%llx", (unsigned long long)reg(Reg::PC),
+            (unsigned long long)reg(Reg::SP));
   } else {
     s = fmt("pc=0x%08llx lr=0x%08llx",
-            (unsigned long long)(reg(R_PC) &
+            (unsigned long long)(reg(Reg::PC) &
                                  (ai->kind == ARCH_ARM32 ? ~1ull : ~0ull)),
-            // R_PC of ARM32 carries the Thumb bit
-            (unsigned long long)reg(R_LR));
+            // Reg::PC of ARM32 carries the Thumb bit
+            (unsigned long long)reg(Reg::LR));
   }
 
   return s + sched.whereSuffix();
@@ -109,7 +109,7 @@ ArchKind Machine::selectArchitecture(const Bytes &d, const CpuModel &model) {
   // Unicorn 2.1 has no AVX: FMA faults, and some VEX instructions run but give
   // wrong results.
   if (x86 && !a.native &&
-      (get<uint32_t>(d, 8) & 0xffffff) == CPU_SUBTYPE_X86_64_H) {
+      (get<uint32_t>(d, 8) & 0xffffff) == CpuSubtypeHaswell) {
     throw Fail(EXIT_BAD_IMAGE,
                a.program +
                    ": x86_64h image (AVX2), Unicorn has no AVX: use --native");
@@ -204,7 +204,7 @@ std::string Machine::faultMessage(const Fault &f) {
   }
 
   if (ai->kind == ARCH_ARM32) {
-    if (!(reg(R_PC) & 1))
+    if (!(reg(Reg::PC) & 1))
       return f.text + fmt(": instruction 0x%08x", word);
 
     // Thumb: one halfword, or two that start with 0xe800 or more.
@@ -304,12 +304,12 @@ void Machine::exitWith(const std::function<int()> &program) {
   }
 
   fflush(nullptr);
-  if (cpu_) { // null when the program could not be set up
+  if (backend) { // null when the program could not be set up
     calls.reportTimes();
-    cpu_->printCounters();
+    backend->printCounters();
   }
   machSessionCleanup();
-  hostTerminal::restore();
+  terminal::restore();
 
   if (faultSig && args.guestChild)
     sigs.endByFault(faultSig);
@@ -351,7 +351,7 @@ int Machine::run() {
   // Before selectArchitecture(), which names --native: neither mode runs such a
   // program on this CPU.
   if (imageIsX86(image) &&
-      (get<uint32_t>(image, 8) & 0xffffff) == CPU_SUBTYPE_X86_64_H) {
+      (get<uint32_t>(image, 8) & 0xffffff) == CpuSubtypeHaswell) {
     const std::vector<std::string> missing = missingHaswellFeatures();
 
     if (!missing.empty()) {

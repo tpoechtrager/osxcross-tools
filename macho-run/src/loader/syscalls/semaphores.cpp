@@ -26,7 +26,7 @@
 
 namespace {
 enum SemOp { Close = 0, Post = 1, TryWait = 2, Wait = 3, Unlink = 4 };
-enum { SemRetry = 0x4000, NameMax = 30, ValueMax = 32767 };
+enum { SemRetry = 0x4000, NameLimit = 30, ValueMax = 32767 };
 // <errno.h> of Darwin.
 
 int semError(int e) {
@@ -214,7 +214,7 @@ int timedWait(sem_t *s, const timespec &end) {
 bool guestName(Memory &m, uint64_t addr, std::string &name, int &error) {
   name.clear();
 
-  for (size_t i = 0; i <= NameMax; i++) {
+  for (size_t i = 0; i <= NameLimit; i++) {
     char c;
 
     if (!m.read(addr + i, &c, 1)) {

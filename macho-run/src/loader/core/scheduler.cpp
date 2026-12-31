@@ -95,7 +95,7 @@ double Scheduler::now() const {
 }
 
 uint64_t Scheduler::curPc() {
-  return m.cpu().reg(R_PC); // ARM32: includes the Thumb bit
+  return m.cpu().reg(Reg::PC); // ARM32: includes the Thumb bit
 }
 
 void Scheduler::block(uint64_t key, uint32_t value, uint64_t us) {
@@ -115,7 +115,7 @@ void Scheduler::block(uint64_t key, uint32_t value, uint64_t us) {
   th->hasRet = true;
   th->ret = 0;
   th->sigWait = false;
-  switch_ = true;
+  switchAsked = true;
   m.cpu().stop();
 }
 
@@ -306,28 +306,28 @@ void Scheduler::clearMonitor() {
 
   Cpu &c = m.cpu();
   Fault f;
-  uint64_t pc = c.reg(R_PC);
+  uint64_t pc = c.reg(Reg::PC);
 
   if (ai.a64) {
     do { // Cpu::kick can end a run before the instruction
-      c.setReg(R_PC, CLREX_STUB);
+      c.setReg(Reg::PC, CLREX_STUB);
       c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
-    } while (c.reg(R_PC) == CLREX_STUB);
+    } while (c.reg(Reg::PC) == CLREX_STUB);
 
-    c.setReg(R_PC, pc);
+    c.setReg(Reg::PC, pc);
   } else {
-    uint64_t cpsr = c.reg(R_CPSR);
-    c.setReg(R_CPSR, cpsr & ~0x0600fc20ull); // ARM state, no IT block
+    uint64_t cpsr = c.reg(Reg::CPSR);
+    c.setReg(Reg::CPSR, cpsr & ~0x0600fc20ull); // ARM state, no IT block
 
     do {
       c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
-    } while (c.reg(R_PC) == CLREX_STUB);
+    } while (c.reg(Reg::PC) == CLREX_STUB);
 
-    // R_PC carries the Thumb bit; this also clears the IT state of the CPSR
-    c.setReg(R_PC, pc);
+    // Reg::PC carries the Thumb bit; this also clears the IT state of the CPSR
+    c.setReg(Reg::PC, pc);
     // so restore the CPSR (IT state of a thread stopped inside an IT block)
     // last
-    c.setReg(R_CPSR, cpsr);
+    c.setReg(Reg::CPSR, cpsr);
   }
 }
 
@@ -344,28 +344,28 @@ void Scheduler::startThread(Thread *th) {
   if (ai.kind == ARCH_I386) {
     uint32_t frame[4] = {0, (uint32_t)th->fn, (uint32_t)th->arg, 0};
     m.mem().mustWrite(top - 20, frame, sizeof frame);
-    c.setReg(R_SP, top - 20);
-    c.setReg(R_PC, th->entry);
+    c.setReg(Reg::SP, top - 20);
+    c.setReg(Reg::PC, th->entry);
     return;
   }
 
-  c.setReg(R_A0, th->fn);
-  c.setReg(R_A1, th->arg);
+  c.setReg(Reg::ARG0, th->fn);
+  c.setReg(Reg::ARG1, th->arg);
 
   if (ai.x86) {
     // as after a call: the (zero) return address is at [rsp]
     m.mem().writeWord(top - 8, 0, 8);
-    c.setReg(R_SP, top - 8);
-    c.setReg(R_PC, th->entry);
+    c.setReg(Reg::SP, top - 8);
+    c.setReg(Reg::PC, th->entry);
     return;
   }
 
-  c.setReg(R_SP, top);
+  c.setReg(Reg::SP, top);
   if (!ai.a64)
-    c.setReg(R_LR, 0);
+    c.setReg(Reg::LR, 0);
 
   // ARM32: bit 0 of the entry (Thumb) goes to the CPSR through setReg
-  c.setReg(R_PC, m.mem().stripPointer(th->entry));
+  c.setReg(Reg::PC, m.mem().stripPointer(th->entry));
 }
 
 void Scheduler::switchTo(Thread *nxt) {
@@ -467,19 +467,19 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
 
   // mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 the
   // word was not equal to the value
-  case guest::Call::FutexWait: {
+  case guest::Call::ThreadWait: {
     if ((uint32_t)mem.readWord(r0, 4) != (uint32_t)r1) {
       m.setRet(2);
       break;
     }
 
-    block(r0, (uint32_t)r1, m.reg(R_A2));
+    block(r0, (uint32_t)r1, m.reg(Reg::ARG2));
     break;
   }
 
   // mrun_fwait_sig(address, value, microseconds or -1): as mrun_fwait; 3: a
   // signal of the guest ended the wait (or came before it)
-  case guest::Call::FutexWaitSig: {
+  case guest::Call::ThreadWaitSignal: {
     // the helper waited, and a host signal ended the wait: 4 waits again
     if (m.cpu().realThreads()) {
       m.setRet(m.sigs.interruptCall(false) ? 3 : 4);
@@ -496,13 +496,13 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
       break;
     }
 
-    block(r0, (uint32_t)r1, m.reg(R_A2));
+    block(r0, (uint32_t)r1, m.reg(Reg::ARG2));
     cur->sigWait = true;
     break;
   }
 
   // mrun_fwake(address, n or -1): the number woken
-  case guest::Call::FutexWake: {
+  case guest::Call::ThreadWake: {
     int64_t n = ai.ws == 4 ? (int64_t)(int32_t)r1 : (int64_t)r1;
     m.setRet(wake(r0, n));
     break;
@@ -512,7 +512,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
     if (m.cpu().realThreads())
       break; // the helper yields itself; not reached
 
-    switch_ = true;
+    switchAsked = true;
     m.cpu().stop();
     break; // mrun_tyield
 
@@ -520,7 +520,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
   // wake (like CLONE_CHILD_CLEARTID)
   case guest::Call::ThreadExit:
     cur->state = DONE;
-    switch_ = true;
+    switchAsked = true;
     m.cpu().stop();
 
     if (r0) {
@@ -600,7 +600,7 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
     m.setRet(darwin::MachSuccess);
 
     if (th == cur) { // it stops until another thread resumes it
-      switch_ = true;
+      switchAsked = true;
       c.stop();
     }
 
@@ -680,7 +680,7 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
 }
 
 void Scheduler::deferCall() {
-  deferred = switch_ = true;
+  deferred = switchAsked = true;
   m.cpu().stop();
 }
 
@@ -696,12 +696,12 @@ bool Scheduler::afterRun(uint64_t pc, uint64_t &start, bool &extend) {
   (void)pc;
   start = curPc();
 
-  if (switch_ || (multi() && !rearm)) {
+  if (switchAsked || (multi() && !rearm)) {
     // Preempted inside the C library: go on a bit, switch later. --native
     // cannot stop the thread when it leaves the library, and one that makes
     // calls all the time is nearly always seen where a stub returns: a call of
     // the program itself is safe to switch at.
-    if (!switch_ && inLibc(start) &&
+    if (!switchAsked && inLibc(start) &&
         !(m.args.native && m.sigs.atUserCall(start))) {
       extend = true;
       return true;

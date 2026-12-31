@@ -173,8 +173,9 @@ pid_t NativeCpu::vforkProcess(const std::function<pid_t()> &hostFork) {
 // repeat.
 void NativeCpu::noteChanges(const std::vector<Op> &done) {
   for (const Op &o : done) {
-    if (o.kind != MapShared && o.kind != MapPrivate && o.kind != MapShm &&
-        o.kind != MappingOp::Protect && o.kind != MappingOp::Unmap) {
+    if (o.kind != MapSharedPages && o.kind != MapPrivatePages &&
+        o.kind != MapShm && o.kind != MappingOp::Protect &&
+        o.kind != MappingOp::Unmap) {
       continue;
     }
 
@@ -406,7 +407,7 @@ void NativeCpu::parentCall(int fd) {
   Request q = {};
   Reply r;
   q.kind = Request::Call;
-  std::copy(C().regs.begin(), C().regs.end(), q.regs);
+  std::copy(channel().regs.begin(), channel().regs.end(), q.regs);
 
   if (!askParent(q, fd, r, nullptr)) {
     throw Fail(EXIT_INTERNAL, "the parent of the vfork has ended, and the "
@@ -416,7 +417,7 @@ void NativeCpu::parentCall(int fd) {
   if (r.failed)
     throw Fail(r.failed, r.text);
 
-  std::copy(r.regs, r.regs + slots->nregs, C().regs.begin());
+  std::copy(r.regs, r.regs + slots->nregs, channel().regs.begin());
 }
 
 bool NativeCpu::parentRanges(std::vector<uint64_t> &words) {
@@ -512,19 +513,19 @@ void NativeCpu::takeChange(Op o) {
   }
 
   r.prot = (int)(o.prot & 0xff);
-  r.file = !o.mem && o.kind != MapPrivate;
+  r.file = !o.mem && o.kind != MapPrivatePages;
   r.shared = o.shared;
   r.mem = o.mem;
-  r.off = o.mem ? (o.prot >> 8) * PAGE : 0;
+  r.off = o.mem ? (o.prot >> 8) * PageSize : 0;
   void *p = MAP_FAILED;
 
   if (o.kind == MapShm) {
     p = shmat((int)(o.prot >> 8), nullptr, 0);
     p = p == MAP_FAILED ? shmat((int)(o.prot >> 8), nullptr, SHM_RDONLY) : p;
   } else if (o.fd >= 0) {
-    const off_t off = (off_t)((o.prot >> 8) * PAGE);
+    const off_t off = (off_t)((o.prot >> 8) * PageSize);
 
-    if (o.kind == MapShared)
+    if (o.kind == MapSharedPages)
       p = mmap(nullptr, o.size, PROT_READ | PROT_WRITE, MAP_SHARED, o.fd, off);
 
     // a file that is not open for writing: see mapBacked
@@ -544,7 +545,7 @@ void NativeCpu::takeChange(Op o) {
   r.local = (uint8_t *)p;
   regions[r.start] = r;
 
-  if (o.kind == MapPrivate)
+  if (o.kind == MapPrivatePages)
     fileback[r.start] = r.end;
 
   ops.push_back(o);

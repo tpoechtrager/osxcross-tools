@@ -55,7 +55,7 @@ struct Options {
   // waits for this process, so a fault ends it by the signal of Darwin and not
   // by the exit status of the loader. Also set in the child of fork.
   bool guestChild = false;
-  // The descriptor of hostTerminal::prepareExec() after an execve
+  // The descriptor of terminal::prepareExec() after an execve
   // (--terminal-fd, not in the usage text), or -1.
   int terminalFd = -1;
   // From before an execve, not in the usage text: the children of the program

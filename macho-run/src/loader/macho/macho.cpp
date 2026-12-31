@@ -5,8 +5,8 @@
 #include <set>
 #include <sys/stat.h>
 
-std::string g_mrun_dir;
-std::string g_rt_dir;
+std::string machoRunDir;
+std::string runtimeDir;
 
 static std::string lcName(uint32_t cmd) {
   static const std::unordered_map<uint32_t, const char *> names = {
@@ -99,20 +99,20 @@ bool isDylibHarmlessCmd(uint32_t c) {
   return false;
 }
 
-static std::string g_openedPath;
-static int g_openedFd = -1;
+static std::string openedPath;
+static int openedFd = -1;
 
 void useOpenedProgram(const std::string &path, int fd) {
-  g_openedPath = path;
-  g_openedFd = fd;
+  openedPath = path;
+  openedFd = fd;
 }
 
 // A copy of the descriptor of the opened program (at offset 0), or the file
 // itself.
 static int openRead(const std::string &path) {
   LoaderFdLimit raised; // dlopen of the program
-  if (g_openedFd >= 0 && path == g_openedPath) {
-    int fd = fcntl(g_openedFd, F_DUPFD_CLOEXEC, fdBase());
+  if (openedFd >= 0 && path == openedPath) {
+    int fd = fcntl(openedFd, F_DUPFD_CLOEXEC, fdBase());
 
     if (fd >= 0 && lseek(fd, 0, SEEK_SET) == 0)
       return fd;
@@ -197,16 +197,16 @@ struct ArchName {
 };
 
 static const ArchName ARCH_NAMES[] = {
-    {"armv6", CPU_TYPE_ARM, ARM_V6, "1176"},
-    {"armv7", CPU_TYPE_ARM, ARM_V7, "a8"},
-    {"armv7s", CPU_TYPE_ARM, ARM_V7S, "a15"},
-    {"armv7k", CPU_TYPE_ARM, ARM_V7K, "a7"},
-    {"arm64", CPU_TYPE_ARM64, 0, "max"},
-    {"arm64e", CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64E, "max"},
-    {"arm64_32", CPU_TYPE_ARM64_32, 1, "max"},
-    {"x86_64", CPU_TYPE_X86_64, 3, "haswell"},
-    {"x86_64h", CPU_TYPE_X86_64, 8, "haswell"},
-    {"i386", CPU_TYPE_I386, 3, "penryn"},
+    {"armv6", CpuTypeArm, ARM_V6, "1176"},
+    {"armv7", CpuTypeArm, ARM_V7, "a8"},
+    {"armv7s", CpuTypeArm, ARM_V7S, "a15"},
+    {"armv7k", CpuTypeArm, ARM_V7K, "a7"},
+    {"arm64", CpuTypeArm64, 0, "max"},
+    {"arm64e", CpuTypeArm64, CpuSubtypeArm64e, "max"},
+    {"arm64_32", CpuTypeArm64Ilp32, 1, "max"},
+    {"x86_64", CpuTypeX64, 3, "haswell"},
+    {"x86_64h", CpuTypeX64, 8, "haswell"},
+    {"i386", CpuTypeI386, 3, "penryn"},
 };
 
 const char *archCpuModel(const std::string &name) {
@@ -294,12 +294,12 @@ Bytes readDylibImage(const std::string &path, uint32_t cpu, uint32_t sub,
   // dyld grades the dylibs by the CPU of the Mac, not by the slice of the
   // program.
   const uint32_t best =
-      cpu == CPU_TYPE_X86_64 && haswell ? CPU_SUBTYPE_X86_64_H : sub & 0xffffff;
+      cpu == CpuTypeX64 && haswell ? CpuSubtypeHaswell : sub & 0xffffff;
 
   forEachSlice(d, [&](uint32_t ct, uint32_t st, const Bytes &sl) {
     st &= 0xffffff;
 
-    if (ct == cpu && cpu == CPU_TYPE_ARM)
+    if (ct == cpu && cpu == CpuTypeArm)
       arm.emplace(st, sl);
     else if (ct == cpu && st == best && same.empty())
       same = sl;
@@ -307,7 +307,7 @@ Bytes readDylibImage(const std::string &path, uint32_t cpu, uint32_t sub,
       other = sl;
   });
 
-  if (cpu == CPU_TYPE_ARM) {
+  if (cpu == CpuTypeArm) {
     // The subtypes that the processor runs, best first. armv7k has another ABI.
     std::vector<int> order = {ARM_V6};
 
@@ -342,27 +342,27 @@ Bytes readImage(const std::string &path, int want, bool arm64, bool x86,
     bool h64 = false, h64e = false, h32 = false, hx = false, sxh = false;
 
     forEachSlice(d, [&](uint32_t ct, uint32_t st, const Bytes &sl) {
-      if (ct == CPU_TYPE_ARM) {
+      if (ct == CpuTypeArm) {
         slices[st & 0xffffff] = sl;
-      } else if (ct == CPU_TYPE_ARM64 &&
-                 (!h64 || (h64e && (st & 0xffffff) != CPU_SUBTYPE_ARM64E))) {
+      } else if (ct == CpuTypeArm64 &&
+                 (!h64 || (h64e && (st & 0xffffff) != CpuSubtypeArm64e))) {
         s64 = sl; // arm64e only if there is no arm64
         h64 = true;
-        h64e = (st & 0xffffff) == CPU_SUBTYPE_ARM64E;
-      } else if (ct == CPU_TYPE_ARM64_32 && !h32) {
+        h64e = (st & 0xffffff) == CpuSubtypeArm64e;
+      } else if (ct == CpuTypeArm64Ilp32 && !h32) {
         s32 = sl;
         h32 = true;
       }
 
       // x86_64h (subtype 8) needs a Haswell CPU, and Unicorn has no AVX: of two
       // x86_64 slices, take x86_64h only with HASWELL, else the plain one.
-      else if (ct == CPU_TYPE_X86_64 &&
-               (!hx || (sxh != haswell && ((st & 0xffffff) ==
-                                           CPU_SUBTYPE_X86_64_H) == haswell))) {
+      else if (ct == CpuTypeX64 &&
+               (!hx || (sxh != haswell &&
+                        ((st & 0xffffff) == CpuSubtypeHaswell) == haswell))) {
         sx = sl;
         hx = true;
-        sxh = (st & 0xffffff) == CPU_SUBTYPE_X86_64_H;
-      } else if (ct == CPU_TYPE_I386 && s386.empty()) {
+        sxh = (st & 0xffffff) == CpuSubtypeHaswell;
+      } else if (ct == CpuTypeI386 && s386.empty()) {
         s386 = sl;
       }
     });
@@ -430,26 +430,26 @@ static bool header2(const Bytes &d, uint32_t &magic, uint32_t &cpu) {
 
 bool imageIs64(const Bytes &d) {
   uint32_t m, c;
-  return header2(d, m, c) && m == MH_MAGIC_64 && c == CPU_TYPE_ARM64;
+  return header2(d, m, c) && m == MH_MAGIC_64 && c == CpuTypeArm64;
 }
 
 bool imageIsArm64e(const Bytes &d) {
-  return imageIs64(d) && (get<uint32_t>(d, 8) & 0xffffff) == CPU_SUBTYPE_ARM64E;
+  return imageIs64(d) && (get<uint32_t>(d, 8) & 0xffffff) == CpuSubtypeArm64e;
 }
 
 bool imageIsX86(const Bytes &d) {
   uint32_t m, c;
-  return header2(d, m, c) && m == MH_MAGIC_64 && c == CPU_TYPE_X86_64;
+  return header2(d, m, c) && m == MH_MAGIC_64 && c == CpuTypeX64;
 }
 
 bool imageIsA32(const Bytes &d) {
   uint32_t m, c;
-  return header2(d, m, c) && m == MH_MAGIC && c == CPU_TYPE_ARM64_32;
+  return header2(d, m, c) && m == MH_MAGIC && c == CpuTypeArm64Ilp32;
 }
 
 bool imageIsI386(const Bytes &d) {
   uint32_t m, c;
-  return header2(d, m, c) && m == MH_MAGIC && c == CPU_TYPE_I386;
+  return header2(d, m, c) && m == MH_MAGIC && c == CpuTypeI386;
 }
 
 bool isDynamic(const Bytes &d) {
@@ -458,7 +458,7 @@ bool isDynamic(const Bytes &d) {
 
   uint32_t m, c;
   if (d.size() < 28 || !header2(d, m, c) || m != MH_MAGIC ||
-      (c != CPU_TYPE_ARM && c != CPU_TYPE_ARM64_32 && c != CPU_TYPE_I386)) {
+      (c != CpuTypeArm && c != CpuTypeArm64Ilp32 && c != CpuTypeI386)) {
     return false;
   }
 
@@ -496,19 +496,19 @@ std::string defaultCpu(const std::string &path, bool native) {
 #endif
   }
 
-  if (magic == MH_MAGIC_64 && cpu == CPU_TYPE_ARM64)
+  if (magic == MH_MAGIC_64 && cpu == CpuTypeArm64)
     return "max";
 
-  if (magic == MH_MAGIC_64 && cpu == CPU_TYPE_X86_64)
+  if (magic == MH_MAGIC_64 && cpu == CpuTypeX64)
     return "haswell";
 
-  if (magic == MH_MAGIC && cpu == CPU_TYPE_ARM64_32)
+  if (magic == MH_MAGIC && cpu == CpuTypeArm64Ilp32)
     return "max";
 
-  if (magic == MH_MAGIC && cpu == CPU_TYPE_I386)
+  if (magic == MH_MAGIC && cpu == CpuTypeI386)
     return "penryn";
 
-  if (magic != MH_MAGIC || cpu != CPU_TYPE_ARM)
+  if (magic != MH_MAGIC || cpu != CpuTypeArm)
     return "a8";
 
   switch (sub & 0xffffff) {
@@ -774,7 +774,7 @@ std::string systemDir64(const Bytes &d, const std::string &arch,
       std::string dir = arch + "-" + it->second;
       struct stat st;
 
-      if (stat((g_rt_dir + "/" + dir + "/libsystem").c_str(), &st) == 0)
+      if (stat((runtimeDir + "/" + dir + "/libsystem").c_str(), &st) == 0)
         return dir;
 
       if (wanted.empty())
@@ -919,7 +919,7 @@ uint64_t findStubs(Memory &mem, uint64_t lo, uint64_t hi, uint64_t size) {
       return false;
     }
 
-    for (uint64_t p = a; p < a + size; p += PAGE) {
+    for (uint64_t p = a; p < a + size; p += PageSize) {
       uint8_t b;
 
       if (mem.read(p, &b, 1)) // the C library, or another segment
@@ -952,19 +952,17 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
   uint32_t magic = get<uint32_t>(d, 0), cpu = get<uint32_t>(d, 4),
            ftype = get<uint32_t>(d, 12), flags = get<uint32_t>(d, 24);
   if (bits == 64) {
-    if (magic != MH_MAGIC_64 ||
-        (cpu != CPU_TYPE_ARM64 && cpu != CPU_TYPE_X86_64)) {
+    if (magic != MH_MAGIC_64 || (cpu != CpuTypeArm64 && cpu != CpuTypeX64))
       throw Fail(EXIT_BAD_IMAGE, path + ": not an arm64 or x86_64 Mach-O file");
-    }
 
   } else if (magic != MH_MAGIC ||
-             (cpu != CPU_TYPE_ARM && cpu != CPU_TYPE_ARM64_32 &&
-              cpu != CPU_TYPE_I386)) {
+             (cpu != CpuTypeArm && cpu != CpuTypeArm64Ilp32 &&
+              cpu != CpuTypeI386)) {
     throw Fail(EXIT_BAD_IMAGE,
                path + ": not a 32-bit ARM, arm64_32 or i386 Mach-O file");
   }
 
-  bool a32 = bits == 32 && cpu == CPU_TYPE_ARM64_32;
+  bool a32 = bits == 32 && cpu == CpuTypeArm64Ilp32;
   if (ftype != MH_EXECUTE) {
     throw Fail(EXIT_BAD_IMAGE,
                fmt("%s: not an executable (filetype %d)", path.c_str(), ftype));
@@ -1014,11 +1012,11 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
       }
 
       segs.push_back(s);
-    } else if (cmd == LC_UNIXTHREAD && bits == 64 && cpu == CPU_TYPE_X86_64) {
+    } else if (cmd == LC_UNIXTHREAD && bits == 64 && cpu == CpuTypeX64) {
       uint32_t flavor = get<uint32_t>(d, o + 8),
                count = get<uint32_t>(d, o + 12);
 
-      if (flavor != X86_THREAD_STATE64 || count < 42) {
+      if (flavor != X86ThreadState64 || count < 42) {
         throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
                                        path.c_str(), flavor));
       }
@@ -1029,18 +1027,18 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
       uint32_t flavor = get<uint32_t>(d, o + 8),
                count = get<uint32_t>(d, o + 12);
 
-      if (flavor != ARM_THREAD_STATE64 || count < 68) {
+      if (flavor != ArmThreadState64 || count < 68) {
         throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
                                        path.c_str(), flavor));
       }
 
       entry = get<uint64_t>(d, o + 16 + 8 * 32);
       have_entry = true;
-    } else if (cmd == LC_UNIXTHREAD && cpu == CPU_TYPE_I386) {
+    } else if (cmd == LC_UNIXTHREAD && cpu == CpuTypeI386) {
       uint32_t flavor = get<uint32_t>(d, o + 8),
                count = get<uint32_t>(d, o + 12);
 
-      if (flavor != X86_THREAD_STATE32 || count < 16) {
+      if (flavor != X86ThreadState32 || count < 16) {
         throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
                                        path.c_str(), flavor));
       }
@@ -1073,7 +1071,7 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
     if (s.vmsize == 0 || s.name == "__PAGEZERO")
       continue;
 
-    if (s.vmaddr & (PAGE - 1)) {
+    if (s.vmaddr & (PageSize - 1)) {
       throw Fail(EXIT_BAD_IMAGE,
                  path + ": segment " + s.name + " is not page aligned");
     }
@@ -1083,8 +1081,8 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
                  path + ": segment " + s.name + " exceeds the file");
     }
 
-    if (s.vmaddr + s.vmsize >= STACK_TOP - g_stack_size &&
-        s.vmaddr < STACK_TOP + PAGE) {
+    if (s.vmaddr + s.vmsize >= STACK_TOP - stackSize &&
+        s.vmaddr < STACK_TOP + PageSize) {
       throw Fail(EXIT_BAD_IMAGE,
                  path + ": segment " + s.name + " overlaps the stack");
     }

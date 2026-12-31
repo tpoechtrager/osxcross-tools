@@ -36,19 +36,19 @@ static Bytes nativeSlice(const Options &o) {
   ArchKind arch;
 
   switch (get<uint32_t>(d, 4)) {
-  case CPU_TYPE_X86_64:
+  case CpuTypeX64:
     arch = ARCH_X86_64;
     break;
-  case CPU_TYPE_I386:
+  case CpuTypeI386:
     arch = ARCH_I386;
     break;
-  case CPU_TYPE_ARM64:
+  case CpuTypeArm64:
     arch = ARCH_ARM64;
     break;
-  case CPU_TYPE_ARM64_32:
+  case CpuTypeArm64Ilp32:
     arch = ARCH_ARM64_32;
     break;
-  case CPU_TYPE_ARM:
+  case CpuTypeArm:
     arch = ARCH_ARM32;
     break;
   default:
@@ -63,7 +63,7 @@ static Bytes nativeSlice(const Options &o) {
 static std::string whyNotNative(const Bytes &d, std::string &hint) {
   const std::string arch = sliceArch(d);
 
-  if (get<uint32_t>(d, 4) == CPU_TYPE_ARM && !hostHasAarch32())
+  if (get<uint32_t>(d, 4) == CpuTypeArm && !hostHasAarch32())
     return arch + " program, but this CPU has no AArch32";
 
   if (imageIsArm64e(d) && !hostHasPauth())
@@ -82,11 +82,10 @@ static std::string whyNotNative(const Bytes &d, std::string &hint) {
   const uint32_t cpu = get<uint32_t>(d, 4);
   const uint64_t highest = fixedHighest(d);
 
-  if ((cpu == CPU_TYPE_I386 || cpu == CPU_TYPE_ARM) &&
-      highest > HELPER32_BASE) {
+  if ((cpu == CpuTypeI386 || cpu == CpuTypeArm) && highest > Helper32Base) {
     return fmt("a segment ends at 0x%llx, above the 0x%llx that the native "
                "mode has for 32-bit programs",
-               (unsigned long long)highest, (unsigned long long)HELPER32_BASE);
+               (unsigned long long)highest, (unsigned long long)Helper32Base);
   }
 
   return "";
@@ -250,7 +249,7 @@ static bool usesSanitizerMemory(const Options &o, const Bytes &d) {
 
         if (seen.insert(c).second) {
           try {
-            Bytes dylib = readDylibImage(c, CPU_TYPE_ARM64, 0, 0);
+            Bytes dylib = readDylibImage(c, CpuTypeArm64, 0, 0);
 
             if (imageIs64(dylib))
               todo.push_back({c, dylib, rpaths});

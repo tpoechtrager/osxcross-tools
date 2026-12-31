@@ -2,7 +2,7 @@
 #include "support/bus-guard.h"
 #include "support/path.h"
 
-uint64_t g_stack_size = 0x800000;
+uint64_t stackSize = 0x800000;
 
 void Memory::mmapOrDie(uint64_t addr, uint64_t size, int prot) {
   if (!map(addr, size, prot)) {

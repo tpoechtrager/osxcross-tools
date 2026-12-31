@@ -17,7 +17,7 @@ static bool contains(const Bytes &d, const char *s, size_t n) {
 
 // The runtime with signed pointers, for programs whose signatures are checked.
 // It exists for macOS only.
-static const char ARM64E_RUNTIME[] = "arm64e-macos";
+static const char Arm64eRuntime[] = "arm64e-macos";
 
 // The directory in build/macho-runtime/ for IMAGE. When it is that of another
 // platform, *MISSING gets the one that the program needs.
@@ -134,10 +134,10 @@ bool Machine::checkPointers(const Bytes &image, std::string &reason) {
   } else if (isDynamic(image) && !forMacOS(image)) {
     reason = "only programs for macOS have a runtime for it";
   } else if (isDynamic(image) &&
-             stat((g_rt_dir + "/" + ARM64E_RUNTIME + "/libsystem").c_str(),
+             stat((runtimeDir + "/" + Arm64eRuntime + "/libsystem").c_str(),
                   &st) != 0) {
-    reason = std::string("no runtime ") + ARM64E_RUNTIME + "; " +
-             runtimeRemedy(ARM64E_RUNTIME);
+    reason = std::string("no runtime ") + Arm64eRuntime + "; " +
+             runtimeRemedy(Arm64eRuntime);
   } else if (!isDynamic(image) && !hasStaticPointers(image)) {
     reason = "static image without __thread_starts";
   } else {
@@ -168,20 +168,20 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
     if (!arm64e())
       return;
 
-    if (checked && !cpu_->enablePtrauth()) {
+    if (checked && !backend->enablePtrauth()) {
       checked = false;
       reason = "this Unicorn does not support it";
     }
 
     if (!checked) {
-      cpu_->disablePtrauth();
+      backend->disablePtrauth();
       notePtrauth(reason);
     }
   };
 
   if (forMacOS(d)) {
     provideSystemVersion(a.osVersion ? a.osVersion : MRUN_MACOS_VERSION);
-    provideFrameworksDirectory(g_rt_dir + "/" +
+    provideFrameworksDirectory(runtimeDir + "/" +
                                runtimeVariant(d, *ai, nullptr));
   }
 
@@ -202,8 +202,8 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
     // to its symbols.
     std::string missing;
     const std::string variant =
-        checked ? ARM64E_RUNTIME : runtimeVariant(d, *ai, &missing);
-    const std::string lib = g_rt_dir + "/" + variant + "/libsystem";
+        checked ? Arm64eRuntime : runtimeVariant(d, *ai, &missing);
+    const std::string lib = runtimeDir + "/" + variant + "/libsystem";
 
     try {
       ld = readImage(lib, ARM_V7, false);
@@ -232,14 +232,14 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
     checkInterface(lib, numbered ? (long long)iface.number : -1, "runtime",
                    "make rt-all");
 
-    dyld.reset(
-        new DynLoader(m, syms, *ai, model, a.libDir, g_rt_dir + "/" + variant));
+    dyld.reset(new DynLoader(m, syms, *ai, model, a.libDir,
+                             runtimeDir + "/" + variant));
     dyld->setEnvironment(a.env);
     dyld->setMissingRuntime(runtimeNote);
     dyld->preferHaswell(a.native && nativeHostRunsHaswell());
 
     if (checked)
-      dyld->setFallbackDir(g_rt_dir + "/" + runtimeVariant(d, *ai));
+      dyld->setFallbackDir(runtimeDir + "/" + runtimeVariant(d, *ai));
 
     dyld->load(d, a.program);
 
@@ -263,7 +263,7 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
       }
 
       if (arm64eDylib)
-        cpu_->disablePtrauth();
+        backend->disablePtrauth();
 
       dyld->allowArm64e(a.native ? arm64eDylib : known);
     }
@@ -306,16 +306,16 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
     mapCommPage(m);
 
   uint64_t sp = buildStack(argv, envp);
-  cpu_->setReg(R_SP, sp);
+  backend->setReg(Reg::SP, sp);
 
   if (dyn) {
     // The low bit of the stack pointer is the flag for the start code of
     // x86_64: the helper process sets only the first two argument registers.
-    cpu_->setReg(R_A0, sp | (dyld->startsLikeKernel ? 1 : 0));
-    cpu_->setReg(R_A1, main_addr);
+    backend->setReg(Reg::ARG0, sp | (dyld->startsLikeKernel ? 1 : 0));
+    backend->setReg(Reg::ARG1, main_addr);
   }
 
-  cpu_->initState();
+  backend->initState();
 
   sched.setup(dyn ? ld : d);
 

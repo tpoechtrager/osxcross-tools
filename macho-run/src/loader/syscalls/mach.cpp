@@ -16,17 +16,17 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-static std::string g_session;
+static std::string sessionDir;
 
 const std::string &machSessionDir() {
-  if (!g_session.empty())
-    return g_session;
+  if (!sessionDir.empty())
+    return sessionDir;
 
   const char *inherited = getenv("MACHO_RUN_MACH_SESSION");
 
   if (inherited && *inherited) {
-    g_session = inherited;
-    return g_session;
+    sessionDir = inherited;
+    return sessionDir;
   }
 
   // The sockets "p<pid>" must fit into sun_path: 104 bytes on Darwin, where the
@@ -38,8 +38,8 @@ const std::string &machSessionDir() {
   if (dir.size() + 12 > 100)
     dir = "/tmp/macho-run-mach-" + std::to_string(getpid());
 
-  g_session = dir;
-  return g_session;
+  sessionDir = dir;
+  return sessionDir;
 }
 
 bool ownsMachSession() {
@@ -50,21 +50,21 @@ bool ownsMachSession() {
 }
 
 void machSessionCleanup() {
-  if (g_session.empty() || !ownsMachSession())
+  if (sessionDir.empty() || !ownsMachSession())
     return;
 
   LoaderFdLimit raised;
-  DIR *d = opendir(g_session.c_str());
+  DIR *d = opendir(sessionDir.c_str());
 
   if (!d)
     return;
 
   while (struct dirent *e = readdir(d))
     if (strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0)
-      unlink((g_session + "/" + e->d_name).c_str());
+      unlink((sessionDir + "/" + e->d_name).c_str());
 
   closedir(d);
-  rmdir(g_session.c_str());
+  rmdir(sessionDir.c_str());
 }
 
 // Call::MachSession(buf, size): the path of the directory, without a

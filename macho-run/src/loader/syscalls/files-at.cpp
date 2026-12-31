@@ -52,30 +52,30 @@ enum class AtOp : int64_t {
 };
 
 enum DarwinFcntl {
-  FDupFd = 0,
-  FGetFd = 1,
-  FSetFd = 2,
-  FGetFl = 3,
-  FSetFl = 4,
-  FGetOwn = 5,
-  FSetOwn = 6,
-  FGetLk = 7,
-  FSetLk = 8,
-  FSetLkW = 9,
-  FFlushData = 40,
-  FRdAhead = 45,
-  FNoCache = 48,
-  FGetPath = 50,
-  FFullFsync = 51,
-  FPreallocate = 42,
-  FGlobalNoCache = 55,
-  FNoDirect = 62,
-  FDupFdCloexec = 67,
-  FBarrierFsync = 85,
-  FOfdSetLk = 90,
-  FOfdSetLkW = 91,
-  FOfdGetLk = 92,
-  FGetPathNoFirmlink = 102,
+  DarwinFDupFd = 0,
+  DarwinFGetFd = 1,
+  DarwinFSetFd = 2,
+  DarwinFGetFl = 3,
+  DarwinFSetFl = 4,
+  DarwinFGetOwn = 5,
+  DarwinFSetOwn = 6,
+  DarwinFGetLk = 7,
+  DarwinFSetLk = 8,
+  DarwinFSetLkW = 9,
+  DarwinFFlushData = 40,
+  DarwinFRdAhead = 45,
+  DarwinFNoCache = 48,
+  DarwinFGetPath = 50,
+  DarwinFFullFsync = 51,
+  DarwinFPreallocate = 42,
+  DarwinFGlobalNoCache = 55,
+  DarwinFNoDirect = 62,
+  DarwinFDupFdCloexec = 67,
+  DarwinFBarrierFsync = 85,
+  DarwinFOfdSetLk = 90,
+  DarwinFOfdSetLkW = 91,
+  DarwinFOfdGetLk = 92,
+  DarwinFGetPathNoFirmlink = 102,
 };
 
 // Darwin's struct flock: off_t start, off_t len, pid_t pid, short type, short
@@ -906,9 +906,9 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return fail(EBADF);
 
   switch (cmd) {
-  case FDupFd:
+  case DarwinFDupFd:
   // the host descriptor always has close-on-exec; the guest sees its own flag
-  case FDupFdCloexec: {
+  case DarwinFDupFdCloexec: {
     int n = fcntl(fd, F_DUPFD_CLOEXEC, (int)arg);
 
     if (n < 0)
@@ -935,7 +935,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     else
       shutSides.erase(n);
 
-    if (cmd == FDupFdCloexec)
+    if (cmd == DarwinFDupFdCloexec)
       cloexec.insert(n);
     else
       cloexec.erase(n);
@@ -944,11 +944,11 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case FGetFd:
+  case DarwinFGetFd:
     result = cloexec.count(fd) ? 1 : 0;
     return;
 
-  case FSetFd:
+  case DarwinFSetFd:
     if (arg & 1)
       cloexec.insert(fd);
     else
@@ -956,7 +956,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
 
     return;
 
-  case FGetFl: {
+  case DarwinFGetFl: {
     int f = fcntl(fd, F_GETFL);
 
     if (f < 0)
@@ -966,7 +966,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case FSetFl: {
+  case DarwinFSetFl: {
     int f = fcntl(fd, F_GETFL);
 
     if (f < 0)
@@ -980,7 +980,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case FGetOwn:
+  case DarwinFGetOwn:
     result = fcntl(fd, F_GETOWN);
 
     if (result < 0)
@@ -988,19 +988,19 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
 
     return;
 
-  case FSetOwn:
+  case DarwinFSetOwn:
     if (fcntl(fd, F_SETOWN, (int)arg) < 0)
       return fail(errno);
 
     return;
 
-  case FGetLk:
-  case FSetLk:
-  case FSetLkW:
+  case DarwinFGetLk:
+  case DarwinFSetLk:
+  case DarwinFSetLkW:
 #ifdef F_OFD_SETLK
-  case FOfdGetLk:
-  case FOfdSetLk:
-  case FOfdSetLkW:
+  case DarwinFOfdGetLk:
+  case DarwinFOfdSetLk:
+  case DarwinFOfdSetLkW:
 #endif
   {
     DarwinFlock d;
@@ -1018,24 +1018,24 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     int hc, tryIt = F_SETLK;
 
     switch (cmd) {
-    case FGetLk:
+    case DarwinFGetLk:
       hc = F_GETLK;
       break;
 
-    case FSetLk:
+    case DarwinFSetLk:
       hc = F_SETLK;
       break;
 
-    case FSetLkW:
+    case DarwinFSetLkW:
       hc = F_SETLKW;
       break;
 
 #ifdef F_OFD_SETLK
-    case FOfdGetLk:
+    case DarwinFOfdGetLk:
       hc = F_OFD_GETLK;
       break;
 
-    case FOfdSetLk:
+    case DarwinFOfdSetLk:
       hc = F_OFD_SETLK;
       break;
 
@@ -1048,7 +1048,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
 
     int rc;
 
-    if (cmd == FGetLk || cmd == FSetLk) {
+    if (cmd == DarwinFGetLk || cmd == DarwinFSetLk) {
       rc = fcntl(fd, hc, &fl);
     } else if (int64_t g = machine.blockingCall(
                    true, rc, [&] { return fcntl(fd, hc, &fl); },
@@ -1060,9 +1060,9 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     if (rc < 0)
       return fail(errno);
 
-    if (cmd == FGetLk
+    if (cmd == DarwinFGetLk
 #ifdef F_OFD_SETLK
-        || cmd == FOfdGetLk
+        || cmd == DarwinFOfdGetLk
 #endif
     ) {
       d.type = (int16_t)darwinLockType(fl.l_type);
@@ -1076,8 +1076,8 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case FGetPath:
-  case FGetPathNoFirmlink: {
+  case DarwinFGetPath:
+  case DarwinFGetPathNoFirmlink: {
     std::string path;
     int e = machine.unlocked([&] { return hostDescriptorPath(fd, path); });
 
@@ -1105,8 +1105,8 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case FFullFsync:
-  case FBarrierFsync:
+  case DarwinFFullFsync:
+  case DarwinFBarrierFsync:
 #ifdef __APPLE__
     if (fcntl(fd, F_FULLFSYNC) < 0) {
 #else
@@ -1121,11 +1121,11 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
 
     return;
 
-  case FFlushData: // hints that do not change the result
-  case FRdAhead:
-  case FNoCache:
-  case FGlobalNoCache:
-  case FNoDirect: {
+  case DarwinFFlushData: // hints that do not change the result
+  case DarwinFRdAhead:
+  case DarwinFNoCache:
+  case DarwinFGlobalNoCache:
+  case DarwinFNoDirect: {
     struct stat st;
 
     if (fstat(fd, &st) == 0 && (S_ISFIFO(st.st_mode) || S_ISSOCK(st.st_mode)))
@@ -1134,7 +1134,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case FPreallocate:
+  case DarwinFPreallocate:
     return preallocate(fd, (uint64_t)arg, ok);
 
   default: {

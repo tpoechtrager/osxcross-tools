@@ -7,12 +7,11 @@
 const uint32_t MH_MAGIC = 0xfeedface, MH_MAGIC_64 = 0xfeedfacf;
 const uint32_t MH_EXECUTE = 2, MH_DYLIB = 6, MH_BUNDLE = 8, MH_PIE = 0x200000,
                MH_DYLDLINK = 0x4;
-const uint32_t CPU_TYPE_ARM = 12, CPU_TYPE_ARM64 = 0x0100000c,
-               CPU_TYPE_ARM64_32 = 0x0200000c, CPU_TYPE_X86_64 = 0x01000007,
-               CPU_TYPE_I386 = 7;
-const uint32_t X86_THREAD_STATE32 = 1, X86_THREAD_STATE64 = 4,
-               ARM_THREAD_STATE64 = 6, CPU_SUBTYPE_ARM64E = 2,
-               CPU_SUBTYPE_X86_64_H = 8;
+const uint32_t CpuTypeArm = 12, CpuTypeArm64 = 0x0100000c,
+               CpuTypeArm64Ilp32 = 0x0200000c, CpuTypeX64 = 0x01000007,
+               CpuTypeI386 = 7;
+const uint32_t X86ThreadState32 = 1, X86ThreadState64 = 4, ArmThreadState64 = 6,
+               CpuSubtypeArm64e = 2, CpuSubtypeHaswell = 8;
 
 enum LoadCommand : uint32_t {
   LC_SEGMENT = 0x1,
@@ -164,8 +163,8 @@ bool forMacOrSimulator(const Bytes &d);
 // may execute but not read.
 void useOpenedProgram(const std::string &path, int fd);
 
-extern std::string g_mrun_dir; // the macho-run directory
-extern std::string g_rt_dir;   // its build/macho-runtime/
+extern std::string machoRunDir; // the macho-run directory
+extern std::string runtimeDir;  // its build/macho-runtime/
 
 // Map a static image and return its entry point. BITS is 32 or 64.
 uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,

@@ -57,8 +57,8 @@ enum Call : uint64_t {
   Entropy = 0x100e, // mrun_entropy(buf, n <= 256): random bytes of the host
   Pipe = 0x100f,
   ThreadCreate = 0x1010,
-  FutexWait = 0x1011,
-  FutexWake = 0x1012,
+  ThreadWait = 0x1011,
+  ThreadWake = 0x1012,
   ThreadYield = 0x1013,
   ThreadExit = 0x1014,
   MmapLow = 0x1015,
@@ -98,7 +98,7 @@ enum Call : uint64_t {
   Kqueue = 0x1150, // kqueue and kevent (syscalls/kqueue.cpp)
   // mrun_fwait_sig: as FutexWait, and 3 when a signal of the guest ended the
   // wait
-  FutexWaitSig = 0x1100,
+  ThreadWaitSignal = 0x1100,
   // the mappings for mach_vm_region and the address limits of task_info
   // (syscalls/memory.cpp)
   VmQuery = 0x10a0,

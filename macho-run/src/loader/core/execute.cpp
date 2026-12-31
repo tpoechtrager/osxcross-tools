@@ -28,7 +28,7 @@ static void onWatchdog(int) {
   ssize_t n = write(2, msg.data(), msg.size());
 
   (void)n;
-  hostTerminal::restore();
+  terminal::restore();
   _exit(EXIT_TIMEOUT);
 }
 
@@ -127,7 +127,7 @@ int Machine::execute(uint64_t entry) {
   };
 
   // every guest thread runs on a host thread: nothing to schedule
-  if (cpu_->realThreads()) {
+  if (backend->realThreads()) {
     uint64_t left = 0;
 
     if (wall) {
@@ -135,15 +135,15 @@ int Machine::execute(uint64_t entry) {
       left = s > 1 ? (uint64_t)s : 1;
     }
 
-    cpu_->library(sched.libcStart(), sched.libcEnd() - sched.libcStart());
-    cpu_->runThreads(entry, left); // does not return
+    backend->library(sched.libcStart(), sched.libcEnd() - sched.libcStart());
+    backend->runThreads(entry, left); // does not return
   }
 
   // A backend that can (Unicorn) ends a slice only outside the C library
   // itself. Not with --max-insns or a debugger (single steps), which have to
   // end the run inside it too.
   if (!a.maxInsns && !gdb && sched.libcStart() < sched.libcEnd())
-    cpu_->keepRunningIn(sched.libcStart(), sched.libcEnd());
+    backend->keepRunningIn(sched.libcStart(), sched.libcEnd());
 
   for (;;) {
     // Single-threaded runs avoid Unicorn's instruction counter. When a slice
@@ -182,10 +182,10 @@ int Machine::execute(uint64_t entry) {
     extend = false;
     Fault f;
 
-    if (!cpu_->run(start, until, timeout, count, f)) {
+    if (!backend->run(start, until, timeout, count, f)) {
       uint64_t pc;
 
-      if (cpu_->takeRestart(pc)) {
+      if (backend->takeRestart(pc)) {
         start = pc;
         continue;
       }
@@ -194,12 +194,12 @@ int Machine::execute(uint64_t entry) {
         f.text = pointerFailure(f) + f.text;
 
       if (gdb && gdb->fault(f)) { // the debugger discards the signal
-        start = reg(R_PC);
+        start = reg(Reg::PC);
         continue;
       }
 
       if (sigs.fault(f)) { // a handler of the guest takes it
-        start = reg(R_PC);
+        start = reg(Reg::PC);
         continue;
       }
 
@@ -213,7 +213,7 @@ int Machine::execute(uint64_t entry) {
 
     // a stop for the debugger, in the thread that ran
     if (gdb && gdb->afterRun()) {
-      start = reg(R_PC);
+      start = reg(Reg::PC);
       continue;
     }
 
@@ -225,7 +225,7 @@ int Machine::execute(uint64_t entry) {
       break;
 
     used += count;
-    uint64_t pc = reg(R_PC); // with the Thumb bit on ARM32
+    uint64_t pc = reg(Reg::PC); // with the Thumb bit on ARM32
 
     // A single thread runs until a limit, or until the loader interrupts it for
     // a signal (an interruption can also come late, after the signal was
@@ -239,7 +239,7 @@ int Machine::execute(uint64_t entry) {
     }
 
     sigs.runLoopPoint(false); // the signals of the thread that runs next
-    start = reg(R_PC);
+    start = reg(Reg::PC);
 
     if (exitStatus >= 0)
       break;

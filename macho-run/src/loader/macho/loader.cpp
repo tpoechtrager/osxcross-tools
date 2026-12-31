@@ -9,9 +9,9 @@
 #include <unistd.h>
 
 // dylibs of an arm64 program, one after the other
-static const uint64_t DYLIB_BASE64 = 0x300000000ull;
+static const uint64_t Dylib64Base = 0x300000000ull;
 // dylibs of a 32-bit program, above the stack
-static const uint64_t DYLIB_BASE32 = 0x78000000ull;
+static const uint64_t Dylib32Base = 0x78000000ull;
 
 static char standin_obj;
 Image *const STANDIN = reinterpret_cast<Image *>(&standin_obj);
@@ -36,7 +36,7 @@ DynLoader::DynLoader(Memory &m, const SymMap &s, const ArchInfo &arch,
         libcInterposable.push_back({fn->second, real->second, e.second});
     }
   }
-  nextBase = wide ? DYLIB_BASE64 : DYLIB_BASE32;
+  nextBase = wide ? Dylib64Base : Dylib32Base;
 }
 
 // ---- finding and mapping ----
@@ -255,7 +255,7 @@ Image *DynLoader::loadDylib(const std::string &path, const std::string &real,
   }
 
   // the subtypes that a processor runs; armv7k has another ABI
-  if (cpu == CPU_TYPE_ARM) {
+  if (cpu == CpuTypeArm) {
     bool ok = false;
 
     switch (want) {
@@ -286,13 +286,13 @@ Image *DynLoader::loadDylib(const std::string &path, const std::string &real,
 
   // The code of an arm64 dylib uses signed pointers as they are. The images of
   // the launch are all mapped before the checks begin.
-  if (mem.checksPointers() && sub != CPU_SUBTYPE_ARM64E) {
+  if (mem.checksPointers() && sub != CpuSubtypeArm64e) {
     throw Fail(EXIT_BAD_IMAGE,
                path + ": an arm64 dylib in an arm64e program with pointer "
                       "authentication (use --no-ptrauth)");
   }
 
-  if (cpu == CPU_TYPE_ARM64 && sub == CPU_SUBTYPE_ARM64E && !main->arm64e() &&
+  if (cpu == CpuTypeArm64 && sub == CpuSubtypeArm64e && !main->arm64e() &&
       !arm64eAllowed) {
     throw Fail(EXIT_BAD_IMAGE,
                path + ": an arm64e dylib in a running arm64 program, whose CPU "
@@ -378,8 +378,8 @@ void DynLoader::map(Image *img) {
     }
 
     if (((inHeap(addr) || inHeap(addr + s.vmsize - 1)) ||
-         (addr + s.vmsize >= STACK_TOP - g_stack_size &&
-          addr < STACK_TOP + PAGE)) &&
+         (addr + s.vmsize >= STACK_TOP - stackSize &&
+          addr < STACK_TOP + PageSize)) &&
         img->isMain()) {
       throw Fail(EXIT_BAD_IMAGE, img->path + ": segment " + s.name +
                                      " overlaps the heap or the stack");
@@ -403,7 +403,7 @@ void DynLoader::map(Image *img) {
     }
   }
 
-  if (get<uint32_t>(img->d, 4) == CPU_TYPE_ARM64)
+  if (get<uint32_t>(img->d, 4) == CpuTypeArm64)
     redirectThreadRegister(img);
 }
 

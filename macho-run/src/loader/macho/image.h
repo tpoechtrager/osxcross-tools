@@ -28,9 +28,7 @@ public:
 
   bool isMain() const { return ftype == MH_EXECUTE; }
 
-  bool arm64e() const {
-    return cpu == CPU_TYPE_ARM64 && sub == CPU_SUBTYPE_ARM64E;
-  }
+  bool arm64e() const { return cpu == CpuTypeArm64 && sub == CpuSubtypeArm64e; }
 
   // Name -> address (slid; bit 0 set for Thumb) of the external symbols this
   // image defines, built on first use.
@@ -59,7 +57,7 @@ public:
   // handle: give the file (a mapping and a descriptor) and the symbols back.
   void dropFile() {
     d = Bytes();
-    exports_ = SymMap();
+    exportList = SymMap();
     weakDefs.clear();
   }
 
@@ -115,6 +113,6 @@ public:
 
 private:
   bool haveExports = false;
-  SymMap exports_;
+  SymMap exportList;
   std::unordered_set<std::string> weakDefs;
 };

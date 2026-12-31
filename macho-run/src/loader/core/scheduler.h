@@ -35,7 +35,7 @@ public:
   static bool isThreadCall(uint64_t num) {
     return (num >= guest::Call::ThreadCreate &&
             num <= guest::Call::ThreadExit) ||
-           num == guest::Call::FutexWaitSig;
+           num == guest::Call::ThreadWaitSignal;
   }
 
   // The child of a fork has only the thread that called it.
@@ -52,7 +52,7 @@ public:
   bool multi() const { return order.size() > 1; }
 
   void clearFlags() {
-    switch_ = rearm = deferred = false;
+    switchAsked = rearm = deferred = false;
   } // before each emu_start
 
   // The system call of the current thread would block the others: the run ends,
@@ -90,7 +90,7 @@ public:
 
   // The debugger (core/gdbstub.cpp). A system call of the last run asks for a
   // thread switch or a new run.
-  bool pendingSwitch() const { return switch_ || rearm; }
+  bool pendingSwitch() const { return switchAsked || rearm; }
 
   // the live threads, the main thread first
   std::vector<uint64_t> threadIds() const;
@@ -145,8 +145,8 @@ private:
   // virtual time: the clock jumps when all threads wait for a timeout
   double skew = 0;
   uint64_t bseq = 0;
-  bool switch_ = false;  // a system call asks for a thread switch
-  bool deferred = false; // deferCall
+  bool switchAsked = false; // a system call asks for a thread switch
+  bool deferred = false;    // deferCall
   // a system call asks to start the run again (a thread was created)
   bool rearm = false;
   // the part of the C library in which a thread is not preempted

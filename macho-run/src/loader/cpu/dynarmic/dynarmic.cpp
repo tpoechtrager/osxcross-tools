@@ -710,21 +710,21 @@ void DynarmicCpu::saveCode() {
 
 static size_t number(Reg r) {
   switch (r) {
-  case R_LR:
+  case Reg::LR:
     return 30;
-  case R_FP:
+  case Reg::FP:
     return 29;
-  case R_NUM:
+  case Reg::NUMBER:
     return 16;
-  case R_A0:
-  case R_RET:
+  case Reg::ARG0:
+  case Reg::RESULT:
     return 0;
-  case R_A1:
-  case R_A2:
-  case R_A3:
-  case R_A4:
-  case R_A5:
-    return 1 + (size_t)(r - R_A1);
+  case Reg::ARG1:
+  case Reg::ARG2:
+  case Reg::ARG3:
+  case Reg::ARG4:
+  case Reg::ARG5:
+    return 1 + ((size_t)r - (size_t)Reg::ARG1);
   default:
     throw Fail(EXIT_INTERNAL, "internal error: register not available");
   }
@@ -732,17 +732,17 @@ static size_t number(Reg r) {
 
 uint64_t DynarmicCpu::reg(Reg r) {
   A64::Jit &jit = self().jit();
-  return r == R_PC   ? jit.GetPC()
-         : r == R_SP ? jit.GetSP()
-                     : jit.GetRegister(number(r));
+  return r == Reg::PC   ? jit.GetPC()
+         : r == Reg::SP ? jit.GetSP()
+                        : jit.GetRegister(number(r));
 }
 
 void DynarmicCpu::setReg(Reg r, uint64_t v) {
   A64::Jit &jit = self().jit();
 
-  if (r == R_PC)
+  if (r == Reg::PC)
     jit.SetPC(v);
-  else if (r == R_SP)
+  else if (r == Reg::SP)
     jit.SetSP(v);
   else
     jit.SetRegister(number(r), v);

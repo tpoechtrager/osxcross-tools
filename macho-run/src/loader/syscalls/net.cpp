@@ -100,12 +100,12 @@ enum class NetOp : uint64_t {
 };
 
 enum Darwin {
-  AfUnspec = 0,
-  AfUnix = 1,
-  AfInet = 2,
-  AfInet6 = 30,
-  SolSocket = 0xffff,
-  ScmRights = 1,
+  DarwinAfUnspec = 0,
+  DarwinAfUnix = 1,
+  DarwinAfInet = 2,
+  DarwinAfInet6 = 30,
+  DarwinSolSocket = 0xffff,
+  DarwinScmRights = 1,
   // struct cmsghdr: u32 length, int level, int type; data and padding follow in
   // 4 byte units
   CmsgHeader = 12,
@@ -189,13 +189,13 @@ int hostToDarwinError(int e) {
 
 int hostFamily(int darwin) {
   switch (darwin) {
-  case AfUnspec:
+  case DarwinAfUnspec:
     return AF_UNSPEC;
-  case AfUnix:
+  case DarwinAfUnix:
     return AF_UNIX;
-  case AfInet:
+  case DarwinAfInet:
     return AF_INET;
-  case AfInet6:
+  case DarwinAfInet6:
     return AF_INET6;
   }
 
@@ -205,13 +205,13 @@ int hostFamily(int darwin) {
 int darwinFamily(int host) {
   switch (host) {
   case AF_UNSPEC:
-    return AfUnspec;
+    return DarwinAfUnspec;
   case AF_UNIX:
-    return AfUnix;
+    return DarwinAfUnix;
   case AF_INET:
-    return AfInet;
+    return DarwinAfInet;
   case AF_INET6:
-    return AfInet6;
+    return DarwinAfInet6;
   }
 
   return -1;
@@ -338,7 +338,7 @@ int toHostAddr(const uint8_t *g, size_t len, sockaddr_storage &ss,
     return darwin::InvalidArgument;
 
   switch (g[1]) {
-  case AfInet: {
+  case DarwinAfInet: {
     if (len < 8)
       return darwin::InvalidArgument;
 
@@ -350,7 +350,7 @@ int toHostAddr(const uint8_t *g, size_t len, sockaddr_storage &ss,
     return 0;
   }
 
-  case AfInet6: {
+  case DarwinAfInet6: {
     if (len < 24)
       return darwin::InvalidArgument;
 
@@ -367,7 +367,7 @@ int toHostAddr(const uint8_t *g, size_t len, sockaddr_storage &ss,
     return 0;
   }
 
-  case AfUnix: {
+  case DarwinAfUnix: {
     sockaddr_un *un = (sockaddr_un *)&ss;
     size_t max =
         len - 2 < sizeof(un->sun_path) - 1 ? len - 2 : sizeof(un->sun_path) - 1;
@@ -385,7 +385,7 @@ int toHostAddr(const uint8_t *g, size_t len, sockaddr_storage &ss,
     return 0;
   }
 
-  case AfUnspec:
+  case DarwinAfUnspec:
     ss.ss_family = AF_UNSPEC;
     hostLen = sizeof(sockaddr);
     return 0;
@@ -407,7 +407,7 @@ std::vector<uint8_t> toGuestAddr(const sockaddr *sa, socklen_t len) {
     const sockaddr_in *in = (const sockaddr_in *)sa;
     out.assign(16, 0);
     out[0] = 16;
-    out[1] = AfInet;
+    out[1] = DarwinAfInet;
     memcpy(&out[2], &in->sin_port, 2);
     memcpy(&out[4], &in->sin_addr, 4);
     break;
@@ -417,7 +417,7 @@ std::vector<uint8_t> toGuestAddr(const sockaddr *sa, socklen_t len) {
     const sockaddr_in6 *in6 = (const sockaddr_in6 *)sa;
     out.assign(28, 0);
     out[0] = 28;
-    out[1] = AfInet6;
+    out[1] = DarwinAfInet6;
     memcpy(&out[2], &in6->sin6_port, 2);
     memcpy(&out[4], &in6->sin6_flowinfo, 4);
     memcpy(&out[8], &in6->sin6_addr, 16);
@@ -436,7 +436,7 @@ std::vector<uint8_t> toGuestAddr(const sockaddr *sa, socklen_t len) {
 
     out.assign(2 + n + 1, 0);
     out[0] = (uint8_t)out.size();
-    out[1] = AfUnix;
+    out[1] = DarwinAfUnix;
     memcpy(&out[2], un->sun_path, n);
     break;
   }
@@ -485,7 +485,7 @@ bool mapOption(int level, int name, OptInfo &o) {
 #endif
 
   switch (level) {
-  case SolSocket:
+  case DarwinSolSocket:
     o.level = SOL_SOCKET;
 
     switch (name) {
@@ -1368,7 +1368,7 @@ int64_t NetCall::doSendMsg() {
 
       HostCmsg m;
 
-      if (level == SolSocket && type == ScmRights) {
+      if (level == DarwinSolSocket && type == DarwinScmRights) {
         for (size_t i = off + CmsgHeader; i + 4 <= off + clen; i += 4) {
           int f = (int)get32(&g[i]);
 
@@ -1634,8 +1634,8 @@ int64_t NetCall::doRecvMsg() {
     size_t at2 = gc.size();
     gc.resize(at2 + ((CmsgHeader + keep * 4 + 3) & ~3u), 0);
     put32(&gc[at2], (uint32_t)(CmsgHeader + keep * 4));
-    put32(&gc[at2 + 4], SolSocket);
-    put32(&gc[at2 + 8], ScmRights);
+    put32(&gc[at2 + 4], DarwinSolSocket);
+    put32(&gc[at2 + 8], DarwinScmRights);
 
     for (size_t i = 0; i < keep; i++)
       memcpy(&gc[at2 + CmsgHeader + i * 4], d + i * sizeof(int), 4);
@@ -1674,7 +1674,7 @@ int64_t NetCall::doRecvMsg() {
 // EINVAL (no such protocol).
 static int64_t badOption(int level) {
   switch (level) {
-  case SolSocket:
+  case DarwinSolSocket:
   case 0:  // IPPROTO_IP
   case 6:  // IPPROTO_TCP
   case 17: // IPPROTO_UDP

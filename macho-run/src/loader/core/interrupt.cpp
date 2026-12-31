@@ -11,7 +11,7 @@ enum ArmException {
 enum X86Vector {
   DivideError = 0,
   DebugBreak = 3,
-  Overflow = 4,
+  ValueTooLarge = 4,
   Bounds = 5,
   InvalidOpcode = 6,
   ProtectionFault = 13,
@@ -32,7 +32,7 @@ void Machine::interrupt(int intno) {
       const char *t;
     } names[] = {{DivideError, "divide error"},
                  {DebugBreak, "breakpoint instruction"},
-                 {Overflow, "overflow"},
+                 {ValueTooLarge, "overflow"},
                  {Bounds, "bound range exceeded"},
                  {InvalidOpcode, "undefined instruction"},
                  {ProtectionFault, "general protection fault"},
@@ -48,7 +48,7 @@ void Machine::interrupt(int intno) {
     // SIGILL (ILL_ILLOPC), SIGSEGV.
     Fault f = {intno == InvalidOpcode ? EXIT_UNDEFINED : EXIT_OTHER_EXCEPTION,
                what};
-    f.addr = reg(R_PC);
+    f.addr = reg(Reg::PC);
 
     if (intno == DivideError) {
       f.sig = 8;
@@ -84,7 +84,7 @@ void Machine::interrupt(int intno) {
 
     // Clang's check after an authentication (-fptrauth-auth-traps): brk #0xc470
     // + key.
-    if (intno == Breakpoint && arm64e() && mem().read(reg(R_PC), &insn, 4) &&
+    if (intno == Breakpoint && arm64e() && mem().read(reg(Reg::PC), &insn, 4) &&
         (insn & ~(3u << 5)) == 0xd4388e00) {
       static const char *const keys[] = {"IA", "IB", "DA", "DB"};
       f.text =
@@ -94,7 +94,7 @@ void Machine::interrupt(int intno) {
 
     f.sig = intno == Breakpoint ? 5 : 4;
     f.sigCode = 1;
-    f.addr = reg(R_PC) & ~1ull;
+    f.addr = reg(Reg::PC) & ~1ull;
 
     if (!gdb || !gdb->faultLater(f))
       sigs.faultLater(f);

@@ -27,8 +27,8 @@ public:
   int run(); // the exit status of the program; throws Fail
 
   void shutdown() { // the loader gives up: end the helper
-    if (cpu_)
-      cpu_->shutdown();
+    if (backend)
+      backend->shutdown();
   }
   void interrupt(int intno) override;
   bool trapFault(const Fault &f) override { return sigs.fault(f); }
@@ -59,18 +59,19 @@ public:
   }
 
   // For the scheduler and the runners.
-  Cpu &cpu() { return *cpu_; }
+  Cpu &cpu() { return *backend; }
 
-  Memory &mem() { return *cpu_; }
+  Memory &mem() { return *backend; }
 
   const ArchInfo &arch() const { return *ai; }
 
   bool arm64e() const { // the program
-    return progCpu == CPU_TYPE_ARM64 &&
-           (progSub & 0xffffff) == CPU_SUBTYPE_ARM64E;
+    return progCpu == CpuTypeArm64 && (progSub & 0xffffff) == CpuSubtypeArm64e;
   }
 
-  void setRet(int64_t v) { cpu_->setReg(R_RET, (uint64_t)v & ai->mask); }
+  void setRet(int64_t v) {
+    backend->setReg(Reg::RESULT, (uint64_t)v & ai->mask);
+  }
 
   std::string where();
 
@@ -266,11 +267,11 @@ private:
   friend class HostCalls;
   Options args;
   const ArchInfo *ai = nullptr;
-  std::unique_ptr<Cpu> cpu_;
+  std::unique_ptr<Cpu> backend;
   Scheduler sched;
   HostCalls hostCalls{*this};
   Syscalls calls;
-  // after cpu_: its thread uses the CPU until it ends
+  // after backend: its thread uses the CPU until it ends
   Signals sigs;
   // dyld-linked programs: dlopen and friends at run time
   std::unique_ptr<DynLoader> dyld;
@@ -298,7 +299,7 @@ private:
   void checkHostCpu(const Bytes &image);
   void setupArch(ArchKind k);
 
-  uint64_t reg(Reg r) { return cpu_->reg(r); }
+  uint64_t reg(Reg r) { return backend->reg(r); }
 
   void installProcessStubs(const SymMap &syms);
   uint64_t buildStack(const std::vector<std::string> &argv,

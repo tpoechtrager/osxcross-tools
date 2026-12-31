@@ -180,7 +180,7 @@ public:
   static int fromHost(int sig); // 0: no Darwin signal
 
 private:
-  enum { NSIG_D = 32 };
+  enum { SignalCount = 32 };
 
   struct Action {
     uint64_t handler = 0; // 0 SIG_DFL, 1 SIG_IGN
@@ -203,7 +203,7 @@ private:
 
   struct Thread {
     uint32_t mask = 0, pending = 0;
-    Info info[NSIG_D];
+    Info info[SignalCount];
     uint64_t altSp = 0, altSize = 0;
     uint32_t altFlags = 4; // SS_DISABLE
     std::vector<Frame> frames;
@@ -220,13 +220,13 @@ private:
 
   Machine &m;
   uint32_t startMask = 0; // inherited, for the first thread
-  Action act[NSIG_D];
+  Action act[SignalCount];
   uint64_t tramp = 0; // mrun_sigtramp of the runtime
   uint32_t procPending = 0;
   // SA_NOCLDSTOP and SA_NOCLDWAIT of the process, from the sigaction of SIGCHLD
   uint32_t chldFlags = 0;
   bool abortIgnored = false;
-  Info procInfo[NSIG_D];
+  Info procInfo[SignalCount];
   std::map<uint64_t, Thread> threads;
 
   // Set from host signal handlers and the timer thread.
@@ -234,7 +234,7 @@ private:
   // the siginfo of the last signal from the host
   struct HostInfo {
     std::atomic<int> code{0}, pid{0}, uid{0}, status{0};
-  } hostInfo[NSIG_D];
+  } hostInfo[SignalCount];
   std::atomic<bool> stopped{false}; // a run was stopped for a signal
   // signals that every thread blocks (masksChanged)
   uint32_t heldBack = 0;

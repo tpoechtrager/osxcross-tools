@@ -5,6 +5,10 @@
 // The Unicorn functions the loader calls. The table is filled by dlsym when
 // libunicorn is loaded at the first use (UNICORN_DLOPEN=1), or from the linked
 // symbols otherwise, so that --native never loads it.
+//
+// The members are named like Unicorn's functions without "uc_": the macro SYM
+// in unicorn-api.cpp makes the name of the symbol from the member's name.
+// NOLINTBEGIN(readability-identifier-naming)
 struct UcApi {
   uc_err (*open)(uc_arch, uc_mode, uc_engine **);
   uc_err (*close)(uc_engine *);
@@ -29,6 +33,7 @@ struct UcApi {
   uc_err (*context_restore)(uc_engine *, uc_context *);
   uc_err (*context_free)(uc_context *);
 };
+// NOLINTEND(readability-identifier-naming)
 
 // Loads libunicorn if needed and returns the table. Throws Fail when the
 // library is missing or has the wrong major version.

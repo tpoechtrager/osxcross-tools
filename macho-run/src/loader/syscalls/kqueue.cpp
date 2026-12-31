@@ -82,49 +82,49 @@ enum : int16_t {
 };
 
 enum : uint16_t {
-  EvAdd = 0x1,
-  EvDelete = 0x2,
-  EvEnable = 0x4,
-  EvDisable = 0x8,
-  EvOneshot = 0x10,
-  EvClear = 0x20,
-  EvReceipt = 0x40,
-  EvDispatch = 0x80,
-  EvError = 0x4000,
-  EvEof = 0x8000,
+  DarwinEvAdd = 0x1,
+  DarwinEvDelete = 0x2,
+  DarwinEvEnable = 0x4,
+  DarwinEvDisable = 0x8,
+  DarwinEvOneshot = 0x10,
+  DarwinEvClear = 0x20,
+  DarwinEvReceipt = 0x40,
+  DarwinEvDispatch = 0x80,
+  DarwinEvError = 0x4000,
+  DarwinEvEof = 0x8000,
 };
 
 enum : uint32_t {
-  NoteLowat = 0x1,
+  DarwinNoteLowat = 0x1,
   // EVFILT_VNODE
-  NoteDelete = 0x1,
-  NoteWrite = 0x2,
-  NoteExtend = 0x4,
-  NoteAttrib = 0x8,
-  NoteLink = 0x10,
-  NoteRename = 0x20,
+  DarwinNoteDelete = 0x1,
+  DarwinNoteWrite = 0x2,
+  DarwinNoteExtend = 0x4,
+  DarwinNoteAttrib = 0x8,
+  DarwinNoteLink = 0x10,
+  DarwinNoteRename = 0x20,
   // EVFILT_PROC
-  NoteExit = 0x80000000u,
-  NoteExitStatus = 0x04000000u,
+  DarwinNoteExit = 0x80000000u,
+  DarwinNoteExitStatus = 0x04000000u,
   // EVFILT_TIMER
-  NoteSeconds = 0x1,
-  NoteUseconds = 0x2,
-  NoteNseconds = 0x4,
-  NoteAbsolute = 0x8,
-  NoteMachtime = 0x100,
+  DarwinNoteSeconds = 0x1,
+  DarwinNoteUseconds = 0x2,
+  DarwinNoteNseconds = 0x4,
+  DarwinNoteAbsolute = 0x8,
+  DarwinNoteMachtime = 0x100,
   // EVFILT_USER
-  NoteTrigger = 0x01000000u,
-  NoteFfand = 0x40000000u,
-  NoteFfor = 0x80000000u,
-  NoteFfcopy = 0xc0000000u,
-  NoteFfctrlMask = 0xc0000000u,
-  NoteFflagsMask = 0x00ffffffu,
+  DarwinNoteTrigger = 0x01000000u,
+  DarwinNoteFfand = 0x40000000u,
+  DarwinNoteFfor = 0x80000000u,
+  DarwinNoteFfcopy = 0xc0000000u,
+  DarwinNoteFfctrlMask = 0xc0000000u,
+  DarwinNoteFflagsMask = 0x00ffffffu,
 };
 
 enum class Kind { Other, File, Pipe, Socket, Listen };
 
-const int NSIG_D = 32;
-std::atomic<uint64_t> sigCount[NSIG_D];
+const int SignalCount = 32;
+std::atomic<uint64_t> sigCount[SignalCount];
 // a handler of the host counted a signal; the timer thread calls notifyNoted
 std::atomic<bool> sigNoted{false};
 // changes with every signal and notify: a waiter that saw it change rescans
@@ -358,7 +358,7 @@ struct Kqueues::Knote {
   bool settling = false;      // the data can change without an edge
   timespec modified = {0, 0}; // a file: the last change that was seen
 
-  bool clear() const { return kev.flags & EvClear; }
+  bool clear() const { return kev.flags & DarwinEvClear; }
 
   bool descriptor() const {
     return kev.filter == FRead || kev.filter == FWrite;
@@ -413,7 +413,7 @@ Kqueues::~Kqueues() {
 }
 
 void Kqueues::noteSignal(int sig) {
-  if (sig > 0 && sig < NSIG_D) {
+  if (sig > 0 && sig < SignalCount) {
     sigCount[sig].fetch_add(1);
     generation.fetch_add(1);
     sigNoted = true;
@@ -733,7 +733,7 @@ int Kqueues::attach(Queue &q, Knote &k) {
   }
 
   case FSignal:
-    if (e.ident >= (uint64_t)NSIG_D)
+    if (e.ident >= (uint64_t)SignalCount)
       return darwin::InvalidArgument;
 
     k.sigSeen = sigCount[e.ident].load();
@@ -741,25 +741,26 @@ int Kqueues::attach(Queue &q, Knote &k) {
     return 0;
 
   case FTimer: {
-    uint32_t unit =
-        e.fflags & (NoteSeconds | NoteUseconds | NoteNseconds | NoteMachtime);
+    uint32_t unit = e.fflags & (DarwinNoteSeconds | DarwinNoteUseconds |
+                                DarwinNoteNseconds | DarwinNoteMachtime);
 
     if (unit & (unit - 1))
       return darwin::InvalidArgument;
 
-    double scale = unit == NoteSeconds    ? 1
-                   : unit == NoteUseconds ? 1e-6
-                   : unit == NoteNseconds ? 1e-9
-                   : unit == NoteMachtime ? (m.arch().a64 ? 125e-9 / 3 : 1e-9)
-                                          : 1e-3;
+    double scale = unit == DarwinNoteSeconds    ? 1
+                   : unit == DarwinNoteUseconds ? 1e-6
+                   : unit == DarwinNoteNseconds ? 1e-9
+                   : unit == DarwinNoteMachtime
+                       ? (m.arch().a64 ? 125e-9 / 3 : 1e-9)
+                       : 1e-3;
     double t = e.data > 0 ? (double)e.data * scale : 0;
 
-    if (e.fflags & NoteAbsolute) {
+    if (e.fflags & DarwinNoteAbsolute) {
       k.next = mono() + (t - real());
       k.period = 0;
     } else {
       k.next = mono() + t;
-      k.period = e.flags & EvOneshot ? 0 : t;
+      k.period = e.flags & DarwinEvOneshot ? 0 : t;
     }
 
     return 0;
@@ -800,7 +801,7 @@ int Kqueues::apply(Queue &q, const KEvent &ch) {
     return darwin::InvalidArgument;
   }
 
-  if (ch.flags & EvDelete) {
+  if (ch.flags & DarwinEvDelete) {
     if (!k)
       return darwin::NoEntry;
 
@@ -810,14 +811,14 @@ int Kqueues::apply(Queue &q, const KEvent &ch) {
   }
 
   if (!k) {
-    if (!(ch.flags & EvAdd))
+    if (!(ch.flags & DarwinEvAdd))
       return darwin::NoEntry;
 
     std::unique_ptr<Knote> n(new Knote);
     n->kev = ch;
-    n->disabled = (ch.flags & EvDisable) != 0;
-    n->triggered = ch.filter == FUser && (ch.fflags & NoteTrigger);
-    n->kev.fflags &= ch.filter == FUser ? ~NoteTrigger : ~0u;
+    n->disabled = (ch.flags & DarwinEvDisable) != 0;
+    n->triggered = ch.filter == FUser && (ch.fflags & DarwinNoteTrigger);
+    n->kev.fflags &= ch.filter == FUser ? ~DarwinNoteTrigger : ~0u;
 
     if (int err = attach(q, *n)) {
       detach(q, *n);
@@ -831,10 +832,10 @@ int Kqueues::apply(Queue &q, const KEvent &ch) {
 
   k->kev.udata = ch.udata;
 
-  if (ch.flags & (EvAdd | EvEnable))
+  if (ch.flags & (DarwinEvAdd | DarwinEvEnable))
     k->fresh = true; // Darwin reports data that is still there again
 
-  if (ch.flags & EvAdd) {
+  if (ch.flags & DarwinEvAdd) {
     k->kev.ext[0] = ch.ext[0];
     k->kev.ext[1] = ch.ext[1];
 
@@ -848,28 +849,28 @@ int Kqueues::apply(Queue &q, const KEvent &ch) {
   }
 
   if (ch.filter == FUser) {
-    uint32_t v = ch.fflags & NoteFflagsMask;
+    uint32_t v = ch.fflags & DarwinNoteFflagsMask;
 
-    switch (ch.fflags & NoteFfctrlMask) {
-    case NoteFfand:
+    switch (ch.fflags & DarwinNoteFfctrlMask) {
+    case DarwinNoteFfand:
       k->kev.fflags &= v;
       break;
-    case NoteFfor:
+    case DarwinNoteFfor:
       k->kev.fflags |= v;
       break;
-    case NoteFfcopy:
+    case DarwinNoteFfcopy:
       k->kev.fflags = v;
       break;
     }
 
-    if (ch.fflags & NoteTrigger)
+    if (ch.fflags & DarwinNoteTrigger)
       k->triggered = true;
   }
 
-  if (ch.flags & EvDisable)
+  if (ch.flags & DarwinEvDisable)
     k->disabled = true;
 
-  if (ch.flags & EvEnable)
+  if (ch.flags & DarwinEvEnable)
     k->disabled = false;
 
   notify();
@@ -904,36 +905,36 @@ void Kqueues::readInotify(Queue &q) {
         bool have = fstat((int)k.kev.ident, &st) == 0;
 
         if (ie->mask & IN_MODIFY) {
-          f |= NoteWrite;
+          f |= DarwinNoteWrite;
 
           if (have && st.st_size > k.size)
-            f |= NoteExtend;
+            f |= DarwinNoteExtend;
         }
 
         if (ie->mask & IN_ATTRIB && have) {
           if (st.st_nlink != k.nlink) {
-            f |= NoteLink;
+            f |= DarwinNoteLink;
 
             // Darwin: also when another name of the file remains
             if (st.st_nlink < k.nlink)
-              f |= NoteDelete;
+              f |= DarwinNoteDelete;
           } else {
-            f |= NoteAttrib;
+            f |= DarwinNoteAttrib;
           }
         }
 
         if (ie->mask & IN_MOVE_SELF)
-          f |= NoteRename;
+          f |= DarwinNoteRename;
 
         if (ie->mask & IN_DELETE_SELF)
-          f |= NoteDelete;
+          f |= DarwinNoteDelete;
 
         // an entry of a directory
         if (ie->mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO)) {
-          f |= NoteWrite;
+          f |= DarwinNoteWrite;
 
           if (ie->mask & IN_ISDIR && ie->mask & (IN_CREATE | IN_DELETE))
-            f |= NoteLink;
+            f |= DarwinNoteLink;
         }
 
         if (have) {
@@ -1037,7 +1038,7 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
       }
 
       k.settling = k.noSpaceEdge && revents & POLLOUT && used > 0 &&
-                   (k.clear() || k.kev.fflags & NoteLowat);
+                   (k.clear() || k.kev.fflags & DarwinNoteLowat);
 
       if (k.sent && used == 0) {
         k.sent = false;
@@ -1048,7 +1049,7 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
         data = 0;
     }
 
-    if (on && !eof && k.kev.fflags & NoteLowat && data < k.kev.data)
+    if (on && !eof && k.kev.fflags & DarwinNoteLowat && data < k.kev.data)
       on = false;
 
     const bool edge = k.fresh || !k.watched;
@@ -1076,7 +1077,7 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
     // fflags stays 0: SO_ERROR would clear the error of the socket on the host
     // before the program reads it.
     if (eof)
-      e.flags |= EvEof;
+      e.flags |= DarwinEvEof;
 
     e.data = data;
     return true;
@@ -1088,7 +1089,7 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
 
     e.fflags = k.vnPending;
 
-    if (k.kev.flags & EvClear)
+    if (k.kev.flags & DarwinEvClear)
       k.vnPending = 0;
 
     return true;
@@ -1124,9 +1125,9 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
     if (!gone)
       return false;
 
-    e.flags |= EvEof | EvOneshot | EvClear;
-    e.fflags = k.kev.fflags & (NoteExit | NoteExitStatus);
-    e.data = k.kev.fflags & NoteExitStatus ? status : 0;
+    e.flags |= DarwinEvEof | DarwinEvOneshot | DarwinEvClear;
+    e.fflags = k.kev.fflags & (DarwinNoteExit | DarwinNoteExitStatus);
+    e.data = k.kev.fflags & DarwinNoteExitStatus ? status : 0;
     return true;
   }
 
@@ -1136,7 +1137,7 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
     if (c == k.sigSeen)
       return false;
 
-    e.flags |= EvClear;
+    e.flags |= DarwinEvClear;
     e.data = (int64_t)(c - k.sigSeen);
     k.sigSeen = c;
     return true;
@@ -1157,7 +1158,8 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
       k.next = HUGE_VAL;
     }
 
-    e.flags |= EvClear | (k.kev.fflags & NoteAbsolute ? EvOneshot : 0);
+    e.flags |= DarwinEvClear |
+               (k.kev.fflags & DarwinNoteAbsolute ? DarwinEvOneshot : 0);
     e.data = n;
     return true;
   }
@@ -1168,7 +1170,7 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
 
     e.fflags = k.kev.fflags;
 
-    if (k.kev.flags & EvClear)
+    if (k.kev.flags & DarwinEvClear)
       k.triggered = false;
 
     return true;
@@ -1230,14 +1232,15 @@ size_t Kqueues::collect(Queue &q, std::vector<KEvent> &out, size_t max) {
     if (!ready(q, k, slot[i] != (size_t)-1 ? pfds[slot[i]].revents : 0, e))
       continue;
 
-    others |= edge && !(k.kev.flags & (EvClear | EvOneshot | EvDispatch));
+    others |= edge && !(k.kev.flags &
+                        (DarwinEvClear | DarwinEvOneshot | DarwinEvDispatch));
     out.push_back(e);
     k.reported = true;
 
     // EVFILT_PROC at the exit, a timer with NOTE_ABSOLUTE
-    if ((k.kev.flags | e.flags) & EvOneshot)
+    if ((k.kev.flags | e.flags) & DarwinEvOneshot)
       k.dead = true;
-    else if (k.kev.flags & EvDispatch)
+    else if (k.kev.flags & DarwinEvDispatch)
       k.disabled = true;
   }
 
@@ -1304,9 +1307,9 @@ int64_t Kqueues::kevent(const uint64_t *a) {
 
     int err = apply(*q, ch);
 
-    if (err || ch.flags & EvReceipt) {
+    if (err || ch.flags & DarwinEvReceipt) {
       if ((int64_t)out.size() < nev) {
-        ch.flags |= EvError;
+        ch.flags |= DarwinEvError;
         ch.data = err;
         out.push_back(ch);
       } else if (err) {

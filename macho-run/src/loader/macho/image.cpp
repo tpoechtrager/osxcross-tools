@@ -1,23 +1,23 @@
 #include "image.h"
 
-Image::Image(const std::string &p, Bytes data, bool wide_)
-    : path(p), d(std::move(data)), wide(wide_) {
+Image::Image(const std::string &p, Bytes data, bool is64Bit)
+    : path(p), d(std::move(data)), wide(is64Bit) {
   if (d.size() < 32)
     throw Fail(EXIT_BAD_IMAGE, path + ": too short for a Mach-O file");
 
   w = wide ? 8 : 4;
-  uint32_t magic = get<uint32_t>(d, 0), sub_ = get<uint32_t>(d, 8);
+  uint32_t magic = get<uint32_t>(d, 0), rawSubtype = get<uint32_t>(d, 8);
   cpu = get<uint32_t>(d, 4);
   ftype = get<uint32_t>(d, 12);
   flags = get<uint32_t>(d, 24);
-  sub = sub_ & 0xffffff;
+  sub = rawSubtype & 0xffffff;
 
   if (magic != (wide ? MH_MAGIC_64 : MH_MAGIC)) {
     throw Fail(EXIT_BAD_IMAGE,
                path + ": not a Mach-O file of this architecture");
   }
 
-  thumb = cpu == CPU_TYPE_ARM;
+  thumb = cpu == CpuTypeArm;
   bool have_base = false;
   LoadCommands commands(d, wide ? 32 : 28);
   uint32_t cmd;
@@ -59,8 +59,7 @@ Image::Image(const std::string &p, Bytes data, bool wide_)
       // starts main itself
       unixthread = true;
       // x86_THREAD_STATE64
-      if (get<uint32_t>(d, 4) == CPU_TYPE_X86_64 &&
-          get<uint32_t>(d, o + 8) == 4) {
+      if (get<uint32_t>(d, 4) == CpuTypeX64 && get<uint32_t>(d, o + 8) == 4) {
         // rip
         threadEntry = get<uint64_t>(d, o + 16 + 8 * 16);
       }
@@ -234,13 +233,13 @@ bool Image::findExport(const std::string &name, uint64_t &addr, bool &weak,
 
 const SymMap &Image::exports() {
   if (haveExports)
-    return exports_;
+    return exportList;
 
   haveExports = true;
   if (has_symtab) {
     uint32_t symoff = symtab[0], nsyms = symtab[1], stroff = symtab[2];
     uint64_t step = wide ? 16 : 12;
-    exports_.reserve(nsyms / 2 + 16);
+    exportList.reserve(nsyms / 2 + 16);
 
     for (uint32_t i = 0; i < nsyms; i++) {
       uint64_t s = symoff + step * i;
@@ -252,14 +251,14 @@ const SymMap &Image::exports() {
       uint16_t desc = get<uint16_t>(d, s + 6);
       uint64_t value = wide ? get<uint64_t>(d, s + 8) : get<uint32_t>(d, s + 8);
       std::string name = cstrAt(d, stroff + (uint64_t)strx);
-      exports_[name] = (value + slide) | ((thumb && (desc & 8)) ? 1 : 0);
+      exportList[name] = (value + slide) | ((thumb && (desc & 8)) ? 1 : 0);
 
       if (desc & 0x80)
         weakDefs.insert(name); // N_WEAK_DEF
     }
   }
 
-  return exports_;
+  return exportList;
 }
 
 uint64_t Image::segEnd() const {

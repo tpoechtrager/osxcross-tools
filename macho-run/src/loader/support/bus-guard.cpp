@@ -6,15 +6,15 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-thread_local sigjmp_buf *g_busGuard;
+thread_local sigjmp_buf *activeBusGuard;
 
 static struct sigaction before;
 static bool (*handleOutside)(void *);
 
 static void onBusError(int sig, siginfo_t *info, void *context) {
   if (info->si_code > 0) { // not sent with kill
-    if (g_busGuard)
-      siglongjmp(*g_busGuard, 1);
+    if (activeBusGuard)
+      siglongjmp(*activeBusGuard, 1);
 
     if (handleOutside && handleOutside(info->si_addr))
       return;

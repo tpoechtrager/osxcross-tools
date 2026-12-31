@@ -41,7 +41,7 @@
 
 namespace native {
 // Up to 4 GB: a 64-bit kernel puts the stack and the vdso of the helper there.
-const Area AREA32 = {HELPER32_BASE, 1ull << 32};
+const Area AREA32 = {Helper32Base, 1ull << 32};
 const Area AREA64 = {0x4000000000ull, 0x4001000000ull};
 const Slots SLOTS_A32 = {18, 4, 15, 14, 13, 7, 12, {0, 1, 2, 3, 4, 5}, 0};
 const Slots SLOTS_A64 = {34, 8, 32, 30, 31, 29, 16, {0, 1, 2, 3, 4, 5}, 0};
@@ -187,14 +187,14 @@ uint64_t NativeCpu::regVal(int slot) const {
 
 uint64_t NativeCpu::reg(Reg r) {
   int s = slotOf(r);
-  return s < 0 ? 0 : C().regs[s];
+  return s < 0 ? 0 : channel().regs[s];
 }
 
 void NativeCpu::setReg(Reg r, uint64_t v) {
   int s = slotOf(r);
 
   if (s >= 0)
-    C().regs[s] = v & wmask;
+    channel().regs[s] = v & wmask;
 }
 
 void NativeCpu::stop() {
@@ -219,7 +219,7 @@ void NativeCpu::kick() {
 void NativeCpu::setHelper(pid_t p) {
   std::lock_guard<std::mutex> l(tidMu);
   pid = p;
-  hostTerminal::setHelper(p);
+  terminal::setHelper(p);
 }
 
 // The record of the thread ID, or -1 when it has ended.
@@ -293,10 +293,12 @@ static int stateSlot(bool x86, bool i386, int i) {
   return i; // ARM and arm64: the same order
 }
 
-std::vector<uint64_t> NativeCpu::threadState() { return stateOf(C().regs); }
+std::vector<uint64_t> NativeCpu::threadState() {
+  return stateOf(channel().regs);
+}
 
 void NativeCpu::setThreadState(const std::vector<uint64_t> &v) {
-  changeState(C().regs, v);
+  changeState(channel().regs, v);
 }
 
 std::vector<uint64_t>
@@ -406,7 +408,7 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us,
 
       RecvResult rr = recvBlock(mainChan, deadline, kind);
 
-      if (rr == Eof)
+      if (rr == HelperEnded)
         helperEnded();
 
       if (rr == TimedOut) {
@@ -443,7 +445,7 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us,
 }
 
 Cpu::Context NativeCpu::contextSave() {
-  Ctx *c = new Ctx{C().regs, 0};
+  Ctx *c = new Ctx{channel().regs, 0};
 
   if (!started) {
     // the start state: slot 0 of the helper, which it takes before the program
@@ -472,7 +474,7 @@ Cpu::Context NativeCpu::contextSave() {
 
 void NativeCpu::contextRestore(Context ctx) {
   Ctx *c = static_cast<Ctx *>(ctx);
-  C().regs = c->regs;
+  channel().regs = c->regs;
   ops.push_back(
       {CtxRestore, (uint64_t)c->slot, 0, 0, -1, false, nullptr, false});
 }
@@ -500,24 +502,24 @@ void NativeCpu::trapped() {
 
 int NativeCpu::slotOf(Reg r) const {
   switch (r) {
-  case R_PC:
+  case Reg::PC:
     return slots->pc;
-  case R_LR:
+  case Reg::LR:
     return slots->lr;
-  case R_SP:
+  case Reg::SP:
     return slots->sp;
-  case R_FP:
+  case Reg::FP:
     return slots->fp;
-  case R_NUM:
+  case Reg::NUMBER:
     return slots->num;
-  case R_A0:
-  case R_A1:
-  case R_A2:
-  case R_A3:
-  case R_A4:
-  case R_A5:
-    return slots->a[r - R_A0];
-  case R_RET:
+  case Reg::ARG0:
+  case Reg::ARG1:
+  case Reg::ARG2:
+  case Reg::ARG3:
+  case Reg::ARG4:
+  case Reg::ARG5:
+    return slots->a[(int)r - (int)Reg::ARG0];
+  case Reg::RESULT:
     return slots->ret;
   default:
     return -1; // CPSR: no slot
@@ -569,7 +571,7 @@ void NativeCpu::launch() {
     throw Fail(EXIT_INTERNAL, "cannot find the path of the loader");
 
   self.resize(n);
-  std::string path = g_mrun_dir + "/build/native-runner/" + helper;
+  std::string path = machoRunDir + "/build/native-runner/" + helper;
 
   if (access(path.c_str(), X_OK) != 0) {
     throw Fail(EXIT_BAD_IMAGE,
@@ -677,10 +679,10 @@ void NativeCpu::sendBlock(Chan &ch, bool go) {
           ? 8
           : CHUNK;
   auto withFd = [](const Op &o) {
-    return o.kind == MappingOp::MapShared || o.kind == MappingOp::MapPrivate ||
-           o.kind == MappingOp::Spawn || o.kind == MappingOp::RealThreads ||
-           o.kind == MappingOp::ForkLife || o.kind == MappingOp::Fork ||
-           o.kind == MappingOp::InsnCounts;
+    return o.kind == MappingOp::MapSharedPages ||
+           o.kind == MappingOp::MapPrivatePages || o.kind == MappingOp::Spawn ||
+           o.kind == MappingOp::RealThreads || o.kind == MappingOp::ForkLife ||
+           o.kind == MappingOp::Fork || o.kind == MappingOp::InsnCounts;
   };
   const size_t rb = (size_t)slots->nregs * slots->wsize;
   do {
@@ -944,7 +946,7 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan &ch, double deadline,
       continue;
 
     if (n != (ssize_t)rb + 48)
-      return Eof;
+      return HelperEnded;
 
     memcpy(&kind, &buf[rb], 8);
     memcpy(ch.fault, &buf[rb + 8], 32);
@@ -1407,7 +1409,7 @@ void NativeCpu::serve(Chan &ch, std::unique_lock<std::mutex> &l) {
       return;
     }
 
-    if (rr == Eof) {
+    if (rr == HelperEnded) {
       if (!ch.started) { // the helper could not start the thread
         threadEnded(ch);
         return;
@@ -1615,7 +1617,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
   }
 
   *record(*ch) = Shared();
-  record(*ch)->mask = record(C())->mask;
+  record(*ch)->mask = record(channel())->mask;
   setRecord(id, ch->record);
   ch->running = true; // it runs when the helper has the request
   chans[id] = raw;

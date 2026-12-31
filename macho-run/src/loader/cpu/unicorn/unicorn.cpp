@@ -311,7 +311,7 @@ public:
     }
 
     size_t n = MaxPieces / 2;
-    const uint64_t pc = reg(R_PC) & ~1ull;
+    const uint64_t pc = reg(Reg::PC) & ~1ull;
 
     for (auto *v : {&data, &code}) {
       std::sort(v->begin(), v->end());
@@ -865,13 +865,13 @@ public:
   }
 
   // ---- registers ----
-  // R_PC of ARM32 carries the Thumb bit (bit 0) like the start address of
+  // Reg::PC of ARM32 carries the Thumb bit (bit 0) like the start address of
   // uc_emu_start.
   uint64_t reg(Reg r) override {
     uint64_t v = 0;
     ucf->reg_read(uc, ucReg(r), &v);
 
-    if (r == R_PC && arch == ARCH_ARM32) {
+    if (r == Reg::PC && arch == ARCH_ARM32) {
       uint32_t cpsr = 0;
       ucf->reg_read(uc, UC_ARM_REG_CPSR, &cpsr);
       v |= cpsr >> 5 & 1;
@@ -881,7 +881,7 @@ public:
   }
 
   void setReg(Reg r, uint64_t v) override {
-    if (r == R_PC && arch == ARCH_ARM32) {
+    if (r == Reg::PC && arch == ARCH_ARM32) {
       // Writing the PC register resets the Thumb state in Unicorn, so write the
       // PC first and the CPSR after it.
       uint64_t pc = v & ~1ull;
@@ -1161,7 +1161,7 @@ public:
       if (e == UC_ERR_INSN_INVALID && !pending) {
         // Blocks from a run without a count do not count, and would run on.
         ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TB_FLUSH, 0));
-        e = ucf->emu_start(uc, reg(R_PC), until, 0, 1);
+        e = ucf->emu_start(uc, reg(Reg::PC), until, 0, 1);
       }
 
       hintCheck = ~0ull;
@@ -1173,11 +1173,11 @@ public:
     // done, as on x86.
     if (watchType && e == UC_ERR_OK && !pending) {
       int wt = watchType;
-      uint64_t wa = watchAddr, pc = reg(R_PC);
+      uint64_t wa = watchAddr, pc = reg(Reg::PC);
       watchMute = true;
 
       // kick() can end a run before the instruction
-      for (int i = 0; i < 2 && e == UC_ERR_OK && reg(R_PC) == pc; i++) {
+      for (int i = 0; i < 2 && e == UC_ERR_OK && reg(Reg::PC) == pc; i++) {
         skipAt = pc & ~1ull;
         e = ucf->emu_start(uc, pc, until, 0, 1);
       }
@@ -1202,7 +1202,7 @@ public:
     }
 
     if (minMax)
-      minMax->finish(e == UC_ERR_OK && !pending, reg(R_PC));
+      minMax->finish(e == UC_ERR_OK && !pending, reg(Reg::PC));
 
     if (t) {
       if (t->pid == getpid()) {
@@ -1232,7 +1232,7 @@ public:
 
     if (e != UC_ERR_OK) {
       faultFor(e, f);
-      f.addr = e == UC_ERR_INSN_INVALID ? reg(R_PC) & ~1ull : badAddr;
+      f.addr = e == UC_ERR_INSN_INVALID ? reg(Reg::PC) & ~1ull : badAddr;
       f.access = e == UC_ERR_READ_UNMAPPED || e == UC_ERR_READ_PROT ||
                          e == UC_ERR_READ_UNALIGNED
                      ? 1
@@ -1254,7 +1254,7 @@ public:
 
       if (badPc && e != UC_ERR_INSN_INVALID && e != UC_ERR_FETCH_UNMAPPED &&
           e != UC_ERR_FETCH_PROT) {
-        setReg(R_PC, badPc);
+        setReg(Reg::PC, badPc);
       }
 
       return false;
@@ -1585,26 +1585,26 @@ private:
     switch (arch) {
     case ARCH_ARM32:
       switch (r) {
-      case R_PC:
+      case Reg::PC:
         return UC_ARM_REG_PC;
-      case R_LR:
+      case Reg::LR:
         return UC_ARM_REG_LR;
-      case R_SP:
+      case Reg::SP:
         return UC_ARM_REG_SP;
-      case R_FP:
+      case Reg::FP:
         return UC_ARM_REG_R7;
-      case R_NUM:
+      case Reg::NUMBER:
         return UC_ARM_REG_R12;
-      case R_A0:
-      case R_RET:
+      case Reg::ARG0:
+      case Reg::RESULT:
         return UC_ARM_REG_R0;
-      case R_A1:
+      case Reg::ARG1:
         return UC_ARM_REG_R1;
-      case R_A2:
+      case Reg::ARG2:
         return UC_ARM_REG_R2;
-      case R_A3:
+      case Reg::ARG3:
         return UC_ARM_REG_R3;
-      case R_CPSR:
+      case Reg::CPSR:
         return UC_ARM_REG_CPSR;
       default:
         break;
@@ -1613,27 +1613,27 @@ private:
       break;
     case ARCH_X86_64:
       switch (r) {
-      case R_PC:
+      case Reg::PC:
         return UC_X86_REG_RIP;
-      case R_LR:
-      case R_SP:
+      case Reg::LR:
+      case Reg::SP:
         return UC_X86_REG_RSP;
-      case R_FP:
+      case Reg::FP:
         return UC_X86_REG_RBP;
-      case R_NUM:
-      case R_RET:
+      case Reg::NUMBER:
+      case Reg::RESULT:
         return UC_X86_REG_RAX;
-      case R_A0:
+      case Reg::ARG0:
         return UC_X86_REG_RDI;
-      case R_A1:
+      case Reg::ARG1:
         return UC_X86_REG_RSI;
-      case R_A2:
+      case Reg::ARG2:
         return UC_X86_REG_RDX;
-      case R_A3:
+      case Reg::ARG3:
         return UC_X86_REG_R10;
-      case R_A4:
+      case Reg::ARG4:
         return UC_X86_REG_R8;
-      case R_A5:
+      case Reg::ARG5:
         return UC_X86_REG_R9;
       default:
         break;
@@ -1642,27 +1642,27 @@ private:
       break;
     case ARCH_I386: // the registers of macho-runtime/syscalls/sys-i386.S
       switch (r) {
-      case R_PC:
+      case Reg::PC:
         return UC_X86_REG_EIP;
-      case R_LR:
-      case R_SP:
+      case Reg::LR:
+      case Reg::SP:
         return UC_X86_REG_ESP;
-      case R_FP:
+      case Reg::FP:
         return UC_X86_REG_EBP;
-      case R_NUM:
-      case R_RET:
+      case Reg::NUMBER:
+      case Reg::RESULT:
         return UC_X86_REG_EAX;
-      case R_A0:
+      case Reg::ARG0:
         return UC_X86_REG_ECX;
-      case R_A1:
+      case Reg::ARG1:
         return UC_X86_REG_EDX;
-      case R_A2:
+      case Reg::ARG2:
         return UC_X86_REG_EBX;
-      case R_A3:
+      case Reg::ARG3:
         return UC_X86_REG_ESI;
-      case R_A4:
+      case Reg::ARG4:
         return UC_X86_REG_EDI;
-      case R_A5:
+      case Reg::ARG5:
         return UC_X86_REG_EBP;
       default:
         break;
@@ -1671,28 +1671,28 @@ private:
       break;
     default:
       switch (r) {
-      case R_PC:
+      case Reg::PC:
         return UC_ARM64_REG_PC;
-      case R_LR:
+      case Reg::LR:
         return UC_ARM64_REG_LR;
-      case R_SP:
+      case Reg::SP:
         return UC_ARM64_REG_SP;
-      case R_FP:
+      case Reg::FP:
         return UC_ARM64_REG_X29;
-      case R_NUM:
+      case Reg::NUMBER:
         return UC_ARM64_REG_X16;
-      case R_A0:
-      case R_RET:
+      case Reg::ARG0:
+      case Reg::RESULT:
         return UC_ARM64_REG_X0;
-      case R_A1:
+      case Reg::ARG1:
         return UC_ARM64_REG_X1;
-      case R_A2:
+      case Reg::ARG2:
         return UC_ARM64_REG_X2;
-      case R_A3:
+      case Reg::ARG3:
         return UC_ARM64_REG_X3;
-      case R_A4:
+      case Reg::ARG4:
         return UC_ARM64_REG_X4;
-      case R_A5:
+      case Reg::ARG5:
         return UC_ARM64_REG_X5;
       default:
         break;
@@ -1897,7 +1897,7 @@ private:
     if ((address & 15) == 0)
       return;
 
-    uint64_t pc = c->reg(R_PC);
+    uint64_t pc = c->reg(Reg::PC);
     uint32_t insn;
 
     if (!c->read(pc, &insn, 4))
@@ -1909,7 +1909,7 @@ private:
           new Fail(EXIT_ALIGN_FAULT,
                    fmt("unaligned access to 0x%llx, pc=0x%llx lr=0x%llx",
                        (unsigned long long)address, (unsigned long long)pc,
-                       (unsigned long long)c->reg(R_LR))));
+                       (unsigned long long)c->reg(Reg::LR))));
       ucf->emu_stop(u);
     }
   }
@@ -1973,7 +1973,7 @@ private:
 
   static bool onInvalidInsn(uc_engine *, void *user) {
     UnicornCpu *c = (UnicornCpu *)user;
-    uint64_t pc = c->reg(R_PC);
+    uint64_t pc = c->reg(Reg::PC);
     uint64_t addr = pc & ~1ull;
 
     // the halfword at addr - 2 seems to end a 32-bit instruction
@@ -2103,12 +2103,12 @@ private:
       }
 
       // The run ends before the instruction and starts again there.
-      c->restart = c->reg(R_PC);
+      c->restart = c->reg(Reg::PC);
       return false;
     }
 
     c->badAddr = address;
-    c->badPc = c->reg(R_PC);
+    c->badPc = c->reg(Reg::PC);
     return false;
   }
 

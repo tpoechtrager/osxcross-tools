@@ -131,7 +131,7 @@ int NativeCpu::copyMemory(ForkMemory &f) {
     ForkMemory::Target &t = f.targets.back();
 
     if (!adjacent) {
-      t.used += t.used ? PAGE : 0;
+      t.used += t.used ? PageSize : 0;
       t.used += hugeGap(start, size, t.used);
     }
 
@@ -169,7 +169,7 @@ int NativeCpu::copyMemory(ForkMemory &f) {
                 }
 
                 uint64_t k = std::min(size, share - filled);
-                k = std::min(size, (k + PAGE - 1) & ~(PAGE - 1));
+                k = std::min(size, (k + PageSize - 1) & ~(PageSize - 1));
                 // Its offset in the target follows when the part has its place:
                 // the address of the program until then.
                 f.targets.back().ranges.push_back(
@@ -186,13 +186,13 @@ int NativeCpu::copyMemory(ForkMemory &f) {
 
   for (size_t i = 0; i < f.targets.size(); i++) {
     ForkMemory::Target &t = f.targets[i];
-    t.mem = newBacking(std::max(t.used, (uint64_t)PAGE),
+    t.mem = newBacking(std::max(t.used, (uint64_t)PageSize),
                        i + 1 == f.targets.size() ? ArenaSize : 0);
 
     if (!t.mem)
       return errno == EMFILE || errno == ENFILE ? EAGAIN : ENOMEM;
 
-    t.mem->used = t.used + PAGE;
+    t.mem->used = t.used + PageSize;
     auto part = f.parts.begin();
 
     for (auto &r : t.ranges) { // both are in the order of the addresses
@@ -303,7 +303,7 @@ void NativeCpu::releaseOthers(std::vector<Chan *> &held) {
 // need not stop.
 pid_t NativeCpu::copyProcess(const std::function<pid_t()> &hostFork,
                              Vfork *share) {
-  Chan &ch = C();
+  Chan &ch = channel();
   std::vector<Chan *> held;
   ForkMemory memory;
   std::vector<uint64_t> ranges;
@@ -394,7 +394,7 @@ pid_t NativeCpu::copyProcess(const std::function<pid_t()> &hostFork,
         std::lock_guard<std::mutex> l(tidMu);
         pidFd = helperFd;
         pid = helperPid;
-        hostTerminal::setHelper(helperPid);
+        terminal::setHelper(helperPid);
       }
       sendBlock(ch, false);
 #ifdef __linux__

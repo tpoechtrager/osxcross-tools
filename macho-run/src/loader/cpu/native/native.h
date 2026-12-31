@@ -27,20 +27,20 @@ struct Slots { // slots of the register block per role
 
 // Each operation occupies four words in the message read by
 // native-runner/helper.c.
-// MapShared and MapPrivate also consume one descriptor in the ancillary data.
-// CtxSave and CtxRestore (address = slot) and SetSlice (address = microseconds)
-// take no descriptor. With real threads: Spawn (address = pc, size = sp) takes
-// the descriptor of the new thread's channel, SpawnArgs follows it (address and
-// size = the two arguments, prot = the number of its record in the shared
-// table), RealThreads (address = size of a guest word, with the descriptor of
-// the shared table) switches the helper to this mode. Addr32 (arm64_32): the
-// program takes 32-bit addresses, and the helper continues a branch to an
-// address above 4 GB at its lower half.
+// MapSharedPages and MapPrivatePages also consume one descriptor in the
+// ancillary data. CtxSave and CtxRestore (address = slot) and SetSlice (address
+// = microseconds) take no descriptor. With real threads: Spawn (address = pc,
+// size = sp) takes the descriptor of the new thread's channel, SpawnArgs
+// follows it (address and size = the two arguments, prot = the number of its
+// record in the shared table), RealThreads (address = size of a guest word,
+// with the descriptor of the shared table) switches the helper to this mode.
+// Addr32 (arm64_32): the program takes 32-bit addresses, and the helper
+// continues a branch to an address above 4 GB at its lower half.
 enum MappingOp : uint64_t {
-  MapShared = 0,
+  MapSharedPages = 0,
   Protect = 1,
   Unmap = 2,
-  MapPrivate = 3,
+  MapPrivatePages = 3,
   CtxSave = 4,
   CtxRestore = 5,
   SetSlice = 6,
@@ -587,7 +587,7 @@ private:
   std::exception_ptr error; // what ended the program
   uint64_t opSeq = 0;       // numbers of the messages with operations
 
-  Chan &C() { return tc ? *tc : mainChan; }
+  Chan &channel() { return tc ? *tc : mainChan; }
 
   std::map<uint64_t, Region> regions;
   std::vector<Op> ops;
@@ -676,10 +676,10 @@ private:
   void loadBlock(std::vector<uint64_t> &regs, const uint8_t *p) const;
   void storeBlock(uint8_t *p, const std::vector<uint64_t> &regs) const;
 
-  enum RecvResult { Received, TimedOut, Eof };
+  enum RecvResult { Received, TimedOut, HelperEnded };
 
-  // KIND is how the program stopped. Eof: the helper ended (see helperFailure).
-  // DIRECT: also take a call that comes without the socket.
+  // KIND is how the program stopped. HelperEnded: the helper ended (see
+  // helperFailure). DIRECT: also take a call that comes without the socket.
   RecvResult recvBlock(Chan &c, double deadline, uint64_t &kind,
                        bool direct = false);
   void takeDirect(Chan &c);

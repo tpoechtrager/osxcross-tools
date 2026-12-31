@@ -464,7 +464,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
 
     if (!g && res >= 0 && (res = tcgetattr(fd, &t)) >= 0) {
       termiosToHost(d, t);
-      hostTerminal::willChange(fd);
+      terminal::willChange(fd);
       g = machine.blockingCall(true, res,
                                [&] { return tcsetattr(fd, (int)a[1], &t); });
     }

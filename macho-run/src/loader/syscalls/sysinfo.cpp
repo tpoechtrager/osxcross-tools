@@ -402,7 +402,7 @@ const uint64_t dynarmicHwcap =
 // macho-runtime/include/mrun-sysinfo.h.
 void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
   Memory &m = machine.mem();
-  const uint64_t arg = machine.reg(R_A3);
+  const uint64_t arg = machine.reg(Reg::ARG3);
   const int64_t fail = -1;
 
   if (what == MRUN_SYSINFO_OS_VERSION) {

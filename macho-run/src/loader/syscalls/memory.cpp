@@ -11,14 +11,18 @@
 namespace {
 // <sys/mman.h> of Darwin.
 enum MapFlag : uint64_t {
-  MapShared = 0x1,
-  MapPrivate = 0x2,
-  MapFixed = 0x10,
-  MapAnon = 0x1000
+  DarwinMapShared = 0x1,
+  DarwinMapPrivate = 0x2,
+  DarwinMapFixed = 0x10,
+  DarwinMapAnon = 0x1000
 };
-enum SyncFlag : uint64_t { MsAsync = 0x1, MsSync = 0x10, MsAll = 0x1f };
+enum SyncFlag : uint64_t {
+  DarwinMsAsync = 0x1,
+  DarwinMsSync = 0x10,
+  DarwinMsAll = 0x1f
+};
 enum { DarwinPageout = 10, DarwinZero = 11 }; // madvise
-enum { InheritNone = 2 }; // minherit: share 0, copy 1, none 2
+enum { DarwinInheritNone = 2 }; // minherit: share 0, copy 1, none 2
 // Removes [a, e) from MAP, whose ranges are keyed by their start and have an
 // end. What a range has outside stays.
 template <class T>
@@ -117,7 +121,7 @@ void Syscalls::releaseVm(uint64_t a, uint64_t e) {
 void Syscalls::initMaps() {
   if (!mapsReady) {
     lowMap.init(HEAP_BASE, HEAP_LIMIT);
-    highMap.init(HEAP64_BASE, deviceLayout ? DEVICE_VM_MAX : HEAP64_LIMIT);
+    highMap.init(Heap64Base, deviceLayout ? DEVICE_VM_MAX : Heap64Limit);
     mapsReady = true;
   }
 }
@@ -128,15 +132,16 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
                            int fd, uint64_t off, bool low) {
   Memory &m = machine.mem();
   uint64_t page = machine.arch().page, size = roundup(len, page);
-  bool anon = flags & MapAnon, shared = flags & MapShared,
-       fixed = flags & MapFixed;
+  bool anon = flags & DarwinMapAnon, shared = flags & DarwinMapShared,
+       fixed = flags & DarwinMapFixed;
 
   initMaps();
 
   // The checks of Darwin's mmap: libsyscall refuses a length of 0 and flags
   // without MAP_SHARED or MAP_PRIVATE, the kernel an unaligned offset or
   // MAP_FIXED address.
-  if (len == 0 || size < len || !(flags & (MapShared | MapPrivate)) ||
+  if (len == 0 || size < len ||
+      !(flags & (DarwinMapShared | DarwinMapPrivate)) ||
       (fixed && addr % page) || (!anon && off % page)) {
     return -darwin::InvalidArgument;
   }
@@ -402,8 +407,9 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   case guest::Call::Mmap: // the older runtimes: anonymous, -1 for an error
   // the same below 4 GB (64-bit guests: thread stacks)
   case guest::Call::MmapLow: {
-    int64_t a = mmapCall(r0, r1, (int)r2, (int)(machine.reg(R_A3) | MapAnon),
-                         -1, 0, num == guest::Call::MmapLow);
+    int64_t a =
+        mmapCall(r0, r1, (int)r2, (int)(machine.reg(Reg::ARG3) | DarwinMapAnon),
+                 -1, 0, num == guest::Call::MmapLow);
     machine.setRet(a < 0 ? (uint64_t)-1 : (uint64_t)a);
     return;
   }
@@ -449,8 +455,9 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   // msync(addr, len, flags): the host writes the pages of shared file mappings
   // back
   case guest::Call::Msync:
-    if (badRange || (r2 & ~(uint64_t)MsAll) ||
-        (r2 & (MsAsync | MsSync)) == (MsAsync | MsSync)) {
+    if (badRange || (r2 & ~(uint64_t)DarwinMsAll) ||
+        (r2 & (DarwinMsAsync | DarwinMsSync)) ==
+            (DarwinMsAsync | DarwinMsSync)) {
       machine.setRet(-darwin::InvalidArgument);
       return;
     }
@@ -468,7 +475,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       // the guest's
       if (p) {
         const uintptr_t head = (uintptr_t)p % (uintptr_t)sysconf(_SC_PAGESIZE);
-        msync(p - head, e - a + head, r2 & MsAsync ? MS_ASYNC : MS_SYNC);
+        msync(p - head, e - a + head, r2 & DarwinMsAsync ? MS_ASYNC : MS_SYNC);
       }
     }
 
@@ -549,7 +556,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   case guest::Call::Minherit: {
     uint64_t a = r0 - r0 % page, e = roundup(r0 + r1, page);
 
-    if (e < a || (num == guest::Call::Minherit && r2 > InheritNone))
+    if (e < a || (num == guest::Call::Minherit && r2 > DarwinInheritNone))
       machine.setRet(-darwin::InvalidArgument);
     else if (!m.covered(a, e - a))
       machine.setRet(num == guest::Call::Minherit ? -darwin::InvalidArgument

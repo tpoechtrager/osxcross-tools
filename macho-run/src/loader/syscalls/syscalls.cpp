@@ -74,7 +74,7 @@ static bool failsWithEfault(uint64_t num) {
 }
 
 void Syscalls::dispatchCall() {
-  const uint64_t num = machine.reg(R_NUM);
+  const uint64_t num = machine.reg(Reg::NUMBER);
 
   try {
     serveCall(num);
@@ -90,9 +90,9 @@ void Syscalls::dispatchCall() {
 
 void Syscalls::serveCall(uint64_t num) {
   Memory &m = machine.mem();
-  const uint64_t r0 = machine.reg(R_A0);
-  const uint64_t r1 = machine.reg(R_A1);
-  const uint64_t r2 = machine.reg(R_A2);
+  const uint64_t r0 = machine.reg(Reg::ARG0);
+  const uint64_t r1 = machine.reg(Reg::ARG1);
+  const uint64_t r2 = machine.reg(Reg::ARG2);
 
   if (Scheduler::isThreadCall(num)) {
     machine.sigs.threadCall(num, r0);
@@ -118,7 +118,7 @@ void Syscalls::serveCall(uint64_t num) {
     if (machine.traceOut) {
       FILE *out = machine.traceOut;
       fprintf(out, "abort %s\n", machine.where().c_str());
-      uint64_t fp = machine.reg(R_FP);
+      uint64_t fp = machine.reg(Reg::FP);
       // ARM32: frame pointer r7, two 4 byte words per frame
       bool w32 = !machine.arch().reg64;
 
@@ -376,7 +376,7 @@ void Syscalls::serveCall(uint64_t num) {
       machine.setRet(-darwin::BadDescriptor);
 
       if (!machine.arch().reg64)
-        machine.cpu().setReg(R_A1, 0xffffffff);
+        machine.cpu().setReg(Reg::ARG1, 0xffffffff);
 
       return;
     }
@@ -388,7 +388,7 @@ void Syscalls::serveCall(uint64_t num) {
       off = (int64_t)r1;
       whence = r2;
     } else {
-      off = (int64_t)(r2 | (machine.reg(R_A3) << 32));
+      off = (int64_t)(r2 | (machine.reg(Reg::ARG3) << 32));
       whence = r1;
     } // the runtime normalizes off_t to r2:r3 and whence to r1
 
@@ -407,7 +407,7 @@ void Syscalls::serveCall(uint64_t num) {
     machine.setRet(pos);
 
     if (!machine.arch().reg64)
-      machine.cpu().setReg(R_A1, ((uint64_t)pos >> 32) & 0xffffffff);
+      machine.cpu().setReg(Reg::ARG1, ((uint64_t)pos >> 32) & 0xffffffff);
 
     return;
   }
@@ -540,7 +540,7 @@ void Syscalls::serveCall(uint64_t num) {
     return;
 
   case guest::Call::SemOpen:
-    sysSemOpen(r0, r1, r2, machine.reg(R_A3));
+    sysSemOpen(r0, r1, r2, machine.reg(Reg::ARG3));
     return;
 
   case guest::Call::Sem:
@@ -561,7 +561,7 @@ void Syscalls::serveCall(uint64_t num) {
 
   // mrun_thread_ctl(op, thread, buffer, size): see Scheduler::control
   case guest::Call::ThreadControl:
-    machine.sched.control(r0, r1, r2, machine.reg(R_A3));
+    machine.sched.control(r0, r1, r2, machine.reg(Reg::ARG3));
     return;
 
   case guest::Call::Extras:
@@ -632,8 +632,8 @@ void Syscalls::serveCall(uint64_t num) {
       SpawnAttr attr;
       uint32_t sig[2];
 
-      if (num == guest::Call::Execve && machine.reg(R_A3) &&
-          m.read(machine.reg(R_A3), sig, 8)) {
+      if (num == guest::Call::Execve && machine.reg(Reg::ARG3) &&
+          m.read(machine.reg(Reg::ARG3), sig, 8)) {
         attr.sigmask = sig[0];
         attr.sigignored = sig[1];
       }

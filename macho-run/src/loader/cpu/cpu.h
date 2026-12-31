@@ -12,20 +12,20 @@
 
 // Registers by role; each runner maps them to its own register numbers per
 // architecture.
-enum Reg {
-  R_PC,
-  R_LR,
-  R_SP,
-  R_FP,
-  R_NUM, // system call number (x16, r12, rax)
-  R_A0,
-  R_A1,
-  R_A2,
-  R_A3,
-  R_A4,
-  R_A5,  // arguments
-  R_RET, // result
-  R_CPSR // ARM32 only
+enum class Reg {
+  PC,
+  LR,
+  SP,
+  FP,
+  NUMBER, // system call number (x16, r12, rax)
+  ARG0,
+  ARG1,
+  ARG2,
+  ARG3,
+  ARG4,
+  ARG5,   // arguments
+  RESULT, // result
+  CPSR    // ARM32 only
 };
 
 struct Fault { // a CPU fault that ended a run
@@ -110,7 +110,7 @@ public:
   virtual uint64_t reg(Reg r) = 0;
   virtual void setReg(Reg r, uint64_t v) = 0;
 
-  virtual uint64_t reg_raw_lr() { return reg(R_LR); }
+  virtual uint64_t reg_raw_lr() { return reg(Reg::LR); }
 
   // start state of the architecture: enable FP and SIMD and so on
   virtual void initState() = 0;

@@ -11,7 +11,7 @@
 //
 // Only on a Linux host: elsewhere programs cannot change terminal settings and
 // these functions do nothing.
-namespace hostTerminal {
+namespace terminal {
 
 // Once, before the program runs. GUEST_CHILD: another macho-run started this
 // one. INHERITED_FD: the descriptor that prepareExec() of the image before an
@@ -46,4 +46,4 @@ void (*defaultHandler(int hs))(int);
 int prepareExec();
 void execFailed();
 
-} // namespace hostTerminal
+} // namespace terminal

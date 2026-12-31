@@ -9,10 +9,10 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
-static int g_base = 1 << 14;
-static std::mutex g_mutex;
-static int g_depth = 0;
-static rlim_t g_programLimit = 0;
+static int lowestOwnFd = 1 << 14;
+static std::mutex limitMutex;
+static int raisedCount = 0;
+static rlim_t programLimit = 0;
 
 // The highest soft limit that the host accepts.
 static rlim_t ceiling(const rlimit &rl) {
@@ -59,24 +59,24 @@ void initFds() {
   // 32768 on
   const rlim_t highest = 1 << 14;
 #endif
-  g_base = (int)std::min<rlim_t>(top / 2, highest);
+  lowestOwnFd = (int)std::min<rlim_t>(top / 2, highest);
 
-  if (rl.rlim_cur > (rlim_t)g_base) {
-    rl.rlim_cur = (rlim_t)g_base;
+  if (rl.rlim_cur > (rlim_t)lowestOwnFd) {
+    rl.rlim_cur = (rlim_t)lowestOwnFd;
     setrlimit(RLIMIT_NOFILE, &rl);
   }
 
   allowPoll();
 }
 
-int fdBase() { return g_base; }
+int fdBase() { return lowestOwnFd; }
 
 LoaderFdLimit::LoaderFdLimit() {
-  std::lock_guard<std::mutex> l(g_mutex);
+  std::lock_guard<std::mutex> l(limitMutex);
   rlimit rl;
 
-  if (g_depth++ == 0 && getrlimit(RLIMIT_NOFILE, &rl) == 0) {
-    g_programLimit = rl.rlim_cur;
+  if (raisedCount++ == 0 && getrlimit(RLIMIT_NOFILE, &rl) == 0) {
+    programLimit = rl.rlim_cur;
     rl.rlim_cur = ceiling(rl);
     setrlimit(RLIMIT_NOFILE, &rl);
   }
@@ -84,11 +84,11 @@ LoaderFdLimit::LoaderFdLimit() {
 
 LoaderFdLimit::~LoaderFdLimit() {
   int e = errno;
-  std::lock_guard<std::mutex> l(g_mutex);
+  std::lock_guard<std::mutex> l(limitMutex);
   rlimit rl;
 
-  if (--g_depth == 0 && getrlimit(RLIMIT_NOFILE, &rl) == 0) {
-    rl.rlim_cur = g_programLimit;
+  if (--raisedCount == 0 && getrlimit(RLIMIT_NOFILE, &rl) == 0) {
+    rl.rlim_cur = programLimit;
     setrlimit(RLIMIT_NOFILE, &rl);
   }
 
@@ -98,13 +98,13 @@ LoaderFdLimit::~LoaderFdLimit() {
 LowFdsTaken::LowFdsTaken() {
   const int high = loaderFd(open("/dev/null", O_RDONLY | O_CLOEXEC));
 
-  if (high < g_base) { // no descriptor left
+  if (high < lowestOwnFd) { // no descriptor left
     close(high);
     return;
   }
 
   for (int fd; (fd = dup(high)) >= 0;) {
-    if (fd >= g_base) {
+    if (fd >= lowestOwnFd) {
       close(fd);
       break;
     }
@@ -138,11 +138,11 @@ int programFd(int fd) {
 }
 
 int loaderFd(int fd) {
-  if (fd < 0 || fd >= g_base)
+  if (fd < 0 || fd >= lowestOwnFd)
     return fd;
 
   LoaderFdLimit raised;
-  int high = fcntl(fd, F_DUPFD_CLOEXEC, g_base);
+  int high = fcntl(fd, F_DUPFD_CLOEXEC, lowestOwnFd);
 
   if (high < 0)
     return fd;
@@ -159,7 +159,7 @@ bool isClosedFdPath(const char *path) {
       char *end;
       long fd = strtol(path + n, &end, 10);
       return end != path + n && !*end &&
-             (fd >= g_base || fcntl((int)fd, F_GETFD) < 0);
+             (fd >= lowestOwnFd || fcntl((int)fd, F_GETFD) < 0);
     }
   }
 

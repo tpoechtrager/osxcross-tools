@@ -438,7 +438,7 @@ bool DynLoader::symbolNear(const Bytes &d, uint64_t slide, uint64_t addr,
   }
 
   const uint64_t step = w64 ? 16 : 12;
-  const bool arm32 = get<uint32_t>(d, 4) == CPU_TYPE_ARM;
+  const bool arm32 = get<uint32_t>(d, 4) == CpuTypeArm;
   bool found = false, thumb = false;
   uint32_t best = 0;
 

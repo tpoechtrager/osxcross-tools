@@ -9,7 +9,7 @@
 #include <csignal>
 
 #ifndef __linux__
-namespace hostTerminal {
+namespace terminal {
 void start(bool, int, bool) {}
 void setHelper(pid_t) {}
 void forked() {}
@@ -20,7 +20,7 @@ void resume() {}
 void (*defaultHandler(int))(int) { return SIG_DFL; }
 int prepareExec() { return -1; }
 void execFailed() {}
-} // namespace hostTerminal
+} // namespace terminal
 #else
 
 #include "support/fds.h"
@@ -41,7 +41,7 @@ void execFailed() {}
 #include <termios.h>
 #include <unistd.h>
 
-namespace hostTerminal {
+namespace terminal {
 namespace {
 
 struct Terminal {
@@ -593,5 +593,5 @@ void execFailed() {
   }
 }
 
-} // namespace hostTerminal
+} // namespace terminal
 #endif

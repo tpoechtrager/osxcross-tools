@@ -80,7 +80,7 @@ uint64_t Syscalls::addressLimit() {
 // share a page of the program are one region. Where the host has less address
 // space than Darwin, the part above its limit is one region without access, so
 // that a program that sizes its mappings by Darwin's limit does not choose
-// addresses there. The free parts of RESERVED64_BASE to RESERVED64_LIMIT are
+// addresses there. The free parts of Reserved64Base to Reserved64Limit are
 // regions without access for an arm64 program that is not for a device.
 bool Syscalls::vmRegion(uint64_t addr, uint64_t *start, uint64_t *end,
                         int *prot) {
@@ -92,8 +92,8 @@ bool Syscalls::vmRegion(uint64_t addr, uint64_t *start, uint64_t *end,
 
   if (a.wide && a.a64 && !deviceLayout) {
     uint64_t next = std::min(found ? *start - *start % page : limit,
-                             RESERVED64_LIMIT),
-             from = RESERVED64_BASE;
+                             Reserved64Limit),
+             from = Reserved64Base;
 
     if (addr < next && next > from) {
       // ADDR is in a gap: the region starts where the mapping before it ends.

@@ -119,7 +119,7 @@ void DynLoader::relocationFixups(Image *img) {
   uint64_t base = 0;
 
   for (const SegCmd &s : img->segs) {
-    if (img->cpu == CPU_TYPE_X86_64 ? (s.initprot & 2) != 0 : true) {
+    if (img->cpu == CpuTypeX64 ? (s.initprot & 2) != 0 : true) {
       base = s.vmaddr + img->slide;
       break;
     }

@@ -307,8 +307,8 @@ Signals::~Signals() {
 
   for (auto &kv : threads) {
     for (Frame &f : kv.second.frames)
-      if (m.cpu_)
-        m.cpu_->contextFree(f.ctx);
+      if (m.backend)
+        m.backend->contextFree(f.ctx);
   }
 
   for (int fd : wakeFd)
@@ -325,14 +325,14 @@ Signals::Signals(Machine &m) : m(m) {
   if (pthread_sigmask(SIG_SETMASK, nullptr, &blocked) != 0)
     return;
 
-  for (int s = 1; s < NSIG_D; s++)
+  for (int s = 1; s < SignalCount; s++)
     if (toHost(s) && sigismember(&blocked, toHost(s)) == 1)
       startMask |= bit(s);
 
   sigemptyset(&blocked);
   pthread_sigmask(SIG_SETMASK, &blocked, nullptr);
 
-  for (int s = 1; s < NSIG_D; s++) {
+  for (int s = 1; s < SignalCount; s++) {
     struct sigaction old;
 
     if (s == D_PIPE ? m.options().ignoresSigpipe
@@ -467,7 +467,8 @@ bool Signals::afterStubCall(uint64_t pc, uint64_t &num) {
       return false; // not after svc #0x80 (the stubs are ARM code)
     }
 
-    num = m.reg(R_NUM) & 0xffffffff; // the stubs leave the number in x16 or r12
+    num = m.reg(Reg::NUMBER) &
+          0xffffffff; // the stubs leave the number in x16 or r12
   }
 
   return true;
@@ -498,11 +499,12 @@ bool Signals::asyncOk(uint64_t pc) {
   // A wait that a handler with SA_RESTART interrupted is repeated (-NetRetry):
   // the repeated call takes the signal and ends with EINTR, or restarts after
   // the handler.
-  if (num == guest::Call::Wait && (int32_t)m.reg(R_RET) == -(int32_t)RETRY)
+  if (num == guest::Call::Wait &&
+      (int32_t)m.reg(Reg::RESULT) == -(int32_t)RETRY)
     return false;
 
-  return num == guest::Call::FutexWait || num == guest::Call::FutexWaitSig ||
-         num == guest::Call::Wait;
+  return num == guest::Call::ThreadWait ||
+         num == guest::Call::ThreadWaitSignal || num == guest::Call::Wait;
 }
 
 // Where the system call stub returns to: the caller, which tells whether the
@@ -512,11 +514,11 @@ uint64_t Signals::returnAddress() {
     // The i386 stubs push four registers before they trap.
     uint64_t r = 0;
     const int ws = m.arch().ws;
-    m.mem().read(m.reg(R_SP) + (ws == 4 ? 16 : 0), &r, ws);
+    m.mem().read(m.reg(Reg::SP) + (ws == 4 ? 16 : 0), &r, ws);
     return r;
   }
 
-  return m.reg(R_LR);
+  return m.reg(Reg::LR);
 }
 
 // ---- fork ----
@@ -562,7 +564,7 @@ bool Signals::forkChild() {
   m.cpu().forkedChild();
   m.args.guestChild = true;
   allowPoll();
-  hostTerminal::forked();
+  terminal::forked();
 
   for (auto it = threads.begin(); it != threads.end();) {
     if (it->first == id) {
@@ -848,7 +850,7 @@ void Signals::setHostAction(int sig) {
     instance = this;
     sa.sa_sigaction = onHostSignal;
   } else if (act[sig].handler == 0) {
-    sa.sa_handler = hostTerminal::defaultHandler(hs);
+    sa.sa_handler = terminal::defaultHandler(hs);
   } else if (act[sig].handler == 1) {
     // SIG_DFL ignores SIGCHLD too, and the host does not reap the children.
     sa.sa_handler =
@@ -896,13 +898,13 @@ void Signals::masksChanged() {
   const uint32_t changed = (all ^ heldBack) & ~terminal;
   heldBack = all;
 
-  for (int sig = 1; changed && sig < NSIG_D; sig++)
+  for (int sig = 1; changed && sig < SignalCount; sig++)
     if ((changed & bit(sig)) && act[sig].handler == 0 && acts(sig))
       setHostAction(sig);
 }
 
 void Signals::watchSignal(int sig) {
-  if (sig > 0 && sig < NSIG_D && !(kqWatched & bit(sig))) {
+  if (sig > 0 && sig < SignalCount && !(kqWatched & bit(sig))) {
     kqWatched |= bit(sig);
     setHostAction(sig);
   }
@@ -917,7 +919,7 @@ void Signals::collectHost() {
   uint32_t b = hostPending.exchange(0);
   dropReaped();
 
-  for (int s = 1; s < NSIG_D; s++) {
+  for (int s = 1; s < SignalCount; s++) {
     // xnu sends no SIGCHLD to a parent with SA_NOCLDWAIT; Linux does.
     if (b & bit(s) && !discarded(s) &&
         !(s == D_CHLD && (chldFlags & D_SA_NOCLDWAIT))) {
@@ -1009,7 +1011,7 @@ void Signals::defaultAction(int sig) {
     int hs = toHost(sig);
 
     m.cpu().signalHelper(SIGSTOP);
-    hostTerminal::suspend(); // the shell gets the terminal as it was
+    terminal::suspend(); // the shell gets the terminal as it was
 
     if (sig != D_STOP)
       signal(hs, SIG_DFL);
@@ -1019,7 +1021,7 @@ void Signals::defaultAction(int sig) {
     if (sig != D_STOP)
       setHostAction(sig);
 
-    hostTerminal::resume();
+    terminal::resume();
     m.cpu().signalHelper(SIGCONT);
 
     return;
@@ -1032,7 +1034,7 @@ void Signals::defaultAction(int sig) {
   m.shutdown();
   m.calls.reportTimes();
   machSessionCleanup();
-  hostTerminal::restore();
+  terminal::restore();
   int hs = toHost(sig);
 
   if (hs) {
@@ -1143,7 +1145,7 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
     st[Lr] = c.stripPointer(st[Lr]);
   }
 
-  uint64_t sp = c.reg(R_SP) & ai.mask;
+  uint64_t sp = c.reg(Reg::SP) & ai.mask;
   bool altOn = t.altSize && !(t.altFlags & D_SS_DISABLE);
   const bool wasOnAlt = altOn && sp - t.altSp < t.altSize;
   bool onAlt = wasOnAlt, switched = false;
@@ -1163,7 +1165,7 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
   // si_status the signal number for one that kill, raise, a timer or a write to
   // a pipe without a reader sent (macOS 26; W_EXITCODE(signum, 0) in xnu's
   // kill).
-  uint64_t pc = c.reg(R_PC) & ai.mask & (ai.a64 || ai.x86 ? ~0ull : ~1ull);
+  uint64_t pc = c.reg(Reg::PC) & ai.mask & (ai.a64 || ai.x86 ? ~0ull : ~1ull);
   int status = i.status;
 
   if (!i.fault && sig != D_CHLD)
@@ -1263,12 +1265,12 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
     setHostAction(sig);
   }
 
-  c.setReg(R_PC, tramp);
-  c.setReg(R_A0, a.handler);
-  c.setReg(R_A1, sig);
-  c.setReg(R_A2, info);
-  c.setReg(R_A3, uc);
-  c.setReg(R_SP, info);
+  c.setReg(Reg::PC, tramp);
+  c.setReg(Reg::ARG0, a.handler);
+  c.setReg(Reg::ARG1, sig);
+  c.setReg(Reg::ARG2, info);
+  c.setReg(Reg::ARG3, uc);
+  c.setReg(Reg::SP, info);
   return true;
 }
 
@@ -1428,7 +1430,7 @@ bool Signals::runLoopPoint(bool beforeSwitch) {
   // result register when it resumes, so only its own signals (raise, kill, an
   // unblocked mask) are delivered here.
   if (sync || !beforeSwitch)
-    deliverPending(t, !sync, m.reg(R_PC), was);
+    deliverPending(t, !sync, m.reg(Reg::PC), was);
 
   if (t.hasSaved) { // sigsuspend without a delivered signal
     t.mask = t.savedMask;
@@ -1460,7 +1462,7 @@ void Signals::threadPoint(bool afterCall) {
     sync = true;
   }
 
-  uint64_t pc = afterCall ? returnAddress() : m.reg(R_PC);
+  uint64_t pc = afterCall ? returnAddress() : m.reg(Reg::PC);
   deliverPending(t, !sync, pc, !afterCall);
 
   if (t.hasSaved) {
@@ -1549,8 +1551,9 @@ void Signals::sysSigsuspend(Thread &t, uint32_t mask) {
 void Signals::syscall(uint64_t num) {
   const ArchInfo &ai = m.arch();
   Memory &mem = m.mem();
-  const uint64_t r0 = m.reg(R_A0) & ai.mask, r1 = m.reg(R_A1) & ai.mask,
-                 r2 = m.reg(R_A2) & ai.mask;
+  const uint64_t r0 = m.reg(Reg::ARG0) & ai.mask,
+                 r1 = m.reg(Reg::ARG1) & ai.mask,
+                 r2 = m.reg(Reg::ARG2) & ai.mask;
   const int ws = ai.ws;
   Thread &t = cur();
 
@@ -1560,7 +1563,7 @@ void Signals::syscall(uint64_t num) {
     int sig = (int)r0;
 
     // also a query, as xnu
-    if (sig <= 0 || sig >= NSIG_D || sig == D_KILL || sig == D_STOP) {
+    if (sig <= 0 || sig >= SignalCount || sig == D_KILL || sig == D_STOP) {
       m.setRet(-darwin::InvalidArgument);
       return;
     }
@@ -1600,7 +1603,7 @@ void Signals::syscall(uint64_t num) {
       act[sig] = a;
 
       if (a.handler > 1)
-        tramp = m.mem().stripPointer(m.reg(R_A3) & ai.mask);
+        tramp = m.mem().stripPointer(m.reg(Reg::ARG3) & ai.mask);
 
       if (sig == D_CHLD) { // SIG_IGN implies SA_NOCLDWAIT
         chldFlags =
@@ -1675,7 +1678,7 @@ void Signals::syscall(uint64_t num) {
     int32_t pid = (int32_t)r0;
     int sig = (int)r1;
 
-    if (sig < 0 || sig >= NSIG_D) {
+    if (sig < 0 || sig >= SignalCount) {
       m.setRet(-darwin::InvalidArgument);
       return;
     }
@@ -1708,7 +1711,7 @@ void Signals::syscall(uint64_t num) {
   case guest::Call::PthreadKill: { // pthread_kill(thread number, sig)
     int sig = (int)r1;
 
-    if (sig < 0 || sig >= NSIG_D) {
+    if (sig < 0 || sig >= SignalCount) {
       m.setRet(-darwin::InvalidArgument);
       return;
     }
@@ -1753,7 +1756,7 @@ void Signals::syscall(uint64_t num) {
 
   // sigaltstack(ss, oss): stack_t of Darwin (ss_sp, ss_size, ss_flags)
   case guest::Call::SigAltStack: {
-    uint64_t sp = m.reg(R_SP) & ai.mask;
+    uint64_t sp = m.reg(Reg::SP) & ai.mask;
     bool onAlt =
         t.altSize && !(t.altFlags & D_SS_DISABLE) && sp - t.altSp < t.altSize;
     uint8_t b[24] = {};
@@ -2072,7 +2075,7 @@ int Signals::interruptingSignal(Thread &t) {
   collectHost();
   uint32_t ready = (procPending | t.pending) & ~t.mask;
 
-  for (int sig = 1; sig < NSIG_D; sig++) {
+  for (int sig = 1; sig < SignalCount; sig++) {
     if (!(ready & bit(sig)))
       continue;
 
@@ -2175,7 +2178,7 @@ void Signals::fireTimer() {
 }
 
 bool Signals::hostSignalsPossible() {
-  for (int sig = 1; sig < NSIG_D; sig++)
+  for (int sig = 1; sig < SignalCount; sig++)
     if (forwarded(sig) && act[sig].handler > 1)
       return true;
 
@@ -2183,7 +2186,7 @@ bool Signals::hostSignalsPossible() {
 }
 
 bool Signals::canArrive(uint32_t set) {
-  for (int sig = 1; sig < NSIG_D; sig++) {
+  for (int sig = 1; sig < SignalCount; sig++) {
     // The host ignores SIGPIPE, and blocks SIGTTIN and SIGTTOU while the
     // program does.
     if ((set & bit(sig)) && forwarded(sig) && acts(sig) &&

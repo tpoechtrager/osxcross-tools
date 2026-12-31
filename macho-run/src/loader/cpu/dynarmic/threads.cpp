@@ -196,8 +196,8 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread &t) {
   };
   const uint64_t number = jit.GetRegister(16), a0 = arg(0), a1 = arg(1);
 
-  t.waited = number == guest::Call::FutexWait ||
-                     number == guest::Call::FutexWaitSig ||
+  t.waited = number == guest::Call::ThreadWait ||
+                     number == guest::Call::ThreadWaitSignal ||
                      number == guest::Call::Wait
                  ? jit.GetPC()
                  : 0;
@@ -205,16 +205,16 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread &t) {
   switch (number) {
   // mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 other
   // value
-  case guest::Call::FutexWait:
+  case guest::Call::ThreadWait:
   // the same, and a signal ends it. The loader then says whether the program
   // has one.
-  case guest::Call::FutexWaitSig: {
+  case guest::Call::ThreadWaitSignal: {
     if (a0 >= ArenaSize) {
       jit.SetRegister(0, 0);
       return Stop::None;
     }
 
-    const bool bySignal = number == guest::Call::FutexWaitSig;
+    const bool bySignal = number == guest::Call::ThreadWaitSignal;
     // -1 means no time limit, also as a 32-bit number.
     const uint64_t us = ilp32 && arg(2) == 0xffffffff ? ~0ull : arg(2);
     long k;
@@ -265,7 +265,7 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread &t) {
   }
 
   // mrun_fwake(address, n or -1): the number woken
-  case guest::Call::FutexWake: {
+  case guest::Call::ThreadWake: {
     const int64_t n = ilp32 ? (int32_t)a1 : (int64_t)a1;
     const long k = a0 >= ArenaSize
                        ? 0

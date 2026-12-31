@@ -75,9 +75,9 @@ const CallInfo CALLS[] = {
     {guest::Call::Entropy, "Entropy", Result::NegErrno, true},
     {guest::Call::Pipe, "Pipe", Result::NegErrno, true},
     {guest::Call::ThreadCreate, "ThreadCreate", Result::NegErrno, true},
-    {guest::Call::FutexWait, "FutexWait", Result::Plain, false},
-    {guest::Call::FutexWaitSig, "FutexWaitSig", Result::Plain, false},
-    {guest::Call::FutexWake, "FutexWake", Result::Plain, true},
+    {guest::Call::ThreadWait, "FutexWait", Result::Plain, false},
+    {guest::Call::ThreadWaitSignal, "FutexWaitSig", Result::Plain, false},
+    {guest::Call::ThreadWake, "FutexWake", Result::Plain, true},
     {guest::Call::ThreadYield, "ThreadYield", Result::Plain, false},
     {guest::Call::ThreadExit, "ThreadExit", Result::Plain, false},
     {guest::Call::Clock, "Clock", Result::Plain, true},
@@ -244,10 +244,10 @@ std::string selector(const char *const (&names)[N], uint64_t v) {
 void Syscalls::dispatchTraced() {
   Memory &m = machine.mem();
   const ArchInfo &ai = machine.arch();
-  const uint64_t num = machine.reg(R_NUM);
-  const uint64_t r0 = machine.reg(R_A0);
-  const uint64_t r1 = machine.reg(R_A1);
-  const uint64_t r2 = machine.reg(R_A2);
+  const uint64_t num = machine.reg(Reg::NUMBER);
+  const uint64_t r0 = machine.reg(Reg::ARG0);
+  const uint64_t r1 = machine.reg(Reg::ARG1);
+  const uint64_t r2 = machine.reg(Reg::ARG2);
   FILE *out = machine.traceOut;
   const uint64_t tid = machine.sched.currentId();
   const CallInfo *info = findCall(num);
@@ -336,7 +336,7 @@ void Syscalls::dispatchTraced() {
     break;
 
   case guest::Call::Seek: {
-    uint64_t off = ai.reg64 ? r1 : (r2 | (machine.reg(R_A3) << 32));
+    uint64_t off = ai.reg64 ? r1 : (r2 | (machine.reg(Reg::ARG3) << 32));
     uint64_t whence = ai.reg64 ? r2 : r1;
     args = fd(r0) + ", " + dec((int64_t)off) + ", " + dec((int64_t)whence);
     break;
@@ -501,12 +501,12 @@ void Syscalls::dispatchTraced() {
     args = ptr(r0);
     break;
 
-  case guest::Call::FutexWait: // address, expected value, microseconds or -1
-  case guest::Call::FutexWaitSig:
+  case guest::Call::ThreadWait: // address, expected value, microseconds or -1
+  case guest::Call::ThreadWaitSignal:
     args = ptr(r0) + ", " + sint(r1) + ", " + sint(r2);
     break;
 
-  case guest::Call::FutexWake: // address, number of threads or -1
+  case guest::Call::ThreadWake: // address, number of threads or -1
     args = ptr(r0) + ", " + sint(r1);
     break;
 
@@ -584,7 +584,7 @@ void Syscalls::dispatchTraced() {
   if (info->returns || num == guest::Call::Execv ||
       num == guest::Call::Execve) {
     // An exec that comes back has failed.
-    int64_t v = (int64_t)machine.reg(R_RET);
+    int64_t v = (int64_t)machine.reg(Reg::RESULT);
     std::string res;
 
     if (ai.ws == 4 && num != guest::Call::Seek)
@@ -593,7 +593,7 @@ void Syscalls::dispatchTraced() {
     switch (info->result) {
     case Result::Minus1:
       if (num == guest::Call::Seek && !ai.reg64)
-        v = (int64_t)((uint32_t)v | (machine.reg(R_A1) << 32));
+        v = (int64_t)((uint32_t)v | (machine.reg(Reg::ARG1) << 32));
 
       res = dec(v);
       break;

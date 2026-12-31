@@ -62,7 +62,7 @@ void Syscalls::sysClock(uint64_t kind) {
     machine.setRet((int64_t)ns);
   } else {
     machine.setRet((int64_t)(ns & 0xffffffffull));
-    machine.cpu().setReg(R_A1, ns >> 32);
+    machine.cpu().setReg(Reg::ARG1, ns >> 32);
   }
 }
 

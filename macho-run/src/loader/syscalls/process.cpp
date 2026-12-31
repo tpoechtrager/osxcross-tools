@@ -433,7 +433,7 @@ int Syscalls::startProcess(bool exec, std::string path,
 
     ~HandOver() {
       if (fd >= 0)
-        hostTerminal::execFailed();
+        terminal::execFailed();
     }
   } terminal;
 
@@ -465,7 +465,7 @@ int Syscalls::startProcess(bool exec, std::string path,
     // user's own process.
     if (!exec || machine.options().guestChild) {
       a.push_back("--guest-child");
-    } else if ((terminal.fd = hostTerminal::prepareExec()) >= 0) {
+    } else if ((terminal.fd = terminal::prepareExec()) >= 0) {
       a.push_back("--terminal-fd");
       a.push_back(fmt("%d", terminal.fd));
     }
@@ -1124,13 +1124,13 @@ void Syscalls::sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2) {
   uint64_t attr, argvp, envp;
 
   if (machine.arch().reg64) {
-    attr = machine.reg(R_A3);
-    argvp = machine.reg(R_A4);
-    envp = machine.reg(R_A5);
+    attr = machine.reg(Reg::ARG3);
+    argvp = machine.reg(Reg::ARG4);
+    envp = machine.reg(Reg::ARG5);
   } else {
-    attr = machine.reg(R_A3);
-    argvp = m.readWord(machine.reg(R_SP), 4);
-    envp = m.readWord(machine.reg(R_SP) + 4, 4);
+    attr = machine.reg(Reg::ARG3);
+    argvp = m.readWord(machine.reg(Reg::SP), 4);
+    envp = m.readWord(machine.reg(Reg::SP) + 4, 4);
   }
 
   if (r2 || attr) {
@@ -1356,7 +1356,7 @@ static pid_t peekChild(pid_t pid, int *status, int options) {
 // is the 64-bit layout of macho-runtime/libc/process/process.c. With WNOWAIT
 // the options are those of waitid() and no usage is given.
 void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
-  const uint64_t usage = machine.reg(R_A3);
+  const uint64_t usage = machine.reg(Reg::ARG3);
   const int32_t pid = (int32_t)(r0 & 0xffffffff);
   r2 &= 0xffffffff;
 
@@ -1685,7 +1685,7 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
 
       // the stack of the main thread is --stack-mb, whatever the host allows
       if (res == RLIMIT_STACK)
-        v[0] = v[1] = g_stack_size;
+        v[0] = v[1] = stackSize;
 
       m.mustWrite(b, v, 16);
       machine.setRet(0);
@@ -1700,7 +1700,7 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
     }
 
     if (res == RLIMIT_STACK) { // cannot change the stack of the running program
-      machine.setRet(v[0] == g_stack_size && v[1] == g_stack_size ? 0 : -EPERM);
+      machine.setRet(v[0] == stackSize && v[1] == stackSize ? 0 : -EPERM);
       return;
     }
 

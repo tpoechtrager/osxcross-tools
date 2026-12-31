@@ -22,15 +22,15 @@ int main(int argc, char **argv) {
 
   Options o = parseOptions(argc, argv);
   o.ignoresSigpipe = ignoresSigpipe;
-  hostTerminal::start(o.guestChild, o.terminalFd, o.native);
-  g_stack_size = (uint64_t)o.stackMb * 0x100000;
+  terminal::start(o.guestChild, o.terminalFd, o.native);
+  stackSize = (uint64_t)o.stackMb * 0x100000;
 
   std::string self = selfExePath();
 
   // The loader is build/loader/macho-run in the macho-run directory.
-  g_mrun_dir =
+  machoRunDir =
       !self.empty() ? dirnameOf(dirnameOf(dirnameOf(self))) : std::string(".");
-  g_rt_dir = g_mrun_dir + "/build/macho-runtime";
+  runtimeDir = machoRunDir + "/build/macho-runtime";
 
   // Not deleted: with real threads other threads of the loader may still use it
   // when this one ends the run.

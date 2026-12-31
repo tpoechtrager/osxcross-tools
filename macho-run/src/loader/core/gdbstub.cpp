@@ -763,10 +763,11 @@ void GdbStub::beforeRun(uint64_t &start, uint64_t &count, uint64_t &timeoutUs) {
     return;
 
   if (stopPending) {
-    m.cpu().setReg(R_PC, start); // before the first run, the CPU has no pc yet
+    m.cpu().setReg(Reg::PC,
+                   start); // before the first run, the CPU has no pc yet
     stopThread = m.sched.currentId();
     serve();
-    start = m.reg(R_PC);
+    start = m.reg(Reg::PC);
 
     if (fd < 0)
       return;
@@ -779,7 +780,7 @@ void GdbStub::beforeRun(uint64_t &start, uint64_t &count, uint64_t &timeoutUs) {
       if (resumeSig) {
         m.sigs.faultLater(laterFault);
         m.sigs.runLoopPoint(true);
-        start = m.reg(R_PC);
+        start = m.reg(Reg::PC);
       }
     }
 
@@ -1005,7 +1006,7 @@ bool GdbStub::resumeAction(char action, int sig, uint64_t thread, uint64_t addr,
     return false;
 
   if (hasAddr)
-    m.cpu().setReg(R_PC, addr);
+    m.cpu().setReg(Reg::PC, addr);
 
   resumeSig = sig;
   stepping = action == 's' || action == 'S';
