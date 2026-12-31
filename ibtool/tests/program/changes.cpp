@@ -589,3 +589,23 @@ TEST("a view without constraints needs no mask key") {
       "translatesAutoresizingMaskIntoConstraints", "NO");
   CHECK(compileAll(root) == original);
 }
+
+TEST("the content of a window may have another size with constraints") {
+  xml::Element root = load("windows/aligned.xib");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  xml::Element *window = findFirst(root, "window");
+  REQUIRE(window);
+  int count = 0;
+  for (xml::Element &child : window->children) {
+    if (child.name != "rect" || !has(child, "key", "contentRect"))
+      continue;
+    for (auto &attribute : child.attributes)
+      if (attribute.first == "height") {
+        attribute.second = "101";
+        checkChanged(root, original);
+        ++count;
+      }
+  }
+  CHECK_EQ(count, 1);
+}

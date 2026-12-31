@@ -43,7 +43,8 @@ const uint32_t ActsOnEndEditing = 0x400000;
 const int64_t LastControlTextVersion = 14200;
 const int64_t FirstTextColorVersion = 14300;
 
-// From this macOS on, a text field with a bezel has a list of subviews.
+// From this macOS on, a text field with a bezel has a list of subviews. Below
+// it has one if a constraint is about its baseline.
 const target::Version EmptySubviews(15, 0);
 
 std::string readTextColor(document::Reader &reader, nib::Builder &builder) {
@@ -82,7 +83,8 @@ void fillTextField(document::Reader &reader, resources::Object &object,
   const ViewClass view = {
       0, 250, 750,
       cell->emptySubviews &&
-          builder.getPass().target.deployment >= EmptySubviews};
+          (builder.getPass().target.deployment >= EmptySubviews ||
+           builder.isAligned(reader.getNode()))};
   fillControlKeys(reader, object, *cell, view, builder);
   if (const double width = reader.number("preferredMaxLayoutWidth", 0))
     object.setNumber("NSPreferredMaxLayoutWidth", width);

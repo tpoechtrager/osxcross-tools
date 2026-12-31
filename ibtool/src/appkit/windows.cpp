@@ -28,6 +28,18 @@ namespace appkit {
 
 namespace {
 
+// Whether the view has a constraint of its own that is not a placeholder.
+bool hasConstraints(const document::Node &view, nib::Builder &builder) {
+  for (const document::Node *list : view.getChildren())
+    if (list->getName() == "constraints")
+      for (const document::Node *node : list->getChildren()) {
+        document::Reader reader(*node, builder.getPass().problems);
+        if (!reader.flag("placeholder", false))
+          return true;
+      }
+  return false;
+}
+
 // NSWTFlags.
 const uint32_t NotHiddenOnToolTips = 0x2000;
 const uint32_t NoShadow = 0x1000;
@@ -247,11 +259,16 @@ void fillWindow(document::Reader &reader, resources::Object &object,
   } else {
     builder.setParent(*view, &object);
     object.setObject("NSWindowView", builder.compile(*view));
-    // Apple's ibtool lays out a view of another size.
+    // Apple's ibtool lays out a view of another size. With constraints in
+    // the view, the window gives it its size when the NIB is loaded, and the
+    // frame of the document is kept.
     const nib::Rect *frame = builder.getPass().frames.find(*view);
     const nib::Rect given = readRect(reader, "contentRect", builder);
-    if (frame && (frame->width != given.width ||
-                  frame->height != given.height || frame->x || frame->y))
+    const bool laidOut = builder.getPass().head.autolayout &&
+                         hasConstraints(*view, builder);
+    if (frame && (frame->x || frame->y ||
+                  (!laidOut && (frame->width != given.width ||
+                                frame->height != given.height))))
       reader.refuseElement("with a content view of another size than its "
                            "content is not supported");
   }

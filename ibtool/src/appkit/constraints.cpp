@@ -397,10 +397,16 @@ void findConstrainedViews(const document::Node &node, nib::Builder &builder) {
     const document::Node *first =
         reader.has("firstItem") ? reader.reference("firstItem") : view;
     const document::Node *second = reader.reference("secondItem");
-    if (first)
-      builder.setConstrained(*first);
-    if (second)
-      builder.setConstrained(*second);
+    const auto note = [&](const document::Node *item, const char *attribute) {
+      if (!item)
+        return;
+      builder.setConstrained(*item);
+      const std::string name = reader.text(attribute, "");
+      if (name == "baseline" || name == "firstBaseline")
+        builder.setAligned(*item);
+    };
+    note(first, "firstAttribute");
+    note(second, "secondAttribute");
   }
   for (const document::Node *child : node.getChildren())
     findConstrainedViews(*child, builder);

@@ -159,6 +159,13 @@ public:
   bool isConstrained(const document::Node &view) const {
     return constrained.count(view.getIndex()) != 0;
   }
+  // The views whose baseline a constraint is about.
+  void setAligned(const document::Node &view) {
+    aligned.insert(view.getIndex());
+  }
+  bool isAligned(const document::Node &view) const {
+    return aligned.count(view.getIndex()) != 0;
+  }
   // Reports objects that were used and never filled and elements of the NIB
   // that never became objects, then writes the archive. False if there are
   // problems.
@@ -186,7 +193,7 @@ private:
   std::map<size_t, std::unique_ptr<Note>> notes;
   std::vector<resources::Object *> visibleWindows;
   std::map<size_t, std::vector<resources::Object *>> constraints;
-  std::set<size_t> constrained;
+  std::set<size_t> constrained, aligned;
 };
 
 } // namespace nib
