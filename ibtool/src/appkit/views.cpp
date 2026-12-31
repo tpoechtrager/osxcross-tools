@@ -227,12 +227,10 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
       reader.refuse("autoresizingMask");
     mask = WidthSizable | HeightSizable;
   }
-  // A scroll view sizes its content view, which keeps no mask.
+  // A scroll view sizes its content view, which keeps no mask, whatever the
+  // document says.
   if (node.getName() != "clipView")
     flags.set(mask);
-  else if (mask != (WidthSizable | HeightSizable))
-    reader.refuseElement("that does not resize with its scroll view is not "
-                         "supported");
   flags.set(AutoresizesSubviews,
             reader.flag("autoresizesSubviews", true));
   bool hidden = reader.flag("hidden", false);
