@@ -19,6 +19,7 @@
 
 #include "appkit/connections.h"
 #include "appkit/elements.h"
+#include "appkit/views.h"
 #include "appkit/object-data.h"
 #include "appkit/scene.h"
 #include "document/head.h"
@@ -73,8 +74,13 @@ void readFrames(const document::Node &node, nib::Frames &frames,
                 document::Problems &problems) {
   const nib::Element *element =
       nib::findElement(Elements, ElementCount, node.getName());
-  if (element && (element->roles & nib::IsView))
+  if (element && (element->roles & nib::IsView)) {
     frames.read(node, problems);
+    const nib::Rect *frame = frames.find(node);
+    if (frame && !isKeptRect(*frame))
+      document::Reader(node, problems)
+          .refuseElement("with so large a frame is not supported");
+  }
   for (const document::Node *child : node.getChildren())
     readFrames(*child, frames, problems);
 }

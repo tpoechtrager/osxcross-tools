@@ -117,8 +117,9 @@ void fillControlKeys(document::Reader &reader, resources::Object &object,
   reader.choice("focusRingType", rings, 0);
 
   const CellValues &values = cell.values;
-  if (reader.has("tag"))
-    object.setInteger("NSTag", reader.integer("tag", 0));
+  // Like Apple's ibtool, only a tag other than 0.
+  if (const int64_t tag = reader.integer("tag", 0))
+    object.setInteger("NSTag", tag);
   // Apple's ibtool has it so even if the cell is disabled.
   object.setBoolean("NSEnabled", true);
   // In a document of Base.lproj, the control can be mirrored.

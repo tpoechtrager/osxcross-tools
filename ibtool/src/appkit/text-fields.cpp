@@ -84,9 +84,8 @@ void fillTextField(document::Reader &reader, resources::Object &object,
       cell->emptySubviews &&
           builder.getPass().target.deployment >= EmptySubviews};
   fillControlKeys(reader, object, *cell, view, builder);
-  if (reader.has("preferredMaxLayoutWidth"))
-    object.setNumber("NSPreferredMaxLayoutWidth",
-                     reader.number("preferredMaxLayoutWidth", 0));
+  if (const double width = reader.number("preferredMaxLayoutWidth", 0))
+    object.setNumber("NSPreferredMaxLayoutWidth", width);
   object.setInteger("NSTextFieldAlignmentRectInsetsVersion", 2);
   object.setBoolean("NSAllowsWritingTools", true);
   object.setBoolean("NSTextFieldAllowsWritingToolsAffordance", false);

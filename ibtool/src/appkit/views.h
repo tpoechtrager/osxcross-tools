@@ -34,6 +34,10 @@ struct ViewClass {
 void fillViewKeys(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder);
 
+// Whether Apple's tool keeps the numbers of 'rect': it cuts a width or height
+// down to 10000, and a far position to another one.
+bool isKeptRect(const nib::Rect &rect);
+
 // "{400, 120}" and "{{20, 51}, {360, 22}}".
 std::string formatSize(double width, double height);
 std::string formatRect(const nib::Rect &rect);

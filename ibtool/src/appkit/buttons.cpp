@@ -225,8 +225,8 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
   if (reader.has("image"))
     object.setObject("NSNormalImage",
                      makeImage(reader, reader.text("image", ""), builder));
-  if (reader.has("tag"))
-    object.setInteger("NSTag", reader.integer("tag", 0));
+  if (const int64_t tag = reader.integer("tag", 0))
+    object.setInteger("NSTag", tag);
   object.setInteger("NSButtonFlags", buttonFlags.value());
   object.setInteger("NSButtonFlags2", buttonFlags2.value());
   object.setInteger("NSBezelStyle", style.value);

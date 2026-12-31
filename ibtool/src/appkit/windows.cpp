@@ -15,6 +15,7 @@
 
 #include "appkit/elements.h"
 
+#include <cmath>
 #include <string>
 
 #include "appkit/flags.h"
@@ -107,6 +108,8 @@ nib::Rect readRect(document::Reader &reader, const char *key,
   rect.height = entry.number("height", 0);
   if (!(rect.width > 0 && rect.height > 0))
     entry.refuseElement("without a size is not supported");
+  else if (!isKeptRect(rect))
+    entry.refuseElement("that large is not supported");
   return rect;
 }
 
@@ -120,6 +123,10 @@ bool readSize(document::Reader &reader, const char *key,
   value.expect("type", "size");
   width = value.number("width", 0);
   height = value.number("height", 0);
+  // Measured from 1 up to the largest size that Apple's tool writes itself.
+  const double largest = 10000000000000;
+  if (width < 1 || height < 1 || width > largest || height > largest)
+    value.refuseElement("with this size is not supported");
   return true;
 }
 
@@ -192,6 +199,11 @@ void fillWindow(document::Reader &reader, resources::Object &object,
   const nib::Rect screen = readRect(reader, "screenRect", builder);
   if (!(content.width > 0))
     reader.refuseElement("without the size of its content is not supported");
+  // Apple's ibtool rounds the content view up.
+  if (content.width != std::floor(content.width) ||
+      content.height != std::floor(content.height))
+    reader.refuseElement("with a content of a fractional size is not "
+                         "supported");
   // A side without a strut on it or on the other one is centered.
   if (!struts.left && !struts.right)
     content.x = screen.x + (screen.width - content.width) / 2;

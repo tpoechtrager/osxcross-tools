@@ -178,3 +178,29 @@ TEST("an empty custom class and a class of AppKit are refused") {
     checkRefused(with("NSSecureTextField"), "with the class");
   }
 }
+
+// The expected values are those of Apple's tool (measured 2026-12-31).
+TEST("numbers of a frame have 17 digits, and a tag of 0 is left out") {
+  const std::string document = readData("windows/controls.xib");
+  const std::string out = compileControls(
+      change(document, "<rect key=\"frame\" x=\"20\" y=\"20\"",
+             "<rect key=\"frame\" x=\"20.1\" y=\"20\""));
+  CHECK_CONTAINS(out, "{{20.100000000000001, 20}, {120, 25}}");
+  CHECK(compileControls(change(document, "id=\"btn-1\"",
+                               "tag=\"0\" id=\"btn-1\"")) ==
+        compileControls(document));
+}
+
+TEST("sizes that Apple's tool changes are refused") {
+  const std::string document = readData("windows/controls.xib");
+  checkRefused(change(document, "width=\"120\" height=\"25\"",
+                      "width=\"10001\" height=\"25\""),
+               "so large a frame");
+  checkRefused(change(document, "width=\"400\" height=\"240\"",
+                      "width=\"400.5\" height=\"240\""),
+               "fractional size");
+  checkRefused(change(document, "<windowStyleMask",
+                      "<value key=\"minSize\" type=\"size\" width=\"0\" "
+                      "height=\"9\"/><windowStyleMask"),
+               "with this size");
+}

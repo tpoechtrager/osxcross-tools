@@ -16,6 +16,7 @@
 #include "appkit/views.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <vector>
 
@@ -55,7 +56,7 @@ const int MissingResistance = 750;
 
 std::string formatNumber(double value) {
   char text[32];
-  std::snprintf(text, sizeof(text), "%.15g", value == 0 ? 0.0 : value);
+  std::snprintf(text, sizeof(text), "%.17g", value == 0 ? 0.0 : value);
   return text;
 }
 
@@ -205,6 +206,12 @@ uint32_t readFocusRing(document::Reader &reader) {
 
 std::string formatSize(double width, double height) {
   return "{" + formatNumber(width) + ", " + formatNumber(height) + "}";
+}
+
+bool isKeptRect(const nib::Rect &rect) {
+  const double size = 10000, position = 16777217;
+  return rect.width <= size && rect.height <= size &&
+         std::fabs(rect.x) <= position && std::fabs(rect.y) <= position;
 }
 
 std::string formatRect(const nib::Rect &rect) {
