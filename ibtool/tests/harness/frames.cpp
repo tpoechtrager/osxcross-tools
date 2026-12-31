@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -134,6 +136,7 @@ bool mapView(const NibArchive &archive, const View &view, size_t object,
       !mapping.emplace(object, view.frame).second)
     return false;
   std::vector<View> subviews;
+  std::vector<size_t> parts; // the objects of the views with a key
   for (const View &child : view.views) {
     if (child.key.empty()) {
       subviews.push_back(child);
@@ -146,11 +149,17 @@ bool mapView(const NibArchive &archive, const View &view, size_t object,
     const int64_t at = key ? follow(archive, object, key) : -1;
     if (at < 0 || !mapView(archive, child, at, mapping))
       return false;
+    parts.push_back(at);
   }
-  if (subviews.empty())
-    return true;
+  // Also a view without views in the document must have none.
   std::vector<size_t> objects =
       getEntries(archive, follow(archive, object, "NSSubviews"));
+  objects.erase(std::remove_if(objects.begin(), objects.end(),
+                               [&parts](size_t at) {
+                                 return std::count(parts.begin(), parts.end(),
+                                                   at) != 0;
+                               }),
+                objects.end());
   // An NSCustomView has them from the last to the first.
   if (getClassName(archive, object) == "NSCustomView")
     std::reverse(objects.begin(), objects.end());
@@ -194,6 +203,14 @@ bool readLiteral(const char *&at, const char *literal) {
   return true;
 }
 
+// Whether the text is the one that ibtool writes for the number.
+bool isWritten(const std::string &text, double number) {
+  char written[32];
+  std::snprintf(written, sizeof(written), "%.17g",
+                number == 0 ? 0.0 : number);
+  return std::isfinite(number) && text == written;
+}
+
 // "{a, b}" at 'at'.
 bool readPair(const char *&at, std::vector<double> &numbers) {
   if (!readLiteral(at, "{"))
@@ -201,7 +218,7 @@ bool readPair(const char *&at, std::vector<double> &numbers) {
   for (const char *separator : {", ", "}"}) {
     char *end = nullptr;
     const double number = std::strtod(at, &end);
-    if (end == at || std::isspace(static_cast<unsigned char>(*at)))
+    if (end == at || !isWritten(std::string(at, end - at), number))
       return false;
     numbers.push_back(number);
     at = end;

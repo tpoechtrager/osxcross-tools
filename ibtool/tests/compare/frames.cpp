@@ -157,6 +157,10 @@ TEST("only the frames of the document are tolerated") {
        makeDocument(Constraint)},
       {"numbers only", {Full, {"NSFrame", "10 20 30 40"}, Two},
        makeDocument(Constraint)},
+      {"a hexadecimal number", {Full, {"NSFrame", "{{10, 20}, {0x1e, 40}}"},
+                                Two}, makeDocument(Constraint)},
+      {"a number with a point", {Full, {"NSFrame", "{{10, 20}, {30.0, 40}}"},
+                                 Two}, makeDocument(Constraint)},
       {"two frames in one element and none in another", {Full, One, Two},
        makeAmbiguous()},
       {"placeholders only", {Full, One, Two},
@@ -170,6 +174,18 @@ TEST("only the frames of the document are tolerated") {
       reference[0] = {"NSFrame", "{{1, 0}, {200, 100}}"};
     CHECK(!compare(reference, row.ours, row.document).same());
   }
+}
+
+TEST("a view that the document has in no other view has none") {
+  const std::string document =
+      "<document type=\"com.apple.InterfaceBuilder3.Cocoa.XIB\">"
+      "<objects><view id=\"a\">"
+      "<rect key=\"frame\" x=\"0.0\" y=\"0.0\" width=\"200\" "
+      "height=\"100\"/>" +
+      std::string(Constraint) + "</view></objects></document>";
+  const Value apple("NSFrame", "{{1, 0}, {200, 100}}");
+  CHECK(compare({apple}, {Full}, document).same());
+  CHECK(!compare({apple, One}, {Full, One}, document).same());
 }
 
 TEST("a frame is given to an object of the class of its element only") {
