@@ -76,7 +76,7 @@ void readFrames(const document::Node &node, nib::Frames &frames,
   const nib::Element *element =
       nib::findElement(Elements, ElementCount, node.getName());
   if (element && (element->roles & nib::IsView)) {
-    frames.read(node, problems);
+    frames.read(node, element->roles & nib::MayBeEmpty, problems);
     const nib::Rect *frame = frames.find(node);
     if (frame && !isKeptRect(*frame))
       document::Reader(node, problems)

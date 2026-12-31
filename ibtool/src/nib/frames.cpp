@@ -17,7 +17,8 @@
 
 namespace nib {
 
-void Frames::read(const document::Node &view, document::Problems &problems) {
+void Frames::read(const document::Node &view, bool mayBeEmpty,
+                  document::Problems &problems) {
   document::Reader reader(view, problems);
   const document::Node *node = reader.child("rect", "frame");
   if (!node)
@@ -28,10 +29,7 @@ void Frames::read(const document::Node &view, document::Problems &problems) {
   rect.y = frame.number("y", 0);
   rect.width = frame.number("width", 0);
   rect.height = frame.number("height", 0);
-  // A stack view without views and a scroller can have no width or height.
-  const bool empty = (view.getName() == "stackView" ||
-                      view.getName() == "scroller") &&
-                     rect.width >= 0 && rect.height >= 0;
+  const bool empty = mayBeEmpty && rect.width >= 0 && rect.height >= 0;
   if (!(rect.width > 0 && rect.height > 0) && !empty)
     frame.refuseElement("without a size is not supported");
   set(view, rect);

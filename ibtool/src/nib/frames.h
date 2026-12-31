@@ -31,8 +31,9 @@ struct Rect {
 class Frames {
 public:
   // Reads the <rect key="frame"> of 'view', if it has one. One without a size
-  // is a problem.
-  void read(const document::Node &view, document::Problems &problems);
+  // is a problem unless it 'mayBeEmpty'.
+  void read(const document::Node &view, bool mayBeEmpty,
+            document::Problems &problems);
   void set(const document::Node &view, const Rect &rect) {
     rects[view.getIndex()] = rect;
   }

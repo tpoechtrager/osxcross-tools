@@ -69,12 +69,12 @@ Size getViewSize(const Size &own, const document::Document &document,
 void layOut(const document::Document &document, const target::Target &target,
             const document::Node &view, document::Problems &problems,
             nib::Frames &frames) {
-  frames.read(view, problems);
+  frames.read(view, false, problems);
   for (const document::Node *list : view.getChildren())
     if (list->getName() == "subviews")
       for (const document::Node *subview : list->getChildren())
         if (subview->getName() == "imageView")
-          frames.read(*subview, problems);
+          frames.read(*subview, false, problems);
 
   const nib::Rect *own = frames.find(view);
   if (!own)
