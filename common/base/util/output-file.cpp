@@ -167,7 +167,11 @@ bool OutputFile::commit(std::string &error,
     return false;
   }
 
-  if (!writer.close()) {
+  // A file that keeps the mode of another replaces the only other copy of
+  // its data, so it has to be on the disk first.
+  const bool synced = !keepMode || writer.sync();
+
+  if (!writer.close() || !synced) {
     error = "cannot write '" + destination + "': " + describe(errno);
     abandon();
     return false;

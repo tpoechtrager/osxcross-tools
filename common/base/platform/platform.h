@@ -186,6 +186,9 @@ public:
   // Writes all of the data or fails.
   bool write(const void *data, size_t size);
 
+  // Waits until the data written so far is on the disk.
+  bool sync();
+
   // Closes the file. False if the system reports an error that is only seen
   // when the file is closed. Does nothing for a file that is not open.
   bool close();

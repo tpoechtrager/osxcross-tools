@@ -239,6 +239,16 @@ bool FileWriter::write(const void *data, size_t length) {
   return true;
 }
 
+bool FileWriter::sync() {
+  if (handle == -1) {
+    errno = EBADF;
+    return false;
+  }
+
+  return FlushFileBuffers(toHandle(handle)) ? true
+                                            : win32::fail(GetLastError());
+}
+
 bool FileWriter::close() {
   if (handle == -1)
     return true;

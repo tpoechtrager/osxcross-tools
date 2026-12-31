@@ -197,6 +197,20 @@ bool FileWriter::write(const void *data, size_t length) {
   return true;
 }
 
+bool FileWriter::sync() {
+  if (handle == -1) {
+    errno = EBADF;
+    return false;
+  }
+
+  while (fsync(static_cast<int>(handle)) != 0) {
+    if (errno != EINTR)
+      return false;
+  }
+
+  return true;
+}
+
 bool FileWriter::close() {
   if (handle == -1)
     return true;
