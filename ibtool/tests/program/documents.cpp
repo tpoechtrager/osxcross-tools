@@ -24,6 +24,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/first-xib", false, false},
     {"windows/images.xib",
      "windows/images-xib", false, false},
+    {"windows/bindings.xib",
+     "windows/bindings-xib", false, false},
     {"windows/buttons.xib",
      "windows/buttons-xib", false, false},
     {"windows/inputs.xib",

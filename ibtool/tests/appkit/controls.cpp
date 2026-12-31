@@ -292,3 +292,20 @@ TEST("sizes that Apple's tool changes are refused") {
                       "height=\"9\"/><windowStyleMask"),
                "with this size");
 }
+
+// The order of the connections for these differs in Apple's tool between
+// deployment targets or is not measured (2026-12-31).
+TEST("previous bindings that are not a chain of one object are refused") {
+  const std::string document = readData("windows/bindings.xib");
+  const std::string one = "previousBinding=\"B11\"";
+  checkRefused(change(document, one, "previousBinding=\"B23\""),
+               "of another object");
+  checkRefused(change(document, "previousBinding=\"B12\"", one),
+               "two bindings after one");
+  checkRefused(change(document, "keyPath=\"values.a\" id=\"B23\"",
+                      "keyPath=\"values.a\" previousBinding=\"B21\" "
+                      "id=\"B23\""),
+               "these previous bindings");
+  checkRefused(change(document, "name=\"hidden\"", "name=\"value\""),
+               "two bindings of one name");
+}

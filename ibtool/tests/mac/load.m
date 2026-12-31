@@ -35,9 +35,13 @@ static NSMutableArray *shown;
 static NSMapTable *places;
 
 
-// Outlets of classes that only the app has.
+// Outlets and bound keys of classes that only the app has.
 static void setUndefinedKey(__unused id self, __unused SEL cmd,
                             __unused id value, __unused NSString *key) {}
+static id getUndefinedKey(__unused id self, __unused SEL cmd,
+                          __unused NSString *key) {
+  return nil;
+}
 
 // What the connectors of a NIB have.
 @protocol Connector
@@ -367,6 +371,10 @@ int main(int argc, char **argv) {
         class_getInstanceMethod([NSObject class],
                                 @selector(setValue:forUndefinedKey:)),
         (IMP)setUndefinedKey);
+    method_setImplementation(
+        class_getInstanceMethod([NSObject class],
+                                @selector(valueForUndefinedKey:)),
+        (IMP)getUndefinedKey);
     NSString *reference = load(argv[1]);
     NSString *ours = load(argv[2]);
     printf("Apple's:\n%s\nours:\n%s\n",

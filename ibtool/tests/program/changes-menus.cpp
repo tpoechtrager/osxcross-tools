@@ -42,4 +42,9 @@ const std::vector<Attribute> MenuAttributes = {
     {"outlet", "destination", "x", NoOther}, // has its own test
     {"action", "selector", nullptr, "other:"},
     {"action", "target", "x", NoOther}, // has its own test
+    {"dictionary", "key", "x", NoOther},
+    {"binding", "destination", "x", NoOther}, // has its own test
+    {"binding", "name", "", "other"},
+    {"binding", "keyPath", "", "other"},
+    {"binding", "previousBinding", "x", Removed},
 };

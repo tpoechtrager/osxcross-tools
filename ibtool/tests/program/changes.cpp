@@ -517,6 +517,21 @@ TEST("wrong values are refused and other ones change the output") {
           continue;
         ut::Context context(std::string(document.path) + " " +
                             element.name + " " + attribute + "=" + value);
+        // An option of a binding takes any key, and a value of its type.
+        if (parent == "dictionary") {
+          if (element.name != "string" && attribute == "value") {
+            element.attributes[i].second = "x";
+            checkRefused(root);
+          }
+          element.attributes[i].second =
+              attribute == "key"        ? value + "x"
+              : element.name != "bool"  ? "77"
+              : value == "YES"          ? "NO"
+                                        : "YES";
+          checkChanged(root, original);
+          element.attributes[i].second = value;
+          continue;
+        }
         const Attribute *entry =
             findAttribute(element.name, attribute, isIos(root));
         CHECK(entry);
