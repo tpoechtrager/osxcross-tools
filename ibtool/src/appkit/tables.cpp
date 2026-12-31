@@ -52,7 +52,9 @@ const int64_t DashedGrid = 8;
 
 // NSColumnAutoresizingStyle.
 const int64_t UniformStyle = 1;
+const int64_t SequentialStyle = 2;
 const int64_t LastColumnOnly = 4;
+const int64_t FirstColumnOnly = 5;
 
 // NSTableViewSelectionHighlightStyle.
 const int64_t RegularHighlight = 0;
@@ -74,13 +76,60 @@ double readWhole(document::Reader &reader, const char *attribute,
   return value;
 }
 
+// Takes 'amount' off the columns that follow their table, down to their
+// smallest widths: "uniform" shares it, "sequential" starts with the last one,
+// "none" and "reverseSequential" with the first one, and the two "ColumnOnly"
+// styles take one column. False where that was not measured.
+bool narrowColumns(std::vector<ColumnNote> &columns, int64_t columnStyle,
+                   double amount) {
+  std::vector<ColumnNote *> following;
+  for (ColumnNote &column : columns)
+    if (column.resizing & FollowsTable)
+      following.push_back(&column);
+  if (following.empty())
+    return true;
+  if (columnStyle == LastColumnOnly || columnStyle == SequentialStyle)
+    std::reverse(following.begin(), following.end());
+  if (columnStyle == LastColumnOnly || columnStyle == FirstColumnOnly)
+    following.resize(1);
+  const auto take = [](ColumnNote &column, double wanted) {
+    const double taken = std::max(
+        0.0, std::min(wanted, column.width - column.narrower - column.least));
+    column.narrower += taken;
+    return taken;
+  };
+  if (columnStyle != UniformStyle) {
+    for (ColumnNote *column : following)
+      amount -= take(*column, amount);
+    return true;
+  }
+  while (amount > 0 && !following.empty()) {
+    // The first columns take one more of what does not divide.
+    const double count = static_cast<double>(following.size());
+    const double share = std::floor(amount / count);
+    double rest = amount - share * count;
+    std::vector<ColumnNote *> open;
+    for (ColumnNote *column : following) {
+      const double wanted = share + (rest > 0 ? 1 : 0);
+      rest -= 1;
+      const double taken = take(*column, wanted);
+      amount -= taken;
+      if (taken == wanted)
+        open.push_back(column);
+      else if (columns.size() > 2)
+        return false;
+    }
+    following.swap(open);
+  }
+  return true;
+}
+
 // The bits 21 and 22 of NSTvFlags say whether the columns fit into a table of
 // 'width': 1 narrower, 2 exactly. Narrower columns keep their widths, except
 // with "uniform" in a table with "columnResizing" off, which stretches them.
-// Where they are too wide, Apple's ibtool changes widths, in ways that are
-// known for one case: with "lastColumnOnly", columns that are a little too wide
-// for another style than the plain one, and a last column that follows its
-// table, which gets narrower.
+// Columns that fit with the plain style and not with another one get narrower
+// by the difference. For columns that stay too wide, Apple's ibtool makes the
+// table wider and shows the horizontal scroller, which is refused.
 uint32_t readColumnFit(document::Reader &reader,
                        std::vector<ColumnNote> &columns, double width,
                        double spacing, int64_t style, int64_t highlight,
@@ -89,32 +138,42 @@ uint32_t readColumnFit(document::Reader &reader,
     reader.refuseElement("without a column is not supported");
     return 0;
   }
-  double sum = 0;
-  for (const ColumnNote &column : columns)
-    sum += column.width;
+  const auto refuse = [&reader]() {
+    reader.refuseElement("whose columns Apple's ibtool would resize is not "
+                         "supported");
+    return 0u;
+  };
+  const auto sum = [&columns, spacing]() {
+    double total = 0;
+    for (const ColumnNote &column : columns)
+      total += column.width - column.narrower;
+    return total + (columns.size() - 1) * spacing;
+  };
   // The room that the style takes.
   const double room = style == PlainStyle       ? spacing
                       : style == FullWidthStyle ? StyleRoom
                                                 : StyleRoom + 2 * StyleInset;
-  const double needed = sum + (columns.size() - 1) * spacing + room;
-  // Without a style in the document, a full table keeps its columns only with
-  // the highlight of a source list.
-  const bool full =
-      needed == width &&
-      (style != AutomaticStyle || highlight == SourceListHighlight);
-  if (full)
-    return 2;
-  if (needed < width && (resizing || columnStyle != UniformStyle))
-    return 1;
-  const double excess = needed - width;
-  if (columnStyle == LastColumnOnly && style != PlainStyle && excess > 0 &&
-      excess < room - spacing && (columns.back().resizing & FollowsTable)) {
-    columns.back().narrower = room - spacing;
+  // Without a style in the document and without the highlight of a source
+  // list, Apple's ibtool takes the room of an inset style first, and then
+  // that of the full width.
+  const bool automatic =
+      style == AutomaticStyle && highlight != SourceListHighlight;
+  const double excess = sum() + room - width;
+  if (excess < 0) {
+    if (!resizing && columnStyle == UniformStyle)
+      return refuse();
     return 1;
   }
-  reader.refuseElement("whose columns Apple's ibtool would resize is not "
-                       "supported");
-  return 0;
+  if (excess == 0)
+    return automatic ? refuse() : 2;
+  // The columns need the plain style to fit and another style not to.
+  if ((!resizing && columnStyle == UniformStyle) || sum() + spacing > width ||
+      !narrowColumns(columns, columnStyle, room - spacing))
+    return refuse();
+  const double needed = sum() + room;
+  if (needed > width || (automatic && needed == width))
+    return refuse();
+  return needed == width ? 2 : 1;
 }
 
 int64_t readGrid(document::Reader &reader, nib::Builder &builder) {
@@ -370,10 +429,10 @@ void fillTableView(document::Reader &reader, resources::Object &object,
   const document::Choice autoresizing[] = {
       {"none", 0},
       {"uniform", UniformStyle},
-      {"sequential", 2},
+      {"sequential", SequentialStyle},
       {"reverseSequential", 3},
       {"lastColumnOnly", LastColumnOnly},
-      {"firstColumnOnly", 5},
+      {"firstColumnOnly", FirstColumnOnly},
       {nullptr, 0}};
   const int64_t columnStyle =
       reader.choice("columnAutoresizingStyle", autoresizing, UniformStyle);
