@@ -275,6 +275,7 @@ public:
 
 private:
   friend class Syscalls;
+  friend class DescriptorCalls;
   friend class Scheduler;
   friend class Signals;
   friend class Kqueues;

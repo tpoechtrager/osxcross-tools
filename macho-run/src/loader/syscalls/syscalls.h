@@ -23,6 +23,7 @@
 #include "syscalls/ranges.h"
 #include "syscalls/kqueue.h"
 #include "syscalls/files/descriptors.h"
+#include "syscalls/files/descriptor-calls.h"
 
 class Signals;
 class Machine;
@@ -93,6 +94,7 @@ public:
   void ownMapping(uint64_t a, uint64_t e) { farMaps[a] = e; }
 
 private:
+  friend class DescriptorCalls;
   friend class Kqueues;
   static const int NoChildFile = -2;
   Machine &machine;
@@ -151,6 +153,7 @@ private:
   void takeChildTimes(int pid, uint64_t &user, uint64_t &system);
   Descriptors descriptors; // of the program
   Kqueues kqueues{machine, *this};
+  DescriptorCalls files{machine, *this, descriptors, kqueues};
 
   enum class Action : uint32_t {
     DUP2 = 1,
@@ -180,6 +183,14 @@ private:
   int childFile = NoChildFile;
   void dispatchCall();
   void serveCall(uint64_t num);
+  void serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
+                      uint64_t arg2);
+  // execve(path, argv, envp) and, without 'execve', execv(path, argv). Sets the
+  // result itself, and only on failure.
+  void execProgram(bool execve, uint64_t path, uint64_t argv, uint64_t envp,
+                   uint64_t signalSets);
+  void vforkCall();
+  void traceAbort();
   void dispatchTraced();
   void memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2);
   int64_t mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int fd,
@@ -226,7 +237,6 @@ private:
   void fcntlCall(int fd, int cmd, int64_t arg, int64_t &result, bool &ok,
                  int64_t &interrupted);
   bool hostFd(int64_t fd, int &out);
-  int openHost(int dirfd, const char *path, uint64_t flags, uint64_t mode);
   void sysSpawn(uint64_t r0);
   void sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2);
   void sysClock(uint64_t kind);

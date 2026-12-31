@@ -62,7 +62,6 @@ src/loader/syscalls/memory.cpp
 src/loader/syscalls/net.cpp
 src/loader/syscalls/process.cpp
 src/loader/syscalls/signals.cpp
-src/loader/syscalls/syscalls.cpp
 src/loader/syscalls/sysinfo.cpp
 src/loader/syscalls/trace.cpp
 END
@@ -94,7 +93,6 @@ src/loader/macho/macho.cpp loadMacho
 src/loader/macho/relocations.cpp relocationFixups
 src/loader/syscalls/dyld.cpp sysDyld
 src/loader/syscalls/extras.cpp sysExtras
-src/loader/syscalls/files/descriptor-calls.cpp openHost
 src/loader/syscalls/files/fcntl.cpp fcntlCall
 src/loader/syscalls/files/file-at.cpp sysFileAt
 src/loader/syscalls/files-at.cpp hostStat
@@ -121,7 +119,6 @@ src/loader/syscalls/process.cpp sysSpawn
 src/loader/syscalls/process.cpp sysWait
 src/loader/syscalls/signals.cpp deliver
 src/loader/syscalls/signals.cpp syscall
-src/loader/syscalls/syscalls.cpp serveCall
 src/loader/syscalls/sysinfo.cpp sysSysInfo
 src/loader/syscalls/trace.cpp dispatchTraced
 END

@@ -144,8 +144,8 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
     if (!dirFor(fdArg, buf, dirfd))
       return badFd();
 
-    int fd =
-        openHost(dirfd, m.path(buf).c_str(), (uint64_t)count, (uint64_t)off);
+    int fd = files.openHost(dirfd, m.path(buf).c_str(), (uint64_t)count,
+                            (uint64_t)off);
 
     if (fd < 0) {
       errno = -fd;
