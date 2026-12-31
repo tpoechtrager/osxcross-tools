@@ -168,10 +168,16 @@ uint32_t readWindowFlags(document::Reader &reader, const Struts &struts,
                          bool positioned) {
   Flags flags(Always);
   flags.set(NotReleased, !reader.flag("releasedWhenClosed", true));
-  flags.set(PinnedLeft, !positioned || struts.left || !struts.right);
-  flags.set(PinnedRight, !positioned || struts.right || !struts.left);
-  flags.set(PinnedTop, !positioned || struts.top || !struts.bottom);
-  flags.set(PinnedBottom, !positioned || struts.bottom || !struts.top);
+  // A side is pinned by its strut, or if the opposite one has none either.
+  // The left and bottom struts alone, where a window is by default, pin none
+  // (all sixteen combinations measured).
+  if (!positioned || !struts.left || !struts.bottom || struts.right ||
+      struts.top) {
+    flags.set(PinnedLeft, !positioned || struts.left || !struts.right);
+    flags.set(PinnedRight, !positioned || struts.right || !struts.left);
+    flags.set(PinnedTop, !positioned || struts.top || !struts.bottom);
+    flags.set(PinnedBottom, !positioned || struts.bottom || !struts.top);
+  }
   flags.set(KeyViewLoop,
             reader.flag("autorecalculatesKeyViewLoop", true));
   flags.set(NoShadow, !reader.flag("hasShadow", true));
