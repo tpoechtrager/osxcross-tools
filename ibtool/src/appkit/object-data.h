@@ -33,6 +33,10 @@ struct ObjectData {
   // Connectors without a number, in the archive before the others.
   std::vector<resources::Object *> early;
   std::vector<resources::Object *> connectors;
+  // How many of the connectors, at their end, are bindings.
+  size_t bindings = 0;
+  // In a list of their own, numbered before the bindings.
+  std::vector<resources::Object *> accessibility;
   std::vector<resources::Object *> visibleWindows;
   // The empty NSArray that objects of the document have too, or null.
   resources::Object *emptyArray = nullptr;

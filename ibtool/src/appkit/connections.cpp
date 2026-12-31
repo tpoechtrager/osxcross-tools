@@ -19,6 +19,7 @@
 #include <tuple>
 
 #include "appkit/bindings.h"
+#include "appkit/inspector-connectors.h"
 #include "nib/localized-text.h"
 
 namespace appkit {
@@ -31,26 +32,15 @@ enum Kind { ATTRIBUTE, OUTLET, ACTION, HELP };
 struct Connection {
   Kind kind;
   std::string marker; // the text of a tool tip
-  // Ids that are numbers come first, by their value; the others by bytes.
-  bool named;
-  int64_t number;
-  std::string source;
+  IDOrder source;
   std::string label; // of outlets
   resources::Object *connector;
 
   bool operator<(const Connection &other) const {
-    return std::tie(kind, marker, named, number, source, label) <
-           std::tie(other.kind, other.marker, other.named, other.number,
-                    other.source, other.label);
+    return std::tie(kind, marker, source, label) <
+           std::tie(other.kind, other.marker, other.source, other.label);
   }
 };
-
-void setSource(Connection &connection, const std::string &id) {
-  connection.named = !document::parseInteger(id, connection.number);
-  if (connection.named)
-    connection.number = 0;
-  connection.source = id;
-}
 
 resources::Object *makeOutlet(document::Reader &reader,
                               const document::Node &source,
@@ -131,9 +121,8 @@ void readToolTip(const document::Node &source,
   connector->setObject("NSMarker",
                        nib::makeLocalizedText(builder, source,
                                               "ibShadowedToolTip", text));
-  Connection connection{HELP, text, false, 0, "", "", connector};
-  setSource(connection, source.getID());
-  connections.push_back(connection);
+  connections.push_back(
+      {HELP, text, getIDOrder(source.getID()), "", connector});
 }
 
 // The bindings of one object.
@@ -170,9 +159,8 @@ void readConnections(const document::Node &source,
     // Apple's ibtool drops one without an id.
     if (!entry.requireID())
       continue;
-    Connection connection{action ? ACTION : OUTLET, "", false, 0, "", "",
-                          nullptr};
-    setSource(connection, source.getID());
+    Connection connection{action ? ACTION : OUTLET, "",
+                          getIDOrder(source.getID()), "", nullptr};
     connection.connector =
         action ? makeAction(entry, source, firstResponder, builder)
                : makeOutlet(entry, source, connection.label, builder);
@@ -188,22 +176,29 @@ void readConnections(const document::Node &source,
   }
   if (bindings.empty())
     return;
-  BoundObject object{{OUTLET, "", false, 0, "", "", nullptr},
-                     makeBindings(bindings, source, builder)};
-  setSource(object.source, source.getID());
-  bound.push_back(object);
+  bound.push_back(
+      {{OUTLET, "", getIDOrder(source.getID()), "", nullptr},
+       makeBindings(bindings, source, builder)});
 }
 
 } // unnamed namespace
 
+IDOrder getIDOrder(const std::string &id) {
+  int64_t number = 0;
+  if (document::parseInteger(id, number))
+    return {false, {number, id}};
+  return {true, {0, id}};
+}
+
 std::vector<resources::Object *>
-makeConnectors(nib::Builder &builder, const document::Node *firstResponder) {
+makeConnectors(nib::Builder &builder, const document::Node *firstResponder,
+               size_t &bindings) {
   std::vector<Connection> connections;
+  readRuntimeAttributes(builder);
   for (const nib::Generated &generated : builder.getAttributeConnectors()) {
-    Connection connection{ATTRIBUTE, "", false, 0, "", "",
-                          generated.connector};
-    setSource(connection, generated.source->getID());
-    connections.push_back(connection);
+    connections.push_back({ATTRIBUTE, "",
+                           getIDOrder(generated.source->getID()), "",
+                           generated.connector});
   }
   std::vector<BoundObject> bound;
   for (const document::Node *node : builder.getNodes()) {
@@ -220,9 +215,11 @@ makeConnectors(nib::Builder &builder, const document::Node *firstResponder) {
                    [](const BoundObject &a, const BoundObject &b) {
                      return b.source < a.source;
                    });
+  const size_t others = connectors.size();
   for (const BoundObject &object : bound)
     connectors.insert(connectors.end(), object.connectors.begin(),
                       object.connectors.end());
+  bindings = connectors.size() - others;
   return connectors;
 }
 

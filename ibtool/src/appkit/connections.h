@@ -16,18 +16,26 @@
 
 // The outlets and actions of a NIB.
 
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "nib/builder.h"
 
 namespace appkit {
 
+// The order of connectors by the ids of their objects: ids that are numbers
+// come first, by their value; the others by bytes.
+typedef std::pair<bool, std::pair<int64_t, std::string>> IDOrder;
+IDOrder getIDOrder(const std::string &id);
+
 // Reads the <connections> of all objects of the NIB. The connectors are in the
 // order of the archive: outlets, then actions, each by the id of the source
 // and outlets then by name. 'firstResponder' is the node that stands for it,
-// or null.
+// or null. The bindings come after all others; 'bindings' gets their number.
 std::vector<resources::Object *>
-makeConnectors(nib::Builder &builder, const document::Node *firstResponder);
+makeConnectors(nib::Builder &builder, const document::Node *firstResponder,
+               size_t &bindings);
 
 // The connectors that have to be decoded before the connections, registered
 // by the compile functions: by decreasing priority, and within one priority in

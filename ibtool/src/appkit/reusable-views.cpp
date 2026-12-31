@@ -21,6 +21,7 @@
 #include <set>
 
 #include "appkit/elements.h"
+#include "appkit/inspector-connectors.h"
 #include "appkit/object-data.h"
 #include "appkit/views.h"
 
@@ -143,6 +144,7 @@ util::Bytes compileView(const ReusableView &view, nib::Builder &outer) {
                                   new IdentifierNote(view.identifier)));
   if (!builder.compile(*view.view))
     return util::Bytes();
+  refuseInspectorElements(builder);
   // The connectors that stack views add were not measured here.
   if (!builder.getEarlyConnectors().empty() ||
       !builder.getAttributeConnectors().empty())

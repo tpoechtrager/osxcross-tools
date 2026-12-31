@@ -9,6 +9,7 @@ LIB_SRCS = \
   appkit/compile.cpp \
   appkit/constraints.cpp \
   appkit/connections.cpp \
+  appkit/inspector-connectors.cpp \
   appkit/controls.cpp \
   appkit/elements.cpp \
   appkit/fonts.cpp \

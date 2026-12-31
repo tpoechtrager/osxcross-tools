@@ -141,6 +141,32 @@ TEST("a table whose scroll view the views beside it size") {
   });
 }
 
+TEST("runtime attributes and accessibility that were not measured") {
+  const char *const inspector = "windows/inspector.xib";
+  const char *const href = "type=\"string\" keyPath=\"href\" "
+                           "value=\"https://example.org/a\"";
+  check({
+      {inspector, {{href, "type=\"number\" keyPath=\"href\""}},
+       "of this type is not supported"},
+      {inspector, {{href, "type=\"string\" keyPath=\"href\" value=\"\""}},
+       "without a text"},
+      {inspector, {{"keyPath=\"other\"", "keyPath=\"flag\""}},
+       "that no other one has"},
+      {inspector, {{"identifier=\"go-button\"", "title=\"T\""}},
+       "\"title\""},
+      {"windows/prototypes.xib",
+       {{"<connections><outlet property=\"textField\"",
+         "<accessibility identifier=\"a\"/>"
+         "<connections><outlet property=\"textField\""}},
+       "in a view of a table"},
+      {"menus/main.storyboard",
+       {{"<menuItem title=\"App\" id=\"itm-1\">",
+         "<menuItem title=\"App\" id=\"itm-1\">"
+         "<accessibility identifier=\"a\"/>"}},
+       "in storyboards of macOS"},
+  });
+}
+
 TEST("names and kinds of resources") {
   check({
       {Named,

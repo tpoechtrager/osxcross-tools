@@ -25,6 +25,14 @@ const std::vector<Attribute> AnyViewAttributes = {
 };
 
 const std::vector<Attribute> ControlAttributes = {
+    {"userDefinedRuntimeAttribute", "type", "x", NoOther},
+    {"userDefinedRuntimeAttribute", "keyPath", "", "another"},
+    {"userDefinedRuntimeAttribute", "value", "", "NO"},
+    {"string", "key", "x", NoOther},
+    {"mutableString", "key", "x", NoOther},
+    {"accessibility", "identifier", "", "other"},
+    {"accessibility", "description", "", "other"},
+    {"accessibility", "help", "", "other"},
     {"document", "customObjectInstantitationMethod", "x", Removed},
     {"window", "title", nullptr, "Other"},
     {"window", "allowsToolTipsWhenApplicationIsInactive", "x", Removed},

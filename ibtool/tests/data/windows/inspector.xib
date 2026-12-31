@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="23000" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+    <dependencies>
+        <deployment identifier="macosx"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="23000"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="Controller"/>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+        <customObject id="-3" userLabel="Application" customClass="NSObject"/>
+        <window title="W" visibleAtLaunch="NO" id="win-1">
+            <windowStyleMask key="styleMask" titled="YES" closable="YES"/>
+            <rect key="contentRect" x="283" y="311" width="700" height="500"/>
+            <rect key="screenRect" x="0.0" y="0.0" width="1440" height="877"/>
+            <view key="contentView" id="vie-1">
+                <rect key="frame" x="0.0" y="0.0" width="700" height="500"/>
+                <autoresizingMask key="autoresizingMask"/>
+                <subviews>
+                    <button id="30">
+                        <rect key="frame" x="10" y="100" width="80" height="32"/>
+                        <buttonCell key="cell" type="push" title="B" bezelStyle="rounded" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="200">
+                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+                            <font key="font" metaFont="system"/>
+                            <userDefinedRuntimeAttributes>
+                                <userDefinedRuntimeAttribute type="string" keyPath="name" value="n"/>
+                            </userDefinedRuntimeAttributes>
+                            <accessibility description="The cell"/>
+                        </buttonCell>
+                        <userDefinedRuntimeAttributes>
+                            <userDefinedRuntimeAttribute type="boolean" keyPath="flag" value="YES"/>
+                            <userDefinedRuntimeAttribute type="boolean" keyPath="other" value="NO"/>
+                            <userDefinedRuntimeAttribute type="string" keyPath="name" value="n"/>
+                        </userDefinedRuntimeAttributes>
+                        <accessibility identifier="go-button" description="Goes" help="Press to go"/>
+                        <connections>
+                            <action selector="go:" target="-2" id="a-1"/>
+                        </connections>
+                    </button>
+                    <customView id="4">
+                        <rect key="frame" x="10" y="150" width="80" height="32"/>
+                        <userDefinedRuntimeAttributes>
+                            <userDefinedRuntimeAttribute type="string" keyPath="href" value="https://example.org/a"/>
+                            <userDefinedRuntimeAttribute type="string" keyPath="lines">
+                                <string key="value">one
+two</string>
+                            </userDefinedRuntimeAttribute>
+                            <userDefinedRuntimeAttribute type="string" keyPath="more">
+                                <mutableString key="value">one
+two</mutableString>
+                            </userDefinedRuntimeAttribute>
+                        </userDefinedRuntimeAttributes>
+                        <accessibility identifier="custom">
+                            <string key="help">two
+lines</string>
+                        </accessibility>
+                        <connections>
+                            <outlet property="delegate" destination="-2" id="o-1"/>
+                            <binding destination="-2" name="toolTip" keyPath="self.toolTip" id="b-toolTip"/>
+                            <binding destination="-2" name="hidden" keyPath="self.hidden" id="b-hidden"/>
+                        </connections>
+                    </customView>
+                    <textField id="100">
+                        <rect key="frame" x="10" y="200" width="100" height="17"/>
+                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" title="Text" id="tc-1">
+                            <font key="font" metaFont="system"/>
+                        </textFieldCell>
+                        <userDefinedRuntimeAttributes>
+                            <userDefinedRuntimeAttribute type="boolean" keyPath="flag" value="YES"/>
+                        </userDefinedRuntimeAttributes>
+                        <accessibility identifier="tip"/>
+                    </textField>
+                    <imageView id="abc">
+                        <rect key="frame" x="10" y="250" width="30" height="30"/>
+                        <imageCell key="cell" refusesFirstResponder="YES" alignment="left" imageScaling="proportionallyDown" image="NSAddTemplate" id="ic"/>
+                        <userDefinedRuntimeAttributes>
+                            <userDefinedRuntimeAttribute type="boolean" keyPath="flag" value="NO"/>
+                        </userDefinedRuntimeAttributes>
+                        <accessibility description="Plus"/>
+                    </imageView>
+                </subviews>
+                <userDefinedRuntimeAttributes>
+                    <userDefinedRuntimeAttribute type="boolean" keyPath="flag" value="YES"/>
+                </userDefinedRuntimeAttributes>
+                <accessibility help="Content"/>
+            </view>
+            <userDefinedRuntimeAttributes>
+                <userDefinedRuntimeAttribute type="boolean" keyPath="flag" value="YES"/>
+            </userDefinedRuntimeAttributes>
+            <accessibility identifier="main"/>
+            <connections>
+                <outlet property="delegate" destination="-2" id="o-2"/>
+            </connections>
+        </window>
+        <menu title="M" id="m-1">
+            <items>
+                <menuItem title="I" id="9">
+                    <userDefinedRuntimeAttributes>
+                        <userDefinedRuntimeAttribute type="boolean" keyPath="flag" value="YES"/>
+                    </userDefinedRuntimeAttributes>
+                    <accessibility identifier="first"/>
+                </menuItem>
+            </items>
+            <userDefinedRuntimeAttributes>
+                <userDefinedRuntimeAttribute type="boolean" keyPath="flag" value="YES"/>
+            </userDefinedRuntimeAttributes>
+            <accessibility description="Menu"/>
+        </menu>
+    </objects>
+    <resources>
+        <image name="NSAddTemplate" width="18" height="17"/>
+    </resources>
+</document>

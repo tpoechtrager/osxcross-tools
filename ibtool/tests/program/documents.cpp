@@ -50,6 +50,7 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/attributes-splits-xib", false, false},
     {"windows/systemimages.xib",
      "windows/systemimages-xib", false, false},
+    {"windows/inspector.xib", "windows/inspector-xib", false, false},
     {"windows/aligned.xib",
      "windows/aligned-xib", false, false},
     {"windows/boxes.xib",
