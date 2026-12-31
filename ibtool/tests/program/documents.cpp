@@ -84,6 +84,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/splits-xib", false, false},
     {"windows/tables.xib",
      "windows/tables-xib", false, false},
+    {"windows/tablecells.xib",
+     "windows/tablecells-xib", false, false},
     {"windows/tablestyles.xib",
      "windows/tablestyles-xib", false, false},
     {"windows/tablewidths.xib",

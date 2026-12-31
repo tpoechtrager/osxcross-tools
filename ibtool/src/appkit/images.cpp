@@ -254,8 +254,10 @@ void fillImageCell(document::Reader &reader, resources::Object &object,
   if (reader.has("image"))
     object.setObject("NSContents",
                      makeImage(reader, reader.text("image", ""), builder));
+  // In a table column, that is the table.
+  resources::Object *view = builder.getSuperview(reader.getNode());
   object.setObject("NSControlView",
-                   builder.getParent(reader.getNode()));
+                   view ? view : builder.getParent(reader.getNode()));
   const document::Choice alignments[] = {{"top", 1}, {nullptr, 0}};
   object.setInteger("NSAlign",
                     reader.choice("imageAlignment", alignments, 0));

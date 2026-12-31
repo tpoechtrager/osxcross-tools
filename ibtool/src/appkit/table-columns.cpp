@@ -193,14 +193,22 @@ void fillTableColumn(document::Reader &reader, resources::Object &object,
   if (resources::Object *header = makeHeaderCell(reader, builder))
     object.setObject("NSHeaderCell", header);
 
-  const document::Node *cell = reader.child("textFieldCell", "dataCell");
+  const document::Node *cell = nullptr;
+  for (const char *kind : {"textFieldCell", "comboBoxCell", "imageCell"})
+    if (!cell)
+      cell = reader.child(kind, "dataCell");
   if (cell) {
     builder.setParent(*cell, &object);
     builder.setSuperview(*cell, table);
-    if (resources::Object *data = builder.compile(*cell))
+    if (resources::Object *data = builder.compile(*cell)) {
+      // Without a combo box around it, whatever "completes" says.
+      if (cell->getName() == "comboBoxCell")
+        data->setBoolean("NSAutomaticTextCompletionDisabled", true);
       object.setObject("NSDataCell", data);
+    }
   } else {
-    reader.refuseElement("without a text field cell is not supported");
+    reader.refuseElement("without a text field, combo box or image cell is "
+                         "not supported");
   }
 
   // The table has placed them.
