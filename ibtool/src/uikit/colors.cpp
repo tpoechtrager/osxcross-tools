@@ -41,16 +41,16 @@ double roundToDigits(double value) {
   return std::strtod(text, nullptr);
 }
 
-// A component between 0 and 1. The numbers of a view count to ten digits,
-// those of the resources in full.
+// A component between 0 and 1. The numbers of a view of a storyboard count to
+// ten digits, those of a XIB and of the resources in full.
 bool readComponent(document::Reader &reader, const char *attribute,
-                   bool resource, double &value) {
+                   bool full, double &value) {
   value = reader.number(attribute, -1);
   if (!reader.has(attribute) || !(value >= 0 && value <= 1)) {
     reader.refuse(attribute);
     return false;
   }
-  if (!resource)
+  if (!full)
     value = roundToDigits(value);
   value += 0.0; // -0.0 is written as 0.0
   return true;
@@ -76,21 +76,24 @@ bool checkGray(document::Reader &reader, const Components &color) {
   return true;
 }
 
-bool readRgb(document::Reader &reader, bool resource, Components &color) {
-  return readComponent(reader, "red", resource, color.value[0]) &&
-         readComponent(reader, "green", resource, color.value[1]) &&
-         readComponent(reader, "blue", resource, color.value[2]) &&
-         readComponent(reader, "alpha", resource, color.alpha);
+bool readRgb(document::Reader &reader, bool full, Components &color) {
+  return readComponent(reader, "red", full, color.value[0]) &&
+         readComponent(reader, "green", full, color.value[1]) &&
+         readComponent(reader, "blue", full, color.value[2]) &&
+         readComponent(reader, "alpha", full, color.alpha);
 }
 
-bool readWhite(document::Reader &reader, bool resource, Components &color) {
+bool readWhite(document::Reader &reader, bool full, Components &color) {
   color.gray = true;
-  return readComponent(reader, "white", resource, color.value[0]) &&
-         readComponent(reader, "alpha", resource, color.alpha);
+  return readComponent(reader, "white", full, color.value[0]) &&
+         readComponent(reader, "alpha", full, color.alpha);
 }
 
 // A color of a view that has its numbers.
-bool readValues(document::Reader &reader, bool matched, Components &color) {
+bool readValues(document::Reader &reader, const document::Head &head,
+                Components &color) {
+  const bool matched = head.colorMatched;
+  const bool full = !head.storyboard;
   const std::string space = reader.text("colorSpace", "");
   const std::string custom =
       space == "custom" ? reader.text("customColorSpace", "") : std::string();
@@ -98,7 +101,7 @@ bool readValues(document::Reader &reader, bool matched, Components &color) {
 
   if (!matched) {
     // A document from before Xcode 8. Only black is measured.
-    if (!calibrated || !readWhite(reader, false, color) ||
+    if (!calibrated || !readWhite(reader, full, color) ||
         color.value[0] != 0 || color.alpha != 1) {
       reader.refuseElement("of a document that is not colorMatched is only "
                            "supported in calibrated black");
@@ -109,9 +112,9 @@ bool readValues(document::Reader &reader, bool matched, Components &color) {
     return true;
   }
   if (custom == "sRGB")
-    return readRgb(reader, false, color);
+    return readRgb(reader, full, color);
   if (custom == "displayP3") {
-    if (!readRgb(reader, false, color))
+    if (!readRgb(reader, full, color))
       return false;
     const float p3[3] = {static_cast<float>(color.value[0]),
                          static_cast<float>(color.value[1]),
@@ -123,10 +126,10 @@ bool readValues(document::Reader &reader, bool matched, Components &color) {
     return true;
   }
   if (custom == "genericGamma22GrayColorSpace")
-    return readWhite(reader, false, color) &&
+    return readWhite(reader, full, color) &&
            checkGray(reader, color);
   if (calibrated) {
-    if (!readWhite(reader, false, color))
+    if (!readWhite(reader, full, color))
       return false;
     // Unlike for the other grays, only alpha 1 was seen to give the names
     // that a gray has.
@@ -305,7 +308,7 @@ Color makeColor(const document::Node &node, nib::Builder &builder) {
   } else if (result.kind == Color::SYSTEM) {
     ok = readSystemColor(pass, reader, components);
   } else {
-    ok = readValues(reader, pass.head.colorMatched, components);
+    ok = readValues(reader, pass.head, components);
   }
   if (!ok)
     return result;
