@@ -125,8 +125,11 @@ void fillImageView(document::Reader &reader, resources::Object &object,
     types->append(graph.text("NSString", type));
   object.setObject("NSDragTypes", types);
 
+  const CellLook *cell = compileCell(reader, object, "imageCell", builder);
+  if (!cell)
+    return;
   const ViewClass view = {0, 250, 250, true};
-  fillControlKeys(reader, object, "imageCell", view, builder);
+  fillControlKeys(reader, object, *cell, view, builder);
   object.setBoolean("NSEditable", true);
   object.setInteger("NSImageViewPlaceholderPrecedence", 0);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
@@ -135,7 +138,7 @@ void fillImageView(document::Reader &reader, resources::Object &object,
 void fillImageCell(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
   Flags flags, flags2;
-  setCellBits(readCellValues(reader), flags, flags2);
+  setCellBits(readCell(reader, builder).values, flags, flags2);
   readCellFlags(reader, flags, flags2);
   if (reader.flag("editable", false)) {
     flags.set(Editable);

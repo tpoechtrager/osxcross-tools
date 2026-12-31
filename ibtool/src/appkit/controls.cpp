@@ -87,24 +87,36 @@ void readCellFlags(document::Reader &cell, Flags &flags, Flags &flags2) {
   flags2.set(NoCellFocusRing, cell.choice("focusRingType", rings, 0) != 0);
 }
 
+CellLook &readCell(document::Reader &cell, nib::Builder &builder) {
+  CellLook *look = new CellLook;
+  builder.setNote(cell.getNode(), std::unique_ptr<nib::Note>(look));
+  look->values = readCellValues(cell);
+  return *look;
+}
+
+const CellLook *compileCell(document::Reader &reader,
+                            resources::Object &object, const char *element,
+                            nib::Builder &builder) {
+  const document::Node *node = reader.child(element, "cell");
+  if (!node) {
+    reader.refuseElement("without its cell is not supported");
+    return nullptr;
+  }
+  builder.setParent(*node, &object);
+  object.setObject("NSCell", builder.compile(*node));
+  // Without an id it was not filled, which is a problem already.
+  return static_cast<const CellLook *>(builder.findNote(*node));
+}
+
 void fillControlKeys(document::Reader &reader, resources::Object &object,
-                     const char *element, const ViewClass &view,
+                     const CellLook &cell, const ViewClass &view,
                      nib::Builder &builder) {
   fillViewKeys(reader, object, view, builder);
   // Of a control, it has no effect.
   const document::Choice rings[] = {{"none", 1}, {nullptr, 0}};
   reader.choice("focusRingType", rings, 0);
 
-  const document::Node *node = reader.child(element, "cell");
-  if (!node) {
-    reader.refuseElement("without its cell is not supported");
-    return;
-  }
-  builder.setParent(*node, &object);
-  object.setObject("NSCell", builder.compile(*node));
-
-  document::Reader cell(*node, builder.getPass().problems);
-  const CellValues values = readCellValues(cell);
+  const CellValues &values = cell.values;
   if (reader.has("tag"))
     object.setInteger("NSTag", reader.integer("tag", 0));
   // Apple's ibtool has it so even if the cell is disabled.

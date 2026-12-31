@@ -79,16 +79,16 @@ resources::Object *fillChoices(document::Reader &reader,
       if (!item)
         continue;
       document::Reader entry(*node, problems);
-      // What the cell does to such an item is not measured.
-      if (entry.child("menu", "submenu") || entry.child("connections", ""))
-        for (const document::Node *child : node->getChildren()) {
-          if (child->getName() != "connections")
-            continue;
-          for (const document::Node *connection : child->getChildren())
-            if (connection->getName() == "action")
-              entry.refuseElement("of a pop-up button cannot have an "
-                                  "action");
-        }
+      // What the cell does to such items is not measured.
+      if (entry.child("menu", "submenu")) {
+        entry.refuseElement("of a pop-up button cannot have a submenu");
+        continue;
+      }
+      if (const document::Node *connections =
+              entry.child("connections", ""))
+        for (const document::Node *connection : connections->getChildren())
+          if (connection->getName() == "action")
+            entry.refuseElement("of a pop-up button cannot have an action");
       item->setObject("NSAction",
                       graph.text("NSString", "_popUpItemAction:"));
       item->setObject("NSTarget", &cell);
@@ -102,7 +102,7 @@ resources::Object *fillChoices(document::Reader &reader,
       if (entry.has("state"))
         entry.expect("state", "on");
       item->setInteger("NSState", 1);
-      title = entry.text("title", "");
+      title = readItemTitle(entry);
     }
   }
   if (!chosen)
@@ -115,8 +115,12 @@ resources::Object *fillChoices(document::Reader &reader,
 
 void fillPopUpButton(document::Reader &reader, resources::Object &object,
                      nib::Builder &builder) {
+  const CellLook *cell =
+      compileCell(reader, object, "popUpButtonCell", builder);
+  if (!cell)
+    return;
   const ViewClass view = {0, 250, 750, true};
-  fillControlKeys(reader, object, "popUpButtonCell", view, builder);
+  fillControlKeys(reader, object, *cell, view, builder);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
 }
 
@@ -124,7 +128,7 @@ void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
                          nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   Flags flags(CellAlways), flags2, buttonFlags, buttonFlags2;
-  const CellValues values = readCellValues(reader);
+  const CellValues &values = readCell(reader, builder).values;
   if (values.singleLine)
     reader.refuse("usesSingleLineMode");
   setCellBits(values, flags, flags2);

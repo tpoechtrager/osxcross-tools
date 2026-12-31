@@ -36,7 +36,15 @@ struct CellValues {
   bool continuous, enabled, refusesFirstResponder, singleLine;
 };
 
-CellValues readCellValues(document::Reader &cell);
+// What a control needs to know of its cell.
+struct CellLook : nib::Note {
+  CellValues values;
+  int hugging = 750; // the vertical priority of the control
+  bool emptySubviews = false; // of a control that has a list without views
+};
+
+// Reads the common values of a cell and keeps them for its control.
+CellLook &readCell(document::Reader &cell, nib::Builder &builder);
 
 // Their bits in NSCellFlags and NSCellFlags2.
 void setCellBits(const CellValues &values, Flags &flags, Flags &flags2);
@@ -44,10 +52,15 @@ void setCellBits(const CellValues &values, Flags &flags, Flags &flags2);
 // The attributes of a cell that only go into its flags.
 void readCellFlags(document::Reader &cell, Flags &flags, Flags &flags2);
 
-// Compiles the cell of the control and sets the keys of a control. 'element'
-// is the element name of the cell.
+// Compiles the cell of a control, whose element name is 'element', and
+// returns what its control needs; null, with a problem, without it.
+const CellLook *compileCell(document::Reader &reader,
+                            resources::Object &object, const char *element,
+                            nib::Builder &builder);
+
+// The keys of a control and of its view.
 void fillControlKeys(document::Reader &reader, resources::Object &object,
-                     const char *element, const ViewClass &view,
+                     const CellLook &cell, const ViewClass &view,
                      nib::Builder &builder);
 
 } // namespace appkit

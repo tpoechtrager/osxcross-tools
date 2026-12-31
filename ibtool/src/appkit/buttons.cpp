@@ -153,20 +153,12 @@ resources::Object *makeBoxImage(const char *name, nib::Builder &builder) {
 
 void fillButton(document::Reader &reader, resources::Object &object,
                 nib::Builder &builder) {
-  // The vertical priority depends on the look of the cell.
-  int vertical = 750;
-  if (const document::Node *node = reader.child("buttonCell", "cell")) {
-    document::Reader cell(*node, builder.getPass().problems);
-    const BezelStyle &style = readBezelStyle(cell);
-    const bool border = cell.text("borderStyle", "") == "border";
-    vertical = border ? style.hugging : 250;
-    if (!vertical) {
-      cell.refuse("bezelStyle");
-      vertical = 750;
-    }
-  }
-  const ViewClass view = {0, 250, vertical, true};
-  fillControlKeys(reader, object, "buttonCell", view, builder);
+  const CellLook *cell =
+      compileCell(reader, object, "buttonCell", builder);
+  if (!cell)
+    return;
+  const ViewClass view = {0, 250, cell->hugging, true};
+  fillControlKeys(reader, object, *cell, view, builder);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
 }
 
@@ -175,7 +167,8 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
   resources::Graph &graph = builder.getGraph();
   const document::Node &node = reader.getNode();
   Flags flags(CellAlways), flags2, buttonFlags, buttonFlags2;
-  const CellValues values = readCellValues(reader);
+  CellLook &look = readCell(reader, builder);
+  const CellValues &values = look.values;
   if (values.singleLine)
     reader.refuse("usesSingleLineMode");
   setCellBits(values, flags, flags2);
@@ -193,7 +186,14 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
   buttonFlags.set(behavior);
   buttonFlags.set(CheckOrRadio, buttonType == 3 || buttonType == 4);
   const document::Choice borders[] = {{"border", 1}, {nullptr, 0}};
-  buttonFlags.set(HasBorder, reader.choice("borderStyle", borders, 0) != 0);
+  const bool border = reader.choice("borderStyle", borders, 0) != 0;
+  buttonFlags.set(HasBorder, border);
+  // The vertical priority of the button depends on its look.
+  look.hugging = border ? style.hugging : 250;
+  if (!look.hugging) {
+    reader.refuse("bezelStyle");
+    look.hugging = 750;
+  }
   const document::Choice insets[] = {{"0", 0}, {"2", 1}, {nullptr, 0}};
   buttonFlags.set(Inset2, reader.choice("inset", insets, 0) != 0);
   buttonFlags.set(static_cast<uint32_t>(

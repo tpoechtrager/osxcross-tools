@@ -72,15 +72,15 @@ bool hasCharacterPicker(document::Reader &reader, nib::Builder &builder) {
 
 void fillTextField(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
-  bool bezel = false;
-  if (const document::Node *node = reader.child("textFieldCell", "cell")) {
-    document::Reader cell(*node, builder.getPass().problems);
-    bezel = cell.text("borderStyle", "") == "bezel";
-  }
+  const CellLook *cell =
+      compileCell(reader, object, "textFieldCell", builder);
+  if (!cell)
+    return;
   const ViewClass view = {
       0, 250, 750,
-      bezel && builder.getPass().target.deployment >= EmptySubviews};
-  fillControlKeys(reader, object, "textFieldCell", view, builder);
+      cell->emptySubviews &&
+          builder.getPass().target.deployment >= EmptySubviews};
+  fillControlKeys(reader, object, *cell, view, builder);
   if (reader.has("preferredMaxLayoutWidth"))
     object.setNumber("NSPreferredMaxLayoutWidth",
                      reader.number("preferredMaxLayoutWidth", 0));
@@ -95,7 +95,8 @@ void fillTextFieldCell(document::Reader &reader, resources::Object &object,
                        nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   Flags flags(CellAlways), flags2;
-  const CellValues values = readCellValues(reader);
+  CellLook &look = readCell(reader, builder);
+  const CellValues &values = look.values;
   setCellBits(values, flags, flags2);
   readCellFlags(reader, flags, flags2);
 
@@ -110,7 +111,9 @@ void fillTextFieldCell(document::Reader &reader, resources::Object &object,
   flags.set(Scrollable, scrollable);
   const document::Choice borders[] = {
       {"bezel", Bezeled}, {"border", Bordered}, {nullptr, 0}};
-  flags.set(static_cast<uint32_t>(reader.choice("borderStyle", borders, 0)));
+  const int64_t border = reader.choice("borderStyle", borders, 0);
+  flags.set(static_cast<uint32_t>(border));
+  look.emptySubviews = border == Bezeled;
   flags2.set(SingleLine, values.singleLine);
   flags2.set(NoUndo, !reader.flag("allowsUndo", true));
   flags2.set(ActsOnEndEditing,

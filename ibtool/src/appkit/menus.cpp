@@ -84,6 +84,10 @@ int64_t readModifiers(document::Reader &reader, bool separator,
 
 } // unnamed namespace
 
+std::string readItemTitle(document::Reader &reader) {
+  return reader.string("title", "");
+}
+
 void fillMenu(document::Reader &reader, resources::Object &object,
               nib::Builder &builder) {
   const nib::Property properties[] = {
@@ -126,7 +130,7 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
       object.setObject("NSMenu", menu);
 
   const bool separator = reader.yes("isSeparatorItem");
-  const std::string title = reader.string("title", "");
+  const std::string title = readItemTitle(reader);
   if (separator && !title.empty())
     reader.refuseElement("that is a separator cannot have a title");
   if (separator)

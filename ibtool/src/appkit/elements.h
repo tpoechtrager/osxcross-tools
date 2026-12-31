@@ -17,6 +17,7 @@
 // The elements of macOS documents that become objects, and their functions.
 
 #include <cstddef>
+#include <string>
 
 #include "nib/builder.h"
 
@@ -83,6 +84,9 @@ void fillScroller(document::Reader &reader, resources::Object &object,
 // text-views.cpp
 void fillTextView(document::Reader &reader, resources::Object &object,
                   nib::Builder &builder);
+
+// menus.cpp: a pop-up button shows the title of its selected item.
+std::string readItemTitle(document::Reader &reader);
 
 // pop-up-buttons.cpp
 void fillPopUpButton(document::Reader &reader, resources::Object &object,

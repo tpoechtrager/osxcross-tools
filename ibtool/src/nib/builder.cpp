@@ -132,6 +132,11 @@ resources::Object *Builder::getSuperview(const document::Node &node) const {
   return at == superviews.end() ? nullptr : at->second;
 }
 
+const Note *Builder::findNote(const document::Node &node) const {
+  const auto at = notes.find(node.getIndex());
+  return at == notes.end() ? nullptr : at->second.get();
+}
+
 resources::Object *Builder::compile(const document::Node &node) {
   Entry *entry = getEntry(node);
   if (!entry && contains(node))

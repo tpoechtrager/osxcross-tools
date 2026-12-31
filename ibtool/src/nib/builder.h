@@ -17,6 +17,7 @@
 // One NIB in the making: which elements belong to it and their objects.
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,12 @@ struct Part {
 };
 
 struct Element;
+
+// What the function that fills an element has read and the one of the element
+// around it needs too, so that each value is read in one place.
+struct Note {
+  virtual ~Note() {}
+};
 
 // What an element can be and where it may stand.
 enum Role {
@@ -126,6 +133,11 @@ public:
     superviews[node.getIndex()] = view;
   }
   resources::Object *getSuperview(const document::Node &node) const;
+  void setNote(const document::Node &node, std::unique_ptr<Note> note) {
+    notes[node.getIndex()] = std::move(note);
+  }
+  // The note of an element that was filled, null for one without.
+  const Note *findNote(const document::Node &node) const;
   // The windows that are shown when the NIB is loaded.
   std::vector<resources::Object *> &getVisibleWindows() {
     return visibleWindows;
@@ -158,6 +170,7 @@ private:
   std::map<std::string, resources::Object *> named;
   std::map<size_t, resources::Object *> parents;
   std::map<size_t, resources::Object *> superviews;
+  std::map<size_t, std::unique_ptr<Note>> notes;
   std::vector<resources::Object *> visibleWindows;
   std::map<size_t, std::vector<resources::Object *>> constraints;
 };
