@@ -110,12 +110,12 @@ bool Syscalls::parentRuns(uint64_t num) {
 
 void Syscalls::callOfChild(int fd) {
   struct Reset {
-    ~Reset() { file = AddressSpace::NoChildFile; }
+    ~Reset() { space.useChildFile(AddressSpace::NoChildFile); }
 
-    int &file;
-  } reset = {space.childFile};
+    AddressSpace &space;
+  } reset = {space};
 
-  space.childFile = fd;
+  space.useChildFile(fd);
   dispatchCall();
 }
 

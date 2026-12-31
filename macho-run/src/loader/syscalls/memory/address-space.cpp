@@ -15,6 +15,7 @@
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include <sys/mman.h>
+#include <sys/shm.h>
 #include <unistd.h>
 #include <algorithm>
 
@@ -314,4 +315,69 @@ bool AddressSpace::remap(uint64_t target, uint64_t size, uint64_t src,
     vmPages.insert(p);
 
   return true;
+}
+
+// shmat: the segment at ADDR (SHM_RND rounds it down) or at a free address of
+// the area of mmap. Returns the address or -errno.
+int64_t AddressSpace::attachShm(int id, uint64_t addr, int flags,
+                                uint64_t bytes) {
+  Memory &m = machine.mem();
+  uint64_t page = machine.arch().page;
+  initMaps();
+  uint64_t size = roundup(bytes, page);
+  bool readOnly = flags & SHM_RDONLY;
+  AddrRanges *r = machine.arch().wide ? &highMap : &lowMap;
+  auto unused = [](uint64_t, uint64_t) {};
+
+  if (addr) {
+    if (flags & SHM_RND)
+      addr -= addr % page;
+
+    if (addr % page || addr + size < addr ||
+        (!r->contains(addr, addr + size) &&
+         !(r = &lowMap)->contains(addr, addr + size))) {
+      return -darwin::INVALID_ARGUMENT;
+    }
+
+    uint8_t b;
+
+    for (uint64_t p = addr; p < addr + size; p += page)
+      if (m.read(p, &b, 1))
+        return -darwin::INVALID_ARGUMENT;
+
+    r->take(addr, addr + size, page, unused);
+  } else if (!r->alloc(size, page, &addr)) {
+    return -darwin::NO_MEMORY;
+  }
+
+  if (!m.mapShm(addr, size, readOnly ? MEM_R : MEM_R | MEM_W, id, bytes,
+                readOnly)) {
+    r->release(addr, addr + size, page, unused);
+    return -darwin::NO_MEMORY;
+  }
+
+  shmMaps[addr] = size;
+  shmIds[addr] = id;
+  // mprotect refuses to make a read-only attachment writable
+  fileMaps[addr] = {addr + size, !readOnly};
+  return (int64_t)addr;
+}
+
+int64_t AddressSpace::detachShm(uint64_t addr) {
+  auto it = shmMaps.find(addr);
+
+  if (it == shmMaps.end())
+    return -darwin::INVALID_ARGUMENT;
+
+  unmapRange(it->first, it->first + it->second); // forgets the entry
+  return 0;
+}
+
+uint64_t AddressSpace::attachmentsOfShm(int id) const {
+  uint64_t n = 0;
+
+  for (auto &s : shmIds)
+    n += s.second == id;
+
+  return n;
 }

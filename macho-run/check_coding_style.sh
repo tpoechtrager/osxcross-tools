@@ -99,7 +99,6 @@ src/loader/syscalls/extras.cpp sysExtras
 src/loader/syscalls/files-at.cpp hostStat
 src/loader/syscalls/files.cpp sysFileops
 src/loader/syscalls/files.cpp sysStat
-src/loader/syscalls/ipc/system-v.cpp sysIpc
 src/loader/syscalls/kqueue.cpp attach
 src/loader/syscalls/kqueue.cpp kevent
 src/loader/syscalls/kqueue.cpp ready

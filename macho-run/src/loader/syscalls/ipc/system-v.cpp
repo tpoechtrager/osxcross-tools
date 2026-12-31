@@ -19,7 +19,8 @@
 #include "core/machine.h"
 #include "syscalls/blocking.h"
 #include "syscalls/memory/address-space.h"
-#include "syscalls/syscalls.h"
+#include "syscalls/ipc/system-v.h"
+#include "syscalls/memory/address-space.h"
 #include <cerrno>
 #include <cstring>
 #include <sys/ipc.h>
@@ -84,376 +85,302 @@ void setPerm(const uint64_t *s, ipc_perm &p) {
 }
 } // namespace
 
-void Syscalls::sysIpc(uint64_t op, uint64_t block) {
-  uint64_t a[8];
-
-  if (!machine.mem().read(block, a, sizeof a)) {
-    machine.setRet(-darwin::BAD_ADDRESS);
-    return;
-  }
-
-  Memory &m = machine.mem();
-  const int id = (int)a[0];
-  uint64_t st[IPC_MRUN_WORDS] = {0};
-
-  // A blocking call of the host: CALL(FLAGS) returns -errno of Darwin or the
-  // result, and leaves errno. A signal ends it with EINTR, also after a handler
-  // with SA_RESTART.
-  auto blocking = [&](int flags, int64_t &r, auto call) {
-    if (flags & IPC_NOWAIT) {
-      r = call(flags);
-    } else if (int64_t g = blockingCall(
-                   machine, false, r, [&] { return call(flags); },
-                   [&] { return call(flags | IPC_NOWAIT); })) {
-      r = g;
-    }
-  };
-
-  switch (op) {
-  case IPC_MRUN_SEMGET:
-    machine.setRet(result(semget((key_t)a[0], (int)a[1], (int)a[2])));
-    return;
-
-  case IPC_MRUN_SEMOP: { // semop(id, sops, nsops): struct sembuf is the same
-    if (a[2] == 0 || a[2] > 4096) {
-      machine.setRet(a[2] ? -darwin::ARGUMENT_LIST_TOO_LONG
-                          : -darwin::INVALID_ARGUMENT);
-      return;
-    }
-
-    std::vector<sembuf> ops(a[2]);
-
-    if (!m.read(a[1], ops.data(), ops.size() * sizeof(sembuf))) {
-      machine.setRet(-darwin::BAD_ADDRESS);
-      return;
-    }
-
-    // IPC_NOWAIT is a flag of each operation.
-    bool nowait = false;
-
-    for (auto &o : ops)
-      nowait |= (o.sem_flg & IPC_NOWAIT) != 0;
-
-    int64_t r;
-
-    blocking(nowait ? IPC_NOWAIT : 0, r, [&](int flags) {
-      std::vector<sembuf> v = ops;
-
-      for (auto &o : v)
-        o.sem_flg |= flags & IPC_NOWAIT;
-
-      return result(semop(id, v.data(), v.size()));
-    });
-    machine.setRet(r);
-    return;
-  }
-
-  case IPC_MRUN_SEMCTL: { // semctl(id, semnum, cmd, value, array or status)
-    const int num = (int)a[1], cmd = (int)a[2];
-    semun u;
-    u.val = 0;
-
-    if (cmd == IPC_RMID) {
-      machine.setRet(result(semctl(id, 0, IPC_RMID, u)));
-      return;
-    }
-
-    if (cmd == D_GETPID || cmd == D_GETVAL || cmd == D_GETNCNT ||
-        cmd == D_GETZCNT) {
-      int host = cmd == D_GETPID    ? GETPID
-                 : cmd == D_GETVAL  ? GETVAL
-                 : cmd == D_GETNCNT ? GETNCNT
-                                    : GETZCNT;
-      machine.setRet(result(semctl(id, num, host, u)));
-      return;
-    }
-
-    if (cmd == D_SETVAL) {
-      u.val = (int)a[3];
-      machine.setRet(result(semctl(id, num, SETVAL, u)));
-      return;
-    }
-
-    if (cmd != IPC_STAT && cmd != IPC_SET && cmd != D_GETALL &&
-        cmd != D_SETALL) {
-      machine.setRet(-darwin::INVALID_ARGUMENT);
-      return;
-    }
-
-    semid_ds ds;
-    u.buf = &ds;
-
-    if (cmd == IPC_SET) {
-      if (!m.read(a[3], st, sizeof st) || semctl(id, 0, IPC_STAT, u) < 0) {
-        machine.setRet(result(-1));
-        return;
-      }
-
-      setPerm(st, ds.sem_perm);
-      machine.setRet(result(semctl(id, 0, IPC_SET, u)));
-      return;
-    }
-
-    // IPC_STAT, and the number of semaphores for GETALL and SETALL.
-    if (semctl(id, 0, IPC_STAT, u) < 0) {
-      machine.setRet(result(-1));
-      return;
-    }
-
-    if (cmd == IPC_STAT) {
-      statPerm(ds.sem_perm, st);
-      st[IPC_MRUN_COUNT] = ds.sem_nsems;
-      st[IPC_MRUN_OTIME] = ds.sem_otime;
-      st[IPC_MRUN_CTIME] = ds.sem_ctime;
-      machine.setRet(m.store(a[3], st, sizeof st) ? 0 : -darwin::BAD_ADDRESS);
-      return;
-    }
-
-    std::vector<unsigned short> values(ds.sem_nsems);
-    u.array = values.data();
-
-    if (cmd == D_SETALL) {
-      if (!m.read(a[3], values.data(), values.size() * 2)) {
-        machine.setRet(-darwin::BAD_ADDRESS);
-        return;
-      }
-
-      machine.setRet(result(semctl(id, 0, SETALL, u)));
-      return;
-    }
-
-    int r = semctl(id, 0, GETALL, u);
-    machine.setRet(r < 0 ? result(r)
-                   : m.store(a[3], values.data(), values.size() * 2)
-                       ? 0
-                       : -darwin::BAD_ADDRESS);
-    return;
-  }
-
-  case IPC_MRUN_SHMGET:
-    machine.setRet(result(shmget((key_t)a[0], (size_t)a[1], (int)a[2])));
-    return;
-
-  case IPC_MRUN_SHMAT:
-    machine.setRet(shmAttach(id, a[1], (int)a[2]));
-    return;
-
-  case IPC_MRUN_SHMDT: {
-    auto it = space.shmMaps.find(a[0]);
-
-    if (it == space.shmMaps.end()) {
-      machine.setRet(-darwin::INVALID_ARGUMENT);
-      return;
-    }
-
-    space.unmapRange(it->first, it->first + it->second); // forgets the entry
-    machine.setRet(0);
-    return;
-  }
-
-  case IPC_MRUN_SHMCTL: { // shmctl(id, cmd, status)
-    const int cmd = (int)a[1];
-    shmid_ds ds;
-
-    if (cmd == IPC_RMID) {
-      machine.setRet(result(shmctl(id, IPC_RMID, nullptr)));
-      return;
-    }
-
-    if (cmd != IPC_STAT && cmd != IPC_SET) {
-      machine.setRet(-darwin::INVALID_ARGUMENT);
-      return;
-    }
-
-    if (shmctl(id, IPC_STAT, &ds) < 0) {
-      machine.setRet(result(-1));
-      return;
-    }
-
-    if (cmd == IPC_SET) {
-      if (!m.read(a[2], st, sizeof st)) {
-        machine.setRet(-darwin::BAD_ADDRESS);
-        return;
-      }
-
-      setPerm(st, ds.shm_perm);
-      machine.setRet(result(shmctl(id, IPC_SET, &ds)));
-      return;
-    }
-
-    statPerm(ds.shm_perm, st);
-    st[IPC_MRUN_COUNT] = ds.shm_segsz;
-    st[IPC_MRUN_LPID] = ds.shm_lpid;
-    st[IPC_MRUN_CPID] = ds.shm_cpid;
-    // The native runner attaches a segment twice (in this process and in the
-    // helper): count it once.
-    uint64_t own = 0;
-
-    for (auto &s : space.shmIds)
-      own += machine.options().native && s.second == id;
-
-    st[IPC_MRUN_NATTCH] =
-        ds.shm_nattch - std::min<uint64_t>(own, ds.shm_nattch);
-    st[IPC_MRUN_OTIME] = ds.shm_atime;
-    st[IPC_MRUN_RTIME] = ds.shm_dtime;
-    st[IPC_MRUN_CTIME] = ds.shm_ctime;
-    machine.setRet(m.store(a[2], st, sizeof st) ? 0 : -darwin::BAD_ADDRESS);
-    return;
-  }
-
-  case IPC_MRUN_MSGGET:
-    machine.setRet(result(msgget((key_t)a[0], (int)a[1])));
-    return;
-
-  // msgsnd(id, text, size, flags, type): a message of the host is its long and
-  // the text
-  case IPC_MRUN_MSGSND: {
-    const size_t n = a[2];
-
-    if (n > MaxMessage) {
-      machine.setRet(-darwin::INVALID_ARGUMENT);
-      return;
-    }
-
-    std::vector<long> msg(1 + (n + sizeof(long) - 1) / sizeof(long));
-    msg[0] = (long)(int64_t)a[4];
-
-    if (n && !m.read(a[1], msg.data() + 1, n)) {
-      machine.setRet(-darwin::BAD_ADDRESS);
-      return;
-    }
-
-    int64_t r;
-
-    blocking((int)a[3] & IPC_NOWAIT, r, [&](int flags) {
-      return result(msgsnd(id, msg.data(), n, flags));
-    });
-    machine.setRet(r);
-    return;
-  }
-
-  case IPC_MRUN_MSGRCV: { // msgrcv(id, text, size, flags, type, mtype out)
-    const size_t n = std::min<uint64_t>(a[2], MaxMessage);
-    const long type = (long)(int64_t)a[4];
-    std::vector<long> msg(1 + (n + sizeof(long) - 1) / sizeof(long));
-    int64_t r;
-
-    blocking((int)a[3] & (IPC_NOWAIT | MSG_NOERROR), r, [&](int flags) {
-      return result(msgrcv(id, msg.data(), n, type, flags));
-    });
-
-    if (r >= 0) {
-      int64_t mtype = msg[0];
-
-      if ((r && !m.store(a[1], msg.data() + 1, (size_t)r)) ||
-          !m.store(a[5], &mtype, 8)) {
-        r = -darwin::BAD_ADDRESS;
-      }
-    }
-
-    machine.setRet(r);
-    return;
-  }
-
-  case IPC_MRUN_MSGCTL: { // msgctl(id, cmd, status)
-    const int cmd = (int)a[1];
-    msqid_ds ds;
-
-    if (cmd == IPC_RMID) {
-      machine.setRet(result(msgctl(id, IPC_RMID, nullptr)));
-      return;
-    }
-
-    if (cmd != IPC_STAT && cmd != IPC_SET) {
-      machine.setRet(-darwin::INVALID_ARGUMENT);
-      return;
-    }
-
-    if (msgctl(id, IPC_STAT, &ds) < 0) {
-      machine.setRet(result(-1));
-      return;
-    }
-
-    if (cmd == IPC_SET) {
-      if (!m.read(a[2], st, sizeof st)) {
-        machine.setRet(-darwin::BAD_ADDRESS);
-        return;
-      }
-
-      setPerm(st, ds.msg_perm);
-      ds.msg_qbytes = st[IPC_MRUN_QBYTES];
-      machine.setRet(result(msgctl(id, IPC_SET, &ds)));
-      return;
-    }
-
-    statPerm(ds.msg_perm, st);
-#ifdef __linux__
-    st[IPC_MRUN_CBYTES] = ds.__msg_cbytes;
-#else
-    st[IPC_MRUN_CBYTES] = ds.msg_cbytes;
-#endif
-    st[IPC_MRUN_COUNT] = ds.msg_qnum;
-    st[IPC_MRUN_QBYTES] = ds.msg_qbytes;
-    st[IPC_MRUN_LPID] = ds.msg_lspid;
-    st[IPC_MRUN_CPID] = ds.msg_lrpid;
-    st[IPC_MRUN_OTIME] = ds.msg_stime;
-    st[IPC_MRUN_RTIME] = ds.msg_rtime;
-    st[IPC_MRUN_CTIME] = ds.msg_ctime;
-    machine.setRet(m.store(a[2], st, sizeof st) ? 0 : -darwin::BAD_ADDRESS);
-    return;
-  }
-
-  default:
-    machine.setRet(-darwin::INVALID_ARGUMENT);
+template <class Call>
+void SystemVIpc::blocking(int flags, int64_t &r, Call call) {
+  if (flags & IPC_NOWAIT) {
+    r = call(flags);
+  } else if (int64_t g = blockingCall(
+                 machine, false, r, [&] { return call(flags); },
+                 [&] { return call(flags | IPC_NOWAIT); })) {
+    r = g;
   }
 }
 
-// shmat: the segment at ADDR (SHM_RND rounds it down) or at a free address of
-// the area of mmap. Returns the address or -errno.
-int64_t Syscalls::shmAttach(int id, uint64_t addr, int flags) {
+int64_t SystemVIpc::semGet(const Args &a) {
+  return result(semget((key_t)a[0], (int)a[1], (int)a[2]));
+}
+
+int64_t SystemVIpc::semOp(const Args &a) {
   Memory &m = machine.mem();
-  uint64_t page = machine.arch().page;
+  const int id = (int)a[0];
+  if (a[2] == 0 || a[2] > 4096)
+    return a[2] ? -darwin::ARGUMENT_LIST_TOO_LONG : -darwin::INVALID_ARGUMENT;
+
+  std::vector<sembuf> ops(a[2]);
+
+  if (!m.read(a[1], ops.data(), ops.size() * sizeof(sembuf)))
+    return -darwin::BAD_ADDRESS;
+
+  // IPC_NOWAIT is a flag of each operation.
+  bool nowait = false;
+
+  for (auto &o : ops)
+    nowait |= (o.sem_flg & IPC_NOWAIT) != 0;
+
+  int64_t r;
+
+  blocking(nowait ? IPC_NOWAIT : 0, r, [&](int flags) {
+    std::vector<sembuf> v = ops;
+
+    for (auto &o : v)
+      o.sem_flg |= flags & IPC_NOWAIT;
+
+    return result(semop(id, v.data(), v.size()));
+  });
+  return r;
+}
+
+int64_t SystemVIpc::semControl(const Args &a) {
+  const int id = (int)a[0];
+  const int num = (int)a[1], cmd = (int)a[2];
+  semun u;
+  u.val = 0;
+
+  if (cmd == IPC_RMID)
+    return result(semctl(id, 0, IPC_RMID, u));
+
+  if (cmd == D_GETPID || cmd == D_GETVAL || cmd == D_GETNCNT ||
+      cmd == D_GETZCNT) {
+    int host = cmd == D_GETPID    ? GETPID
+               : cmd == D_GETVAL  ? GETVAL
+               : cmd == D_GETNCNT ? GETNCNT
+                                  : GETZCNT;
+    return result(semctl(id, num, host, u));
+  }
+
+  if (cmd == D_SETVAL) {
+    u.val = (int)a[3];
+    return result(semctl(id, num, SETVAL, u));
+  }
+
+  if (cmd != IPC_STAT && cmd != IPC_SET && cmd != D_GETALL && cmd != D_SETALL)
+    return -darwin::INVALID_ARGUMENT;
+
+  return semStatus(a);
+}
+
+int64_t SystemVIpc::semStatus(const Args &a) {
+  Memory &m = machine.mem();
+  const int id = (int)a[0];
+  const int cmd = (int)a[2];
+  uint64_t st[IPC_MRUN_WORDS] = {0};
+  semun u;
+  u.val = 0;
+  semid_ds ds;
+  u.buf = &ds;
+
+  if (cmd == IPC_SET) {
+    if (!m.read(a[3], st, sizeof st) || semctl(id, 0, IPC_STAT, u) < 0)
+      return result(-1);
+
+    setPerm(st, ds.sem_perm);
+    return result(semctl(id, 0, IPC_SET, u));
+  }
+
+  // IPC_STAT, and the number of semaphores for GETALL and SETALL.
+  if (semctl(id, 0, IPC_STAT, u) < 0)
+    return result(-1);
+
+  if (cmd == IPC_STAT) {
+    statPerm(ds.sem_perm, st);
+    st[IPC_MRUN_COUNT] = ds.sem_nsems;
+    st[IPC_MRUN_OTIME] = ds.sem_otime;
+    st[IPC_MRUN_CTIME] = ds.sem_ctime;
+    return m.store(a[3], st, sizeof st) ? 0 : -darwin::BAD_ADDRESS;
+  }
+
+  std::vector<unsigned short> values(ds.sem_nsems);
+  u.array = values.data();
+
+  if (cmd == D_SETALL) {
+    if (!m.read(a[3], values.data(), values.size() * 2))
+      return -darwin::BAD_ADDRESS;
+
+    return result(semctl(id, 0, SETALL, u));
+  }
+
+  int r = semctl(id, 0, GETALL, u);
+  return r < 0 ? result(r)
+         : m.store(a[3], values.data(), values.size() * 2)
+             ? 0
+             : -darwin::BAD_ADDRESS;
+}
+
+int64_t SystemVIpc::shmGet(const Args &a) {
+  return result(shmget((key_t)a[0], (size_t)a[1], (int)a[2]));
+}
+
+int64_t SystemVIpc::shmAttach(const Args &a) {
+  const int id = (int)a[0];
   shmid_ds ds;
 
   if (shmctl(id, IPC_STAT, &ds) < 0)
     return -ipcError(errno);
 
-  space.initMaps();
-  uint64_t size = roundup((uint64_t)ds.shm_segsz, page);
-  bool readOnly = flags & SHM_RDONLY;
-  AddrRanges *r = machine.arch().wide ? &space.highMap : &space.lowMap;
-  auto unused = [](uint64_t, uint64_t) {};
+  return space.attachShm(id, a[1], (int)a[2], ds.shm_segsz);
+}
 
-  if (addr) {
-    if (flags & SHM_RND)
-      addr -= addr % page;
+int64_t SystemVIpc::shmControl(const Args &a) {
+  Memory &m = machine.mem();
+  const int id = (int)a[0];
+  uint64_t st[IPC_MRUN_WORDS] = {0};
+  const int cmd = (int)a[1];
+  shmid_ds ds;
 
-    if (addr % page || addr + size < addr ||
-        (!r->contains(addr, addr + size) &&
-         !(r = &space.lowMap)->contains(addr, addr + size))) {
-      return -darwin::INVALID_ARGUMENT;
+  if (cmd == IPC_RMID)
+    return result(shmctl(id, IPC_RMID, nullptr));
+
+  if (cmd != IPC_STAT && cmd != IPC_SET)
+    return -darwin::INVALID_ARGUMENT;
+
+  if (shmctl(id, IPC_STAT, &ds) < 0)
+    return result(-1);
+
+  if (cmd == IPC_SET) {
+    if (!m.read(a[2], st, sizeof st))
+      return -darwin::BAD_ADDRESS;
+
+    setPerm(st, ds.shm_perm);
+    return result(shmctl(id, IPC_SET, &ds));
+  }
+
+  statPerm(ds.shm_perm, st);
+  st[IPC_MRUN_COUNT] = ds.shm_segsz;
+  st[IPC_MRUN_LPID] = ds.shm_lpid;
+  st[IPC_MRUN_CPID] = ds.shm_cpid;
+  // The native runner attaches a segment twice (in this process and in the
+  // helper): count it once.
+  const uint64_t own =
+      machine.options().native ? space.attachmentsOfShm(id) : 0;
+  st[IPC_MRUN_NATTCH] = ds.shm_nattch - std::min<uint64_t>(own, ds.shm_nattch);
+  st[IPC_MRUN_OTIME] = ds.shm_atime;
+  st[IPC_MRUN_RTIME] = ds.shm_dtime;
+  st[IPC_MRUN_CTIME] = ds.shm_ctime;
+  return m.store(a[2], st, sizeof st) ? 0 : -darwin::BAD_ADDRESS;
+}
+
+int64_t SystemVIpc::msgGet(const Args &a) {
+  return result(msgget((key_t)a[0], (int)a[1]));
+}
+
+// msgsnd(id, text, size, flags, type): a message of the host is its long and
+// the text
+int64_t SystemVIpc::msgSend(const Args &a) {
+  Memory &m = machine.mem();
+  const int id = (int)a[0];
+  const size_t n = a[2];
+
+  if (n > MaxMessage)
+    return -darwin::INVALID_ARGUMENT;
+
+  std::vector<long> msg(1 + (n + sizeof(long) - 1) / sizeof(long));
+  msg[0] = (long)(int64_t)a[4];
+
+  if (n && !m.read(a[1], msg.data() + 1, n))
+    return -darwin::BAD_ADDRESS;
+
+  int64_t r;
+
+  blocking((int)a[3] & IPC_NOWAIT, r,
+           [&](int flags) { return result(msgsnd(id, msg.data(), n, flags)); });
+  return r;
+}
+
+int64_t SystemVIpc::msgReceive(const Args &a) {
+  Memory &m = machine.mem();
+  const int id = (int)a[0];
+  const size_t n = std::min<uint64_t>(a[2], MaxMessage);
+  const long type = (long)(int64_t)a[4];
+  std::vector<long> msg(1 + (n + sizeof(long) - 1) / sizeof(long));
+  int64_t r;
+
+  blocking((int)a[3] & (IPC_NOWAIT | MSG_NOERROR), r, [&](int flags) {
+    return result(msgrcv(id, msg.data(), n, type, flags));
+  });
+
+  if (r >= 0) {
+    int64_t mtype = msg[0];
+
+    if ((r && !m.store(a[1], msg.data() + 1, (size_t)r)) ||
+        !m.store(a[5], &mtype, 8)) {
+      r = -darwin::BAD_ADDRESS;
     }
-
-    uint8_t b;
-
-    for (uint64_t p = addr; p < addr + size; p += page)
-      if (m.read(p, &b, 1))
-        return -darwin::INVALID_ARGUMENT;
-
-    r->take(addr, addr + size, page, unused);
-  } else if (!r->alloc(size, page, &addr)) {
-    return -darwin::NO_MEMORY;
   }
 
-  if (!m.mapShm(addr, size, readOnly ? MEM_R : MEM_R | MEM_W, id, ds.shm_segsz,
-                readOnly)) {
-    r->release(addr, addr + size, page, unused);
-    return -darwin::NO_MEMORY;
+  return r;
+}
+
+int64_t SystemVIpc::msgControl(const Args &a) {
+  Memory &m = machine.mem();
+  const int id = (int)a[0];
+  uint64_t st[IPC_MRUN_WORDS] = {0};
+  const int cmd = (int)a[1];
+  msqid_ds ds;
+
+  if (cmd == IPC_RMID)
+    return result(msgctl(id, IPC_RMID, nullptr));
+
+  if (cmd != IPC_STAT && cmd != IPC_SET)
+    return -darwin::INVALID_ARGUMENT;
+
+  if (msgctl(id, IPC_STAT, &ds) < 0)
+    return result(-1);
+
+  if (cmd == IPC_SET) {
+    if (!m.read(a[2], st, sizeof st))
+      return -darwin::BAD_ADDRESS;
+
+    setPerm(st, ds.msg_perm);
+    ds.msg_qbytes = st[IPC_MRUN_QBYTES];
+    return result(msgctl(id, IPC_SET, &ds));
   }
 
-  space.shmMaps[addr] = size;
-  space.shmIds[addr] = id;
-  // mprotect refuses to make a read-only attachment writable
-  space.fileMaps[addr] = {addr + size, !readOnly};
-  return (int64_t)addr;
+  statPerm(ds.msg_perm, st);
+#ifdef __linux__
+  st[IPC_MRUN_CBYTES] = ds.__msg_cbytes;
+#else
+  st[IPC_MRUN_CBYTES] = ds.msg_cbytes;
+#endif
+  st[IPC_MRUN_COUNT] = ds.msg_qnum;
+  st[IPC_MRUN_QBYTES] = ds.msg_qbytes;
+  st[IPC_MRUN_LPID] = ds.msg_lspid;
+  st[IPC_MRUN_CPID] = ds.msg_lrpid;
+  st[IPC_MRUN_OTIME] = ds.msg_stime;
+  st[IPC_MRUN_RTIME] = ds.msg_rtime;
+  st[IPC_MRUN_CTIME] = ds.msg_ctime;
+  return m.store(a[2], st, sizeof st) ? 0 : -darwin::BAD_ADDRESS;
+}
+
+int64_t SystemVIpc::serve(uint64_t op, uint64_t block) {
+  Args a;
+
+  if (!machine.mem().read(block, a, sizeof a))
+    return -darwin::BAD_ADDRESS;
+
+  switch (op) {
+  case IPC_MRUN_SEMGET:
+    return semGet(a);
+  case IPC_MRUN_SEMOP:
+    return semOp(a);
+  case IPC_MRUN_SEMCTL:
+    return semControl(a);
+  case IPC_MRUN_SHMGET:
+    return shmGet(a);
+  case IPC_MRUN_SHMAT: // shmat(id, addr, flags)
+    return shmAttach(a);
+  case IPC_MRUN_SHMDT: // shmdt(addr)
+    return space.detachShm(a[0]);
+  case IPC_MRUN_SHMCTL:
+    return shmControl(a);
+  case IPC_MRUN_MSGGET:
+    return msgGet(a);
+  case IPC_MRUN_MSGSND:
+    return msgSend(a);
+  case IPC_MRUN_MSGRCV:
+    return msgReceive(a);
+  case IPC_MRUN_MSGCTL:
+    return msgControl(a);
+  default:
+    return -darwin::INVALID_ARGUMENT;
+  }
 }

@@ -22,6 +22,7 @@
 #include <cstdint>
 #include "syscalls/files/descriptor-calls.h"
 #include "syscalls/files/descriptors.h"
+#include "syscalls/ipc/system-v.h"
 #include "syscalls/kqueue.h"
 #include "syscalls/memory/address-space.h"
 #include "syscalls/memory/memory-calls.h"
@@ -122,6 +123,7 @@ private:
   Descriptors descriptors; // which descriptors are the program's
   AddressSpace space{machine, descriptors};
   MemoryCalls memory{machine, space};
+  SystemVIpc systemV{machine, space};
   Kqueues kqueues{machine, *this};
   DescriptorCalls files{machine, *this, descriptors, kqueues};
 
@@ -156,8 +158,6 @@ private:
   // With --trace: writes where the program called abort().
   void traceAbort();
   void dispatchTraced();
-  int64_t shmAttach(int id, uint64_t addr, int flags);
-  void sysIpc(uint64_t op, uint64_t block);
   std::vector<std::string> pointerVector(uint64_t addr);
   std::vector<std::string> processEnv(uint64_t addr);
   int startProcess(bool exec, std::string path, std::vector<std::string> argv,

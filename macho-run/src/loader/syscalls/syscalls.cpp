@@ -294,7 +294,7 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     sysMachSession(arg0, arg1);
     return;
   case guest::Call::SYSV_IPC: // System V semaphores, memory and queues
-    sysIpc(arg0, arg1);
+    machine.setRet(systemV.serve(arg0, arg1));
     return;
   case guest::Call::WAIT: // wait4(pid, status, options, usage)
     sysWait(arg0, arg1, arg2);

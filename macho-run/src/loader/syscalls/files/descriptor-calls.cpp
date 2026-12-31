@@ -155,7 +155,7 @@ int DescriptorCalls::openFile(int dirfd, const char *path, int hf,
   } else if (changes) {
     // Private mappings of this file keep their contents, as on macOS
     // (beforeWriting, beforeCut).
-    if (!calls.space.privateMaps.empty() && fstatat(dirfd, path, &st, 0) == 0) {
+    if (calls.space.hasPrivateMaps() && fstatat(dirfd, path, &st, 0) == 0) {
       calls.space.beforeWriting(st);
 
       if (hf & O_TRUNC)

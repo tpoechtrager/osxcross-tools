@@ -582,7 +582,7 @@ void Syscalls::sysFileops(uint64_t r0) {
   case FileOp::FTRUNCATE: {
     struct stat st;
 
-    if (!space.privateMaps.empty() && fstat((int)fd, &st) == 0)
+    if (space.hasPrivateMaps() && fstat((int)fd, &st) == 0)
       space.beforeCut(st, (uint64_t)off);
 
     ok = ftruncate((int)fd, off) == 0;
@@ -618,7 +618,7 @@ void Syscalls::sysFileops(uint64_t r0) {
   case FileOp::TRUNCATE: {
     struct stat st;
 
-    if (!space.privateMaps.empty() && stat(m.path(buf).c_str(), &st) == 0)
+    if (space.hasPrivateMaps() && stat(m.path(buf).c_str(), &st) == 0)
       space.beforeCut(st, (uint64_t)off);
 
     ok = truncate(m.path(buf).c_str(), off) == 0;
