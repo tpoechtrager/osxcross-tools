@@ -16,6 +16,7 @@
 #include "appkit/elements.h"
 
 #include <cfloat>
+#include <cmath>
 #include <string>
 
 #include "appkit/colors.h"
@@ -40,6 +41,10 @@ const uint32_t HeaderTail = 0x800;
 // Larger numbers were not measured, but for the largest width, which some
 // documents set to that of a float.
 const double LargestWidth = 100000;
+const double NearlyLargestFloat = 3.402823e+38;
+
+// Below this macOS, Apple's ibtool writes the rounded width of a column.
+const target::Version WrittenWidths(15, 0);
 
 // Apple's ibtool writes the font of its own for a header cell, whatever the
 // document says.
@@ -116,16 +121,22 @@ resources::Object *makeSortDescriptor(document::Reader &column,
   return object;
 }
 
-// A whole number that Apple's ibtool keeps: it rounds a fraction below macOS
-// 26.0.
+// A width from 0 on. The largest width can also be that of a float, or what
+// some documents write for it.
 double readWidth(document::Reader &column, const char *attribute) {
   const double width = column.number(attribute, -1);
-  const bool largest = width == static_cast<double>(FLT_MAX) &&
-                       std::string(attribute) == "maxWidth";
-  if (!largest && (!(width >= 0 && width <= LargestWidth) ||
-                   width != static_cast<int>(width)))
+  const bool largest = std::string(attribute) == "maxWidth" &&
+                       width >= NearlyLargestFloat &&
+                       width <= static_cast<double>(FLT_MAX);
+  if (!largest && !(width >= 0 && width <= LargestWidth))
     column.refuse(attribute);
   return width;
+}
+
+// The whole number that Apple's ibtool lays a column out with: it rounds the
+// width as a float, halves upwards.
+double roundWidth(double width) {
+  return std::floor(static_cast<double>(static_cast<float>(width)) + 0.5);
 }
 
 } // unnamed namespace
@@ -140,12 +151,13 @@ ColumnNote readColumn(const document::Node &column, size_t position,
         "AutomaticTableColumnIdentifier." + std::to_string(position);
   // Apple's ibtool moves a width into its range, and it writes 0 without a
   // largest one.
-  note.width = readWidth(reader, "width");
+  note.written = readWidth(reader, "width");
   note.least = readWidth(reader, "minWidth");
   note.most = readWidth(reader, "maxWidth");
-  if (note.width < note.least)
+  note.width = roundWidth(note.written);
+  if (note.written < note.least || note.width < note.least)
     reader.refuse("minWidth");
-  if (note.width > note.most)
+  if (note.written > note.most || note.width > note.most)
     reader.refuse("maxWidth");
   if (const document::Node *mask =
           reader.child("tableColumnResizingMask", "resizingMask")) {
@@ -173,7 +185,9 @@ void fillTableColumn(document::Reader &reader, resources::Object &object,
   object.setObject("NSIdentifier", graph.text("NSString", note->identifier));
   if (note->width - note->narrower < note->least)
     reader.refuse("width");
-  object.setNumber("NSWidth", note->width - note->narrower);
+  const bool rounded = builder.getPass().target.deployment < WrittenWidths;
+  object.setNumber("NSWidth",
+                   (rounded ? note->width : note->written) - note->narrower);
   object.setNumber("NSMinWidth", note->least);
   object.setNumber("NSMaxWidth", note->most);
   if (resources::Object *header = makeHeaderCell(reader, builder))

@@ -52,9 +52,9 @@ const std::vector<Attribute> TableAttributes = {
     {"outlineView", "selectionHighlightStyle", "x", NoOther},
     {"outlineView", "viewBased", "x", NoOther},
     // Narrower columns always fit.
-    {"tableColumn", "width", "1.5", "59"},
-    {"tableColumn", "minWidth", "1.5", "30"},
-    {"tableColumn", "maxWidth", "1.5", "500"},
+    {"tableColumn", "width", "-1.5", "59"},
+    {"tableColumn", "minWidth", "-1.5", "30"},
+    {"tableColumn", "maxWidth", "-1.5", "500"},
     {"tableColumn", "identifier", nullptr, "other"},
     {"tableColumn", "headerToolTip", nullptr, "Other"},
     {"tableColumn", "editable", "x", Removed},

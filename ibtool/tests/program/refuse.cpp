@@ -416,9 +416,11 @@ TEST("tables that were not measured are refused") {
        "\"minWidth\""},
       {tables, {{"maxWidth=\"1000\"", "maxWidth=\"50\""}}, "\"maxWidth\""},
       {tables, {{" maxWidth=\"1000\"", ""}}, "\"maxWidth\""},
+      // Rounded, a width can leave its range.
       {tables,
-       {{"width=\"60\" minWidth", "width=\"60.5\" minWidth"}},
-       "\"width\""},
+       {{"width=\"60\" minWidth=\"40\"",
+         "width=\"60.4\" minWidth=\"60.4\""}},
+       "\"minWidth\""},
       // The highlight of a source list gives its style.
       {tables,
        {{"selectionHighlightStyle=\"regular\"",

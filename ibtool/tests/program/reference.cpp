@@ -35,6 +35,7 @@ void compare(const TestDocument &row) {
   if (std::string(row.path) == "windows/guides.xib" ||
       std::string(row.path) == "windows/tablestyles.xib" ||
       std::string(row.path) == "windows/tablewidths.xib" ||
+      std::string(row.path) == "windows/tablefractions.xib" ||
       std::string(row.path) == "windows/prototypestyles.xib" ||
       std::string(row.path) == "windows/outlines.xib")
     targets.erase(targets.begin());
