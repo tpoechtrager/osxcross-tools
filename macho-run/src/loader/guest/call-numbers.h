@@ -86,7 +86,7 @@ enum Call : uint64_t {
   DIRECT = 0x1020,
   TERMINAL_INFO = 0x1018,
   NET = 0x1019,
-  PROCESS = 0x1030, // ids, limits, rusage (syscalls/process.cpp)
+  PROCESS = 0x1030, // ids, limits, rusage (syscalls/process/)
   // dlopen and friends (macho/dlfcn.cpp, syscalls/dyld.cpp)
   DYLD = 0x1031,
   // mmap with its six arguments in a block (the sixth is on the stack on 32-bit

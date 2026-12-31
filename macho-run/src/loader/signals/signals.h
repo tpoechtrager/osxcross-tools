@@ -178,7 +178,7 @@ public:
 
   // The guest asked for SA_NOCLDWAIT (or SIG_IGN) for SIGCHLD. With --native
   // the host never gets that flag: the loader reaps its helper itself, so
-  // sysWait() emulates it for the children of the guest.
+  // wait4 emulates it for the children of the program.
   bool noChildWait() const { return chldFlags & 32; }
   // Whether the loader inherited an ignored SIGABRT. It has no handler of its
   // own for it, so nothing else needs a sigaction of SIGABRT: glibc 2.41 and

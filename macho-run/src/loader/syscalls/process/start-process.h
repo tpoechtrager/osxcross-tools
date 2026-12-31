@@ -68,12 +68,16 @@ struct SpawnAction {
   std::string path;
 };
 
-// One start of a program by posix_spawn or execve. A Mach-O file runs through
-// the loader again, anything else is started by the host as it is. An object is
-// used once: exec() or spawn().
+// One start of a program by posix_spawn or execve. A Mach-O file (Clang's own
+// executable for -cc1, or another tool of the toolchain) runs through this
+// loader again, with the environment of the program. Anything else, such as the
+// ELF linker of the host or a script with a #! line, is started by the host as
+// it is: the file actions, the environment, the working directory and the
+// descriptors are the program's. The child inherits the descriptors of the
+// program without FD_CLOEXEC.
 //
-// The caller holds the lock of the loader. A failure is a std::system_error
-// with the errno of the host.
+// An object is used once: exec() or spawn(). The caller holds the lock of the
+// loader. A failure is a std::system_error with the errno of the host.
 class ProcessStart {
 public:
   // 'actions' and 'attr' may be null.
@@ -104,7 +108,9 @@ private:
   std::string childDir; // the working directory that the actions set
   std::string file;     // 'path' as the child sees it
   bool loader = false;  // the child is another loader
-  int terminalFd = -1;  // the terminal settings handed over to it
+  // An execve of another macho-run in this process hands over the terminal
+  // settings; the destructor takes them back, as the execve has failed then.
+  int terminalFd = -1;
 
   // Pointers into 'argv', 'env' and the strings below, for the host.
   std::vector<char *> av, ev;

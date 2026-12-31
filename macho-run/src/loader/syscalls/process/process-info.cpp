@@ -184,25 +184,25 @@ int64_t ProcessCalls::processInfo(uint64_t op, uint64_t a, uint64_t b) {
   const int ia = (int32_t)a, ib = (int32_t)b;
 
   switch (op) {
-  case 0:
+  case 0: // getuid()
     return getuid();
 
-  case 1:
+  case 1: // geteuid()
     return geteuid();
 
-  case 2:
+  case 2: // getgid()
     return getgid();
 
-  case 3:
+  case 3: // getegid()
     return getegid();
 
   case 4: // getgroups(a, b)
     return getGroups(ia, b);
 
-  case 5:
+  case 5: // getpgid(pid)
     return hostResult(getpgid(ia));
 
-  case 6:
+  case 6: // setpgid(pid, pgrp)
     if (int r = setpgid(ia, ib))
       return hostResult(r);
 
@@ -211,10 +211,10 @@ int64_t ProcessCalls::processInfo(uint64_t op, uint64_t a, uint64_t b) {
 
     return 0;
 
-  case 7:
+  case 7: // getsid(pid)
     return hostResult(getsid(ia));
 
-  case 8: {
+  case 8: { // setsid()
     const pid_t sid = setsid();
 
     if (sid > 0)

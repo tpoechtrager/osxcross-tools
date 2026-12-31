@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The checks before execve and posix_spawn (exec-errors.h).
 #include "support/path.h"
 #include "syscalls/process/exec-errors.h"
 #include <algorithm>
@@ -22,8 +23,8 @@
 #include <unistd.h>
 #include <cstdint>
 
-// Whether the file of SIZE bytes that starts with the N bytes at HEAD is an ELF
-// file without its whole header or program headers, which Linux refuses.
+// Whether the file of 'size' bytes that starts with the 'n' bytes at 'head' is
+// an ELF file without its whole header or program headers, which Linux refuses.
 static bool truncatedElf(const char *head, size_t n, uint64_t size) {
   if (n < 4 || memcmp(head,
                       "\x7f"
@@ -51,7 +52,7 @@ static bool truncatedElf(const char *head, size_t n, uint64_t size) {
   return !table || offset > size || table > size - offset;
 }
 
-// The errno that execve of PATH fails with on Darwin or will most likely fail
+// The errno that execve of 'path' fails with on Darwin or will most likely fail
 // with here, or 0. In native mode with real threads the helper has ended before
 // the call of the host, and the program could not go on. A shell runs a file
 // itself after ENOEXEC.
@@ -128,11 +129,11 @@ int execError(const std::string &path) {
 }
 
 #ifdef __linux__
-// Whether Linux would fail execve of PATH with E2BIG. One string takes at most
-// 32 pages with its NUL. All strings together, the path included, and a pointer
-// for each take at most a quarter of the stack limit, at least 128 KiB and at
-// most 6 MiB. A #! script adds its interpreter and replaces argv[0] by its
-// path.
+// Whether Linux would fail execve of 'path' with E2BIG. One string takes at
+// most 32 pages with its NUL. All strings together, the path included, and a
+// pointer for each take at most a quarter of the stack limit, at least 128 KiB
+// and at most 6 MiB. A #! script adds its interpreter and replaces argv[0] by
+// its path.
 bool execTooBig(const std::string &path, const std::vector<char *> &av,
                 const std::vector<char *> &ev) {
   const size_t stringMax = 32 * (size_t)sysconf(_SC_PAGESIZE);

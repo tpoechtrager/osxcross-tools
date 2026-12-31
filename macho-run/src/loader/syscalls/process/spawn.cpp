@@ -222,7 +222,8 @@ int ProcessCalls::startFromPath(
   }
 }
 
-// posix_spawn: fixed-width guest request (macho-runtime/libc/process/process.c)
+// posix_spawn(pid, path, actions, attr, argv, envp) and posix_spawnp. The
+// runtime passes them as a block (macho-runtime/libc/process/process.c).
 int64_t ProcessCalls::spawn(uint64_t block) {
   try {
     const SpawnRequest r = readSpawnRequest(block);

@@ -28,7 +28,7 @@
 #include <system_error>
 #include <unistd.h>
 
-// Whether this process holds an fcntl lock on the file of FD.
+// Whether this process holds an fcntl lock on the file of 'fd'.
 static bool holdsRecordLock(int fd) {
   FILE *f = fopen(("/proc/self/fdinfo/" + std::to_string(fd)).c_str(), "re");
 

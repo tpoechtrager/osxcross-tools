@@ -47,7 +47,7 @@ extern int mrun_wait(int, int*, int, int64_t*);
 extern long mrun_process(long op, long a, long b);
 #define PTR(p) ((uint64_t)(uintptr_t)(p))
 
-/* The operations of mrun_process (loader: Syscalls::sysProcess). */
+/* The operations of mrun_process (loader: ProcessCalls::processInfo). */
 enum {
   P_GETUID,
   P_GETEUID,

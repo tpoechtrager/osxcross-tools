@@ -11,7 +11,8 @@ This page describes how a program starts other programs, how `fork` and `vfork` 
 
 ## Starting programs
 
-`posix_spawn` and `execve` end up in `startProcess` in [process.cpp](../../../src/loader/syscalls/process.cpp).  
+`posix_spawn` and `execve` end up in class `ProcessStart`  
+([start-process.cpp](../../../src/loader/syscalls/process/start-process.cpp)).  
 It looks at the file and decides who runs it:
 
 - **Mach-O programs:** run in a new `macho-run` process.
@@ -29,7 +30,8 @@ Some options only exist for this case and are not in the output of `--help`:
 - `--unicorn-noted`, `--cpu-warned` and `--ptrauth-noted` suppress messages that the user has already seen.
 - `--terminal-fd` passes the connection for the [terminal settings](#terminals).
 
-A new option that changes how a program runs usually has to be passed on in `startProcess` too.
+A new option that changes how a program runs usually has to be passed on too, in  
+[loader-arguments.cpp](../../../src/loader/syscalls/process/loader-arguments.cpp).
 
 ### Descriptors
 
@@ -114,15 +116,16 @@ The child gets a loader and a helper of its own, but the parent still manages th
 
 If the parent ends while its child still needs a new mapping, the child ends with exit status 119.
 
-The code is in two files named `vfork.cpp`, one in [cpu/native](../../../src/loader/cpu/native/vfork.cpp)  
-and one in [syscalls](../../../src/loader/syscalls/vfork.cpp).
+The code is in two files, [vfork.cpp](../../../src/loader/cpu/native/vfork.cpp) of the native backend  
+and [fork.cpp](../../../src/loader/syscalls/process/fork.cpp), which also has the part of `fork`.
 
 ## Changing the fork code
 
 - **New lock in the C library:** register it with `MRUN_FORK_LOCK`.
-- **New system call that changes mappings:** add it to `parentRuns` in `syscalls/vfork.cpp`.
+- **New system call that changes mappings:** add it to `parentRuns` in `syscalls/process/fork.cpp`.
 - **New state in the loader:** decide what the child keeps, and reset the rest after the fork.  
-  `Syscalls::sysFork` does this for the system calls and `Scheduler::forkChild` for the threads.
+  `ProcessCalls::forkProgram` does this for the system calls and `Scheduler::forkChild` for the threads.  
+  The comment of [fork.cpp](../../../src/loader/syscalls/process/fork.cpp) lists all of these steps.
 - **New thread in the loader:** it does not exist in the child.  
   The child must not depend on it or on a lock that it held.
 

@@ -40,15 +40,17 @@ public:
 
   void dispatch();
 
-  // The child of a vfork (syscalls/vfork.cpp, CpuHandler::callOfChild): run its
-  // call here; the state of its mappings.
+  // The child of a vfork (syscalls/process/fork.cpp, CpuHandler::callOfChild):
+  // run its call here; the state of its mappings.
   void callOfChild(int fd);
   std::vector<uint64_t> saveRanges() const;
   void loadRanges(const std::vector<uint64_t> &words);
 
   // Green threads: the current system call starts again on a worker
-  // (CallWorkers), because it would stop all threads. It must not have changed
-  // anything that the second attempt does not expect.
+  // (CallWorkers), because it would stop all threads. The call runs a second
+  // time from its start: before its first wait it must change nothing that the
+  // second run does not expect. Whoever splits or reorders a call keeps the
+  // wait in front of those changes.
   struct Deferred {};
   [[noreturn]] void defer() { throw Deferred(); }
   // Before a wait in the host: defers the call, unless willNotBlock says that

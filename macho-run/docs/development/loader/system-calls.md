@@ -47,7 +47,7 @@ Most calls that belong together share one number, and the first argument selects
 | `files/file-at.cpp`, `files/fcntl.cpp`, `files/file-system.cpp` | the calls with a directory descriptor, `fcntl`, `flock`, `fsync`, `statfs` |
 | `files.cpp`, `files-at.cpp`, `files-rename.cpp` | other calls on files and directories, `stat` |
 | `memory/` | mappings |
-| `process.cpp`, `vfork.cpp` | starting programs, `fork`, `waitpid` |
+| `process/` | starting programs, `fork`, `waitpid`, process ids and limits |
 | `../signals/signals.cpp`, `../signals/sigwait.cpp` | signals and timers |
 | `net.cpp`, `net-interfaces.cpp` | sockets |
 | `kqueue.cpp` | kqueue |
@@ -104,7 +104,7 @@ for example `FILE_OP`, `NET`, `SYS_INFO` or `EXTRAS`. You then only add an opera
 
 Depending on the call, there is more to do:
 
-- **It changes mappings:** add it to `parentRuns` in `vfork.cpp`, so that it also works in the child of `vfork`.
+- **It changes mappings:** add it to `parentRuns` in `process/fork.cpp`, so that it also works in the child of `vfork`.
 - **It opens a descriptor for the loader:** move it with [`loaderFd`](processes.md#descriptors).
 - **It has more than a few arguments or 64-bit ones:** pass a block of `int64_t`, as in the example.  
   It has the same layout in 32-bit and 64-bit programs.

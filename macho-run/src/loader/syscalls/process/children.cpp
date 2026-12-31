@@ -192,7 +192,7 @@ void Children::reportTimes() {
   childUserUs = childSystemUs = 0;
 }
 
-// The times that the reaped child PID has left.
+// The times that the reaped child 'pid' has left.
 void Children::takeChildTimes(int pid, uint64_t &user, uint64_t &system) {
   if (!machine.options().native)
     return;

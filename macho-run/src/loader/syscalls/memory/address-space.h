@@ -133,7 +133,7 @@ public:
   //
   // The child of a vfork uses the memory of its parent but has its own
   // Syscalls. Its calls that change the mappings run in the parent, which has
-  // the address ranges (vfork.cpp).
+  // the address ranges (process/fork.cpp).
 
   // no call of such a child is running
   static const int NoChildFile = -2;

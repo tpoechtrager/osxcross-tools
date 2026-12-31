@@ -50,9 +50,9 @@ static void hostSigset(uint32_t darwin, sigset_t *out) {
   }
 }
 
-// The signals of the child: the mask of the guest (a new loader takes it from
+// The signals of the child: the mask of the program (a new loader takes it from
 // the host, see Signals) and the signals to reset to the default action. The
-// loader ignores SIGPIPE, the guest may not: a host program must not inherit
+// loader ignores SIGPIPE, the program may not: a host program must not inherit
 // what only the loader ignores.
 static void childSignals(const SpawnAttr *attr, bool abortIgnored,
                          sigset_t *mask, sigset_t *def) {
@@ -191,7 +191,7 @@ void ProcessStart::buildPointers() {
   machEnv = "MACHO_RUN_MACH_SESSION=" + machSessionDir();
 
   // Its loader reads MACHO_RUN_OS_VERSION too. The first entry wins over one in
-  // the guest environment.
+  // the environment of the program.
   const std::string &osVersion = machine.options().osVersionText;
   versionEnv = "MACHO_RUN_OS_VERSION=" + osVersion;
 
