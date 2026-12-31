@@ -28,6 +28,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/controls-xib", false, false},
     {"windows/panels.xib",
      "windows/panels-xib", false, false},
+    {"windows/constraints.xib",
+     "windows/constraints-xib", false, false},
     {"windows/scroll.xib",
      "windows/scroll-xib", false, false},
     {"launch/safearea.storyboard",

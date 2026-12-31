@@ -18,6 +18,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -146,6 +147,18 @@ public:
   std::vector<resources::Object *> &getConstraints(const document::Node &view) {
     return constraints[view.getIndex()];
   }
+  // An element that stands for an object which the NIB does not have. A
+  // reference to it finds none.
+  void leaveOut(const document::Node &node) {
+    entries[node.getIndex()] = Entry{&node, nullptr, nullptr, true};
+  }
+  // The views that a constraint is about.
+  void setConstrained(const document::Node &view) {
+    constrained.insert(view.getIndex());
+  }
+  bool isConstrained(const document::Node &view) const {
+    return constrained.count(view.getIndex()) != 0;
+  }
   // Reports objects that were used and never filled and elements of the NIB
   // that never became objects, then writes the archive. False if there are
   // problems.
@@ -173,6 +186,7 @@ private:
   std::map<size_t, std::unique_ptr<Note>> notes;
   std::vector<resources::Object *> visibleWindows;
   std::map<size_t, std::vector<resources::Object *>> constraints;
+  std::set<size_t> constrained;
 };
 
 } // namespace nib

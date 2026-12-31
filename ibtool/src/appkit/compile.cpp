@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "appkit/connections.h"
+#include "appkit/constraints.h"
 #include "appkit/elements.h"
 #include "appkit/views.h"
 #include "appkit/object-data.h"
@@ -110,15 +111,23 @@ resources::Object *makeStandIn(nib::Builder &builder, const char *className) {
   return object;
 }
 
-// The objects of a XIB: all in the order of the document, without the File's
-// Owner.
-void collectXib(nib::Builder &builder, ObjectData &data) {
-  for (const document::Node *node : builder.getNodes()) {
-    if (node->getID() == "-2" && node->getName() == "customObject")
-      data.owner = builder.findObject(*node);
+// The objects of 'node' and below in the order of the document. The
+// constraints of a view come after everything inside of it, in their own
+// order.
+void addXibTree(const document::Node &node, const ViewConstraints &constraints,
+                nib::Builder &builder, ObjectData &data) {
+  if (node.getName() != "constraint" && builder.findObject(node)) {
+    if (node.getID() == "-2" && node.getName() == "customObject")
+      data.owner = builder.findObject(node);
     else
-      addObject(*node, builder, data);
+      addObject(node, builder, data);
   }
+  for (const document::Node *child : node.getChildren())
+    addXibTree(*child, constraints, builder, data);
+  const auto own = constraints.find(node.getIndex());
+  if (own != constraints.end())
+    for (const document::Node *constraint : own->second)
+      addObject(*constraint, builder, data);
 }
 
 // The objects of the application's scene: those of the scene, a stand-in for
@@ -193,7 +202,12 @@ bool compile(const document::Document &document, const target::Target &target,
                           problems,     frames};
   nib::Builder builder(pass, contents.part);
   for (const document::Node *root : contents.part.roots)
+    findConstrainedViews(*root, builder);
+  for (const document::Node *root : contents.part.roots)
     builder.compile(*root);
+  ViewConstraints constraints;
+  for (const document::Node *root : contents.part.roots)
+    makeConstraints(*root, builder, constraints);
 
   ObjectData data;
   data.visibleWindows = builder.getVisibleWindows();
@@ -201,7 +215,7 @@ bool compile(const document::Document &document, const target::Target &target,
   if (head.storyboard)
     collectScene(contents, builder, data);
   else
-    collectXib(builder, data);
+    addXibTree(document.getRoot(), constraints, builder, data);
   if (!problems.empty() || !data.owner)
     return false;
 

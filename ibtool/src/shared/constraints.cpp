@@ -21,10 +21,6 @@ namespace shared {
 
 namespace {
 
-const document::Choice Attributes[] = {
-    {"centerX", CENTER_X}, {"centerY", CENTER_Y}, {"width", WIDTH},
-    {"height", HEIGHT},    {nullptr, 0}};
-
 const document::Choice Relations[] = {
     {"lessThanOrEqual", -1}, {"greaterThanOrEqual", 1}, {nullptr, 0}};
 
@@ -59,11 +55,14 @@ bool readMultiplier(document::Reader &reader, double &multiplier) {
 
 } // unnamed namespace
 
-bool readConstraint(document::Reader &reader, Constraint &constraint) {
+bool readConstraint(document::Reader &reader,
+                    const document::Choice *attributes,
+                    Constraint &constraint) {
+  constraint.symbol = nullptr;
   constraint.firstAttribute = static_cast<Attribute>(
-      reader.choice("firstAttribute", Attributes, NONE));
+      reader.choice("firstAttribute", attributes, NONE));
   constraint.secondAttribute = static_cast<Attribute>(
-      reader.choice("secondAttribute", Attributes, NONE));
+      reader.choice("secondAttribute", attributes, NONE));
   constraint.relation = static_cast<int>(
       reader.choice("relation", Relations, 0));
   if (!readMultiplier(reader, constraint.multiplier))
@@ -90,7 +89,9 @@ void setConstraint(resources::Object &object, const Constraint &constraint,
     object.setInteger("NSSecondAttributeV2", constraint.secondAttribute);
     object.setInteger("NSSecondAttribute", constraint.secondAttribute);
   }
-  if (constraint.constant != 0) {
+  if (constraint.symbol) {
+    object.setObject("NSSymbolicConstant", constraint.symbol);
+  } else if (constraint.constant != 0) {
     object.setNumber("NSConstantV2", constraint.constant);
     object.setNumber("NSConstant", constraint.constant);
   }

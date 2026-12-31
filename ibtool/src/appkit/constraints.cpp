@@ -1,0 +1,424 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+// NSLayoutConstraint.
+//
+// The order of the constraints of a view in Apple's archive follows from the
+// document. It was fitted to the reference outputs and checked with XIBs of
+// random views and constraints on macOS 27.3 (Xcode 27.3). What that does not
+// cover is refused.
+//
+//   - The constraints of the view with itself come first.
+//   - Then one group for each subview that a constraint is about: its first
+//     item, or the second one if the first is the view.
+//   - The groups are ordered by the distance of the top left corner of the
+//     subview from that of the view, then by x, then by the id. A subview comes
+//     before what is inside of it.
+//   - In a group: items deeper in another subview, then the view, then
+//     siblings; in each of these by attribute, second attribute, priority and
+//     relation.
+//   - Constraints that are equal in everything are ordered by their ids.
+
+#include "appkit/constraints.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <tuple>
+
+#include "appkit/elements.h"
+#include "shared/constraints.h"
+
+namespace appkit {
+
+namespace {
+
+const document::Choice Attributes[] = {
+    {"leading", shared::LEADING},
+    {"trailing", shared::TRAILING},
+    {"top", shared::TOP},
+    {"bottom", shared::BOTTOM},
+    {"width", shared::WIDTH},
+    {"height", shared::HEIGHT},
+    {"centerX", shared::CENTER_X},
+    {"centerY", shared::CENTER_Y},
+    {"baseline", shared::BASELINE},
+    {"firstBaseline", shared::FIRST_BASELINE},
+    {nullptr, 0}};
+
+// The place of an item in the group of another one: the classes, each with its
+// own order of the first attribute.
+enum ItemClass { DEEPER, VIEW, SIBLING };
+
+typedef std::vector<shared::Attribute> Order;
+
+int getRank(ItemClass itemClass, shared::Attribute attribute) {
+  using namespace shared;
+  // An item deeper in another subview has no size here.
+  static const Order OfView = {CENTER_X, CENTER_Y, TRAILING, LEADING,
+                                     WIDTH,    BOTTOM,   TOP,
+                                     FIRST_BASELINE, BASELINE, HEIGHT};
+  static const Order OfOthers = {
+      CENTER_X,       TRAILING, LEADING, CENTER_Y, BOTTOM, TOP,
+      FIRST_BASELINE, BASELINE, WIDTH,   HEIGHT};
+  const Order &order = itemClass == VIEW ? OfView : OfOthers;
+  return static_cast<int>(
+      std::find(order.begin(), order.end(), attribute) - order.begin());
+}
+
+int getSecondRank(shared::Attribute attribute) {
+  using namespace shared;
+  static const Order Seconds = {
+      TRAILING,       LEADING,  BOTTOM,   TOP,   CENTER_Y,
+      FIRST_BASELINE, BASELINE, CENTER_X, WIDTH, HEIGHT};
+  if (attribute == NONE)
+    return -1;
+  return static_cast<int>(std::find(Seconds.begin(), Seconds.end(), attribute) -
+                          Seconds.begin());
+}
+
+bool isSize(shared::Attribute attribute) {
+  return attribute == shared::WIDTH || attribute == shared::HEIGHT;
+}
+
+// Two different attributes that were seen together.
+bool isPair(shared::Attribute first, shared::Attribute second) {
+  using namespace shared;
+  const auto is = [&](Attribute a, Attribute b) {
+    return (first == a && second == b) || (first == b && second == a);
+  };
+  return is(LEADING, TRAILING) || is(TOP, BOTTOM) ||
+         (first == BASELINE && second == FIRST_BASELINE);
+}
+
+// An edge of a view, the only ones with a measured symbolic constant.
+bool isEdgePair(shared::Attribute first, shared::Attribute second) {
+  using namespace shared;
+  return ((first == LEADING || first == TRAILING) &&
+          (second == LEADING || second == TRAILING) &&
+          !(first == TRAILING && second == LEADING)) ||
+         (first == TOP && (second == TOP || second == BOTTOM)) ||
+         (first == BOTTOM && second == BOTTOM);
+}
+
+// A constraint of the document.
+struct Entry {
+  const document::Node *node;
+  const document::Node *first, *second;
+  // The subview that the constraint belongs to, null for the view itself.
+  const document::Node *group;
+  shared::Constraint constraint;
+  bool placeholder, symbolic;
+  // In the group.
+  std::tuple<int, int, int, int, int> order;
+};
+
+// The views from 'view' down to 'item', without 'view'; false if 'item' is not
+// inside of 'view' through the subviews of views and custom views.
+bool getPath(const document::Node &view, const document::Node &item,
+             std::vector<const document::Node *> &path) {
+  path.clear();
+  for (const document::Node *at = &item; at != &view;) {
+    const document::Node *list = at->getParent();
+    if (!list || list->getName() != "subviews")
+      return false;
+    path.push_back(at);
+    at = list->getParent();
+    if (at->getName() != "view" && at->getName() != "customView")
+      return false;
+  }
+  std::reverse(path.begin(), path.end());
+  return true;
+}
+
+// Reads and checks one constraint of 'view'; false, with a problem, if it is
+// not supported.
+bool readEntry(const document::Node &node, const document::Node &view,
+               nib::Builder &builder, Entry &entry) {
+  document::Reader reader(node, builder.getPass().problems);
+  entry.node = &node;
+  shared::Constraint &constraint = entry.constraint;
+  entry.first =
+      reader.has("firstItem") ? reader.reference("firstItem") : &view;
+  entry.second = reader.reference("secondItem");
+  const bool read = shared::readConstraint(reader, Attributes, constraint);
+  entry.placeholder = reader.flag("placeholder", false);
+  entry.symbolic = reader.flag("symbolic", false);
+  if (!read || !entry.first ||
+      (entry.second == nullptr) !=
+          (constraint.secondAttribute == shared::NONE)) {
+    reader.refuseElement("is not of a supported kind");
+    return false;
+  }
+
+  const shared::Attribute attribute = constraint.firstAttribute;
+  const shared::Attribute other = constraint.secondAttribute;
+  ItemClass itemClass = VIEW;
+  const document::Node *item = nullptr; // the other one
+  std::vector<const document::Node *> path, otherPath;
+  entry.group = nullptr;
+  bool supported = true;
+
+  if (!entry.second) {
+    supported = isSize(attribute);
+    if (entry.first != &view)
+      entry.group = entry.first;
+  } else if (entry.first == &view && entry.second == &view) {
+    // The aspect ratio of the view.
+    supported = isSize(attribute) && isSize(other) && attribute != other;
+  } else {
+    supported = entry.first != entry.second &&
+                (attribute == other || isPair(attribute, other));
+    // With the view first, only positions.
+    supported = supported && !(entry.first == &view && isSize(attribute));
+    entry.group = entry.first == &view ? entry.second : entry.first;
+    item = entry.first == &view ? &view : entry.second;
+  }
+
+  if (supported && entry.group)
+    supported = getPath(view, *entry.group, path);
+  if (supported && item && item != &view) {
+    // Apple's tool moves a constraint to the innermost view that has both
+    // items; only one that is there already was measured.
+    supported = getPath(view, *item, otherPath) && otherPath[0] != path[0];
+    if (supported && path.size() == 1 && otherPath.size() == 1)
+      itemClass = SIBLING;
+    else if (supported && path.size() == 1 && !isSize(attribute))
+      itemClass = DEEPER;
+    else
+      supported = false;
+  }
+
+  // Views have a frame; the parts of a scroll view and of a text view are
+  // not measured.
+  for (const document::Node *end : {&view, entry.group, item})
+    if (end &&
+        (!builder.getPass().frames.find(*end) ||
+         end->getName() == "textView"))
+      supported = false;
+
+  if (entry.symbolic)
+    supported = supported && entry.second && constraint.multiplier == 1 &&
+                isEdgePair(attribute, other);
+  if (!isSize(attribute) && constraint.multiplier != 1)
+    supported = false;
+  if (!supported) {
+    reader.refuseElement("is not of a supported kind");
+    return false;
+  }
+
+  int rank;
+  if (!entry.group) // of the view itself: width, height
+    rank = attribute == shared::WIDTH ? 0 : 1;
+  else
+    rank = getRank(itemClass, attribute);
+  const int relation = constraint.relation == -1  ? 0
+                       : constraint.relation == 1 ? 1
+                                                  : 2;
+  entry.order = std::make_tuple(entry.group ? itemClass : 0, rank,
+                                getSecondRank(other), constraint.priority,
+                                relation);
+  return true;
+}
+
+// Whether nothing but the ids differs.
+bool isSame(const Entry &a, const Entry &b) {
+  return a.first == b.first && a.second == b.second &&
+         a.constraint.firstAttribute == b.constraint.firstAttribute &&
+         a.constraint.multiplier == b.constraint.multiplier &&
+         a.constraint.constant == b.constraint.constant &&
+         a.symbolic == b.symbolic && a.order == b.order;
+}
+
+// Ids that are numbers come first, by their value; the others by bytes.
+bool isBefore(const std::string &a, const std::string &b) {
+  int64_t first = 0, second = 0;
+  const bool number = document::parseInteger(a, first);
+  if (number != document::parseInteger(b, second))
+    return number;
+  return number ? first < second : a < b;
+}
+
+struct Corner {
+  double x, top, square; // of the top left, from that of the parent
+};
+
+Corner getCorner(const document::Node &view, const document::Node &parent,
+                 const nib::Frames &frames) {
+  const nib::Rect &rect = *frames.find(view);
+  const double top = frames.find(parent)->height - rect.y - rect.height;
+  return {rect.x, top, rect.x * rect.x + top * top};
+}
+
+bool isInside(const document::Node &view, const document::Node &parent,
+              const nib::Frames &frames) {
+  const nib::Rect &rect = *frames.find(view);
+  const nib::Rect &outer = *frames.find(parent);
+  return rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= outer.width &&
+         rect.y + rect.height <= outer.height;
+}
+
+// -1 or 1 for the order of two constraints of 'view', 0 if it is not known.
+int compare(const Entry &a, const Entry &b, const document::Node &view,
+            const nib::Frames &frames) {
+  if (a.group != b.group) {
+    if (!a.group || !b.group)
+      return a.group ? 1 : -1;
+    std::vector<const document::Node *> first, second;
+    getPath(view, *a.group, first);
+    getPath(view, *b.group, second);
+    if (std::find(second.begin(), second.end(), a.group) != second.end())
+      return -1;
+    if (std::find(first.begin(), first.end(), b.group) != first.end())
+      return 1;
+    // Deeper subviews of different views are not measured.
+    if (first.size() != 1 || second.size() != 1)
+      return 0;
+    const Corner one = getCorner(*a.group, view, frames);
+    const Corner two = getCorner(*b.group, view, frames);
+    if (one.square != two.square) {
+      // Nearly equal distances are not measured.
+      if (std::fabs(one.square - two.square) < 1e-6 * one.square)
+        return 0;
+      return one.square < two.square ? -1 : 1;
+    }
+    // Measured for subviews inside of the view only.
+    if ((one.x != two.x || one.top != two.top) &&
+        !(isInside(*a.group, view, frames) && isInside(*b.group, view, frames)))
+      return 0;
+    if (one.x != two.x)
+      return one.x < two.x ? -1 : 1;
+    return isBefore(a.group->getID(), b.group->getID()) ? -1 : 1;
+  }
+  if (a.order != b.order)
+    return a.order < b.order ? -1 : 1;
+  if (!isSame(a, b))
+    return 0;
+  return isBefore(a.node->getID(), b.node->getID()) ? -1 : 1;
+}
+
+// Whether 'view' may have these constraints: a view or custom view any that are
+// supported, a control only its own size.
+bool isOwner(const document::Node &view, const std::vector<Entry> &entries) {
+  const std::string &name = view.getName();
+  if (name == "view" || name == "customView")
+    return true;
+  if (name != "button" && name != "imageView" && name != "popUpButton" &&
+      name != "scrollView" && name != "textField")
+    return false;
+  for (const Entry &entry : entries)
+    if (entry.group)
+      return false;
+  return true;
+}
+
+void makeViewConstraints(const document::Node &view,
+                         const document::Node &list, nib::Builder &builder,
+                         ViewConstraints &constraints) {
+  document::Problems &problems = builder.getPass().problems;
+  document::Reader reader(list, problems);
+  std::vector<Entry> entries;
+  for (const document::Node *node : list.getChildren()) {
+    if (node->getName() != "constraint" ||
+        !document::Reader(*node, problems).requireID())
+      continue;
+    Entry entry = Entry();
+    if (!readEntry(*node, view, builder, entry))
+      continue;
+    // A placeholder has no object.
+    if (entry.placeholder)
+      builder.leaveOut(*node);
+    else
+      entries.push_back(entry);
+  }
+  resources::Object *owner = builder.findObject(view);
+  if (entries.empty() || !owner)
+    return;
+
+  if (!isOwner(view, entries)) {
+    problems.add(list, "The constraints of " + document::describe(view) +
+                           " are not supported.");
+    return;
+  }
+  const nib::Frames &frames = builder.getPass().frames;
+  for (size_t i = 0; i < entries.size(); ++i)
+    for (size_t j = 0; j < i; ++j)
+      if (!compare(entries[i], entries[j], view, frames)) {
+        problems.add(*entries[i].node,
+                     "The order of two constraints is not known.");
+        return;
+      }
+  std::sort(entries.begin(), entries.end(),
+            [&](const Entry &a, const Entry &b) {
+              return compare(a, b, view, frames) < 0;
+            });
+
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *array = graph.list("NSArray");
+  owner->setObject("NSViewConstraints", array);
+  for (Entry &entry : entries) {
+    entry.constraint.first = builder.getObject(*entry.first);
+    entry.constraint.second =
+        entry.second ? builder.getObject(*entry.second) : nullptr;
+    if (entry.symbolic)
+      entry.constraint.symbol = graph.text("NSString", "NSSpace");
+    resources::Object *object = builder.compile(*entry.node);
+    if (!object || !entry.constraint.first ||
+        (entry.second && !entry.constraint.second)) {
+      problems.add(*entry.node, "A constraint with this item is not "
+                                "supported.");
+      continue;
+    }
+    shared::setConstraint(*object, entry.constraint, true);
+    array->append(object);
+    builder.setParent(*entry.node, owner);
+    constraints[view.getIndex()].push_back(entry.node);
+  }
+}
+
+} // unnamed namespace
+
+void findConstrainedViews(const document::Node &node, nib::Builder &builder) {
+  if (node.getName() == "constraint" && node.getParent() &&
+      node.getParent()->getName() == "constraints") {
+    // Placeholders count too.
+    document::Reader reader(node, builder.getPass().problems);
+    const document::Node *view = node.getParent()->getParent();
+    const document::Node *first =
+        reader.has("firstItem") ? reader.reference("firstItem") : view;
+    const document::Node *second = reader.reference("secondItem");
+    if (first)
+      builder.setConstrained(*first);
+    if (second)
+      builder.setConstrained(*second);
+  }
+  for (const document::Node *child : node.getChildren())
+    findConstrainedViews(*child, builder);
+}
+
+void makeConstraints(const document::Node &node, nib::Builder &builder,
+                     ViewConstraints &constraints) {
+  for (const document::Node *child : node.getChildren()) {
+    if (child->getName() == "constraints" && builder.findObject(node)) {
+      // Constraints of a document without Auto Layout are not measured.
+      if (!builder.getPass().head.autolayout)
+        builder.getPass().problems.add(
+            *child, "Constraints without Auto Layout are not supported.");
+      else
+        makeViewConstraints(node, *child, builder, constraints);
+    }
+    makeConstraints(*child, builder, constraints);
+  }
+}
+
+} // namespace appkit

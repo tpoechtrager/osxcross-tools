@@ -24,6 +24,12 @@ namespace uikit {
 
 namespace {
 
+const document::Choice Attributes[] = {{"centerX", shared::CENTER_X},
+                                       {"centerY", shared::CENTER_Y},
+                                       {"width", shared::WIDTH},
+                                       {"height", shared::HEIGHT},
+                                       {nullptr, 0}};
+
 int getRank(shared::Attribute attribute) {
   switch (attribute) {
   case shared::CENTER_X:
@@ -103,7 +109,7 @@ bool readEntry(const document::Node &node, const document::Node &holder,
   entry.first = reader.has("firstItem") ? reader.reference("firstItem")
                                         : &holder;
   entry.second = reader.reference("secondItem");
-  const bool supported = shared::readConstraint(reader, constraint);
+  const bool supported = shared::readConstraint(reader, Attributes, constraint);
 
   if (!supported || !entry.first ||
       (entry.second == nullptr) !=

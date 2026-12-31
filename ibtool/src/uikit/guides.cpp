@@ -41,7 +41,7 @@ shared::Constraint makeEqual(resources::Object &first,
                             second,    second ? attribute : shared::NONE,
                             /*relation=*/0, /*multiplier=*/1,
                             /*constant=*/0,
-                            /*priority=*/1000};
+                            /*priority=*/1000, /*symbol=*/nullptr};
 }
 
 resources::Object *make(const shared::Constraint &constraint, bool archived,

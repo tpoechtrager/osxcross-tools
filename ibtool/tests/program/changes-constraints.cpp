@@ -21,7 +21,15 @@ const std::vector<Attribute> ConstraintAttributes = {
     {"constraint", "firstAttribute", "x", NoOther},
     {"constraint", "secondAttribute", "x", NoOther},
     {"constraint", "multiplier", "x", "0.625"},
+    // A placeholder keeps its constant of 11: nothing of it has an effect.
     {"constraint", "constant", "x", "11"},
     {"constraint", "priority", "1001", "999"},
     {"constraint", "relation", "x", Removed},
+    // Without it the constant is the number, which is 0.
+    {"constraint", "symbolic", "x", Removed},
+    {"constraint", "placeholder", "x", Removed},
+    {"customView", "translatesAutoresizingMaskIntoConstraints", "x",
+     Removed},
+    {"textField", "translatesAutoresizingMaskIntoConstraints", "x",
+     Removed},
 };

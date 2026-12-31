@@ -185,11 +185,16 @@ const Attribute *findAttribute(const std::string &element,
   return nullptr;
 }
 
-bool hasKey(const xml::Element &element, const char *key) {
+bool has(const xml::Element &element, const std::string &name,
+         const std::string &value) {
   for (const auto &attribute : element.attributes)
-    if (attribute.first == "key" && attribute.second == key)
-      return true;
+    if (attribute.first == name)
+      return attribute.second == value;
   return false;
+}
+
+bool hasKey(const xml::Element &element, const char *key) {
+  return has(element, "key", key);
 }
 
 // The elements that one of their parents makes special: the frame of the view
@@ -529,4 +534,58 @@ TEST("wrong values are refused and other ones change the output") {
       }
     });
   }
+}
+
+TEST("another item or attribute of a constraint changes the output") {
+  const struct {
+    const char *id, *attribute, *value;
+  } rows[] = {{"v-bl", "firstItem", "c"},
+              {"v-bt", "secondItem", "c"},
+              {"v-al", "firstAttribute", "trailing"},
+              {"v-al", "secondAttribute", "trailing"}};
+  xml::Element root = load("windows/constraints.xib");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  for (const auto &row : rows) {
+    ut::Context context(std::string(row.id) + " " + row.attribute);
+    int count = 0;
+    visit(root, [&](xml::Element &element, const std::string &) {
+      if (element.name != "constraint" || !has(element, "id", row.id))
+        return;
+      // v-al has to keep two attributes that go together.
+      const std::vector<std::pair<std::string, std::string>> before =
+          element.attributes;
+      for (auto &attribute : element.attributes)
+        if (attribute.first == row.attribute ||
+            (std::string(row.id) == "v-al" &&
+             (attribute.first == "firstAttribute" ||
+              attribute.first == "secondAttribute")))
+          attribute.second = row.value;
+      checkChanged(root, original);
+      element.attributes = before;
+      ++count;
+    });
+    CHECK_EQ(count, 1);
+  }
+}
+
+// Apple's tool writes nothing for a view that no constraint is about.
+TEST("a view without constraints needs no mask key") {
+  xml::Element root = load("windows/constraints.xib");
+  xml::Element view;
+  view.name = "customView";
+  view.attributes = {{"id", "e"}};
+  xml::Element rect;
+  rect.name = "rect";
+  rect.attributes = {{"key", "frame"}, {"x", "380"}, {"y", "0"},
+                     {"width", "10"}, {"height", "10"}};
+  view.children.push_back(rect);
+  xml::Element *list = findFirst(root, "subviews");
+  REQUIRE(list);
+  list->children.push_back(view);
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  findFirst(root, "subviews")->children.back().attributes.emplace_back(
+      "translatesAutoresizingMaskIntoConstraints", "NO");
+  CHECK(compileAll(root) == original);
 }

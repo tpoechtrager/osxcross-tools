@@ -176,9 +176,14 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
 
   // Set by the editor for a frame that does not fit the constraints.
   reader.yes("misplaced");
-  // These have no effect without constraints.
+  // Has no effect.
   reader.flag("fixedFrame", false);
-  reader.flag("translatesAutoresizingMaskIntoConstraints", true);
+  // Apple's ibtool writes it for a view that a constraint is about, also a
+  // placeholder, and for a view of its own, but not for a content view.
+  if (!reader.flag("translatesAutoresizingMaskIntoConstraints", true) &&
+      (builder.isConstrained(node) ||
+       node.getParent()->getName() == "objects"))
+    object.setBoolean("NSDoNotTranslateAutoresizingMask", true);
 
   // A scroller has a layer with and without "wantsLayer".
   if (reader.flag("wantsLayer", false) || node.getName() == "scroller")

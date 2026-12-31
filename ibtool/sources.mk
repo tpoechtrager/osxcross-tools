@@ -5,6 +5,7 @@ LIB_SRCS = \
   appkit/boxes.cpp \
   appkit/colors.cpp \
   appkit/compile.cpp \
+  appkit/constraints.cpp \
   appkit/connections.cpp \
   appkit/controls.cpp \
   appkit/elements.cpp \

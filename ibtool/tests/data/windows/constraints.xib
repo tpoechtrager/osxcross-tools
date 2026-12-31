@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="23504" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES" customObjectInstantitationMethod="direct">
+    <dependencies>
+        <deployment identifier="macosx"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="23504"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="Controller">
+            <connections>
+                <outlet property="gap" destination="v-bl" id="con-1"/>
+                <outlet property="view" destination="v" id="con-2"/>
+            </connections>
+        </customObject>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+        <customObject id="-3" userLabel="Application" customClass="NSObject"/>
+        <customView translatesAutoresizingMaskIntoConstraints="NO" id="v">
+            <rect key="frame" x="0" y="0" width="400" height="300"/>
+            <subviews>
+                <customView translatesAutoresizingMaskIntoConstraints="NO" id="a">
+                    <rect key="frame" x="20" y="240" width="100" height="40"/>
+                    <constraints>
+                        <constraint constant="100" firstAttribute="width" id="a-w"/>
+                        <constraint constant="40" firstAttribute="height" id="a-h"/>
+                        <constraint firstItem="a" secondItem="a" secondAttribute="height" multiplier="5:2" firstAttribute="width" id="a-r"/>
+                        <constraint constant="200" relation="lessThanOrEqual" priority="750" firstAttribute="width" id="a-max"/>
+                    </constraints>
+                </customView>
+                <customView translatesAutoresizingMaskIntoConstraints="NO" id="b">
+                    <rect key="frame" x="140" y="240" width="240" height="40"/>
+                    <constraints>
+                        <constraint constant="11" placeholder="YES" firstAttribute="height" id="b-p"/>
+                        <constraint constant="100" relation="greaterThanOrEqual" priority="750" firstAttribute="width" id="b-min"/>
+                    </constraints>
+                </customView>
+                <customView translatesAutoresizingMaskIntoConstraints="NO" id="c">
+                    <rect key="frame" x="20" y="20" width="360" height="200"/>
+                    <subviews>
+                        <customView translatesAutoresizingMaskIntoConstraints="NO" id="d">
+                            <rect key="frame" x="10" y="10" width="340" height="180"/>
+                        </customView>
+                    </subviews>
+                    <constraints>
+                        <constraint firstItem="d" secondItem="c" secondAttribute="centerY" firstAttribute="centerY" id="d-y"/>
+                    </constraints>
+                </customView>
+                <textField verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="f">
+                    <rect key="frame" x="18" y="0" width="104" height="16"/>
+                    <constraints>
+                        <constraint constant="100" firstAttribute="width" id="f-w"/>
+                    </constraints>
+                    <textFieldCell key="cell" lineBreakMode="clipping" title="One" id="fc">
+                        <font key="font" metaFont="system"/>
+                        <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
+                        <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
+                    </textFieldCell>
+                </textField>
+                <textField verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="g">
+                    <rect key="frame" x="138" y="0" width="104" height="16"/>
+                    <constraints>
+                        <constraint constant="100" firstAttribute="width" id="g-w"/>
+                    </constraints>
+                    <textFieldCell key="cell" lineBreakMode="clipping" title="Two" id="gc">
+                        <font key="font" metaFont="system"/>
+                        <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
+                        <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
+                    </textFieldCell>
+                </textField>
+            </subviews>
+            <constraints>
+                <constraint firstItem="a" secondItem="v" secondAttribute="leading" constant="20" firstAttribute="leading" id="v-al"/>
+                <constraint firstItem="a" secondItem="v" secondAttribute="top" constant="20" firstAttribute="top" id="v-at"/>
+                <constraint firstItem="b" secondItem="a" secondAttribute="trailing" constant="20" firstAttribute="leading" id="v-bl"/>
+                <constraint firstItem="b" secondItem="a" secondAttribute="top" firstAttribute="top" id="v-bt"/>
+                <constraint firstItem="b" secondItem="a" secondAttribute="height" firstAttribute="height" id="v-bh"/>
+                <constraint firstItem="b" secondItem="a" secondAttribute="centerY" firstAttribute="centerY" id="v-by"/>
+                <constraint secondItem="b" secondAttribute="trailing" constant="20" firstAttribute="trailing" id="v-bx"/>
+                <constraint firstItem="c" secondItem="v" secondAttribute="leading" symbolic="YES" firstAttribute="leading" id="v-cl"/>
+                <constraint secondItem="c" secondAttribute="trailing" symbolic="YES" firstAttribute="trailing" id="v-cr"/>
+                <constraint firstItem="c" secondItem="v" secondAttribute="width" multiplier="0.9" firstAttribute="width" id="v-cw"/>
+                <constraint firstItem="c" secondItem="a" secondAttribute="bottom" constant="20" firstAttribute="top" id="v-ct"/>
+                <constraint secondItem="c" secondAttribute="bottom" constant="20" firstAttribute="bottom" id="v-cb"/>
+                <constraint firstItem="b" secondItem="d" secondAttribute="trailing" constant="10" firstAttribute="trailing" id="v-dx"/>
+                <constraint firstItem="f" secondItem="v" secondAttribute="leading" constant="20" firstAttribute="leading" id="v-fl"/>
+                <constraint secondItem="f" secondAttribute="bottom" firstAttribute="bottom" id="v-fb"/>
+                <constraint firstItem="g" secondItem="f" secondAttribute="trailing" constant="20" firstAttribute="leading" id="v-gl"/>
+                <constraint firstItem="g" secondItem="f" secondAttribute="firstBaseline" firstAttribute="baseline" id="v-gb"/>
+            </constraints>
+        </customView>
+        <customView translatesAutoresizingMaskIntoConstraints="NO" id="w">
+            <rect key="frame" x="0" y="0" width="50" height="50"/>
+        </customView>
+    </objects>
+</document>

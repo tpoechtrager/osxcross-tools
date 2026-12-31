@@ -33,7 +33,9 @@ enum Attribute {
   WIDTH = 7,
   HEIGHT = 8,
   CENTER_X = 9,
-  CENTER_Y = 10
+  CENTER_Y = 10,
+  BASELINE = 11,
+  FIRST_BASELINE = 12
 };
 
 // An NSLayoutConstraint with the usual values left out. 'second' may be null.
@@ -46,11 +48,17 @@ struct Constraint {
   double multiplier;
   double constant;
   int priority;
+  // The name of a symbolic constant, which takes the place of 'constant';
+  // or null.
+  resources::Object *symbol;
 };
 
-// Reads everything but the items. False if the constraint is not supported; a
-// refused multiplier is a problem already, the rest is the caller's.
-bool readConstraint(document::Reader &reader, Constraint &constraint);
+// Reads everything but the items and the symbolic constant, with the names of
+// attributes that 'attributes' has. False if the constraint is not supported;
+// a refused multiplier is a problem already, the rest is the caller's.
+bool readConstraint(document::Reader &reader,
+                    const document::Choice *attributes,
+                    Constraint &constraint);
 
 void setConstraint(resources::Object &object, const Constraint &constraint,
                    bool archived);

@@ -35,6 +35,9 @@ const nib::Element Elements[] = {
      nib::SendsActions, "button/cell"},
     {"clipView", "NSClipView", nib::makePlain, fillClipView,
      nib::IsView | nib::HasSubviews, "scrollView/contentView"},
+    // appkit/constraints.cpp compiles those of a view.
+    {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr,
+     nib::Anywhere, nullptr},
     {"customObject", "NSCustomObject", createCustomObject, nullptr,
      nib::AsObject, nullptr},
     {"customView", "NSView", createCustomView, fillCustomView, Container,
