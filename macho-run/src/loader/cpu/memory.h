@@ -127,7 +127,7 @@ public:
   virtual uint8_t *hostPtr(uint64_t, size_t, bool) { return nullptr; }
 
   // As hostPtr, for a host call without the lock of the loader
-  // (Machine::unlocked): the memory stays mapped in this process until unpin,
+  // (unlocked): the memory stays mapped in this process until unpin,
   // also when another thread of the program unmaps it meanwhile. Null when the
   // caller has to copy.
   virtual uint8_t *pin(uint64_t, size_t, bool) { return nullptr; }

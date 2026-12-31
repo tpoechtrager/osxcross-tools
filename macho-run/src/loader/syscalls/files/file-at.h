@@ -31,7 +31,7 @@ class Machine;
 //
 // Every method returns what the program gets for FILE_OP: 0, or a POSITIVE
 // error number of Darwin. A wait that a signal ended gives what
-// Machine::blockingCall returned for it, without its sign. The value of a call
+// blockingCall returned for it, without its sign. The value of a call
 // goes into the member 'result', which run() stores at block + 40, the sixth
 // word of the block ('d').
 class FileAt {

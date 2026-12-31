@@ -15,6 +15,7 @@
 // flags}; a negative result is -errno of Darwin.
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
+#include "syscalls/blocking.h"
 #include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
@@ -115,7 +116,7 @@ void Syscalls::sysRenameFlags(uint64_t block) {
 
   int rc;
 #ifdef __APPLE__
-  rc = machine.unlocked([&] {
+  rc = unlocked(machine, [&] {
     return renameatx_np(dirfd, from.c_str(), dirfd2, to.c_str(),
                         (unsigned)flags);
   });
@@ -123,7 +124,7 @@ void Syscalls::sysRenameFlags(uint64_t block) {
   // RENAME_EXCHANGE, RENAME_NOREPLACE
   const unsigned hostFlags =
       (flags & Swap ? 2 : 0) | (flags & Exclusive ? 1 : 0);
-  rc = machine.unlocked([&] {
+  rc = unlocked(machine, [&] {
     return (int)syscall(SYS_renameat2, dirfd, from.c_str(), dirfd2, to.c_str(),
                         hostFlags);
   });
@@ -146,8 +147,9 @@ void Syscalls::sysRenameFlags(uint64_t block) {
     return;
   }
 
-  rc = machine.unlocked(
-      [&] { return renameat(dirfd, from.c_str(), dirfd2, to.c_str()); });
+  rc = unlocked(machine, [&] {
+    return renameat(dirfd, from.c_str(), dirfd2, to.c_str());
+  });
 #endif
   machine.setRet(rc ? -fileError(errno) : 0);
 }

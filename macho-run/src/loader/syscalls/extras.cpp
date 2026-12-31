@@ -17,6 +17,7 @@
 #include "../../macho-runtime/include/mrun-extras.h"
 #include "core/machine.h"
 #include "support/terminal-settings.h"
+#include "syscalls/blocking.h"
 #include <cstdlib>
 #include <cstring>
 #include "core/options.h"
@@ -472,13 +473,13 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     pid_t group = tcgetpgrp(fd);
 
     if (group >= 0 && group != getpgrp())
-      g = machine.blockingCall(true, res, [&] { return tcflow(fd, TCOON); });
+      g = blockingCall(machine, true, res, [&] { return tcflow(fd, TCOON); });
 
     if (!g && res >= 0 && (res = tcgetattr(fd, &t)) >= 0) {
       termiosToHost(d, t);
       terminal::willChange(fd);
-      g = machine.blockingCall(true, res,
-                               [&] { return tcsetattr(fd, (int)a[1], &t); });
+      g = blockingCall(machine, true, res,
+                       [&] { return tcsetattr(fd, (int)a[1], &t); });
     }
 
     r = g ? g : res < 0 ? -fileError(errno) : 0;
@@ -560,8 +561,9 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
 
     if (!guestTerminal(fd)) {
       r = -darwin::NOT_TERMINAL;
-    } else if (int64_t g = machine.blockingCall(
-                   true, res, [&] { return tcsetpgrp(fd, (pid_t)a[1]); })) {
+    } else if (int64_t g = blockingCall(machine, true, res, [&] {
+                 return tcsetpgrp(fd, (pid_t)a[1]);
+               })) {
       r = g;
     } else {
       r = res < 0 ? -fileError(errno) : 0;
@@ -628,7 +630,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
       }
     };
 
-    if (int64_t g = machine.blockingCall(true, res, control))
+    if (int64_t g = blockingCall(machine, true, res, control))
       r = g;
     else
       r = res < 0 ? -fileError(errno) : 0;

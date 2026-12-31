@@ -13,6 +13,7 @@
 
 // sigwait: takes a pending signal of a set without running its handler, see
 // syscalls/signals.h.
+#include "core/host-wait.h"
 #include "core/machine.h"
 #include "signals/signals.h"
 
@@ -55,7 +56,7 @@ void Signals::sysSigwait(Thread &t, uint32_t set) {
                      m.where());
     }
 
-    Machine::HostWait unlocked(m);
+    HostWait unlocked(m);
     std::unique_lock<std::mutex> l(tmu);
     double wait = 0.05;
 

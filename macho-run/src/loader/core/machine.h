@@ -92,178 +92,13 @@ public:
 
   const Options &options() const { return args; }
 
+  Signals &signals() { return sigs; }
+
+  Syscalls &syscalls() { return calls; }
+
+  CallWorkers &callWorkers() { return workers; }
+
   int exitStatus = -1; // set by exit/abort
-
-  // A host call that can block runs with the lock of the loader state released
-  // (real threads), or while other green threads run (CallWorkers). PROMPT: it
-  // may take long, but waits for no other process.
-  struct HostWait {
-    explicit HostWait(Machine &m, bool prompt = false) : m(m) {
-      if (CallWorkers::onWorker()) {
-        m.callWorkers.waitBegins();
-      } else {
-        if (!prompt)
-          m.cpu().watchProgram();
-
-        m.cpu().hostWait(true);
-      }
-    }
-
-    ~HostWait() {
-      if (CallWorkers::onWorker())
-        m.callWorkers.waitEnds();
-      else
-        m.cpu().hostWait(false);
-    }
-
-    Machine &m;
-  };
-
-  // A host call that can take long, or blocks and is not interrupted by signals
-  // of the guest. CALL must not use the state of the loader.
-  template <class F>
-  auto unlocked(F call, bool prompt = true) -> decltype(call()) {
-    HostWait w(*this, prompt);
-    return call();
-  }
-
-  // The N bytes of the program at ADDR for a host call that runs unlocked.
-  // WRITE: the call fills them.
-  class HostBuffer {
-  public:
-    HostBuffer(Memory &m, uint64_t addr, size_t n, bool write)
-        : m(m), addr(addr), n(n), p(m.pin(addr, n, write)) {
-      if (!p) {
-        copy = Bytes(n);
-        ok = write || m.read(addr, copy.mutableData(), n);
-      }
-    }
-
-    ~HostBuffer() {
-      if (p)
-        m.unpin(p, n);
-    }
-
-    HostBuffer(const HostBuffer &) = delete;
-
-    // False: EFAULT, the program has no such memory.
-    bool valid() const { return ok; }
-
-    uint8_t *data() { return p ? p : copy.mutableData(); }
-
-    // The call has written the first K bytes. False: EFAULT.
-    bool filled(size_t k) { return p || !k || m.store(addr, copy.data(), k); }
-
-  private:
-    Memory &m;
-    uint64_t addr;
-    size_t n;
-    uint8_t *p;
-    Bytes copy;
-    bool ok = true;
-  };
-
-  // A host call that can block and that a signal of the guest interrupts (see
-  // Signals::interruptCall). Returns 0 with R the result of CALL, or the result
-  // of the guest call when a signal ended the wait. With green threads, the
-  // system call starts again on a worker: nothing may have changed before this.
-  template <class R, class F>
-  int64_t blockingCall(bool restartable, R &r, F call) {
-    calls.beforeWait();
-
-    // A signal that waited for the thread to leave the C library ends the call
-    // before it can block.
-    if (int64_t g = sigs.interruptCall(restartable))
-      return g;
-
-    for (;;) {
-      int e;
-
-      {
-        HostWait unlocked(*this);
-        sigs.hostCallBegin();
-
-        if (sigs.descriptorClosed()) {
-          r = -1;
-          e = EBADF;
-        } else {
-          r = call();
-          e = errno;
-        }
-
-        sigs.hostCallEnd();
-      }
-
-      if (r < 0 && sigs.descriptorClosed())
-        e = EBADF;
-
-      errno = e;
-
-      if (!(r < 0 && e == EINTR))
-        return 0;
-
-      if (int64_t g = sigs.interruptCall(restartable))
-        return g;
-    }
-  }
-
-  // The same for a call that also exists without waiting (TRYCALL). Green
-  // threads try that first.
-  template <class R, class F, class T>
-  int64_t blockingCall(bool restartable, R &r, F call, T tryCall) {
-    if (calls.cooperative()) {
-      r = tryCall();
-
-      if (r >= 0 || (errno != EAGAIN && errno != EWOULDBLOCK &&
-                     errno != EACCES && errno != ENOMSG)) {
-        return 0;
-      }
-    }
-
-    return blockingCall(restartable, r, call);
-  }
-
-  // A blocking transfer of TOTAL bytes. A signal that another thread takes can
-  // cut the host call short; CALL(DONE) then transfers the rest. A signal for
-  // this thread ends the transfer with what it has, in N, as on Darwin.
-  template <class F>
-  int64_t blockingTransfer(ssize_t &n, size_t total, F call) {
-    n = 0;
-
-    for (;;) {
-      ssize_t k = 0;
-      const int64_t g = blockingCall(true, k, [&] { return call((size_t)n); });
-
-      if (g)
-        return n ? 0 : g;
-
-      if (k < 0) {
-        if (!n)
-          n = k;
-
-        return 0;
-      }
-
-      n += k;
-
-      if (!k || (size_t)n >= total || !sigs.callInterrupted())
-        return 0;
-    }
-  }
-
-  // A host call that does not wait. It keeps its result R when the thread has a
-  // signal to take; the handler runs before the guest call returns, or without
-  // TAKESIGNAL later, outside the C library.
-  template <class R, class F>
-  void promptCall(R &r, F call, bool takeSignal = true) {
-    r = unlocked(call);
-    int e = errno;
-
-    if (takeSignal)
-      sigs.interruptCall(true);
-
-    errno = e;
-  }
 
   // The trace log (--trace), or null: stderr or the file of --trace=FILE. The
   // loader opens the file itself; the guest never sees its descriptor.
@@ -285,7 +120,7 @@ private:
   const ArchInfo *ai = nullptr;
   std::unique_ptr<Cpu> backend;
   Scheduler sched;
-  CallWorkers callWorkers{*this};
+  CallWorkers workers{*this};
   Syscalls calls;
   // after backend: its thread uses the CPU until it ends
   Signals sigs;

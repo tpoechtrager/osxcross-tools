@@ -17,6 +17,7 @@
 // call that would block is tried without waiting first and then waits on
 // another thread of the loader.
 #include "core/machine.h"
+#include "syscalls/blocking.h"
 #include <cerrno>
 #include <cstring>
 #include <sys/ipc.h>
@@ -99,8 +100,8 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
   auto blocking = [&](int flags, int64_t &r, auto call) {
     if (flags & IPC_NOWAIT) {
       r = call(flags);
-    } else if (int64_t g = machine.blockingCall(
-                   false, r, [&] { return call(flags); },
+    } else if (int64_t g = blockingCall(
+                   machine, false, r, [&] { return call(flags); },
                    [&] { return call(flags | IPC_NOWAIT); })) {
       r = g;
     }

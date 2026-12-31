@@ -15,6 +15,7 @@
 #define OSXCROSS_MACHO_RUN_SYSCALLS_IOV_H
 
 #include "../core/machine.h"
+#include "core/host-wait.h"
 
 #include <climits>
 #include <memory>
@@ -77,7 +78,7 @@ public:
     if (!len)
       return true;
 
-    buffers.emplace_back(new Machine::HostBuffer(m, base, (size_t)len, write));
+    buffers.emplace_back(new HostBuffer(m, base, (size_t)len, write));
 
     if (!buffers.back()->valid()) {
       fault = true;
@@ -127,7 +128,7 @@ public:
   bool fault = false;
 
 private:
-  std::vector<std::unique_ptr<Machine::HostBuffer>> buffers;
+  std::vector<std::unique_ptr<HostBuffer>> buffers;
   std::vector<iovec> vectors;
   uint64_t size = 0;
 };

@@ -17,7 +17,7 @@
 // System calls of green threads that wait in the host. The program runs on one
 // thread of the loader. A call that would block it is made by a worker, another
 // thread of the loader, as with real threads: only one of them runs at a time,
-// except while the worker waits in the host (Machine::HostWait). The program's
+// except while the worker waits in the host (HostWait). The program's
 // other threads run meanwhile.
 
 #include <memory>

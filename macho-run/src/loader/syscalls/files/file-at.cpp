@@ -21,6 +21,7 @@
 #include "guest/darwin-flags.h"
 #include "support/own-descriptors.h"
 #include "support/path.h"
+#include "syscalls/blocking.h"
 #include "syscalls/files/descriptor-calls.h"
 #include "syscalls/files/descriptors.h"
 #include "syscalls/files/fcntl.h"
@@ -245,9 +246,9 @@ int64_t FileAt::renameAt(int64_t fd, uint64_t fromPath, int64_t toFd,
   // The strings are copied because the call runs without the lock.
   std::string from = m.path(fromPath), to = m.path(toPath);
 
-  return check(machine.unlocked([&] {
-    return renameat(dirfd, from.c_str(), dirfd2, to.c_str());
-  }) == 0);
+  return check(unlocked(machine, [&] {
+                 return renameat(dirfd, from.c_str(), dirfd2, to.c_str());
+               }) == 0);
 }
 
 int64_t FileAt::symlinkAt(uint64_t target, int64_t fd, uint64_t linkPath) {

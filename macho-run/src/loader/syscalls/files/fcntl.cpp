@@ -18,6 +18,7 @@
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "guest/darwin-flags.h"
+#include "syscalls/blocking.h"
 #include "syscalls/files/descriptors.h"
 #include "syscalls/files/file-at.h"
 #include "syscalls/files/host-stat.h"
@@ -255,8 +256,8 @@ int64_t FcntlCall::recordLock() {
 
   if (command == DARWIN_F_GETLK || command == DARWIN_F_SETLK) {
     rc = fcntl(fd, hc, &fl);
-  } else if (int64_t g = machine.blockingCall(
-                 true, rc, [&] { return fcntl(fd, hc, &fl); },
+  } else if (int64_t g = blockingCall(
+                 machine, true, rc, [&] { return fcntl(fd, hc, &fl); },
                  [&] { return fcntl(fd, tryIt, &fl); })) {
     return -g;
   }
@@ -284,7 +285,7 @@ int64_t FcntlCall::recordLock() {
 int64_t FcntlCall::getPath() {
   Memory &m = machine.mem();
   std::string path;
-  int e = machine.unlocked([&] { return hostDescriptorPath(fd, path); });
+  int e = unlocked(machine, [&] { return hostDescriptorPath(fd, path); });
 
   if (e)
     return fail(e);
@@ -315,7 +316,7 @@ int64_t FcntlCall::fullSync() {
 #ifdef __APPLE__
   if (fcntl(fd, F_FULLFSYNC) < 0) {
 #else
-  if (machine.unlocked([&] { return fsync(fd); }) < 0) {
+  if (unlocked(machine, [&] { return fsync(fd); }) < 0) {
     struct stat st;
 
     if (errno == EINVAL && fstat(fd, &st) == 0)
@@ -385,7 +386,7 @@ int64_t FcntlCall::preallocate(uint64_t store) {
     if (s.length > INT64_MAX - end)
       return fail(EFBIG);
 
-    if (machine.unlocked([&] {
+    if (unlocked(machine, [&] {
           return fallocate(fd, FALLOC_FL_KEEP_SIZE, end, s.length);
         }) < 0) {
       return fail(errno == EOPNOTSUPP ? ENOTSUP : errno);
@@ -430,8 +431,8 @@ int64_t FileAt::lockFile(int64_t fd, int64_t operation) {
 
   if (op & (LOCK_NB | LOCK_UN)) {
     rc = flock(descriptor, op);
-  } else if (int64_t g = machine.blockingCall(
-                 true, rc, [&] { return flock(descriptor, op); },
+  } else if (int64_t g = blockingCall(
+                 machine, true, rc, [&] { return flock(descriptor, op); },
                  [&] { return flock(descriptor, op | LOCK_NB); })) {
     return -g;
   }
@@ -449,13 +450,13 @@ int64_t FileAt::syncFile(int64_t fd, int64_t kind) {
   bool ok = true;
 
 #ifdef __APPLE__
-  ok = machine.unlocked([&] {
-    return kind == 2 ? fcntl(descriptor, F_FULLFSYNC) : fsync(descriptor);
-  }) == 0;
+  ok = unlocked(machine, [&] {
+         return kind == 2 ? fcntl(descriptor, F_FULLFSYNC) : fsync(descriptor);
+       }) == 0;
 #else
-  ok = machine.unlocked([&] {
-    return kind == 1 ? fdatasync(descriptor) : fsync(descriptor);
-  }) == 0;
+  ok = unlocked(machine, [&] {
+         return kind == 1 ? fdatasync(descriptor) : fsync(descriptor);
+       }) == 0;
 
   // Linux refuses devices such as /dev/null, Darwin has nothing to do for
   // them.

@@ -11,12 +11,14 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "core/host-wait.h"
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "guest/darwin-flags.h"
 #include "iov.h"
 #include "support/own-descriptors.h"
 #include "support/path.h"
+#include "syscalls/blocking.h"
 #include "syscalls/files/file-at.h"
 #include "syscalls/files/host-stat.h"
 #include "system-version.h"
@@ -507,9 +509,9 @@ void Syscalls::sysFileops(uint64_t r0) {
       return;
     }
 
-    Machine::HostBuffer data(m, buf, count, true);
-    ssize_t n = machine.unlocked(
-        [&] { return pread((int)fd, data.data(), count, off); });
+    HostBuffer data(m, buf, count, true);
+    ssize_t n = unlocked(
+        machine, [&] { return pread((int)fd, data.data(), count, off); });
 
     if (n < 0) {
       ok = false;
@@ -526,7 +528,7 @@ void Syscalls::sysFileops(uint64_t r0) {
   }
 
   case FileOp::PWRITE: {
-    Machine::HostBuffer data(m, buf, count, false);
+    HostBuffer data(m, buf, count, false);
 
     if (!data.valid()) {
       errno = EFAULT;
@@ -536,7 +538,7 @@ void Syscalls::sysFileops(uint64_t r0) {
 
     iovec one = {data.data(), (size_t)count};
     ssize_t n =
-        machine.unlocked([&] { return writeAt((int)fd, &one, 1, off); });
+        unlocked(machine, [&] { return writeAt((int)fd, &one, 1, off); });
 
     if (n < 0)
       ok = false;
@@ -559,7 +561,7 @@ void Syscalls::sysFileops(uint64_t r0) {
       break;
     }
 
-    ssize_t n = machine.unlocked([&] {
+    ssize_t n = unlocked(machine, [&] {
       return reading ? preadv((int)fd, iov.data(), iov.count(), off)
                      : writeAt((int)fd, iov.data(), iov.count(), off);
     });
@@ -599,8 +601,8 @@ void Syscalls::sysFileops(uint64_t r0) {
   case FileOp::RENAME: {
     std::string from = m.path(buf), to = m.path(count);
 
-    ok =
-        machine.unlocked([&] { return rename(from.c_str(), to.c_str()); }) == 0;
+    ok = unlocked(machine, [&] { return rename(from.c_str(), to.c_str()); }) ==
+         0;
     break;
   }
 

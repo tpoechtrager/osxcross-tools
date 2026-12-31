@@ -25,6 +25,7 @@
 // (macho-runtime/include/mrunnet.h).
 // IPV6_RECVPKTINFO and IPV6_PKTINFO with struct in6_pktinfo on a macOS host.
 #define __APPLE_USE_RFC_3542
+#include "core/host-wait.h"
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "iov.h"
@@ -32,6 +33,7 @@
 #include "support/own-descriptors.h"
 #include "support/own-files-thread.h"
 #include "support/path.h"
+#include "syscalls/blocking.h"
 #include "syscalls/socket-errors.h"
 #include <arpa/inet.h>
 #include <cerrno>
@@ -1099,7 +1101,7 @@ int64_t NetCall::doAccept() {
 
   Signals::FdWait closable(calls.signals(), fd);
 
-  if (int64_t g = machine.blockingCall(true, nfd, [&] {
+  if (int64_t g = blockingCall(machine, true, nfd, [&] {
 #ifdef __linux__
         return accept4(fd, (sockaddr *)&ss, &len, SOCK_CLOEXEC);
 #else
@@ -1158,7 +1160,7 @@ int64_t NetCall::doConnect() {
                                                                  : fail(errno);
   }
 
-  if (int64_t g = machine.blockingCall(false, rc, [&] {
+  if (int64_t g = blockingCall(machine, false, rc, [&] {
         return connect((int)(int32_t)a[0], (sockaddr *)&ss, hl);
       })) {
     return g;
@@ -1167,18 +1169,18 @@ int64_t NetCall::doConnect() {
   return rc == 0 ? 0 : fail(errno);
 }
 
-// The host call of the send and receive functions, see Machine::blockingCall.
+// The host call of the send and receive functions, see blockingCall.
 // With MSG_DONTWAIT it does not wait, and no signal ends it.
 template <class F>
 int64_t NetCall::transfer(ssize_t &n, int guestFlags, size_t total, F call) {
   if (toHostMsg(guestFlags) & MSG_DONTWAIT) {
-    machine.promptCall(
-        n, [&] { return call(0); }, !(guestFlags & GuestMsgLocked));
+    promptCall(
+        machine, n, [&] { return call(0); }, !(guestFlags & GuestMsgLocked));
     return 0;
   }
 
   Signals::FdWait closable(calls.signals(), (int)(int32_t)a[0]);
-  const int64_t g = machine.blockingTransfer(n, total, call);
+  const int64_t g = blockingTransfer(machine, n, total, call);
 
   if (closable.closed() && n < 0)
     errno = EBADF; // for the caller, which looks at it after this scope
@@ -1215,7 +1217,7 @@ int64_t NetCall::doSendTo() {
       return r;
   }
 
-  Machine::HostBuffer data(mem, a[1], len, false);
+  HostBuffer data(mem, a[1], len, false);
 
   if (len && !data.valid())
     return -darwin::BAD_ADDRESS;
@@ -1274,7 +1276,7 @@ int64_t NetCall::doRecvFrom() {
   if (!(flags & MSG_DONTWAIT))
     calls.beforeTransfer(fd, false, len, receivesAll(fd, flags));
 
-  Machine::HostBuffer data(mem, a[1], len, true);
+  HostBuffer data(mem, a[1], len, true);
   sockaddr_storage ss;
   socklen_t hl = sizeof ss;
   ssize_t n;
@@ -2028,7 +2030,7 @@ int64_t NetCall::doPoll() {
     timespec t0;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     int n = 0;
-    interrupted = machine.blockingCall(false, n, [&] {
+    interrupted = blockingCall(machine, false, n, [&] {
       for (;;) {
         int left = ms;
 
@@ -2153,7 +2155,7 @@ void NetCall::resolve(const std::function<void()> &call) {
     return;
   }
 
-  Machine::HostWait unlocked(machine);
+  HostWait unlocked(machine);
   runWithOwnFiles(call);
 }
 

@@ -13,6 +13,7 @@
 
 // Signals of the guest, see syscalls/signals.h.
 #include "signals/signals.h"
+#include "core/host-wait.h"
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "support/own-descriptors.h"
@@ -1539,7 +1540,7 @@ void Signals::sysSigsuspend(Thread &t, uint32_t mask) {
     }
 
     // before tmu: the loader lock is taken while tmu is free
-    Machine::HostWait unlocked(m);
+    HostWait unlocked(m);
     std::unique_lock<std::mutex> l(tmu);
     double wait = 0.05;
 
@@ -2038,7 +2039,7 @@ bool Signals::descriptorClosed() const { return fdWait && fdWait->closed(); }
 
 // A host call that is about to block misses the host signal, so it is repeated
 // until all calls on FD have ended. A thread that has not entered its call yet
-// sees the mark (Machine::blockingCall).
+// sees the mark (blockingCall).
 void Signals::closing(int fd) {
   std::unique_lock<std::mutex> l(wmu);
   struct stat st;

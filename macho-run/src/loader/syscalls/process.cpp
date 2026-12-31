@@ -21,6 +21,7 @@
 #include "support/path.h"
 #include "support/process-times.h"
 #include "support/terminal-settings.h"
+#include "syscalls/blocking.h"
 #include "syscalls/files/host-stat.h"
 #include "syscalls/mach-session.h"
 #include <algorithm>
@@ -857,7 +858,7 @@ int Syscalls::startProcess(bool exec, std::string path,
   auto spawn = [&] {
     return posix_spawn(&pid, path.c_str(), &fa, &sa, av.data(), ev.data());
   };
-  int rc = waits ? machine.unlocked(spawn, false) : spawn();
+  int rc = waits ? unlocked(machine, spawn, false) : spawn();
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&sa);
 
@@ -896,7 +897,8 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
 
     case Action::OPEN: {
       // The open of a FIFO waits, maybe for another thread of the program.
-      int fd = machine.unlocked(
+      int fd = unlocked(
+          machine,
           [&] {
             return open(a.path.c_str(), a.arg | O_CLOEXEC, (mode_t)a.mode);
           },
@@ -1412,7 +1414,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
 
       auto wait = [&] { return wait4(c, &st, options, nullptr); };
 
-      if (int64_t g = machine.blockingCall(true, r, wait)) {
+      if (int64_t g = blockingCall(machine, true, r, wait)) {
         machine.setRet(g);
         return;
       }
@@ -1467,7 +1469,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   }
 
   for (int pause = 1;; pause = std::min(pause * 2, 10)) {
-    interrupted = machine.blockingCall(true, got, [&]() -> pid_t {
+    interrupted = blockingCall(machine, true, got, [&]() -> pid_t {
       if (counted && childless) {
         errno = ECHILD;
         return -1;
@@ -1487,8 +1489,8 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
     }
 
     int slept;
-    interrupted = machine.blockingCall(true, slept,
-                                       [&] { return poll(nullptr, 0, pause); });
+    interrupted = blockingCall(machine, true, slept,
+                               [&] { return poll(nullptr, 0, pause); });
 
     if (interrupted)
       break;

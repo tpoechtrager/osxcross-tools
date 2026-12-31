@@ -33,11 +33,12 @@
 //
 // The runtime converts struct kevent and struct kevent_qos_s to kevent64_s
 // (KEvent) and back. A signal that the thread takes ends a wait with EINTR
-// (Machine::blockingCall).
+// (blockingCall).
 #include "syscalls/kqueue.h"
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "support/own-descriptors.h"
+#include "syscalls/blocking.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -1424,7 +1425,7 @@ int64_t Kqueues::kevent(const uint64_t *a) {
     // again instead.
     int n = 0;
     int64_t interrupted =
-        generation.load() != gen ? 0 : m.blockingCall(false, n, [&] {
+        generation.load() != gen ? 0 : blockingCall(m, false, n, [&] {
           return ::poll(pfds.data(), pfds.size(), ms);
         });
 

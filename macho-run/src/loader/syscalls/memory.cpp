@@ -13,6 +13,7 @@
 
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
+#include "syscalls/blocking.h"
 #include <algorithm>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -351,7 +352,7 @@ ssize_t Syscalls::readForCopy(int fd, uint8_t *buf, size_t n, uint64_t off,
   }
 #endif
   auto call = [&] { return pread(fd, buf, n, (off_t)off); };
-  return unlock ? machine.unlocked(call) : call();
+  return unlock ? unlocked(machine, call) : call();
 }
 
 // mmap(MAP_PRIVATE) of the file FD (ST) with FILEBYTES bytes from OFF on.

@@ -19,6 +19,7 @@
 #include "guest/darwin-flags.h"
 #include "support/own-descriptors.h"
 #include "support/path.h"
+#include "syscalls/blocking.h"
 #include "syscalls/iov.h"
 #include "syscalls/socket-errors.h"
 #include "syscalls/system-version.h"
@@ -143,12 +144,12 @@ int DescriptorCalls::openFile(int dirfd, const char *path, int hf,
     return fifo || changes ? -1 : openIt();
   };
 
-  fd = changes ? look() : machine.unlocked(look);
+  fd = changes ? look() : unlocked(machine, look);
 
   // The open of a FIFO waits for the other end, which may be another thread
   // of the program.
   if (fifo) {
-    if (int64_t g = machine.blockingCall(true, fd, openIt))
+    if (int64_t g = blockingCall(machine, true, fd, openIt))
       return (int)g;
   } else if (changes) {
     // Private mappings of this file keep their contents, as on macOS
@@ -160,7 +161,7 @@ int DescriptorCalls::openFile(int dirfd, const char *path, int hf,
         calls.beforeCut(st, 0);
     }
 
-    fd = machine.unlocked(openIt);
+    fd = unlocked(machine, openIt);
 
     if (hf & O_TRUNC)
       machine.mem().filesCut();
@@ -193,8 +194,8 @@ int DescriptorCalls::lockOpened(int fd, int hf, uint64_t flags) {
   int rc;
   calls.willNotBlock = op & LOCK_NB;
 
-  if (int64_t g = machine.blockingCall(!(hf & O_EXCL), rc,
-                                       [&] { return flock(fd, op); })) {
+  if (int64_t g = blockingCall(machine, !(hf & O_EXCL), rc,
+                               [&] { return flock(fd, op); })) {
     ::close(fd);
     return (int)g;
   }
@@ -255,9 +256,9 @@ int64_t DescriptorCalls::read(int fd, uint64_t buffer, uint64_t count,
   Signals::FdWait closable(machine.sigs, fd);
 
   if (iov.count() && regularFile(fd)) {
-    machine.promptCall(n, readIt);
+    promptCall(machine, n, readIt);
   } else if (iov.count()) {
-    if (int64_t g = machine.blockingCall(true, n, readIt))
+    if (int64_t g = blockingCall(machine, true, n, readIt))
       return g;
   }
 
@@ -305,7 +306,7 @@ int64_t DescriptorCalls::write(int fd, uint64_t buffer, uint64_t count,
   // datagram would be lost.
   const bool noWait = socket && sendsNoWait(fd);
   // The call of the host, from byte 'done' on: a signal for another thread can
-  // cut a blocking write short (Machine::blockingTransfer).
+  // cut a blocking write short (blockingTransfer).
   auto writeIt = [&](size_t done) -> ssize_t {
     if (noWait) {
       msghdr h = {};
@@ -327,8 +328,8 @@ int64_t DescriptorCalls::write(int fd, uint64_t buffer, uint64_t count,
 
   // A write to a full pipe blocks.
   if (regularFile(fd))
-    machine.promptCall(n, [&] { return writeIt(0); });
-  else if (int64_t g = machine.blockingTransfer(n, iov.total(), writeIt))
+    promptCall(machine, n, [&] { return writeIt(0); });
+  else if (int64_t g = blockingTransfer(machine, n, iov.total(), writeIt))
     return g;
 
   return finishWrite(fd, n, socket, noWait, closable);

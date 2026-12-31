@@ -64,7 +64,7 @@ void Scheduler::setup(const Bytes &libImg) {
 }
 
 void Scheduler::forkChild() {
-  m.callWorkers.forkChild();
+  m.callWorkers().forkChild();
 
   for (size_t i = order.size(); i-- > 0;) {
     if (order[i].get() != cur) {
@@ -699,7 +699,7 @@ void Scheduler::deferCall() {
 void Scheduler::makeDeferredCall() {
   if (deferred) {
     deferred = false;
-    cur->worker = m.callWorkers.start();
+    cur->worker = m.callWorkers().start();
     cur->state = cur->worker ? IN_HOST : READY;
   }
 }
@@ -729,7 +729,7 @@ bool Scheduler::afterRun(uint64_t pc, uint64_t &start, bool &extend) {
 
       switchTo(nxt);
 
-      if (inHostCall() && m.callWorkers.resume(cur->worker))
+      if (inHostCall() && m.callWorkers().resume(cur->worker))
         cur->state = READY;
     } while (inHostCall());
 

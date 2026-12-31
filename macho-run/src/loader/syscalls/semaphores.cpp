@@ -25,6 +25,7 @@
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "guest/darwin-flags.h"
+#include "syscalls/blocking.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -346,8 +347,8 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
 
       // Darwin's sem_wait fails with EINTR after a handler, also one with
       // SA_RESTART.
-      if (int64_t g =
-              machine.blockingCall(false, r, [&] { return timedWait(s, t); })) {
+      if (int64_t g = blockingCall(machine, false, r,
+                                   [&] { return timedWait(s, t); })) {
         machine.setRet(g);
         return;
       }

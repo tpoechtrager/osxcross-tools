@@ -32,7 +32,7 @@ public:
         argument(argument) {}
 
   // Returns 0, or a positive error number of Darwin, or for a wait for a lock
-  // that a signal ended what Machine::blockingCall returned, without its sign.
+  // that a signal ended what blockingCall returned, without its sign.
   int64_t run();
 
   // What fcntl returns to the program after run() returned 0.
