@@ -169,7 +169,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
   int mode = 0;
 
   if (!anon) {
-    const bool known = childFile != NoChildFile || fd <= 2 || files.count(fd);
+    const bool known = childFile != NoChildFile || descriptors.mayBeUsed(fd);
     fd = childFile != NoChildFile ? childFile : fd;
 
     if (fd < 0 || !known || (mode = fcntl(fd, F_GETFL)) < 0 ||
@@ -316,7 +316,7 @@ void Syscalls::beforeWriting(const struct stat &st) {
 bool Syscalls::mayWrite(const struct stat &st) const {
   const size_t lookMax = 100;
 
-  if (files.size() > lookMax)
+  if (descriptors.opened().size() > lookMax)
     return true;
 
   for (const auto &f : fileMaps)
@@ -332,7 +332,8 @@ bool Syscalls::mayWrite(const struct stat &st) const {
   };
 
   return writes(0) || writes(1) || writes(2) ||
-         std::any_of(files.begin(), files.end(), writes);
+         std::any_of(descriptors.opened().begin(), descriptors.opened().end(),
+                     writes);
 }
 
 // pread for a copy of a file. UNLOCK: what is not in the page cache is read

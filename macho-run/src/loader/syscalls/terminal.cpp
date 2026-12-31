@@ -23,7 +23,8 @@
 // and columns in the low 16 bits. A terminal that does not report a size gets
 // 24 rows and 80 columns.
 void Syscalls::sysTerminalInfo(uint64_t fd) {
-  if (fd > 2 && !files.count((int)fd)) {
+  // 'fd' is unsigned here: also a negative number must be in the table
+  if (fd > 2 && !descriptors.opened().count((int)fd)) {
     machine.setRet(-1);
     return;
   }

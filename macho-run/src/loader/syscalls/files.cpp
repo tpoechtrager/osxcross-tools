@@ -240,7 +240,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
                    hostPathToRead(m.path(a[1])).c_str(),
                    (a[2] & darwin::SYMLINK_NO_FOLLOW) != 0, v);
     } else if (query == FileInfo::FSTAT) {
-      if (!files.count((int)r0) && (int)r0 > 2) {
+      if (descriptors.belongsToLoader((int)r0)) {
         machine.setRet(darwin::BAD_DESCRIPTOR);
         return;
       }
@@ -292,7 +292,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     std::string path;
 
     if (query == FileInfo::DESCRIPTOR_PATH) {
-      if ((int)r0 > 2 && !files.count((int)r0)) {
+      if (descriptors.belongsToLoader((int)r0)) {
         machine.setRet(darwin::BAD_DESCRIPTOR);
         return;
       }
@@ -421,7 +421,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     int64_t a[3];
     m.mustRead(r0, a, 24);
 
-    if (a[0] > 2 && !files.count((int)a[0])) {
+    if (descriptors.belongsToLoader(a[0])) {
       machine.setRet(darwin::BAD_DESCRIPTOR);
       return;
     }
@@ -489,7 +489,7 @@ void Syscalls::sysFileops(uint64_t r0) {
        operation == FileOp::LIST_DIR || operation == FileOp::READ_DIR ||
        operation == FileOp::ADVANCE_DIR || operation == FileOp::PREADV ||
        operation == FileOp::PWRITEV) &&
-      fd > 2 && !files.count((int)fd)) {
+      descriptors.belongsToLoader(fd)) {
     machine.setRet(darwin::BAD_DESCRIPTOR);
     return;
   }
@@ -686,9 +686,9 @@ void Syscalls::sysFileops(uint64_t r0) {
       return;
     }
 
-    auto it = listings.find((int)fd);
+    Descriptors::Listing *listing = descriptors.listing((int)fd);
 
-    if (!off || it == listings.end()) {
+    if (!off || !listing) {
       std::vector<uint8_t> packed;
 
       if (!packDirectory((int)fd, packed)) {
@@ -696,19 +696,19 @@ void Syscalls::sysFileops(uint64_t r0) {
         break;
       }
 
-      it = listings.insert({(int)fd, {}}).first;
-      it->second.packed.swap(packed);
-      it->second.last = 0;
+      listing = &descriptors.addListing((int)fd);
+      listing->packed.swap(packed);
+      listing->last = 0;
     }
 
-    const std::vector<uint8_t> &list = it->second.packed;
-    size_t from = (uint64_t)off < it->second.last ? 0 : it->second.last;
+    const std::vector<uint8_t> &list = listing->packed;
+    size_t from = (uint64_t)off < listing->last ? 0 : listing->last;
 
     // lseek of the program can point into a record
     while (from < list.size() && from < (uint64_t)off)
       from += recordLength(list, from);
 
-    it->second.last = from;
+    listing->last = from;
     size_t end = from;
 
     while (end < list.size() &&

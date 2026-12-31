@@ -1,0 +1,141 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+// The table of Descriptors (descriptors.h). No system calls of the program are
+// served here.
+
+#include "syscalls/files/descriptors.h"
+#include <fcntl.h>
+
+bool Descriptors::belongsToLoader(int64_t fd) const {
+  return fd > 2 && !files.count((int)fd);
+}
+
+bool Descriptors::mayBeUsed(int64_t fd) const {
+  return fd >= 0 && (fd <= 2 || files.count((int)fd));
+}
+
+bool Descriptors::isOpen(int fd) const {
+  return files.count(fd) || (fd <= 2 && fcntl(fd, F_GETFD) >= 0);
+}
+
+bool Descriptors::openedByProgram(int fd) const {
+  return fd >= 3 && files.count(fd);
+}
+
+void Descriptors::add(int fd, bool closeOnExec) {
+  files.insert(fd);
+  setCloseOnExec(fd, closeOnExec);
+}
+
+void Descriptors::addAboveStandard(int fd) {
+  if (fd > 2) {
+    files.insert(fd);
+    // the program's flag is applied at exec and spawn
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+  }
+}
+
+void Descriptors::closed(int fd) {
+  listings.erase(fd);
+  remove(fd);
+  sockets.erase(fd);
+  noSigpipe.erase(fd);
+  shutSides.erase(fd);
+}
+
+void Descriptors::remove(int fd) {
+  files.erase(fd);
+  cloexec.erase(fd);
+}
+
+void Descriptors::duplicatedByFcntl(int from, int to, bool closeOnExec) {
+  if (to > 2)
+    files.insert(to);
+  else // 0 to 2 are never close-on-exec on the host
+    fcntl(to, F_SETFD, 0);
+
+  if (sockets.count(from))
+    sockets.insert(to);
+  else
+    sockets.erase(to);
+
+  // an option of the socket, which both descriptors share
+  if (noSigpipe.count(from))
+    noSigpipe[to] = 1;
+  else
+    noSigpipe.erase(to);
+
+  if (shutSides.count(from))
+    shutSides[to] = shutSides[from];
+  else
+    shutSides.erase(to);
+
+  setCloseOnExec(to, closeOnExec);
+}
+
+void Descriptors::duplicatedByDup2(int from, int to) {
+  if (from != to)
+    listings.erase(to);
+
+  addAboveStandard(to);
+
+  if (from != to) {
+    cloexec.erase(to);
+    noSigpipe.erase(to);
+    shutSides.erase(to);
+  }
+
+  if (sockets.count(from))
+    sockets.insert(to);
+  else
+    sockets.erase(to);
+}
+
+bool Descriptors::closesOnExec(int fd) const { return cloexec.count(fd); }
+
+void Descriptors::setCloseOnExec(int fd, bool on) {
+  if (on)
+    cloexec.insert(fd);
+  else
+    cloexec.erase(fd);
+}
+
+bool Descriptors::isSocket(int fd) const { return sockets.count(fd); }
+
+void Descriptors::markSocket(int fd) { sockets.insert(fd); }
+
+bool Descriptors::hasNoSigpipe(int fd) const { return noSigpipe.count(fd); }
+
+void Descriptors::setNoSigpipe(int fd, bool on) {
+  if (on)
+    noSigpipe[fd] = 1;
+  else
+    noSigpipe.erase(fd);
+}
+
+int Descriptors::shutSidesOf(int fd) const {
+  auto found = shutSides.find(fd);
+  return found == shutSides.end() ? 0 : found->second;
+}
+
+void Descriptors::setShutSides(int fd, int sides) { shutSides[fd] = sides; }
+
+Descriptors::Listing *Descriptors::listing(int fd) {
+  auto found = listings.find(fd);
+  return found == listings.end() ? nullptr : &found->second;
+}
+
+Descriptors::Listing &Descriptors::addListing(int fd) {
+  return listings.insert({fd, {}}).first->second;
+}

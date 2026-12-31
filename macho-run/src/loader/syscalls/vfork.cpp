@@ -85,8 +85,7 @@ bool Syscalls::parentRuns(uint64_t num) {
     const int64_t anonymous = 0x1000;
 
     if (machine.mem().read(machine.reg(Reg::ARG0), b, sizeof b) &&
-        !(b[3] & anonymous) && b[4] >= 0 &&
-        (b[4] <= 2 || files.count((int)b[4]))) {
+        !(b[3] & anonymous) && descriptors.mayBeUsed(b[4])) {
       fd = (int)b[4];
     }
 

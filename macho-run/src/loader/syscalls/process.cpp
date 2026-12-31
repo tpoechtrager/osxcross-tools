@@ -172,30 +172,28 @@ void Syscalls::adoptInherited() {
     struct stat st;
 
     if (fstat(fd, &st) == 0 && S_ISSOCK(st.st_mode))
-      sockets.insert(fd);
+      descriptors.markSocket(fd);
   }
 
   for (int fd : fds) {
     int fl = fd > 2 ? fcntl(fd, F_GETFD) : -1;
 
-    if (fl >= 0 && !(fl & FD_CLOEXEC)) {
-      files.insert(fd);
-      fcntl(fd, F_SETFD, FD_CLOEXEC);
-    }
+    if (fl >= 0 && !(fl & FD_CLOEXEC))
+      descriptors.addAboveStandard(fd);
   }
 }
 
 // Gives the host descriptors the guest's FD_CLOEXEC state for an execve (on),
 // or takes it back (off).
 void Syscalls::inheritForExec(bool on) {
-  for (int fd : files)
-    if (fd > 2 && !cloexec.count(fd))
+  for (int fd : descriptors.opened())
+    if (fd > 2 && !descriptors.closesOnExec(fd))
       fcntl(fd, F_SETFD, on ? 0 : FD_CLOEXEC);
 
   // A pipe or file that took the number of a closed standard descriptor was
   // made with close-on-exec on the host.
   for (int fd = 0; fd <= 2; fd++)
-    fcntl(fd, F_SETFD, on && cloexec.count(fd) ? FD_CLOEXEC : 0);
+    fcntl(fd, F_SETFD, on && descriptors.closesOnExec(fd) ? FD_CLOEXEC : 0);
 }
 
 // Whether the file of SIZE bytes that starts with the N bytes at HEAD is an ELF
@@ -728,14 +726,15 @@ int Syscalls::startProcess(bool exec, std::string path,
 
   if (waits) {
     raised.reset(new LoaderFdLimit);
-    std::set<int> all = files;
+    std::set<int> all = descriptors.opened();
     all.insert({0, 1, 2});
 
     for (int fd : all) {
       // closing a copy would drop the lock: the child gets the descriptor
       // itself
       if (holdsRecordLock(fd)) {
-        if (fd > 2 && !cloexec.count(fd) && !(flags & SPAWN_CLOEXEC_DEFAULT))
+        if (fd > 2 && !descriptors.closesOnExec(fd) &&
+            !(flags & SPAWN_CLOEXEC_DEFAULT))
           posix_spawn_file_actions_adddup2(&fa, fd, fd);
 
         continue;
@@ -772,8 +771,8 @@ int Syscalls::startProcess(bool exec, std::string path,
   const bool closeDefault = flags & SPAWN_CLOEXEC_DEFAULT;
 
   if (!closeDefault && !waits) {
-    for (int fd : files)
-      if (fd > 2 && !cloexec.count(fd))
+    for (int fd : descriptors.opened())
+      if (fd > 2 && !descriptors.closesOnExec(fd))
         inherit(fd);
   }
 
@@ -797,7 +796,7 @@ int Syscalls::startProcess(bool exec, std::string path,
         // Darwin fails with EBADF for a descriptor that is not open; glibc
         // ignores it.
         if (!(a.fd >= 0 &&
-              (a.fd <= 2 || files.count(a.fd) || named.count(a.fd)))) {
+              (descriptors.mayBeUsed(a.fd) || named.count(a.fd)))) {
           posix_spawn_file_actions_destroy(&fa);
           posix_spawnattr_destroy(&sa);
           throw std::system_error(EBADF, std::generic_category());
@@ -838,7 +837,7 @@ int Syscalls::startProcess(bool exec, std::string path,
   // Standard descriptors never have close-on-exec on the host. One that took
   // the number of a closed one was made with it.
   for (int fd = 0; fd <= 2 && !waits; fd++)
-    if ((closeDefault || cloexec.count(fd)) && !named.count(fd))
+    if ((closeDefault || descriptors.closesOnExec(fd)) && !named.count(fd))
       posix_spawn_file_actions_addclose(&fa, fd);
     else
       fcntl(fd, F_SETFD, 0);
@@ -846,7 +845,8 @@ int Syscalls::startProcess(bool exec, std::string path,
   // The dup2 of a copy has cleared close-on-exec: close what the child must not
   // get.
   for (auto &fd : copies.fds)
-    if ((closeDefault || cloexec.count(fd.first)) && !named.count(fd.first))
+    if ((closeDefault || descriptors.closesOnExec(fd.first)) &&
+        !named.count(fd.first))
       posix_spawn_file_actions_addclose(&fa, fd.first);
 
   raised.reset();
@@ -873,16 +873,10 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
     throw std::system_error(e, std::generic_category());
   };
   auto own = [this](int fd) {
-    if (fd > 2) {
-      files.insert(fd);
-      fcntl(fd, F_SETFD, FD_CLOEXEC);
-    }
-
-    cloexec.erase(fd);
+    descriptors.addAboveStandard(fd);
+    descriptors.setCloseOnExec(fd, false);
   };
-  auto guestFd = [this](int fd) {
-    return fd >= 0 && (fd <= 2 || files.count(fd));
-  };
+  auto guestFd = [this](int fd) { return descriptors.mayBeUsed(fd); };
   std::set<int> named;
 
   for (auto &a : actions) {
@@ -926,8 +920,8 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
     case Action::CLOSE:
       if (guestFd(a.fd)) {
         close(a.fd);
-        files.erase(a.fd);
-        cloexec.erase(a.fd);
+        // not closed(): this process calls exec next
+        descriptors.remove(a.fd);
       } else if (!named.count(a.fd)) {
         fail(EBADF);
       }
@@ -939,7 +933,7 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
       if (!guestFd(a.fd))
         fail(EBADF);
 
-      cloexec.erase(a.fd);
+      descriptors.setCloseOnExec(a.fd, false);
       named.insert(a.fd);
       break;
 
@@ -960,11 +954,11 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
   if (attr->flags & SPAWN_CLOEXEC_DEFAULT) {
     for (int fd = 0; fd <= 2; fd++)
       if (!named.count(fd))
-        cloexec.insert(fd);
+        descriptors.setCloseOnExec(fd, true);
 
-    for (int fd : files)
+    for (int fd : descriptors.opened())
       if (!named.count(fd))
-        cloexec.insert(fd);
+        descriptors.setCloseOnExec(fd, true);
   }
 
   if ((attr->flags & SPAWN_SET_PGROUP) && setpgid(0, attr->pgroup) != 0)

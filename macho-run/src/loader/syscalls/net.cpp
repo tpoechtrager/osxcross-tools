@@ -745,12 +745,9 @@ struct HostCmsg {
 // Everything that one call needs. Constructed for each call.
 class NetCall {
 public:
-  NetCall(Machine &machine, Syscalls &calls, std::set<int> &files,
-          std::set<int> &sockets, std::set<int> &cloexec,
-          std::map<int, int> &noSigpipe, std::map<int, int> &shutSides,
+  NetCall(Machine &machine, Syscalls &calls, Descriptors &descriptors,
           const uint64_t *a)
-      : machine(machine), calls(calls), files(files), sockets(sockets),
-        cloexec(cloexec), noSigpipe(noSigpipe), shutSides(shutSides), a(a),
+      : machine(machine), calls(calls), descriptors(descriptors), a(a),
         mem(machine.mem()), ws(machine.arch().ws) {}
 
   // Returns the result of the call: a value or -errno of Darwin. Sets nothing
@@ -760,11 +757,7 @@ public:
 private:
   Machine &machine;
   Syscalls &calls;
-  std::set<int> &files;
-  std::set<int> &sockets;
-  std::set<int> &cloexec;
-  std::map<int, int> &noSigpipe;
-  std::map<int, int> &shutSides;
+  Descriptors &descriptors;
   const uint64_t *a;
   Memory &mem;
   const int ws;
@@ -815,12 +808,11 @@ private:
 
   static int64_t fail(int hostErrno) { return -hostToDarwinError(hostErrno); }
 
-  bool known(int fd) const { return fd >= 0 && (fd <= 2 || files.count(fd)); }
+  bool known(int fd) const { return descriptors.mayBeUsed(fd); }
 
   void adopt(int fd) {
-    files.insert(fd);
-    sockets.insert(fd);
-    cloexec.erase(fd);
+    descriptors.add(fd, false);
+    descriptors.markSocket(fd);
   }
 
   bool readU32(uint64_t addr, uint32_t &v) { return mem.read(addr, &v, 4); }
@@ -898,6 +890,7 @@ int64_t NetCall::run(NetOp op) {
   case NetOp::FD_TABLE_SIZE: {
     // The size of the descriptor table on Darwin: 25 entries, doubled from 50
     // whenever a descriptor does not fit.
+    const std::set<int> &files = descriptors.opened();
     int top = files.empty() ? 2 : std::max(2, *files.rbegin());
     int size = 25;
 
@@ -977,7 +970,7 @@ int64_t NetCall::run(NetOp op) {
     // Darwin refuses a side that is shut already, and a read side that the
     // peer's FIN has shut. Linux accepts every shutdown of a connected socket.
     int need = how == 0 ? 1 : how == 1 ? 2 : 3;
-    int have = shutSides.count(fd) ? shutSides[fd] : 0;
+    int have = descriptors.shutSidesOf(fd);
 
     if (!(have & 1) && peerClosed(fd)) {
       // A peer of AF_UNIX that closed shuts both sides; one that only shut its
@@ -991,7 +984,7 @@ int64_t NetCall::run(NetOp op) {
     if (shutdown(fd, how) != 0)
       return fail(errno);
 
-    shutSides[fd] = have | need;
+    descriptors.setShutSides(fd, have | need);
     return 0;
 #endif
   }
@@ -1141,8 +1134,8 @@ int64_t NetCall::doAccept() {
   adopt(nfd);
 
   // As on Darwin, it inherits SO_NOSIGPIPE.
-  if (noSigpipe.count(fd))
-    noSigpipe[nfd] = 1;
+  if (descriptors.hasNoSigpipe(fd))
+    descriptors.setNoSigpipe(nfd, true);
 
   return nfd;
 }
@@ -1672,12 +1665,11 @@ int64_t NetCall::doRecvMsg() {
     close(nf);
 
   for (int nf : kept) {
-    files.insert(nf);
-    cloexec.erase(nf);
+    descriptors.add(nf, false);
     struct stat st;
 
     if (fstat(nf, &st) == 0 && S_ISSOCK(st.st_mode))
-      sockets.insert(nf);
+      descriptors.markSocket(nf);
   }
 
   return n;
@@ -1734,10 +1726,7 @@ int64_t NetCall::doSetOpt() {
 
     int32_t v = (int32_t)get32(in);
 
-    if (v)
-      noSigpipe[fd] = 1;
-    else
-      noSigpipe.erase(fd);
+    descriptors.setNoSigpipe(fd, v);
 
     return 0;
   }
@@ -1871,7 +1860,7 @@ int64_t NetCall::doGetOpt() {
 
   switch (o.kind) {
   case OptKind::NO_SIGPIPE:
-    put32(out, noSigpipe.count(fd) ? 1 : 0);
+    put32(out, descriptors.hasNoSigpipe(fd) ? 1 : 0);
     outLen = 4;
     rc = 0;
     break;
@@ -2423,8 +2412,7 @@ void Syscalls::sysNet(uint64_t op, uint64_t block) {
     return;
   }
 
-  NetCall call(machine, *this, files, sockets, cloexec, noSigpipe, shutSides,
-               a);
+  NetCall call(machine, *this, descriptors, a);
   const NetOp kind = static_cast<NetOp>(op);
   const int64_t r = call.run(kind);
 

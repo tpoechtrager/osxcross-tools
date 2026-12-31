@@ -1,0 +1,148 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_FILES_DESCRIPTORS_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_FILES_DESCRIPTORS_H
+
+// Which file descriptors are the program's, and what Darwin keeps for them
+// that the host does not. The class does not open, close or copy descriptors:
+// the system calls do that and then tell it (descriptor-calls.cpp and others).
+// See "Descriptors" in docs/development/loader/processes.md.
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <set>
+#include <vector>
+
+// The program and the loader share one table of descriptors in the host: a
+// descriptor of the program has the same number there. This class knows which
+// numbers the program has opened, so that it cannot use the descriptors of the
+// loader (see support/fds.h).
+//
+// The standard descriptors 0 to 2 are the program's from the start and are
+// normally not in the table. The program may close them and may open something
+// else under their numbers.
+//
+// Syscalls owns the one object. It has no lock of its own: its callers hold the
+// lock of the loader.
+class Descriptors {
+public:
+  // What getattrlistbulk has read of a directory (FileOp READ_DIR).
+  struct Listing {
+    std::vector<uint8_t> packed; // the entries
+    // the offset of the record that the last call started with
+    size_t last = 0;
+  };
+
+  // ---- May the program use this number? ----
+  //
+  // These are four different questions. They differ for negative numbers and
+  // for the standard descriptors, so a call has to use the one that fits.
+
+  // Whether 'fd' is the loader's: above 2 and not opened by the program. A call
+  // that gets such a number fails with EBADF. A negative number is not the
+  // loader's: it goes on to the host, which refuses it.
+  bool belongsToLoader(int64_t fd) const;
+
+  // Whether the program may use 'fd': a standard descriptor or one that it
+  // opened. Unlike belongsToLoader(), false for a negative number. A standard
+  // descriptor counts even when the program has closed it.
+  bool mayBeUsed(int64_t fd) const;
+
+  // Whether 'fd' is a descriptor of the program that is open. Asks the host
+  // whether a standard descriptor is still open.
+  bool isOpen(int fd) const;
+
+  // Whether the program opened 'fd' and it is not below 3: false for the
+  // standard descriptors.
+  bool openedByProgram(int fd) const;
+
+  // The numbers in the table, for going through all of them.
+  const std::set<int> &opened() const { return files; }
+
+  // ---- Descriptors come and go ----
+
+  // The program got the new descriptor 'fd', which the host has with
+  // FD_CLOEXEC. 'closeOnExec' is the flag that the program asked for.
+  void add(int fd, bool closeOnExec);
+
+  // Adds 'fd' if it is above 2 and sets FD_CLOEXEC on it in the host. A
+  // standard descriptor stays as it is. The flag of the program is not changed.
+  void addAboveStandard(int fd);
+
+  // 'fd' was closed: forgets everything about it.
+  void closed(int fd);
+
+  // Takes 'fd' out of the table and forgets its close-on-exec flag. What is
+  // noted for it as a socket or a directory stays; closed() drops that too.
+  void remove(int fd);
+
+  // fcntl(F_DUPFD) has copied 'from' to 'to', which was free. The copy is the
+  // same socket with the same options. 'closeOnExec' is its own flag. A copy
+  // below 3 does not go into the table and loses FD_CLOEXEC in the host.
+  void duplicatedByFcntl(int from, int to, bool closeOnExec);
+
+  // dup2(from, to) has succeeded, 'to' may have been open. The copy has no
+  // close-on-exec flag. If 'from' and 'to' are equal, the flags stay.
+  void duplicatedByDup2(int from, int to);
+
+  // ---- FD_CLOEXEC ----
+  //
+  // In the host, every descriptor above 2 has FD_CLOEXEC, so that none of the
+  // loader leaks into another program. The flag that the program sees is kept
+  // here and applied when it starts a program.
+
+  bool closesOnExec(int fd) const;
+  void setCloseOnExec(int fd, bool on);
+
+  // ---- Sockets ----
+
+  bool isSocket(int fd) const;
+  void markSocket(int fd);
+
+  // SO_NOSIGPIPE, an option of Darwin that Linux does not have. The loader
+  // ignores SIGPIPE in the host and raises it for the program itself, unless
+  // the socket has this option.
+  bool hasNoSigpipe(int fd) const;
+  void setNoSigpipe(int fd, bool on);
+
+  // The sides that shutdown() was called on: 1 the read side, 2 the write
+  // side, added up. Darwin refuses to shut a side again, Linux accepts it.
+  int shutSidesOf(int fd) const;
+  void setShutSides(int fd, int sides);
+
+  // ---- Directories ----
+
+  // The listing of 'fd', or null. It stays until closed(fd) or dup2 onto 'fd'.
+  Listing *listing(int fd);
+
+  // The listing of 'fd', an empty one if it has none yet.
+  Listing &addListing(int fd);
+
+private:
+  // host descriptors the program opened
+  std::set<int> files;
+  // guest descriptors with FD_CLOEXEC; on the host every descriptor above 2 has
+  // it
+  std::set<int> cloexec;
+  std::set<int> sockets; // the ones of them that are sockets
+  // sockets with SO_NOSIGPIPE set (SIGPIPE is ignored anyway; for getsockopt)
+  std::map<int, int> noSigpipe;
+  // sockets that shutdown() was called on: 1 read side, 2 write side
+  std::map<int, int> shutSides;
+  // of getattrlistbulk, by descriptor; the descriptor's offset is the position
+  std::map<int, Listing> listings;
+};
+
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_FILES_DESCRIPTORS_H

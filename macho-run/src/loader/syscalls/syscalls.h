@@ -22,6 +22,7 @@
 #include <cstdint>
 #include "syscalls/ranges.h"
 #include "syscalls/kqueue.h"
+#include "syscalls/files/descriptors.h"
 
 class Signals;
 class Machine;
@@ -124,11 +125,6 @@ private:
   // the sizes of the attached System V segments, by address
   std::map<uint64_t, uint64_t> shmMaps;
   std::map<uint64_t, int> shmIds; // and their ids
-  // host descriptors the program opened
-  std::set<int> files;
-  // guest descriptors with FD_CLOEXEC; on the host every descriptor above 2 has
-  // it
-  std::set<int> cloexec;
   // processes that the guest started and did not reap yet
   std::set<int> children;
   bool startedChild = false;
@@ -153,21 +149,8 @@ private:
   uint64_t childUserUs = 0, childSystemUs = 0;
   void prepareChildTimes();
   void takeChildTimes(int pid, uint64_t &user, uint64_t &system);
-  std::set<int> sockets; // the ones of them that are sockets
-  // sockets with SO_NOSIGPIPE set (SIGPIPE is ignored anyway; for getsockopt)
-  std::map<int, int> noSigpipe;
-  // sockets that shutdown() was called on: 1 read side, 2 write side
-  std::map<int, int> shutSides;
+  Descriptors descriptors; // of the program
   Kqueues kqueues{machine, *this};
-
-  struct Listing {
-    std::vector<uint8_t> packed; // the entries
-    // the offset of the record that the last call started with
-    size_t last = 0;
-  };
-
-  // of getattrlistbulk, by descriptor; the descriptor's offset is the position
-  std::map<int, Listing> listings;
 
   enum class Action : uint32_t {
     DUP2 = 1,

@@ -116,7 +116,6 @@ src/loader/syscalls/net.cpp doSendMsg
 src/loader/syscalls/net.cpp doSetOpt
 src/loader/syscalls/net.cpp mapOption
 src/loader/syscalls/net.cpp run
-src/loader/syscalls/process.cpp applyActions
 src/loader/syscalls/process.cpp startProcess
 src/loader/syscalls/process.cpp sysProcess
 src/loader/syscalls/process.cpp sysSpawn

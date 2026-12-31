@@ -304,7 +304,7 @@ bool Syscalls::hostFd(int64_t fd, int &out) {
     return true;
   }
 
-  if (fd < 0 || fd >= 0x80000000ll || (fd > 2 && !files.count((int)fd)))
+  if (fd < 0 || fd >= 0x80000000ll || descriptors.belongsToLoader(fd))
     return false;
 
   out = (int)fd;
@@ -417,12 +417,7 @@ int Syscalls::openHost(int dirfd, const char *path, uint64_t flags,
     }
   }
 
-  files.insert(fd);
-
-  if (flags & darwin::CLOSE_ON_EXEC)
-    cloexec.insert(fd);
-  else
-    cloexec.erase(fd);
+  descriptors.add(fd, flags & darwin::CLOSE_ON_EXEC);
 
   return fd;
 }
@@ -680,7 +675,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
   case AtOp::FLOCK: {
     int fd = (int)fdArg;
 
-    if (fd < 0 || (fd > 2 && !files.count(fd)))
+    if (fd < 0 || descriptors.belongsToLoader(fd))
       return badFd();
 
     // Darwin tests LOCK_UN first, then LOCK_EX, then LOCK_SH; an operation with
@@ -715,7 +710,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
   case AtOp::FSYNC: {
     int fd = (int)fdArg;
 
-    if (fd < 0 || (fd > 2 && !files.count(fd)))
+    if (fd < 0 || descriptors.belongsToLoader(fd))
       return badFd();
 
 #ifdef __APPLE__
@@ -745,7 +740,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
     int rc;
 
     if (fdArg >= 0) {
-      if (fdArg > 2 && !files.count((int)fdArg))
+      if (descriptors.belongsToLoader(fdArg))
         return badFd();
 
       rc = fstatfs((int)fdArg, &sf);
@@ -821,7 +816,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
   case AtOp::FCHDIR: {
     int fd = (int)fdArg;
 
-    if (fd < 0 || (fd > 2 && !files.count(fd)))
+    if (fd < 0 || descriptors.belongsToLoader(fd))
       return badFd();
 
     ok = fchdir(fd) == 0;
@@ -915,7 +910,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
   };
 
   // A standard descriptor that the guest has closed is as bad as any other.
-  if (fd < 0 || (!files.count(fd) && (fd > 2 || fcntl(fd, F_GETFD) < 0)))
+  if (!descriptors.isOpen(fd))
     return fail(EBADF);
 
   switch (cmd) {
@@ -927,45 +922,17 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     if (n < 0)
       return fail(errno);
 
-    if (n > 2)
-      files.insert(n);
-    else // 0 to 2 are never close-on-exec on the host
-      fcntl(n, F_SETFD, 0);
-
-    if (sockets.count(fd))
-      sockets.insert(n);
-    else
-      sockets.erase(n);
-
-    // an option of the socket, which both descriptors share
-    if (noSigpipe.count(fd))
-      noSigpipe[n] = 1;
-    else
-      noSigpipe.erase(n);
-
-    if (shutSides.count(fd))
-      shutSides[n] = shutSides[fd];
-    else
-      shutSides.erase(n);
-
-    if (cmd == DARWIN_F_DUP_FD_CLOEXEC)
-      cloexec.insert(n);
-    else
-      cloexec.erase(n);
-
+    descriptors.duplicatedByFcntl(fd, n, cmd == DARWIN_F_DUP_FD_CLOEXEC);
     result = n;
     return;
   }
 
   case DARWIN_F_GET_FD:
-    result = cloexec.count(fd) ? 1 : 0;
+    result = descriptors.closesOnExec(fd) ? 1 : 0;
     return;
 
   case DARWIN_F_SET_FD:
-    if (arg & 1)
-      cloexec.insert(fd);
-    else
-      cloexec.erase(fd);
+    descriptors.setCloseOnExec(fd, arg & 1);
 
     return;
 

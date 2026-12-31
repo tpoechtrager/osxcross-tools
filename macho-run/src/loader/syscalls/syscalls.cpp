@@ -26,7 +26,7 @@
 #include <unistd.h>
 
 void Syscalls::brokenPipe(int fd) {
-  if (!noSigpipe.count(fd))
+  if (!descriptors.hasNoSigpipe(fd))
     machine.sigs.sigpipe();
 }
 
@@ -172,7 +172,7 @@ void Syscalls::serveCall(uint64_t num) {
   case guest::Call::WRITEV: { // writev(fd, iov, count)
     const bool vectored = num == guest::Call::WRITEV;
 
-    if ((int)r0 > 2 && !files.count((int)r0)) {
+    if (descriptors.belongsToLoader((int)r0)) {
       machine.setRet(-darwin::BAD_DESCRIPTOR);
       return;
     }
@@ -183,7 +183,7 @@ void Syscalls::serveCall(uint64_t num) {
       return;
     }
 
-    bool socket = sockets.count((int)r0) != 0;
+    bool socket = descriptors.isSocket((int)r0);
 
     HostIov iov;
 
@@ -260,7 +260,7 @@ void Syscalls::serveCall(uint64_t num) {
   case guest::Call::READV: { // readv(fd, iov, count)
     const bool vectored = num == guest::Call::READV;
 
-    if ((int)r0 > 2 && !files.count((int)r0)) {
+    if (descriptors.belongsToLoader((int)r0)) {
       machine.setRet(-darwin::BAD_DESCRIPTOR);
       return;
     }
@@ -271,7 +271,7 @@ void Syscalls::serveCall(uint64_t num) {
       return;
     }
 
-    bool socket = sockets.count((int)r0) != 0;
+    bool socket = descriptors.isSocket((int)r0);
 
     beforeTransfer((int)r0, false, 0);
 
@@ -330,18 +330,12 @@ void Syscalls::serveCall(uint64_t num) {
   }
 
   case guest::Call::CLOSE: // close(fd)
-    // The standard descriptors are not in `files`, but the guest may close them
-    // (minigzip does).
-    if (files.count((int)r0) ||
-        ((int)r0 <= 2 && fcntl((int)r0, F_GETFD) >= 0)) {
+    // The standard descriptors are not in the table, but the guest may close
+    // them (minigzip does).
+    if (descriptors.isOpen((int)r0)) {
       machine.sigs.closing((int)r0);
       kqueues.closed((int)r0);
-      listings.erase((int)r0);
-      files.erase((int)r0);
-      cloexec.erase((int)r0);
-      sockets.erase((int)r0);
-      noSigpipe.erase((int)r0);
-      shutSides.erase((int)r0);
+      descriptors.closed((int)r0);
 
       // The descriptor is gone whatever close reports, but an error such as EIO
       // reaches the guest.
@@ -388,7 +382,7 @@ void Syscalls::serveCall(uint64_t num) {
   }
 
   case guest::Call::SEEK: { // lseek(fd, offset, whence)
-    if ((int)r0 > 2 && !files.count((int)r0)) {
+    if (descriptors.belongsToLoader((int)r0)) {
       machine.setRet(-darwin::BAD_DESCRIPTOR);
 
       if (!machine.arch().reg64)
@@ -441,7 +435,7 @@ void Syscalls::serveCall(uint64_t num) {
     // undefined.
     const int from = (int)r0, to = (int)r1;
 
-    if ((from > 2 && !files.count(from)) || to < 0) {
+    if (descriptors.belongsToLoader(from) || to < 0) {
       machine.setRet(-EBADF);
       return;
     }
@@ -469,28 +463,10 @@ void Syscalls::serveCall(uint64_t num) {
       return;
     }
 
-    if (from != to) {
+    if (from != to)
       kqueues.closed(to);
-      listings.erase(to);
-    }
 
-    if (to > 2) {
-      files.insert(to);
-      // the guest's flag is applied at exec and spawn
-      fcntl(to, F_SETFD, FD_CLOEXEC);
-    }
-
-    if (from != to) {
-      cloexec.erase(to);
-      noSigpipe.erase(to);
-      shutSides.erase(to);
-    }
-
-    if (sockets.count(from))
-      sockets.insert(to);
-    else
-      sockets.erase(to);
-
+    descriptors.duplicatedByDup2(from, to);
     machine.setRet(to);
     return;
   }
@@ -523,10 +499,8 @@ void Syscalls::serveCall(uint64_t num) {
       return;
     }
 
-    files.insert(fds[0]);
-    files.insert(fds[1]);
-    cloexec.erase(fds[0]);
-    cloexec.erase(fds[1]);
+    descriptors.add(fds[0], false);
+    descriptors.add(fds[1], false);
     machine.setRet(0);
     return;
   }

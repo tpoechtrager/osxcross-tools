@@ -285,13 +285,13 @@ void termiosToDarwin(const termios &t, mrun_termios &d) {
 // A terminal of the program: one of its descriptors, standard ones too, that is
 // a terminal of the host.
 bool Syscalls::guestTerminal(int fd) {
-  return fd >= 0 && (fd <= 2 || files.count(fd)) && isatty(fd);
+  return descriptors.mayBeUsed(fd) && isatty(fd);
 }
 
 // A pseudo terminal that the program opened.
 bool Syscalls::ownPty(int fd) {
 #ifdef __linux__
-  if (fd < 3 || !files.count(fd))
+  if (!descriptors.openedByProgram(fd))
     return false;
 
   char name[64];
@@ -325,7 +325,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     return !out.empty() && out.size() < 128; // XATTR_MAXNAMELEN is 127
   };
   auto fdOf = [&](uint64_t v) { return (int)(int64_t)v; };
-  auto checkFd = [&](int fd) { return fd <= 2 || files.count(fd) != 0; };
+  auto checkFd = [&](int fd) { return !descriptors.belongsToLoader(fd); };
   std::string path, attr;
   int64_t r = -darwin::NOT_SUPPORTED;
 
@@ -402,7 +402,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
   case EXTRAS_PTY_NAME: {
     int fd = fdOf(a[0]);
 
-    if (fd < 3 || !files.count(fd)) {
+    if (!descriptors.openedByProgram(fd)) {
       r = -darwin::BAD_DESCRIPTOR;
       break;
     }
@@ -538,7 +538,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
   case EXTRAS_TERM_CTTY: {
     int fd = fdOf(a[0]);
 
-    if (fd < 3 || !files.count(fd))
+    if (!descriptors.openedByProgram(fd))
       r = -darwin::BAD_DESCRIPTOR;
     else
       r = ioctl(fd, TIOCSCTTY, 0) < 0 ? -fileError(errno) : 0;
@@ -549,7 +549,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
   case EXTRAS_PGRP_GET: {
     pid_t pg = tcgetpgrp(fdOf(a[0]));
 
-    r = pg < 0 ? -(errno == ENOTTY && fdOf(a[0]) > 2 && !files.count(fdOf(a[0]))
+    r = pg < 0 ? -(errno == ENOTTY && descriptors.belongsToLoader(fdOf(a[0]))
                        ? darwin::BAD_DESCRIPTOR
                        : fileError(errno))
                : pg;

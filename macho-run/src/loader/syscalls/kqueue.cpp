@@ -525,8 +525,8 @@ void Kqueues::forkChild() {
 
     close(q->wfd);
     close(q->fd);
-    calls.files.erase(q->fd);
-    calls.cloexec.erase(q->fd);
+    // a pipe: nothing is noted for it as a socket or directory
+    calls.descriptors.remove(q->fd);
 
     for (EdgeSet &s : q->edges)
       s.forkChild();
@@ -559,8 +559,7 @@ int64_t Kqueues::create() {
   q->wfd = p[1];
   q->id = nextId++;
   queues.push_back(std::move(q));
-  calls.files.insert(p[0]);
-  calls.cloexec.insert(p[0]); // Darwin's kqueue has FD_CLOEXEC
+  calls.descriptors.add(p[0], true); // Darwin's kqueue has FD_CLOEXEC
   return p[0];
 }
 
@@ -672,7 +671,7 @@ int Kqueues::attach(Queue &q, Knote &k) {
     int fd = (int)e.ident;
     struct stat st;
 
-    if (e.ident > 0x7fffffff || !(fd <= 2 || calls.files.count(fd)) ||
+    if (e.ident > 0x7fffffff || !calls.descriptors.mayBeUsed(fd) ||
         fstat(fd, &st) != 0) {
       return darwin::BAD_DESCRIPTOR;
     }
