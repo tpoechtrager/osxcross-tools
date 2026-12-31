@@ -61,7 +61,6 @@ src/loader/syscalls/extras.cpp
 src/loader/syscalls/files.cpp
 src/loader/syscalls/kqueue.cpp
 src/loader/syscalls/net.cpp
-src/loader/syscalls/process/start-process.cpp
 src/loader/syscalls/sysinfo.cpp
 src/loader/syscalls/trace.cpp
 END
@@ -110,7 +109,6 @@ src/loader/syscalls/net.cpp doSendMsg
 src/loader/syscalls/net.cpp doSetOpt
 src/loader/syscalls/net.cpp mapOption
 src/loader/syscalls/net.cpp run
-src/loader/syscalls/process/start-process.cpp startProcess
 src/loader/syscalls/process/process-info.cpp sysProcess
 src/loader/syscalls/process/spawn.cpp sysSpawn
 src/loader/syscalls/process/wait.cpp sysWait

@@ -16,7 +16,18 @@
 
 // What posix_spawn and execve need to start a program.
 
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
 #include <cstdint>
+#include <csignal>
+#include <spawn.h>
+#include <unistd.h>
+
+class Children;
+class Descriptors;
+class Machine;
 
 // Darwin's posix_spawn flags.
 enum SpawnFlag : uint32_t {
@@ -28,6 +39,136 @@ enum SpawnFlag : uint32_t {
   SPAWN_DISABLE_ASLR = 0x100, // private flag of Darwin, accepted and ignored
   SPAWN_SET_SID = 0x400,
   SPAWN_CLOEXEC_DEFAULT = 0x4000,
+};
+
+// The posix_spawn attributes, with Darwin's flag values and signal sets.
+struct SpawnAttr {
+  uint32_t flags = 0;
+  int32_t pgroup = 0;
+  // the mask of the child (POSIX_SPAWN_SETSIGMASK or the caller's)
+  uint32_t sigmask = 0;
+  uint32_t sigdefault = 0; // POSIX_SPAWN_SETSIGDEF
+  uint32_t sigignored = 0; // the signals that the caller ignores
+};
+
+enum class ActionKind : uint32_t {
+  DUP2 = 1,
+  OPEN = 2,
+  CLOSE = 3,
+  INHERIT = 4,
+  CHDIR = 5,
+  FCHDIR = 6
+};
+
+struct SpawnAction {
+  ActionKind kind;
+  int fd;
+  int arg;
+  int mode;
+  std::string path;
+};
+
+// One start of a program by posix_spawn or execve. A Mach-O file runs through
+// the loader again, anything else is started by the host as it is. An object is
+// used once: exec() or spawn().
+//
+// The caller holds the lock of the loader. A failure is a std::system_error
+// with the errno of the host.
+class ProcessStart {
+public:
+  // 'actions' and 'attr' may be null.
+  ProcessStart(Machine &machine, Children &children, Descriptors &descriptors,
+               std::string path, std::vector<std::string> argv,
+               std::vector<std::string> env,
+               const std::vector<SpawnAction> *actions, const SpawnAttr *attr);
+  ~ProcessStart();
+  ProcessStart(const ProcessStart &) = delete;
+  ProcessStart &operator=(const ProcessStart &) = delete;
+
+  // execve: replaces this process, returns only by throwing.
+  [[noreturn]] void exec();
+  // posix_spawn: returns the pid of the child.
+  int spawn();
+
+private:
+  Machine &machine;
+  Children &children;
+  Descriptors &descriptors;
+  // of the program; replaced by the command line of the loader where it runs
+  std::string path;
+  std::vector<std::string> argv, env;
+  const std::vector<SpawnAction> *actions;
+  const SpawnAttr *attr;
+
+  std::string self;     // the loader
+  std::string childDir; // the working directory that the actions set
+  std::string file;     // 'path' as the child sees it
+  bool loader = false;  // the child is another loader
+  int terminalFd = -1;  // the terminal settings handed over to it
+
+  // Pointers into 'argv', 'env' and the strings below, for the host.
+  std::vector<char *> av, ev;
+  std::string machEnv, versionEnv;
+  std::vector<std::string> patchEnv;
+
+  // The fds that the child gets from copies: the number there and the copy.
+  struct Copies {
+    std::vector<std::pair<int, int>> fds;
+
+    ~Copies() {
+      for (auto &fd : fds)
+        close(fd.second);
+    }
+  };
+
+  struct SpawnObjects {
+    posix_spawnattr_t attributes;
+    posix_spawn_file_actions_t actions;
+
+    SpawnObjects() {
+      posix_spawnattr_init(&attributes);
+      posix_spawn_file_actions_init(&actions);
+    }
+
+    ~SpawnObjects() {
+      posix_spawn_file_actions_destroy(&actions);
+      posix_spawnattr_destroy(&attributes);
+    }
+  };
+
+  // ---- start-process.cpp ----
+
+  // Finds the file and the script line and whether the loader runs it.
+  void findFile();
+  std::string inChild(const std::string &p) const;
+  // findFile(), the command line of a new loader and the pointers.
+  void prepare(bool exec);
+  void traceLaunch() const;
+  void buildPointers();
+  void setAttributes(posix_spawnattr_t &sa, const sigset_t &mask,
+                     const sigset_t &def) const;
+
+  // ---- loader-arguments.cpp ----
+
+  // Replaces 'path' and 'argv' by those of a new loader that runs them.
+  void useLoader(bool exec);
+  void addRunOptions(std::vector<std::string> &a) const;
+  void addProcessOptions(std::vector<std::string> &a, bool exec);
+  void addCpuOptions(std::vector<std::string> &a) const;
+  void addChildren(std::vector<std::string> &a) const;
+  void addProgram(std::vector<std::string> &a) const;
+
+  // ---- file-actions.cpp ----
+
+  // Whether posix_spawn would wait in the open of a FIFO.
+  bool opensFifo() const;
+  void copyDescriptors(posix_spawn_file_actions_t &fa, uint32_t flags,
+                       Copies &copies) const;
+  void inheritDescriptors(posix_spawn_file_actions_t &fa) const;
+  void addActions(posix_spawn_file_actions_t &fa, std::set<int> &named) const;
+  void closeDescriptors(posix_spawn_file_actions_t &fa, bool closeDefault,
+                        bool waits, const Copies &copies,
+                        const std::set<int> &named) const;
 };
 
 #endif // OSXCROSS_MACHO_RUN_SYSCALLS_PROCESS_START_PROCESS_H

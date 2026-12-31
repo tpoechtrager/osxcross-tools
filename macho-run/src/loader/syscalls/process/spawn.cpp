@@ -26,110 +26,6 @@
 #include <system_error>
 #include <unistd.h>
 
-// The file actions and attributes of posix_spawn with POSIX_SPAWN_SETEXEC,
-// applied to this process before the exec.
-void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
-                            const SpawnAttr *attr) {
-  auto fail = [](int e) {
-    throw std::system_error(e, std::generic_category());
-  };
-  auto own = [this](int fd) {
-    descriptors.addAboveStandard(fd);
-    descriptors.setCloseOnExec(fd, false);
-  };
-  auto guestFd = [this](int fd) { return descriptors.mayBeUsed(fd); };
-  std::set<int> named;
-
-  for (auto &a : actions) {
-    switch (a.kind) {
-    case Action::DUP2:
-      if (!guestFd(a.fd) || a.arg < 0)
-        fail(EBADF);
-
-      if (dup2(a.fd, a.arg) < 0)
-        fail(errno);
-
-      own(a.arg);
-      named.insert(a.arg);
-      break;
-
-    case Action::OPEN: {
-      // The open of a FIFO waits, maybe for another thread of the program.
-      int fd = unlocked(
-          machine,
-          [&] {
-            return open(a.path.c_str(), a.arg | O_CLOEXEC, (mode_t)a.mode);
-          },
-          false);
-
-      if (fd < 0)
-        fail(errno);
-
-      if (fd != a.fd) {
-        int r = dup2(fd, a.fd);
-        int e = errno;
-        close(fd);
-
-        if (r < 0)
-          fail(e);
-      }
-
-      own(a.fd);
-      named.insert(a.fd);
-      break;
-    }
-
-    case Action::CLOSE:
-      if (guestFd(a.fd)) {
-        // Everything noted for the descriptor goes, as with close(): the number
-        // can be used again if the exec fails.
-        files.close(a.fd);
-      } else if (!named.count(a.fd)) {
-        fail(EBADF);
-      }
-
-      named.erase(a.fd);
-      break;
-
-    case Action::INHERIT:
-      if (!guestFd(a.fd))
-        fail(EBADF);
-
-      descriptors.setCloseOnExec(a.fd, false);
-      named.insert(a.fd);
-      break;
-
-    case Action::CHDIR:
-      if (chdir(a.path.c_str()) != 0)
-        fail(errno);
-
-      break;
-
-    case Action::FCHDIR:
-      if (!guestFd(a.fd) || fchdir(a.fd) != 0)
-        fail(guestFd(a.fd) ? errno : EBADF);
-
-      break;
-    }
-  }
-
-  if (attr->flags & SPAWN_CLOEXEC_DEFAULT) {
-    for (int fd = 0; fd <= 2; fd++)
-      if (!named.count(fd))
-        descriptors.setCloseOnExec(fd, true);
-
-    for (int fd : descriptors.opened())
-      if (!named.count(fd))
-        descriptors.setCloseOnExec(fd, true);
-  }
-
-  if ((attr->flags & SPAWN_SET_PGROUP) && setpgid(0, attr->pgroup) != 0)
-    fail(errno);
-
-  if ((attr->flags & SPAWN_SET_SID) && setsid() < 0)
-    fail(errno);
-}
-
 // posix_spawn: fixed-width guest request (macho-runtime/libc/process/process.c)
 void Syscalls::sysSpawn(uint64_t r0) {
   Memory &m = machine.mem();
@@ -172,17 +68,17 @@ void Syscalls::sysSpawn(uint64_t r0) {
       uint64_t ap;
       m.mustRead(actionsp + i * 24ull, k, 16);
       m.mustRead(actionsp + i * 24ull + 16, &ap, 8);
-      const auto action = static_cast<Action>(k[0]);
+      const auto action = static_cast<ActionKind>(k[0]);
 
-      if (action == Action::DUP2) {
+      if (action == ActionKind::DUP2) {
         actions.push_back(SpawnAction{action, (int)k[1], (int)k[2], 0, ""});
-      } else if (action == Action::OPEN) {
+      } else if (action == ActionKind::OPEN) {
         actions.push_back(SpawnAction{action, (int)k[1], hostOpenFlags(k[2]),
                                       (int)k[3], m.path(ap)});
-      } else if (action == Action::CLOSE || action == Action::INHERIT ||
-                 action == Action::FCHDIR) {
+      } else if (action == ActionKind::CLOSE || action == ActionKind::INHERIT ||
+                 action == ActionKind::FCHDIR) {
         actions.push_back(SpawnAction{action, (int)k[1], 0, 0, ""});
-      } else if (action == Action::CHDIR) {
+      } else if (action == ActionKind::CHDIR) {
         actions.push_back(SpawnAction{action, -1, 0, 0, m.path(ap)});
       } else {
         throw std::system_error(EINVAL, std::generic_category());
@@ -195,9 +91,9 @@ void Syscalls::sysSpawn(uint64_t r0) {
 
     for (auto &a : actions) {
       struct stat st;
-      moved |= a.kind == Action::CHDIR || a.kind == Action::FCHDIR;
+      moved |= a.kind == ActionKind::CHDIR || a.kind == ActionKind::FCHDIR;
 
-      if (a.kind == Action::OPEN && !(a.arg & O_NONBLOCK) &&
+      if (a.kind == ActionKind::OPEN && !(a.arg & O_NONBLOCK) &&
           (moved || (stat(a.path.c_str(), &st) == 0 && S_ISFIFO(st.st_mode)))) {
         beforeWait();
       }
@@ -211,9 +107,13 @@ void Syscalls::sysSpawn(uint64_t r0) {
     auto run = [&](const std::string &file,
                    const std::vector<std::string> &args) {
       if (setExec)
-        startProcess(true, file, args, env, nullptr, &attr);
+        ProcessStart(machine, children, descriptors, file, args, env, nullptr,
+                     &attr)
+            .exec();
 
-      return startProcess(false, file, args, env, &actions, &attr);
+      return ProcessStart(machine, children, descriptors, file, args, env,
+                          &actions, &attr)
+          .spawn();
     };
 
     auto start = [&](const std::string &file) {
@@ -310,8 +210,10 @@ void Syscalls::sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2) {
 
   try {
     Children::Starting call(children);
-    int pid = startProcess(false, m.path(r1), pointerVector(argvp),
-                           processEnv(envp), nullptr);
+    int pid =
+        ProcessStart(machine, children, descriptors, m.path(r1),
+                     pointerVector(argvp), processEnv(envp), nullptr, nullptr)
+            .spawn();
     children.childStarted(pid);
 
     if (r0) {

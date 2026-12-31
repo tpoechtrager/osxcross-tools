@@ -33,7 +33,6 @@
 #include <memory>
 #include <fcntl.h>
 #include <pthread.h>
-#include <spawn.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <system_error>
@@ -94,7 +93,7 @@ static void hostSigset(uint32_t darwin, sigset_t *out) {
 // the host, see Signals) and the signals to reset to the default action. The
 // loader ignores SIGPIPE, the guest may not: a host program must not inherit
 // what only the loader ignores.
-static void childSignals(const Syscalls::SpawnAttr *attr, bool abortIgnored,
+static void childSignals(const SpawnAttr *attr, bool abortIgnored,
                          sigset_t *mask, sigset_t *def) {
   if (attr)
     hostSigset(attr->sigmask, mask);
@@ -126,49 +125,38 @@ void Syscalls::adoptInherited() {
   descriptors.adoptInherited();
 }
 
-// Whether this process holds an fcntl lock on the file of FD.
-static bool holdsRecordLock(int fd) {
-  FILE *f = fopen(("/proc/self/fdinfo/" + std::to_string(fd)).c_str(), "re");
-
-  if (!f)
-    return false;
-
-  char line[256];
-  bool locked = false;
-
-  while (!locked && fgets(line, sizeof line, f))
-    locked = strncmp(line, "lock:", 5) == 0 && strstr(line, "POSIX");
-
-  fclose(f);
-  return locked;
-}
-
-// Starts another program. A Mach-O file (Clang's own executable for -cc1, or
-// another tool of the toolchain) runs through this loader again, with the guest
-// environment. Anything else, such as the ELF linker of the host or a script
-// with a #! line, is started by the host as it is: the file actions, the guest
-// environment, the working directory and the descriptors are the guest's. The
-// child inherits the guest descriptors without FD_CLOEXEC. Returns the pid
-// (spawn); exec returns only on failure. A failure is an errno in the
-// exception.
-int Syscalls::startProcess(bool exec, std::string path,
+ProcessStart::ProcessStart(Machine &machine, Children &children,
+                           Descriptors &descriptors, std::string path,
                            std::vector<std::string> argv,
                            std::vector<std::string> env,
                            const std::vector<SpawnAction> *actions,
-                           const SpawnAttr *attr) {
-  std::string self = selfExePath();
+                           const SpawnAttr *attr)
+    : machine(machine), children(children), descriptors(descriptors),
+      path(std::move(path)), argv(std::move(argv)), env(std::move(env)),
+      actions(actions), attr(attr) {}
+
+ProcessStart::~ProcessStart() {
+  if (terminalFd >= 0)
+    terminal::execFailed();
+}
+
+std::string ProcessStart::inChild(const std::string &p) const {
+  return childDir.empty() || p.empty() || p[0] == '/' ? p
+                                                      : joinPath(childDir, p);
+}
+
+void ProcessStart::findFile() {
+  self = selfExePath();
 
   // A relative path is looked up in the working directory that the file actions
   // set for the child.
-  std::string childDir;
-
   if (actions) {
     for (auto &a : *actions) {
-      if (a.kind == Action::CHDIR) {
+      if (a.kind == ActionKind::CHDIR) {
         childDir = a.path[0] == '/' || childDir.empty()
                        ? a.path
                        : joinPath(childDir, a.path);
-      } else if (a.kind == Action::FCHDIR) {
+      } else if (a.kind == ActionKind::FCHDIR) {
         std::string d;
 
         if (!hostDescriptorPath(a.fd, d))
@@ -177,12 +165,7 @@ int Syscalls::startProcess(bool exec, std::string path,
     }
   }
 
-  auto inChild = [&](const std::string &p) {
-    return childDir.empty() || p.empty() || p[0] == '/' ? p
-                                                        : joinPath(childDir, p);
-  };
-
-  std::string file = inChild(path);
+  file = inChild(path);
 
 #ifdef __APPLE__
   // A macOS host runs Mach-O files itself: only the program of this run is
@@ -214,121 +197,20 @@ int Syscalls::startProcess(bool exec, std::string path,
     file = inChild(path);
   }
 
-  const bool loader = !self.empty() && again;
+  loader = !self.empty() && again;
+}
 
-  // An execve of another macho-run in this process hands over the terminal
-  // settings; taken back when it fails.
-  struct HandOver {
-    int fd = -1;
+void ProcessStart::prepare(bool exec) {
+  findFile();
 
-    ~HandOver() {
-      if (fd >= 0)
-        terminal::execFailed();
-    }
-  } terminal;
+  if (loader)
+    useLoader(exec);
 
-  if (loader) {
-    // the loader itself is executable, the program must be too
-    if (access(file.c_str(), X_OK) != 0)
-      throw std::system_error(errno, std::generic_category());
+  traceLaunch();
+  buildPointers();
+}
 
-    // --clean-env: the program's environment is what --env gives, not that of
-    // the new loader.
-    std::vector<std::string> a = {self, "--clean-env", "--timeout",
-                                  fmt("%g", machine.options().timeout)};
-
-    if (machine.options().fixedClock)
-      a.push_back("--fixed-clock");
-
-    if (!machine.options().ptrauth)
-      a.push_back("--no-ptrauth");
-
-    if (machine.options().ptrauthNoted)
-      a.push_back("--ptrauth-noted");
-
-    if (!machine.options().runtimesNoted.empty()) {
-      a.push_back("--runtimes-noted");
-      a.push_back(machine.options().runtimesNoted);
-    }
-
-    // The program that an execve of the directly started one runs is still the
-    // user's own process.
-    if (!exec || machine.options().guestChild) {
-      a.push_back("--guest-child");
-    } else if ((terminal.fd = terminal::prepareExec()) >= 0) {
-      a.push_back("--terminal-fd");
-      a.push_back(fmt("%d", terminal.fd));
-    }
-
-    // The new loader chooses the mode for the file again, unless the mode was
-    // asked for.
-    if (machine.options().nativeForced)
-      a.push_back("--native");
-    else if (machine.options().unicornForced)
-      a.push_back("--unicorn");
-    else if (machine.options().dynarmicForced)
-      a.push_back("--dynarmic");
-
-#if HAVE_DYNARMIC
-    if (machine.options().dynarmicNoted)
-      a.push_back("--dynarmic-noted");
-
-    if (machine.options().quiet)
-      a.push_back("--quiet-run");
-
-    if (machine.options().binfmt)
-      a.push_back("--binfmt-started");
-
-    a.push_back(fmt("--code-cache=%llu:",
-                    (unsigned long long)machine.options().codeCacheSize) +
-                machine.options().codeCacheDir);
-#endif
-
-    if (machine.options().greenThreads)
-      a.push_back("--green-threads");
-
-    if (machine.options().unicornNoted)
-      a.push_back("--unicorn-noted");
-
-    if (machine.options().cpuWarned)
-      a.push_back("--cpu-warned");
-
-    // execve keeps the children, and the new program may wait for them.
-    if (exec) {
-      for (int pid : children.all()) {
-        a.push_back("--child");
-        a.push_back(fmt("%d", pid));
-      }
-
-      // With real threads it is gone before the execve.
-      if (!machine.cpu().realThreads() && machine.cpu().hostPid() > 0) {
-        a.push_back("--old-helper");
-        a.push_back(fmt("%d", machine.cpu().hostPid()));
-      }
-    }
-
-    for (auto &kv : env) {
-      a.push_back("--env");
-      a.push_back(kv);
-    }
-
-    for (auto &dd : machine.options().libDir) {
-      a.push_back("--lib-dir");
-      a.push_back(dd);
-    }
-
-    if (!argv.empty() && argv[0] != path) {
-      a.push_back("--argv0");
-      a.push_back(argv[0]);
-    }
-
-    a.push_back("--");
-    a.push_back(path);
-    a.insert(a.end(), argv.begin() + (argv.empty() ? 0 : 1), argv.end());
-    argv = a;
-    path = self;
-  }
-
+void ProcessStart::traceLaunch() const {
   if (machine.traceOut) {
     std::string s;
 
@@ -338,9 +220,9 @@ int Syscalls::startProcess(bool exec, std::string path,
     fprintf(machine.traceOut, "launch %s [%s]\n", path.c_str(), s.c_str());
     fflush(machine.traceOut);
   }
+}
 
-  std::vector<char *> av, ev;
-
+void ProcessStart::buildPointers() {
   for (auto &s : argv)
     av.push_back(const_cast<char *>(s.c_str()));
 
@@ -351,17 +233,15 @@ int Syscalls::startProcess(bool exec, std::string path,
 
   // A child macho-run joins the Mach IPC directory of this run
   // (syscalls/mach.cpp).
-  std::string machEnv = "MACHO_RUN_MACH_SESSION=" + machSessionDir();
+  machEnv = "MACHO_RUN_MACH_SESSION=" + machSessionDir();
 
   // Its loader reads MACHO_RUN_OS_VERSION too. The first entry wins over one in
   // the guest environment.
   const std::string &osVersion = machine.options().osVersionText;
-  std::string versionEnv = "MACHO_RUN_OS_VERSION=" + osVersion;
+  versionEnv = "MACHO_RUN_OS_VERSION=" + osVersion;
 
   // And the switch and the diagnosis of the replaced instructions
   // (cpu/native/patch.cpp).
-  std::vector<std::string> patchEnv;
-
   for (const char *name : {"MACHO_RUN_PATCH", "MACHO_RUN_INSN_COUNTS"})
     if (const char *value = getenv(name))
       patchEnv.push_back(std::string(name) + "=" + value);
@@ -377,6 +257,11 @@ int Syscalls::startProcess(bool exec, std::string path,
   }
 
   ev.push_back(nullptr);
+}
+
+void ProcessStart::exec() {
+  prepare(true);
+
   sigset_t mask, def;
   childSignals(attr, machine.signals().hostIgnoresAbort(), &mask, &def);
 
@@ -384,68 +269,74 @@ int Syscalls::startProcess(bool exec, std::string path,
   native::RunnerAffinity::ForSpawn affinity;
 #endif
 
-  if (!exec) {
-    // The host would run a script whose interpreter is a script.
-    if (!loader && execError(file) == ENOEXEC)
-      throw std::system_error(ENOEXEC, std::generic_category());
+  bool helperEnded = false;
 
-    children.prepareChildTimes();
-  }
+  if (int e = execError(path))
+    throw std::system_error(e, std::generic_category());
 
-  if (exec) {
-    bool helperEnded = false;
-
-    if (int e = execError(path))
-      throw std::system_error(e, std::generic_category());
-
-    // no thread of the helper may outlive the program that this replaces
-    if (machine.cpu().realThreads()) {
+  // no thread of the helper may outlive the program that this replaces
+  if (machine.cpu().realThreads()) {
 #ifdef __linux__
-      // the program could not go on after the call of the host
-      if (execTooBig(path, av, ev))
-        throw std::system_error(E2BIG, std::generic_category());
+    // the program could not go on after the call of the host
+    if (execTooBig(path, av, ev))
+      throw std::system_error(E2BIG, std::generic_category());
 #endif
 
-      helperEnded = !machine.cpu().prepareExec();
-    }
-
-    children
-        .reportTimes(); // of the helper that ran this program: execve ends it
-
-    struct sigaction dfl, old[32];
-    sigset_t oldMask;
-    memset(&dfl, 0, sizeof(dfl));
-    dfl.sa_handler = SIG_DFL;
-
-    // execve resets a handler of SIGABRT itself; a sigaction could wait for a
-    // posix_spawn of another thread.
-    if (!machine.signals().hostIgnoresAbort())
-      sigdelset(&def, SIGABRT);
-
-    for (int s = 1; s < 32; s++)
-      if (sigismember(&def, s) == 1)
-        sigaction(s, &dfl, &old[s]);
-
-    pthread_sigmask(SIG_SETMASK, &mask, &oldMask);
-    descriptors.inheritForExec(true);
-    execve(path.c_str(), av.data(), ev.data());
-    int e = errno;
-    descriptors.inheritForExec(false);
-    pthread_sigmask(SIG_SETMASK, &oldMask, nullptr);
-
-    for (int s = 1; s < 32; s++)
-      if (sigismember(&def, s) == 1)
-        sigaction(s, &old[s], nullptr);
-
-    if (helperEnded) {
-      fprintf(stderr, "%s execve %s failed after the helper ended: %s\n",
-              color::Style().error("macho-run:").c_str(), path.c_str(),
-              strerror(e));
-      _exit(EXIT_INTERNAL);
-    }
-
-    throw std::system_error(e, std::generic_category());
+    helperEnded = !machine.cpu().prepareExec();
   }
+
+  children.reportTimes(); // of the helper that ran this program: execve ends it
+
+  struct sigaction dfl, old[32];
+  sigset_t oldMask;
+  memset(&dfl, 0, sizeof(dfl));
+  dfl.sa_handler = SIG_DFL;
+
+  // execve resets a handler of SIGABRT itself; a sigaction could wait for a
+  // posix_spawn of another thread.
+  if (!machine.signals().hostIgnoresAbort())
+    sigdelset(&def, SIGABRT);
+
+  for (int s = 1; s < 32; s++)
+    if (sigismember(&def, s) == 1)
+      sigaction(s, &dfl, &old[s]);
+
+  pthread_sigmask(SIG_SETMASK, &mask, &oldMask);
+  descriptors.inheritForExec(true);
+  execve(path.c_str(), av.data(), ev.data());
+  int e = errno;
+  descriptors.inheritForExec(false);
+  pthread_sigmask(SIG_SETMASK, &oldMask, nullptr);
+
+  for (int s = 1; s < 32; s++)
+    if (sigismember(&def, s) == 1)
+      sigaction(s, &old[s], nullptr);
+
+  if (helperEnded) {
+    fprintf(stderr, "%s execve %s failed after the helper ended: %s\n",
+            color::Style().error("macho-run:").c_str(), path.c_str(),
+            strerror(e));
+    _exit(EXIT_INTERNAL);
+  }
+
+  throw std::system_error(e, std::generic_category());
+}
+
+int ProcessStart::spawn() {
+  prepare(false);
+
+  sigset_t mask, def;
+  childSignals(attr, machine.signals().hostIgnoresAbort(), &mask, &def);
+
+#ifdef __linux__
+  native::RunnerAffinity::ForSpawn affinity;
+#endif
+
+  // The host would run a script whose interpreter is a script.
+  if (!loader && execError(file) == ENOEXEC)
+    throw std::system_error(ENOEXEC, std::generic_category());
+
+  children.prepareChildTimes();
 
   const uint32_t flags = attr ? attr->flags : 0;
 #ifndef POSIX_SPAWN_SETSID // FreeBSD: posix_spawn cannot start a session
@@ -453,8 +344,51 @@ int Syscalls::startProcess(bool exec, std::string path,
     throw std::system_error(EINVAL, std::generic_category());
 #endif
 
-  posix_spawnattr_t sa;
-  posix_spawnattr_init(&sa);
+  SpawnObjects o;
+  setAttributes(o.attributes, mask, def);
+
+  // The open of a FIFO waits for the other end, maybe in another thread of the
+  // program, and posix_spawn returns only after the file actions. The other
+  // threads run meanwhile. They can then close and reuse descriptors, so the
+  // child gets them from copies that only the loader knows.
+  const bool waits = opensFifo();
+
+  Copies copies;
+  // the file actions refuse a copy above the limit of the program
+  std::unique_ptr<LoaderFdLimit> raised;
+
+  if (waits) {
+    raised.reset(new LoaderFdLimit);
+    copyDescriptors(o.actions, flags, copies);
+  }
+
+  // POSIX_SPAWN_CLOEXEC_DEFAULT: only the descriptors that the file actions
+  // name reach the child.
+  const bool closeDefault = flags & SPAWN_CLOEXEC_DEFAULT;
+
+  if (!closeDefault && !waits)
+    inheritDescriptors(o.actions);
+
+  std::set<int> named;
+  addActions(o.actions, named);
+  closeDescriptors(o.actions, closeDefault, waits, copies, named);
+  raised.reset();
+
+  pid_t pid;
+  auto start = [&] {
+    return posix_spawn(&pid, path.c_str(), &o.actions, &o.attributes, av.data(),
+                       ev.data());
+  };
+
+  if (int rc = waits ? unlocked(machine, start, false) : start())
+    throw std::system_error(rc, std::generic_category());
+
+  return pid;
+}
+
+void ProcessStart::setAttributes(posix_spawnattr_t &sa, const sigset_t &mask,
+                                 const sigset_t &def) const {
+  const uint32_t flags = attr ? attr->flags : 0;
   short hf = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
 
   if (flags & SPAWN_RESET_IDS)
@@ -473,174 +407,4 @@ int Syscalls::startProcess(bool exec, std::string path,
   posix_spawnattr_setsigmask(&sa, &mask);
   posix_spawnattr_setsigdefault(&sa, &def);
   posix_spawnattr_setflags(&sa, hf);
-
-  posix_spawn_file_actions_t fa;
-  posix_spawn_file_actions_init(&fa);
-
-  // The open of a FIFO waits for the other end, maybe in another thread of the
-  // program, and posix_spawn returns only after the file actions. The other
-  // threads run meanwhile. They can then close and reuse descriptors, so the
-  // child gets them from copies that only the loader knows.
-  bool waits = false;
-
-  if (actions && (machine.cpu().realThreads() || CallWorkers::onWorker())) {
-    for (auto &a : *actions) {
-      struct stat st;
-
-      waits |= a.kind == Action::OPEN && !(a.arg & O_NONBLOCK) &&
-               stat(inChild(a.path).c_str(), &st) == 0 && S_ISFIFO(st.st_mode);
-    }
-  }
-
-  struct Copies {
-    // the number in the child and the copy
-    std::vector<std::pair<int, int>> fds;
-
-    ~Copies() {
-      for (auto &fd : fds)
-        close(fd.second);
-    }
-  } copies;
-  // the file actions refuse a copy above the limit of the program
-  std::unique_ptr<LoaderFdLimit> raised;
-
-  if (waits) {
-    raised.reset(new LoaderFdLimit);
-    std::set<int> all = descriptors.opened();
-    all.insert({0, 1, 2});
-
-    for (int fd : all) {
-      // closing a copy would drop the lock: the child gets the descriptor
-      // itself
-      if (holdsRecordLock(fd)) {
-        if (fd > 2 && !descriptors.closesOnExec(fd) &&
-            !(flags & SPAWN_CLOEXEC_DEFAULT))
-          posix_spawn_file_actions_adddup2(&fa, fd, fd);
-
-        continue;
-      }
-
-      int copy = fcntl(fd, F_DUPFD_CLOEXEC, fdBase());
-
-      if (copy < 0 && errno != EBADF) {
-        const int e = errno;
-
-        posix_spawn_file_actions_destroy(&fa);
-        posix_spawnattr_destroy(&sa);
-        throw std::system_error(e, std::generic_category());
-      }
-
-      if (copy >= 0) {
-        copies.fds.emplace_back(fd, copy);
-        posix_spawn_file_actions_adddup2(&fa, copy, fd);
-      }
-    }
-  }
-
-  // Clears close-on-exec in the child only.
-  auto inherit = [&fa](int fd) {
-#ifdef __APPLE__
-    posix_spawn_file_actions_addinherit_np(&fa, fd);
-#else
-    posix_spawn_file_actions_adddup2(&fa, fd, fd);
-#endif
-  };
-
-  // POSIX_SPAWN_CLOEXEC_DEFAULT: only the descriptors that the file actions
-  // name reach the child.
-  const bool closeDefault = flags & SPAWN_CLOEXEC_DEFAULT;
-
-  if (!closeDefault && !waits) {
-    for (int fd : descriptors.opened())
-      if (fd > 2 && !descriptors.closesOnExec(fd))
-        inherit(fd);
-  }
-
-  std::set<int> named;
-
-  if (actions) {
-    for (auto &a : *actions) {
-      switch (a.kind) {
-      case Action::DUP2:
-        posix_spawn_file_actions_adddup2(&fa, a.fd, a.arg);
-        named.insert(a.arg);
-        break;
-
-      case Action::OPEN:
-        posix_spawn_file_actions_addopen(&fa, a.fd, a.path.c_str(), a.arg,
-                                         (mode_t)a.mode);
-        named.insert(a.fd);
-        break;
-
-      case Action::CLOSE:
-        // Darwin fails with EBADF for a descriptor that is not open; glibc
-        // ignores it.
-        if (!(a.fd >= 0 &&
-              (descriptors.mayBeUsed(a.fd) || named.count(a.fd)))) {
-          posix_spawn_file_actions_destroy(&fa);
-          posix_spawnattr_destroy(&sa);
-          throw std::system_error(EBADF, std::generic_category());
-        }
-
-        posix_spawn_file_actions_addclose(&fa, a.fd);
-        named.erase(a.fd);
-        break;
-
-      case Action::INHERIT:
-        inherit(a.fd);
-        named.insert(a.fd);
-        break;
-
-      case Action::CHDIR:
-#if (defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000) ||       \
-    defined(__OpenBSD__)
-        // macOS 26 deprecates the _np name, OpenBSD has none
-        posix_spawn_file_actions_addchdir(&fa, a.path.c_str());
-#else
-        posix_spawn_file_actions_addchdir_np(&fa, a.path.c_str());
-#endif
-        break;
-
-      case Action::FCHDIR:
-#if (defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000) ||       \
-    defined(__OpenBSD__)
-        // macOS 26 deprecates the _np name, OpenBSD has none
-        posix_spawn_file_actions_addfchdir(&fa, a.fd);
-#else
-        posix_spawn_file_actions_addfchdir_np(&fa, a.fd);
-#endif
-        break;
-      }
-    }
-  }
-
-  // Standard descriptors never have close-on-exec on the host. One that took
-  // the number of a closed one was made with it.
-  for (int fd = 0; fd <= 2 && !waits; fd++)
-    if ((closeDefault || descriptors.closesOnExec(fd)) && !named.count(fd))
-      posix_spawn_file_actions_addclose(&fa, fd);
-    else
-      fcntl(fd, F_SETFD, 0);
-
-  // The dup2 of a copy has cleared close-on-exec: close what the child must not
-  // get.
-  for (auto &fd : copies.fds)
-    if ((closeDefault || descriptors.closesOnExec(fd.first)) &&
-        !named.count(fd.first))
-      posix_spawn_file_actions_addclose(&fa, fd.first);
-
-  raised.reset();
-
-  pid_t pid;
-  auto spawn = [&] {
-    return posix_spawn(&pid, path.c_str(), &fa, &sa, av.data(), ev.data());
-  };
-  int rc = waits ? unlocked(machine, spawn, false) : spawn();
-  posix_spawn_file_actions_destroy(&fa);
-  posix_spawnattr_destroy(&sa);
-
-  if (rc)
-    throw std::system_error(rc, std::generic_category());
-
-  return pid;
 }

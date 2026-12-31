@@ -26,6 +26,7 @@
 #include "syscalls/memory/address-space.h"
 #include "syscalls/memory/memory-calls.h"
 #include "syscalls/process/children.h"
+#include "syscalls/process/start-process.h"
 
 class Signals;
 class Machine;
@@ -43,15 +44,6 @@ public:
   std::vector<uint64_t> saveRanges() const;
   void loadRanges(const std::vector<uint64_t> &words);
 
-  // The posix_spawn attributes, with Darwin's flag values and signal sets.
-  struct SpawnAttr {
-    uint32_t flags = 0;
-    int32_t pgroup = 0;
-    // the mask of the child (POSIX_SPAWN_SETSIGMASK or the caller's)
-    uint32_t sigmask = 0;
-    uint32_t sigdefault = 0; // POSIX_SPAWN_SETSIGDEF
-    uint32_t sigignored = 0; // the signals that the caller ignores
-  };
   // Green threads: the current system call starts again on a worker
   // (CallWorkers), because it would stop all threads. It must not have changed
   // anything that the second attempt does not expect.
@@ -94,23 +86,6 @@ private:
   Kqueues kqueues{machine, *this};
   DescriptorCalls files{machine, *this, descriptors, kqueues};
 
-  enum class Action : uint32_t {
-    DUP2 = 1,
-    OPEN = 2,
-    CLOSE = 3,
-    INHERIT = 4,
-    CHDIR = 5,
-    FCHDIR = 6
-  };
-
-  struct SpawnAction {
-    Action kind;
-    int fd;
-    int arg;
-    int mode;
-    std::string path;
-  };
-
   void sysFork(bool share);
   bool parentRuns(uint64_t num);
   void dispatchCall();
@@ -127,10 +102,6 @@ private:
   void dispatchTraced();
   std::vector<std::string> pointerVector(uint64_t addr);
   std::vector<std::string> processEnv(uint64_t addr);
-  int startProcess(bool exec, std::string path, std::vector<std::string> argv,
-                   std::vector<std::string> env,
-                   const std::vector<SpawnAction> *actions,
-                   const SpawnAttr *attr = nullptr);
   void adoptInherited();
   void applyActions(const std::vector<SpawnAction> &actions,
                     const SpawnAttr *attr);

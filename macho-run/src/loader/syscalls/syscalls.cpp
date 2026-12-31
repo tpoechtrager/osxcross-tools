@@ -350,8 +350,9 @@ void Syscalls::execProgram(bool execve, uint64_t path, uint64_t argv,
       attr.sigignored = sig[1];
     }
 
-    startProcess(true, machine.mem().path(path), pointerVector(argv), env,
-                 nullptr, execve ? &attr : nullptr);
+    ProcessStart(machine, children, descriptors, machine.mem().path(path),
+                 pointerVector(argv), env, nullptr, execve ? &attr : nullptr)
+        .exec();
   } catch (std::system_error &e) {
     machine.setRet(-processError(e.code().value()));
   }
