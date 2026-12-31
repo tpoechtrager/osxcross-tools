@@ -13,6 +13,10 @@
 
 // Controls: what is refused, and texts that are written in another way.
 
+#include <algorithm>
+#include <chrono>
+#include <string>
+
 #include "harness/nib-query.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -308,6 +312,26 @@ TEST("previous bindings that are not a chain of one object are refused") {
                "these previous bindings");
   checkRefused(change(document, "name=\"hidden\"", "name=\"value\""),
                "two bindings of one name");
+}
+
+// Each chain is followed once: the order of 10,000 followers of a chain of
+// 10,000 took gigabytes and many seconds when each one walked the chain.
+TEST("many bindings after one are refused quickly") {
+  const std::string document = readData("windows/bindings.xib");
+  std::string many;
+  for (int i = 0; i < 20000; ++i) {
+    const std::string number = std::to_string(i);
+    many += "<binding destination=\"-2\" name=\"n" + number +
+            "\" keyPath=\"x\" id=\"c" + number + "\"";
+    if (i)
+      many += " previousBinding=\"c" + std::to_string(std::min(i, 10000) - 1) +
+              "\"";
+    many += "/>";
+  }
+  const auto start = std::chrono::steady_clock::now();
+  checkRefused(change(document, "<binding ", (many + "<binding ").c_str()),
+               "two bindings after one");
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
 }
 
 // Apple's tool moves such a view in some documents.

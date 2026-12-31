@@ -3,6 +3,7 @@
 LIB_SRCS = \
   appkit/button-cells.cpp \
   appkit/buttons.cpp \
+  appkit/bindings.cpp \
   appkit/boxes.cpp \
   appkit/colors.cpp \
   appkit/compile.cpp \
