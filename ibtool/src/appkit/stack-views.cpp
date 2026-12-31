@@ -136,9 +136,10 @@ std::vector<const document::Node *> getViews(const document::Node &node,
 void addEarlyConnector(const document::Node &node, resources::Object &object,
                        nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
-  // The priority says how many superviews there are.
+  // The priority says how many superviews there are. In an item of a tab view
+  // that is not selected, the view of the item has none.
   int priority = 1000000;
-  for (const document::Node *at = getViewAbove(node); at;
+  for (const document::Node *at = &node; at && builder.getSuperview(*at);
        at = getViewAbove(*at))
     priority -= 10;
   resources::Object *connector =
