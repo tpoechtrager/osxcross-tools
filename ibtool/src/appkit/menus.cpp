@@ -210,7 +210,11 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
   // Like Apple's ibtool, only a tag other than 0.
   if (const int64_t tag = reader.integer("tag", 0))
     object.setInteger("NSTag", tag);
-  if (const int64_t level = reader.integer("indentationLevel", 0))
+  // Apple's ibtool makes 15 of more and does not open a negative one.
+  const int64_t level = reader.integer("indentationLevel", 0);
+  if (level < 0 || level > 15)
+    reader.refuse("indentationLevel");
+  else if (level)
     object.setInteger("NSIndent", level);
   // Only an empty title with attributes is known.
   if (const document::Node *title =

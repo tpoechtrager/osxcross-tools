@@ -140,9 +140,12 @@ void fillComboBoxItems(document::Reader &cell, resources::Object &object,
                        int height, nib::Builder &builder) {
   const document::Node &node = cell.getNode();
   resources::Graph &graph = builder.getGraph();
-  if (cell.has("numberOfVisibleItems"))
-    object.setInteger("NSVisibleItemCount",
-                      cell.integer("numberOfVisibleItems", 0));
+  // Apple's ibtool leaves 0 out and writes another number for a negative one.
+  const int64_t visible = cell.integer("numberOfVisibleItems", 0);
+  if (visible < 0 || visible > 1000)
+    cell.refuse("numberOfVisibleItems");
+  else if (visible)
+    object.setInteger("NSVisibleItemCount", visible);
   object.setBoolean("NSHasVerticalScroller", true);
   if (cell.flag("completes", true))
     object.setBoolean("NSCompletes", true);
@@ -228,10 +231,12 @@ void fillSearchKeys(document::Reader &cell, resources::Object &object,
                    makeSearchButton(object, field, false, enabled, builder));
   object.setObject("NSCancelButtonCell",
                    makeSearchButton(object, field, true, enabled, builder));
-  // 0 recents are left out. The range is that of the field in the editor.
+  // 0 recents are left out. Without the attribute there are 255; a document
+  // that says 255 or more gets 254 from Apple's ibtool, and it has 255 for a
+  // negative number.
   const int64_t recents = cell.integer("maximumRecents", 255);
-  if (recents < 0 || recents > 255)
-    cell.refuseElement("with this number of recent searches is not supported");
+  if (cell.has("maximumRecents") && (recents < 0 || recents > 254))
+    cell.refuse("maximumRecents");
   else if (recents)
     object.setInteger("NSMaximumRecents", recents);
   if (cell.has("recentsAutosaveName"))

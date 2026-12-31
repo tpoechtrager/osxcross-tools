@@ -424,6 +424,54 @@ TEST("a matrix that is not one of radio buttons in columns is refused") {
   checkRefused(uneven, "columns of the same number");
 }
 
+// Where Apple's ibtool writes another number than the document has.
+TEST("numbers that Apple's tool changes are refused") {
+  const std::string document = readData("windows/inputs.xib");
+  for (const char *value : {"-1", "255", "256"})
+    checkRefused(change(document, "maximumRecents=\"10\"",
+                        ("maximumRecents=\"" + std::string(value) + "\"")
+                            .c_str()),
+                 "attribute \"maximumRecents\"");
+  for (const char *value : {"-1", "1001"}) {
+    checkRefused(change(document, "numberOfVisibleItems=\"5\"",
+                        ("numberOfVisibleItems=\"" + std::string(value) + "\"")
+                            .c_str()),
+                 "attribute \"numberOfVisibleItems\"");
+  }
+  const std::string menu = readData("windows/buttons.xib");
+  for (const char *value : {"-1", "16"})
+    checkRefused(change(menu, "indentationLevel=\"2\"",
+                        ("indentationLevel=\"" + std::string(value) + "\"")
+                            .c_str()),
+                 "attribute \"indentationLevel\"");
+}
+
+TEST("no visible items of a combo box are left out") {
+  const std::string document = change(readData("windows/inputs.xib"),
+                                      "numberOfVisibleItems=\"5\"",
+                                      "numberOfVisibleItems=\"0\"");
+  CHECK(compileControls(document).find("NSVisibleItemCount") ==
+        std::string::npos);
+}
+
+// Apple's tool moves the value to a tick (measured with Xcode 27.3).
+TEST("the value of a slider that only takes those of its ticks") {
+  const auto with = [](const char *ticks, const char *value) {
+    return change(
+        change(readData("windows/inputs.xib"), "numberOfTickMarks=\"5\"",
+               ("numberOfTickMarks=\"" + std::string(ticks) + "\"").c_str()),
+        "doubleValue=\"5\"",
+        ("doubleValue=\"" + std::string(value) + "\"").c_str());
+  };
+  // The range is 1 to 9.
+  CHECK_EQ(compileControls(with("5", "8.5")), compileControls(with("5", "9")));
+  CHECK_EQ(compileControls(with("5", "3.7")), compileControls(with("5", "3")));
+  CHECK_EQ(compileControls(with("1", "2")), compileControls(with("1", "5")));
+  checkRefused(with("5", "2"), "between its tick marks");
+  checkRefused(with("4", "3"), "between its tick marks");
+  checkRefused(with("1001", "3"), "attribute \"numberOfTickMarks\"");
+}
+
 TEST("appliesImmediately of the shared defaults controller is refused") {
   checkRefused(change(readData("windows/bindings.xib"),
                       "representsSharedInstance=\"YES\"",

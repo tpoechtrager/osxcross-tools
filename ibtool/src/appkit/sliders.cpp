@@ -16,6 +16,7 @@
 #include "appkit/elements.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "appkit/controls.h"
 #include "appkit/fonts.h"
@@ -34,6 +35,8 @@ const uint32_t NoFocusRing = 0x1000;
 const target::Version NoFocusFlag(15, 0);
 const int64_t SliderActionMask = 70;
 const int64_t StepperActionMask = 65538;
+// The most tick marks that were measured.
+const int64_t MostTickMarks = 1000;
 
 struct Range {
   double minimum, maximum, value; // the value lies between the two
@@ -49,6 +52,36 @@ Range readRange(document::Reader &cell) {
                          std::min(cell.number("doubleValue", 0),
                                   range.maximum));
   return range;
+}
+
+// Whether sums and products of such numbers are exact in a double, so that
+// every way to compute the place of a tick gives the same one.
+bool isExact(double value) {
+  return std::fabs(value) <= 1e9 && value * 1024 == std::floor(value * 1024);
+}
+
+// Apple's ibtool moves the value of a slider that only allows the values of
+// its 'ticks' to the nearest one; with one tick, that is in the middle of the
+// range. False where the result is not certain: a value halfway between two
+// ticks, or ticks at places that are not exact.
+bool moveToTick(Range &range, int64_t ticks) {
+  if (!isExact(range.minimum) || !isExact(range.maximum))
+    return false;
+  const double length = range.maximum - range.minimum;
+  if (ticks == 1) {
+    range.value = range.minimum + length / 2;
+    return true;
+  }
+  const double step = length / static_cast<double>(ticks - 1);
+  if (!isExact(step) || step * static_cast<double>(ticks - 1) != length)
+    return false;
+  if (step == 0)
+    return true;
+  const double place = (range.value - range.minimum) / step;
+  if (std::fabs(place - std::floor(place) - 0.5) < 1e-6)
+    return false;
+  range.value = range.minimum + std::floor(place + 0.5) * step;
+  return true;
 }
 
 // The values that a stepper only writes if they are not 0.
@@ -95,22 +128,26 @@ void fillSliderCell(document::Reader &reader, resources::Object &object,
   object.setInteger("NSCellFlags2", flags2.value());
   setLargeSize(object, values);
   object.setObject("NSControlView", builder.getParent(reader.getNode()));
-  const Range range = readRange(reader);
+  Range range = readRange(reader);
+  const int64_t ticks = reader.integer("numberOfTickMarks", 0);
+  if (ticks < 0 || ticks > MostTickMarks)
+    reader.refuse("numberOfTickMarks");
+  const bool ticksOnly = reader.flag("allowsTickMarkValuesOnly", false);
+  if (ticksOnly && ticks > 0 && ticks <= MostTickMarks &&
+      !moveToTick(range, ticks))
+    reader.refuseElement("with this value between its tick marks is not "
+                         "supported");
   object.setNumber("NSMaxValue", range.maximum);
   object.setNumber("NSMinValue", range.minimum);
   object.setNumber("NSValue", range.value);
   object.setNumber("NSAltIncValue", 0);
-  const int64_t ticks = reader.integer("numberOfTickMarks", 0);
-  if (ticks < 0)
-    reader.refuse("numberOfTickMarks");
   object.setInteger("NSNumberOfTickMarks", ticks);
   // "left" and "right" are those of a vertical slider.
   const document::Choice positions[] = {
       {"below", 0}, {"above", 1}, {"right", 0}, {"left", 1}, {nullptr, 0}};
   object.setInteger("NSTickMarkPosition",
                     reader.choice("tickMarkPosition", positions, 0));
-  object.setBoolean("NSAllowsTickMarkValuesOnly",
-                    reader.flag("allowsTickMarkValuesOnly", false));
+  object.setBoolean("NSAllowsTickMarkValuesOnly", ticksOnly);
 }
 
 void fillStepper(document::Reader &reader, resources::Object &object,
