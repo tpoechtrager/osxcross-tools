@@ -11,10 +11,10 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-#include "uikit/cells.h"
 #include "uikit/elements.h"
 
 #include "uikit/buttons.h"
+#include "uikit/cells.h"
 #include "uikit/controllers.h"
 #include "uikit/controls.h"
 #include "uikit/gestures.h"

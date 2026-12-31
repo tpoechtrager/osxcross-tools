@@ -11,7 +11,6 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-#include "uikit/cells.h"
 #include "uikit/views.h"
 
 #include <algorithm>
@@ -23,6 +22,7 @@
 #include "shared/values.h"
 #include "target/class-names.h"
 
+#include "uikit/cells.h"
 #include "uikit/colors.h"
 #include "uikit/constraints.h"
 #include "uikit/guides.h"
@@ -36,22 +36,6 @@ namespace {
 
 bool isAtTop(const document::Node &view) {
   return view.getParent() && view.getParent()->getName() == "objects";
-}
-
-void setGeometry(document::Reader &reader, resources::Object &view,
-                 const nib::Rect &rect) {
-  const double x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
-  if (!std::isfinite(x) || !std::isfinite(y))
-    reader.refuseElement("with a frame this large is not supported");
-  const bool flat = rect.width == 0 && rect.height == 0;
-  // For a frame of zeros, Apple's ibtool makes up one of 1000 by 1000. A view
-  // at the top without a size was not measured.
-  if (flat && ((rect.x == 0 && rect.y == 0) || isAtTop(reader.getNode())))
-    reader.refuseElement("without a size is not supported");
-  if (!flat)
-    view.setData("UIBounds", packDoubles({0, 0, rect.width, rect.height}));
-  if (x != 0 || y != 0)
-    view.setData("UICenter", packDoubles({x, y}));
 }
 
 // Where 'key' stands in the archives of this class is not known if no rule
@@ -87,34 +71,11 @@ void addTraitStorage(resources::Object &view, resources::Object &color,
   builder.getNamed(TraitStoragesName)->append(entry);
 }
 
-const document::Choice ContentModes[] = {
-    {"scaleToFill", 0},     {"scaleAspectFit", 1},
-    {"scaleAspectFill", 2}, {"redraw", 3},
-    {"center", 4},          {"top", 5},
-    {"left", 7},            {"right", 8},
-    {"TopLeft", 9},         {nullptr, 0}};
-
 const document::Choice Semantics[] = {
     {"unspecified", 0},      {"playback", 1},
     {"spatial", 2},          {"forceLeftToRight", 3},
     {"forceRightToLeft", 4}, {nullptr, 0}};
 
-
-// Without the element, the right and the bottom margin are flexible. A view
-// at the top that does not translate its mask gets those whatever it says.
-void setAutoresizingMask(document::Reader &reader, resources::Object &view,
-                         nib::Builder &builder, bool translates) {
-  unsigned bits = 36;
-  if (const document::Node *mask =
-          reader.child("autoresizingMask", "autoresizingMask")) {
-    document::Reader flags(*mask, builder.getPass().problems);
-    bits = shared::readAutoresizingBits(flags);
-  }
-  if (!translates && isAtTop(reader.getNode()))
-    bits = 36;
-  if (bits)
-    view.setInteger("UIAutoresizingMask", bits);
-}
 
 // A view at the top that does not translate its mask always says so. Below
 // that, only one that a constraint is about does: without one, Apple's ibtool
@@ -254,6 +215,57 @@ void setColors(document::Reader &reader, resources::Object &view,
 }
 
 } // unnamed namespace
+
+const document::Choice ContentModes[] = {
+    {"scaleToFill", 0},     {"scaleAspectFit", 1},
+    {"scaleAspectFill", 2}, {"redraw", 3},
+    {"center", 4},          {"top", 5},
+    {"left", 7},            {"right", 8},
+    {"TopLeft", 9},         {nullptr, 0}};
+
+void setGeometry(document::Reader &reader, resources::Object &view,
+                 const nib::Rect &rect) {
+  const double x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+  if (!std::isfinite(x) || !std::isfinite(y))
+    reader.refuseElement("with a frame this large is not supported");
+  const bool flat = rect.width == 0 && rect.height == 0;
+  // For a frame of zeros, Apple's ibtool makes up one of 1000 by 1000. A view
+  // at the top without a size was not measured.
+  if (flat && ((rect.x == 0 && rect.y == 0) || isAtTop(reader.getNode())))
+    reader.refuseElement("without a size is not supported");
+  if (!flat)
+    view.setData("UIBounds", packDoubles({0, 0, rect.width, rect.height}));
+  if (x != 0 || y != 0)
+    view.setData("UICenter", packDoubles({x, y}));
+}
+
+void setAutoresizingMask(document::Reader &reader, resources::Object &view,
+                         nib::Builder &builder, bool translates) {
+  unsigned bits = 36;
+  if (const document::Node *mask =
+          reader.child("autoresizingMask", "autoresizingMask")) {
+    document::Reader flags(*mask, builder.getPass().problems);
+    bits = shared::readAutoresizingBits(flags);
+  }
+  if (!translates && isAtTop(reader.getNode()))
+    bits = 36;
+  if (bits)
+    view.setInteger("UIAutoresizingMask", bits);
+}
+
+void setDrawing(resources::Object &view, bool hidden) {
+  view.setBoolean("UIDeepDrawRect", true);
+  view.setBoolean("UIOpaque", true);
+  if (hidden)
+    view.setBoolean("UIHidden", true);
+  view.setBoolean("UIAutoresizeSubviews", true);
+}
+
+void setClosing(resources::Object &view) {
+  view.setInteger("UIViewSemanticContentAttribute", 0);
+  view.setObject("UIViewLargeContentStoredProperties", nullptr);
+}
+
 
 // UIBounds and UICenter: a byte for the type of the numbers, then doubles.
 util::Bytes packDoubles(std::initializer_list<double> values) {
@@ -411,40 +423,6 @@ resources::Object *makeList(nib::Builder &builder,
   for (resources::Object *item : items)
     list->append(item);
   return list;
-}
-
-void fillAnonymousContentView(document::Reader &reader,
-                              resources::Object &object,
-                              nib::Builder &builder) {
-  // Neither is measured.
-  if (!reader.getNode().getID().empty() || reader.has("customClass")) {
-    reader.refuseElement("of a cell with an id or a custom class is not "
-                         "supported");
-    return;
-  }
-  const nib::Rect *rect = builder.getPass().frames.find(reader.getNode());
-  if (!rect) {
-    reader.refuseElement("without a frame is not supported");
-    return;
-  }
-  setGeometry(reader, object, *rect);
-  object.setBoolean("UIDeepDrawRect", true);
-  object.setBoolean("UIOpaque", true);
-  object.setBoolean("UIAutoresizeSubviews", true);
-  setAutoresizingMask(reader, object, builder, /*translates=*/true);
-  object.setInteger("UIViewSemanticContentAttribute", 0);
-  object.setObject("UIViewLargeContentStoredProperties", nullptr);
-  // Apple's ibtool does not take these from the document.
-  for (const char *attribute :
-       {"opaque", "clipsSubviews", "multipleTouchEnabled",
-        "insetsLayoutMarginsFromSafeArea"})
-    reader.flag(attribute, false);
-  reader.choice("contentMode", ContentModes, 0);
-  Note &note = getNote(reader.getNode(), builder);
-  note.unlisted = true;
-  note.hasMargins = true;
-  note.top = note.left = note.bottom = note.right = 8;
-  note.children = compileSubviews(reader, builder);
 }
 
 void fillView(document::Reader &reader, resources::Object &object,

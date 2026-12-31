@@ -17,8 +17,20 @@
 #include <vector>
 
 #include "nib/builder.h"
+#include "shared/constraints.h"
 
 namespace uikit {
+
+// An equality of one attribute of two items, the second one of which may be
+// none.
+shared::Constraint makeEqual(resources::Object &first,
+                             resources::Object *second,
+                             shared::Attribute attribute);
+
+// The object of class 'className' for a constraint that ibtool generates.
+resources::Object *makeConstraintObject(const shared::Constraint &constraint,
+                                        bool archived, const char *className,
+                                        nib::Builder &builder);
 
 // Gives 'guide', the safe area of 'view', its values.
 void fillSafeArea(resources::Object &guide, resources::Object &view,

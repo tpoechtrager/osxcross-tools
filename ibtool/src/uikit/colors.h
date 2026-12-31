@@ -42,9 +42,9 @@ resources::Object *makeGrayColor(const std::string &name, double white,
 resources::Object *makeForegroundColor(const document::Node &node,
                                        nib::Builder &builder);
 
-// secondaryLabelColor, which the newer styles of activity indicators have as
-// their tint color.
-resources::Object *makeSecondaryLabelColor(nib::Builder &builder);
+// The color of UIKit of this name, which has to be one of the known ones.
+resources::Object *makeSystemColor(const std::string &name,
+                                   nib::Builder &builder);
 
 } // namespace uikit
 

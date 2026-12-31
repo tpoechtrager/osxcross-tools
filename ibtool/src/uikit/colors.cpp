@@ -375,6 +375,28 @@ std::string getContent(const Components &color, const std::string &systemName,
   return text + systemName + " " + catalogName;
 }
 
+// The UIColor of these components, with the names that it has, if any.
+resources::Object *makeUIColor(const Components &color,
+                               const std::string &systemName,
+                               const std::string &catalogName,
+                               nib::Builder &builder) {
+  resources::Object *&object =
+      builder.getNamed(getContent(color, systemName, catalogName));
+  if (object)
+    return object;
+  resources::Graph &graph = builder.getGraph();
+  object = graph.make("UIColor", "UIColor");
+  if (!systemName.empty())
+    object->setObject("UISystemColorName", graph.text("NSString", systemName));
+  if (!catalogName.empty()) {
+    object->setObject("UIDynamicCatalogName",
+                      graph.text("NSString", catalogName));
+    object->setBoolean("UIDynamicCatalogUseNibBundle", true);
+  }
+  setColor(*object, color);
+  return object;
+}
+
 } // unnamed namespace
 
 resources::Object *makeGrayColor(const std::string &name, double white,
@@ -383,32 +405,16 @@ resources::Object *makeGrayColor(const std::string &name, double white,
   gray.gray = true;
   gray.value[0] = white;
   gray.alpha = alpha;
-  resources::Object *&object = builder.getNamed(getContent(gray, name, ""));
-  if (!object) {
-    resources::Graph &graph = builder.getGraph();
-    object = graph.make("UIColor", "UIColor");
-    object->setObject("UISystemColorName", graph.text("NSString", name));
-    setColor(*object, gray);
-  }
-  return object;
+  return makeUIColor(gray, name, "", builder);
 }
 
-resources::Object *makeSecondaryLabelColor(nib::Builder &builder) {
-  const char *const name = "secondaryLabelColor";
-  const Components label = getComponents(*findSystemColor(name));
-  resources::Object *&object = builder.getNamed(getContent(label, name, ""));
-  if (!object) {
-    resources::Graph &graph = builder.getGraph();
-    object = graph.make("UIColor", "UIColor");
-    object->setObject("UISystemColorName", graph.text("NSString", name));
-    setColor(*object, label);
-  }
-  return object;
+resources::Object *makeSystemColor(const std::string &name,
+                                   nib::Builder &builder) {
+  return makeUIColor(getComponents(*findSystemColor(name)), name, "", builder);
 }
 
 Color makeColor(const document::Node &node, nib::Builder &builder) {
   const nib::Pass &pass = builder.getPass();
-  resources::Graph &graph = builder.getGraph();
   document::Reader reader(node, pass.problems);
   Color result;
   result.kind = reader.has("name") ? Color::NAMED
@@ -443,20 +449,9 @@ Color makeColor(const document::Node &node, nib::Builder &builder) {
   const std::string systemName =
       system ? system->name : (grayName ? grayName : "");
 
-  resources::Object *&object =
-      builder.getNamed(getContent(components, systemName, name));
-  if (!object) {
-    object = graph.make("UIColor", "UIColor");
-    if (!systemName.empty())
-      object->setObject("UISystemColorName",
-                        graph.text("NSString", systemName));
-    if (result.kind == Color::NAMED) {
-      object->setObject("UIDynamicCatalogName", graph.text("NSString", name));
-      object->setBoolean("UIDynamicCatalogUseNibBundle", true);
-    }
-    setColor(*object, components);
-  }
-  result.object = object;
+  result.object = makeUIColor(
+      components, systemName,
+      result.kind == Color::NAMED ? name : std::string(), builder);
   return result;
 }
 

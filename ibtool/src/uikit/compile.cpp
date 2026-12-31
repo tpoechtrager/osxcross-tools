@@ -11,7 +11,6 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-#include "uikit/cells.h"
 #include "uikit/compile.h"
 
 #include <string>
@@ -23,6 +22,7 @@
 #include "nib/builder.h"
 #include "nib/class-rules.h"
 #include "uikit/accessibility.h"
+#include "uikit/cells.h"
 #include "uikit/connections.h"
 #include "uikit/constraints.h"
 #include "uikit/controllers.h"

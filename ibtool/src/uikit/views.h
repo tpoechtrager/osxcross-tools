@@ -23,6 +23,24 @@
 
 namespace uikit {
 
+// Without the element, the right and the bottom margin are flexible. A view
+// at the top that does not translate its mask gets those whatever it says.
+void setAutoresizingMask(document::Reader &reader, resources::Object &view,
+                         nib::Builder &builder, bool translates);
+
+// The content modes of views.
+extern const document::Choice ContentModes[];
+
+// The bounds and the center of a view with this frame.
+void setGeometry(document::Reader &reader, resources::Object &view,
+                 const nib::Rect &rect);
+
+// What a view draws with, which generated views have too, and hidden ones.
+void setDrawing(resources::Object &view, bool hidden = false);
+
+// The last values of a view that has no other ones of its own.
+void setClosing(resources::Object &view);
+
 // The name for nib::Builder::getNamed() of UINibTraitStorageListsKey, which is
 // made before the views are compiled.
 extern const char *const TraitStoragesName;
@@ -77,12 +95,6 @@ void setContent(const document::Node &node, resources::Object &view,
 // The constraints of a view without subviews.
 void setOwnConstraints(const document::Node &node, resources::Object &view,
                        nib::Builder &builder);
-
-// The fill function of the <view key="contentView"> without an id of a
-// <collectionViewCell>, whose cell has its constraints.
-void fillAnonymousContentView(document::Reader &reader,
-                              resources::Object &object,
-                              nib::Builder &builder);
 
 // The create function of views: the class of the element, or a class swapper
 // that makes the custom class in its place.

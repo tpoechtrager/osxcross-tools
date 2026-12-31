@@ -28,6 +28,12 @@ void fillTableViewCell(document::Reader &reader, resources::Object &object,
 void fillContentView(document::Reader &reader, resources::Object &object,
                      nib::Builder &builder);
 
+// The fill function of the <view key="contentView"> without an id of a
+// <collectionViewCell>, whose cell has its constraints.
+void fillAnonymousContentView(document::Reader &reader,
+                              resources::Object &object,
+                              nib::Builder &builder);
+
 // The fill functions of <collectionViewCell> and of its
 // <collectionViewCellContentView>, and of <collectionReusableView>.
 void fillCollectionViewCell(document::Reader &reader,

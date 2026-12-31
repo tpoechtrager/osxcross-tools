@@ -45,11 +45,8 @@ resources::Object *makeBox(nib::Builder &builder, const char *className,
       builder.getGraph().make(className, className);
   view->setData("UIBounds", packDoubles({0, 0, width, height}));
   view->setData("UICenter", packDoubles({x, y}));
-  view->setBoolean("UIDeepDrawRect", true);
-  view->setBoolean("UIOpaque", true);
-  view->setBoolean("UIAutoresizeSubviews", true);
-  view->setInteger("UIViewSemanticContentAttribute", 0);
-  view->setObject("UIViewLargeContentStoredProperties", nullptr);
+  setDrawing(*view);
+  setClosing(*view);
   return view;
 }
 
@@ -127,26 +124,6 @@ void setReuseIdentifier(document::Reader &reader, resources::Object &view,
     view.setObject("UIReuseIdentifier",
                    builder.getGraph().text(
                        "NSString", reader.text("reuseIdentifier", "")));
-}
-
-// One of the constraints that a collection view cell has for its content view.
-resources::Object *makeSystemConstraint(nib::Builder &builder,
-                                        resources::Object &cell,
-                                        resources::Object &content,
-                                        int64_t attribute) {
-  resources::Graph &graph = builder.getGraph();
-  resources::Object *constraint =
-      graph.make("NSLayoutConstraint", "NSLayoutConstraint");
-  constraint->setObject("NSFirstItem", &cell);
-  constraint->setInteger("NSFirstAttributeV2", attribute);
-  constraint->setInteger("NSFirstAttribute", attribute);
-  constraint->setObject("NSSecondItem", &content);
-  constraint->setInteger("NSSecondAttributeV2", attribute);
-  constraint->setInteger("NSSecondAttribute", attribute);
-  constraint->setBoolean("NSShouldBeArchived", true);
-  constraint->setObject("NSLayoutIdentifier",
-                        graph.text("NSString", "UIIBSystemGenerated"));
-  return constraint;
 }
 
 void setCellAttributes(document::Reader &reader, resources::Object &cell,
@@ -349,9 +326,16 @@ void fillCollectionViewCell(document::Reader &reader,
                      true);
     std::vector<resources::Object *> constraints;
     // Leading, trailing, top and bottom.
-    for (const int64_t attribute : {5, 6, 3, 4})
-      constraints.push_back(
-          makeSystemConstraint(builder, object, *view, attribute));
+    for (const shared::Attribute attribute :
+         {shared::LEADING, shared::TRAILING, shared::TOP, shared::BOTTOM}) {
+      resources::Object *constraint = makeConstraintObject(
+          makeEqual(object, view, attribute), true, "NSLayoutConstraint",
+          builder);
+      constraint->setObject(
+          "NSLayoutIdentifier",
+          builder.getGraph().text("NSString", "UIIBSystemGenerated"));
+      constraints.push_back(constraint);
+    }
     object.setObject("UIViewAutolayoutConstraints",
                      makeList(builder, constraints));
   }
@@ -365,6 +349,37 @@ void fillReusableView(document::Reader &reader, resources::Object &object,
                       nib::Builder &builder) {
   setReuseIdentifier(reader, object, builder);
   fillView(reader, object, builder);
+}
+
+void fillAnonymousContentView(document::Reader &reader,
+                              resources::Object &object,
+                              nib::Builder &builder) {
+  // Neither is measured.
+  if (!reader.getNode().getID().empty() || reader.has("customClass")) {
+    reader.refuseElement("of a cell with an id or a custom class is not "
+                         "supported");
+    return;
+  }
+  const nib::Rect *rect = builder.getPass().frames.find(reader.getNode());
+  if (!rect) {
+    reader.refuseElement("without a frame is not supported");
+    return;
+  }
+  setGeometry(reader, object, *rect);
+  setDrawing(object);
+  setAutoresizingMask(reader, object, builder, /*translates=*/true);
+  setClosing(object);
+  // Apple's ibtool does not take these from the document.
+  for (const char *attribute :
+       {"opaque", "clipsSubviews", "multipleTouchEnabled",
+        "insetsLayoutMarginsFromSafeArea"})
+    reader.flag(attribute, false);
+  reader.choice("contentMode", ContentModes, 0);
+  Note &note = getNote(reader.getNode(), builder);
+  note.unlisted = true;
+  note.hasMargins = true;
+  note.top = note.left = note.bottom = note.right = 8;
+  note.children = compileSubviews(reader, builder);
 }
 
 void fillContentView(document::Reader &reader, resources::Object &object,

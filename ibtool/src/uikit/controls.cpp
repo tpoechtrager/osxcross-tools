@@ -109,7 +109,8 @@ void fillActivityIndicator(document::Reader &reader, resources::Object &object,
     object.setBoolean("UIAnimating", true);
   object.setObject("UIColor", nullptr);
   if (style >= 100)
-    object.setObject("UITintColor", makeSecondaryLabelColor(builder));
+    object.setObject("UITintColor",
+                     makeSystemColor("secondaryLabelColor", builder));
   setOwnConstraints(reader.getNode(), object, builder);
 }
 

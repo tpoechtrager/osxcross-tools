@@ -112,7 +112,7 @@ void setColors(document::Reader &reader, resources::Object &label,
   resources::Object *color =
       usual ? nullptr : readColor(reader, "textColor", builder);
   label.setObject("UITextColor",
-                  color ? color : makeGrayColor("labelColor", 0, 1, builder));
+                  color ? color : makeSystemColor("labelColor", builder));
   label.setBoolean("UIDisableUpdateTextColorOnTraitCollectionChange", !usual);
 
   if (isNil(reader, "highlightedColor", builder))

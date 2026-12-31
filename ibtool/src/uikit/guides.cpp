@@ -21,6 +21,24 @@
 
 namespace uikit {
 
+shared::Constraint makeEqual(resources::Object &first,
+                             resources::Object *second,
+                             shared::Attribute attribute) {
+  return shared::Constraint{&first,    attribute,
+                            second,    second ? attribute : shared::NONE,
+                            /*relation=*/0, /*multiplier=*/1,
+                            /*constant=*/0,
+                            /*priority=*/1000, /*symbol=*/nullptr};
+}
+
+resources::Object *makeConstraintObject(const shared::Constraint &constraint,
+                                        bool archived, const char *className,
+                                        nib::Builder &builder) {
+  resources::Object *object = builder.getGraph().make(className, className);
+  shared::setConstraint(*object, constraint, archived);
+  return object;
+}
+
 namespace {
 
 const char *const SafeAreaName = "UIViewSafeAreaLayoutGuide";
@@ -33,25 +51,6 @@ void fillGuide(resources::Object &guide, resources::Object *view,
   guide.setBoolean("UILayoutGuideOwningViewIsLocked", view != nullptr);
   guide.setBoolean("UILayoutGuideShouldBeArchived", view != nullptr);
   guide.setBoolean("UILayoutGuideAllowsNegativeDimensions", view != nullptr);
-}
-
-// An equality of one attribute of two items.
-shared::Constraint makeEqual(resources::Object &first,
-                             resources::Object *second,
-                             shared::Attribute attribute) {
-  return shared::Constraint{&first,    attribute,
-                            second,    second ? attribute : shared::NONE,
-                            /*relation=*/0, /*multiplier=*/1,
-                            /*constant=*/0,
-                            /*priority=*/1000, /*symbol=*/nullptr};
-}
-
-resources::Object *make(const shared::Constraint &constraint, bool archived,
-                        const char *className, nib::Builder &builder) {
-  resources::Object *object =
-      builder.getGraph().make(className, className);
-  shared::setConstraint(*object, constraint, archived);
-  return object;
 }
 
 // The content and the frame layout guide of a scroll view. Unlike a safe area,
@@ -77,7 +76,7 @@ void fillScrollGuide(resources::Object &guide, resources::Object &view,
   // The content guide has no size of its own.
   for (size_t i = 0; i < (frame ? 4u : 2u); ++i) {
     resources::Object *constraint =
-        make(makeEqual(guide, &view, sides[i].attribute), false,
+        makeConstraintObject(makeEqual(guide, &view, sides[i].attribute), false,
              "NSLayoutConstraint", builder);
     constraint->setObject("NSLayoutIdentifier",
                           graph.text("NSString", name + sides[i].name));
@@ -87,6 +86,7 @@ void fillScrollGuide(resources::Object &guide, resources::Object &view,
 }
 
 } // unnamed namespace
+
 
 void fillSafeArea(resources::Object &guide, resources::Object &view,
                   nib::Builder &builder) {
@@ -105,7 +105,7 @@ void fillSafeArea(resources::Object &guide, resources::Object &view,
     resources::Object &first = side.guideFirst ? guide : view;
     resources::Object &second = side.guideFirst ? view : guide;
     resources::Object *constraint =
-        make(makeEqual(first, &second, side.attribute), false,
+        makeConstraintObject(makeEqual(first, &second, side.attribute), false,
              "NSLayoutConstraint", builder);
     constraint->setObject(
         "NSLayoutIdentifier",
@@ -153,10 +153,7 @@ makeSupportGuides(resources::Object &view,
   for (const bool top : {true, false}) {
     resources::Object *guide =
         graph.make("_UILayoutGuide", "_UILayoutGuide");
-    guide->setBoolean("UIDeepDrawRect", true);
-    guide->setBoolean("UIOpaque", true);
-    guide->setBoolean("UIHidden", true);
-    guide->setBoolean("UIAutoresizeSubviews", true);
+    setDrawing(*guide, /*hidden=*/true);
     guide->setBoolean("UIViewDoesNotTranslateAutoresizingMaskIntoConstraints",
                       true);
 
@@ -165,10 +162,10 @@ makeSupportGuides(resources::Object &view,
     shared::Constraint support = makeEqual(*guide, nullptr, shared::WIDTH);
     support.priority = 999;
     height->append(
-        make(support, true, "_UILayoutSupportConstraint", builder));
+        makeConstraintObject(support, true, "_UILayoutSupportConstraint",
+                             builder));
     guide->setObject("UIViewAutolayoutConstraints", height);
-    guide->setInteger("UIViewSemanticContentAttribute", 0);
-    guide->setObject("UIViewLargeContentStoredProperties", nullptr);
+    setClosing(*guide);
     guide->setObject("_UILayoutGuideIdentifier",
                      graph.text("NSString", top ? "_UIViewControllerTop"
                                                 : "_UIViewControllerBottom"));
@@ -185,7 +182,7 @@ makeSupportGuides(resources::Object &view,
     }
     for (const shared::Constraint &constraint : toView) {
       resources::Object *object =
-          make(constraint, true, "NSLayoutConstraint", builder);
+          makeConstraintObject(constraint, true, "NSLayoutConstraint", builder);
       remove->append(object);
       constraints.push_back(object);
     }
