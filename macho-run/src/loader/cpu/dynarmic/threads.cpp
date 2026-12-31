@@ -18,7 +18,7 @@
 #include "dynarmic.h"
 #include "guest/call-numbers.h"
 #include "guest/darwin-errors.h"
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include <algorithm>
 #include <chrono>
 #include <csignal>

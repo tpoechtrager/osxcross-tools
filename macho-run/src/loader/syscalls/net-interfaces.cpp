@@ -11,10 +11,10 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "net-interfaces.h"
 #include "cpu/memory.h"
 #include "host.h"
-#include "support/fds.h"
+#include "net-interfaces.h"
+#include "support/own-descriptors.h"
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>

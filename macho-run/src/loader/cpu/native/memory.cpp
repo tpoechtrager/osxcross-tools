@@ -12,9 +12,9 @@
  ***********************************************************************/
 
 #ifdef __linux__
-#include "support/bus-guard.h"
-#include "support/fds.h"
 #include "native.h"
+#include "support/bus-guard.h"
+#include "support/own-descriptors.h"
 #include <algorithm>
 #include <csignal>
 #include <fcntl.h>

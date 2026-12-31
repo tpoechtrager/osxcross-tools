@@ -15,7 +15,7 @@
 // translated code, and the runs with green threads.
 #include "dynarmic.h"
 #include "support/bus-guard.h"
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include <cstring>
 #include <emmintrin.h>
 #include <ctime>

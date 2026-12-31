@@ -22,9 +22,9 @@
 // vfork makes the two processes in the same way, but the child keeps the
 // mappings of the parent (vfork.cpp).
 #ifdef __linux__
-#include "syscalls/host-terminal.h"
 #include "native.h"
-#include "support/fds.h"
+#include "support/own-descriptors.h"
+#include "syscalls/host-terminal.h"
 #include <algorithm>
 #include <fcntl.h>
 #include <new>

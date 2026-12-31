@@ -26,7 +26,7 @@
 // have made some.
 #ifdef __linux__
 #include "native.h"
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include <algorithm>
 #include <fcntl.h>
 #include <sys/mman.h>

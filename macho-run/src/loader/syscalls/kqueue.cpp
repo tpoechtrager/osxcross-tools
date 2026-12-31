@@ -38,7 +38,7 @@
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "host.h"
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>

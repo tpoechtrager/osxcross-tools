@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "fds.h"
+#include "support/own-descriptors.h"
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>

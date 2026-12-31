@@ -36,7 +36,7 @@ void execFailed() {}
 } // namespace terminal
 #else
 
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include <atomic>
 #include <cerrno>
 #include <cstddef>

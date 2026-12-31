@@ -16,9 +16,9 @@
 // helper then emulates each execution. MACHO_RUN_INSN_COUNTS=1 prints what was
 // emulated and replaced when the program ends.
 #ifdef __linux__
-#include "native.h"
 #include "../../../native-runner/insn-aarch64.h"
-#include "support/fds.h"
+#include "native.h"
+#include "support/own-descriptors.h"
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>

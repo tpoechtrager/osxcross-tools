@@ -15,7 +15,7 @@
 
 #include "syscalls/files/descriptor-calls.h"
 #include "core/machine.h"
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include "support/path.h"
 #include "syscalls/host.h"
 #include "syscalls/iov.h"

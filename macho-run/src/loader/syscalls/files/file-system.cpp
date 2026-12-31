@@ -15,10 +15,10 @@
 // statvfs and the other functions that use them are in the runtime
 // (macho-runtime/libc/file/file-fs.c).
 
-#include "syscalls/files/file-at.h"
 #include "core/machine.h"
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include "syscalls/files/descriptors.h"
+#include "syscalls/files/file-at.h"
 #include "syscalls/host.h"
 #include <cerrno>
 #include <climits>

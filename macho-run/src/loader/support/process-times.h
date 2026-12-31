@@ -17,7 +17,7 @@
 #include <cstdint>
 
 #ifdef __linux__
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>

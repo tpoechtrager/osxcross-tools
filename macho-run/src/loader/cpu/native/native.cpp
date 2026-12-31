@@ -45,8 +45,8 @@
 #include "core/cpu-features.h"
 #include "cpu/cpu.h"
 #include "macho/macho.h"
-#include "support/fds.h"
 #include "support/interface.h"
+#include "support/own-descriptors.h"
 #include "support/process-times.h"
 #include "syscalls/host-terminal.h"
 

@@ -14,7 +14,7 @@
 #include "cache.h"
 #include "guest/arch.h"
 #include "support/error.h"
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>

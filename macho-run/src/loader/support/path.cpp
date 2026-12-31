@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 #include "path.h"
-#include "fds.h"
+#include "support/own-descriptors.h"
 #include <climits>
 #include <cstdint>
 #include <cstdlib>

@@ -11,12 +11,12 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "syscalls/host-terminal.h"
-#include "support/color.h"
-#include "support/fds.h"
 #include "core/machine.h"
 #include "core/cpu-features.h"
 #include "driver/mode.h"
+#include "support/color.h"
+#include "support/own-descriptors.h"
+#include "syscalls/host-terminal.h"
 #include "syscalls/mach-session.h"
 #include <algorithm>
 #include <cerrno>

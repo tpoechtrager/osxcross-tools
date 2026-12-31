@@ -15,7 +15,7 @@
 #include "syscalls/signals.h"
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include "syscalls/host-terminal.h"
 #include "syscalls/host.h"
 #include "syscalls/mach-session.h"

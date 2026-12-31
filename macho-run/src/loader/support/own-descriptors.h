@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SUPPORT_FDS_H
-#define OSXCROSS_MACHO_RUN_SUPPORT_FDS_H
+#ifndef OSXCROSS_MACHO_RUN_SUPPORT_OWN_DESCRIPTORS_H
+#define OSXCROSS_MACHO_RUN_SUPPORT_OWN_DESCRIPTORS_H
 
 // The descriptors of the loader and those of the program share the descriptor
 // table of the process. The loader keeps its own at fdBase() and above, which
@@ -67,4 +67,4 @@ int loaderFd(int fd);
 // for it.
 bool isClosedFdPath(const char *path);
 
-#endif // OSXCROSS_MACHO_RUN_SUPPORT_FDS_H
+#endif // OSXCROSS_MACHO_RUN_SUPPORT_OWN_DESCRIPTORS_H

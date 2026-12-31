@@ -30,7 +30,7 @@
 #include "host.h"
 #include "iov.h"
 #include "net-interfaces.h"
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include "support/own-files-thread.h"
 #include "support/path.h"
 #include <arpa/inet.h>

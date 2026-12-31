@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "support/fds.h"
+#include "support/own-descriptors.h"
 #include "support/path.h"
 #include "syscalls/host-terminal.h"
 #include <csignal>

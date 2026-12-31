@@ -11,9 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "support/fds.h"
-#include "support/color.h"
 #include "core/gdbstub.h"
+#include "support/color.h"
+#include "support/own-descriptors.h"
 #include <algorithm>
 #include <arpa/inet.h>
 #include <cerrno>

@@ -15,8 +15,8 @@
 // (mach_vm_region_recurse, the address limits of task_info), and the MAP_FIXED
 // mappings outside the areas of mmap that need it: the shadow memory of
 // AddressSanitizer reserves terabytes at fixed addresses.
-#include "support/fds.h"
 #include "core/machine.h"
+#include "support/own-descriptors.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>

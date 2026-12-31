@@ -12,8 +12,8 @@
  ***********************************************************************/
 
 #include <fcntl.h>
-#include "support/fds.h"
 #include "macho/macho.h"
+#include "support/own-descriptors.h"
 #include <cstdio>
 #include <set>
 #include <sys/stat.h>

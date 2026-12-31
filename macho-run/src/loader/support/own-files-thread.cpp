@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 #include "own-files-thread.h"
-#include "fds.h"
+#include "support/own-descriptors.h"
 
 #ifdef __linux__
 #include <atomic>

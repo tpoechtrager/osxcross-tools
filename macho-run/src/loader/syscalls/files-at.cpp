@@ -14,9 +14,9 @@
 // struct stat of Darwin from a file of the host, and the path of a descriptor.
 // The C library of the runtime
 // (macho-runtime/libc/file/file-fs.c) builds the structs of the SDK.
-#include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
+#include "support/own-descriptors.h"
 #include "support/path.h"
 #include "system-version.h"
 #include <cerrno>

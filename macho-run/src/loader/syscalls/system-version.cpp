@@ -11,10 +11,10 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "system-version.h"
-#include "host.h"
-#include "support/fds.h"
 #include "../../macho-runtime/include/mrun-sysinfo.h"
+#include "host.h"
+#include "support/own-descriptors.h"
+#include "system-version.h"
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>

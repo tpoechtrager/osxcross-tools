@@ -11,16 +11,16 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "support/fds.h"
-#include "support/color.h"
-#include "cpu/native/affinity.h"
 #include "core/machine.h"
+#include "cpu/native/affinity.h"
 #include "host.h"
+#include "support/color.h"
+#include "support/own-descriptors.h"
 #include "support/path.h"
-#include "syscalls/mach-session.h"
 #include "support/process-times.h"
-#include "syscalls/signals.h"
 #include "syscalls/host-terminal.h"
+#include "syscalls/mach-session.h"
+#include "syscalls/signals.h"
 #include <algorithm>
 #include <sys/stat.h>
 #include <sys/time.h>

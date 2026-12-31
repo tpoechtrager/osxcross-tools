@@ -18,8 +18,8 @@
 // children in MACHO_RUN_MACH_SESSION. The directory name ends with the pid of
 // that first macho-run, which removes it when it ends (also after exec, which
 // keeps the pid).
-#include "support/fds.h"
 #include "core/machine.h"
+#include "support/own-descriptors.h"
 #include "syscalls/mach-session.h"
 #include <cerrno>
 #include <cstdlib>
