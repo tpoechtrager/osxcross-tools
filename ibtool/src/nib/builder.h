@@ -93,6 +93,16 @@ public:
   // An object of this NIB that no element stands for, by name; null at
   // first.
   resources::Object *&getNamed(const std::string &name) { return named[name]; }
+  // The parent of the object of a node in NSObjectsValues, null for the
+  // File's Owner. Set by whoever compiles the node.
+  void setParent(const document::Node &node, resources::Object *parent) {
+    parents[node.getIndex()] = parent;
+  }
+  resources::Object *getParent(const document::Node &node) const;
+  // The windows that are shown when the NIB is loaded.
+  std::vector<resources::Object *> &getVisibleWindows() {
+    return visibleWindows;
+  }
   // The constraints that belong to a view of this NIB.
   std::vector<resources::Object *> &getConstraints(const document::Node &view) {
     return constraints[view.getIndex()];
@@ -116,6 +126,8 @@ private:
   resources::Graph graph;
   std::map<size_t, Entry> entries; // by the position in the document
   std::map<std::string, resources::Object *> named;
+  std::map<size_t, resources::Object *> parents;
+  std::vector<resources::Object *> visibleWindows;
   std::map<size_t, std::vector<resources::Object *>> constraints;
 };
 

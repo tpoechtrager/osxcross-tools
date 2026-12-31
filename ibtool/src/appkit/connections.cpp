@@ -22,8 +22,11 @@ namespace appkit {
 
 namespace {
 
+// The kinds of connections, in the order of the archive.
+enum Kind { OUTLET, ACTION };
+
 struct Connection {
-  bool action;
+  Kind kind;
   // Ids that are numbers come first, by their value; the others by bytes.
   bool named;
   int64_t number;
@@ -32,8 +35,8 @@ struct Connection {
   resources::Object *connector;
 
   bool operator<(const Connection &other) const {
-    return std::tie(action, named, number, source, label) <
-           std::tie(other.action, other.named, other.number, other.source,
+    return std::tie(kind, named, number, source, label) <
+           std::tie(other.kind, other.named, other.number, other.source,
                     other.label);
   }
 };
@@ -73,8 +76,12 @@ resources::Object *makeAction(document::Reader &reader,
                               const document::Node *firstResponder,
                               nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
-  if (source.getName() != "menuItem") {
-    reader.refuseElement("is only supported for menu items");
+  bool supported = false;
+  for (const char *name :
+       {"menuItem", "button", "buttonCell", "textField", "textFieldCell"})
+    supported = supported || source.getName() == name;
+  if (!supported) {
+    reader.refuseElement("of this element is not supported");
     return nullptr;
   }
   const std::string selector = reader.text("selector", "");
@@ -118,7 +125,8 @@ void readConnections(const document::Node &source,
     // Apple's ibtool drops one without an id.
     if (!entry.requireID())
       continue;
-    Connection connection{action, false, 0, "", "", nullptr};
+    Connection connection{action ? ACTION : OUTLET, false, 0, "", "",
+                          nullptr};
     setSource(connection, source.getID());
     connection.connector =
         action ? makeAction(entry, source, firstResponder, builder)

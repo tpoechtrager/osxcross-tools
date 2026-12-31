@@ -13,15 +13,24 @@
 
 #include "appkit/elements.h"
 
+#include "nib/custom-class.h"
+
 namespace appkit {
 
 const nib::Element Elements[] = {
     {"application", "NSCustomObject", createApplication, fillApplication},
+    {"button", "NSButton", nib::makeSwappable, fillButton},
+    {"buttonCell", "NSButtonCell", nib::makePlain, fillButtonCell},
     {"customObject", "NSCustomObject", createCustomObject, nullptr},
+    {"customView", "NSView", createCustomView, fillCustomView},
     {"menu", "NSMenu", nib::makePlain, fillMenu},
     {"menuItem", "NSMenuItem", createMenuItem, fillMenuItem},
+    {"textField", "NSTextField", nib::makeSwappable, fillTextField},
+    {"textFieldCell", "NSTextFieldCell", nib::makePlain, fillTextFieldCell},
     {"userDefaultsController", "NSUserDefaultsController",
      createUserDefaultsController, nullptr},
+    {"view", "NSView", nib::makeSwappable, fillView},
+    {"window", "NSWindowTemplate", createWindow, fillWindow},
 };
 
 const size_t ElementCount = sizeof(Elements) / sizeof(*Elements);

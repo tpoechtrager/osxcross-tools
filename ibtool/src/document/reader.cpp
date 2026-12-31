@@ -116,6 +116,13 @@ bool Reader::flag(const char *attribute, bool missing) {
   return *value == "YES";
 }
 
+bool Reader::yes(const char *attribute) {
+  if (!has(attribute))
+    return false;
+  expect(attribute, "YES");
+  return true;
+}
+
 int64_t Reader::integer(const char *attribute, int64_t missing) {
   const std::string *value = find(attribute);
   int64_t number = missing;

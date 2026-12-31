@@ -36,6 +36,7 @@ struct Attribute {
 extern const std::vector<Attribute> DocumentAttributes;
 extern const std::vector<Attribute> MenuAttributes;
 extern const std::vector<Attribute> ViewAttributes;
+extern const std::vector<Attribute> ControlAttributes;
 extern const std::vector<Attribute> ConstraintAttributes;
 
 #endif // OSXCROSS_IBTOOL_TESTS_PROGRAM_CHANGES_H

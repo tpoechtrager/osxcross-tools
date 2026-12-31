@@ -1,13 +1,20 @@
 # Shared by Makefile and tests/Makefile: the sources of ibtool without
 # main.cpp, relative to src/.
 LIB_SRCS = \
+  appkit/buttons.cpp \
+  appkit/colors.cpp \
   appkit/compile.cpp \
   appkit/connections.cpp \
+  appkit/controls.cpp \
   appkit/elements.cpp \
+  appkit/fonts.cpp \
   appkit/menus.cpp \
   appkit/object-data.cpp \
   appkit/objects.cpp \
   appkit/scene.cpp \
+  appkit/text-fields.cpp \
+  appkit/views.cpp \
+  appkit/windows.cpp \
   document/design-names.cpp \
   document/document.cpp \
   document/head.cpp \
@@ -17,6 +24,7 @@ LIB_SRCS = \
   nib/builder.cpp \
   nib/class-rules-appkit.cpp \
   nib/class-rules-uikit.cpp \
+  nib/custom-class.cpp \
   nib/frames.cpp \
   nib/localized-text.cpp \
   nib/properties.cpp \

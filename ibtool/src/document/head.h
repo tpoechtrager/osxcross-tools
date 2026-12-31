@@ -24,7 +24,7 @@ namespace document {
 struct Head {
   Head()
       : storyboard(false), ios(false), direct(false), safeAreas(false),
-        colorMatched(false) {}
+        colorMatched(false), toolsVersion(0) {}
 
   bool storyboard;
   bool ios;
@@ -32,6 +32,8 @@ struct Head {
   bool direct;
   bool safeAreas;    // of iOS: useSafeAreas="YES"
   bool colorMatched; // of iOS
+  // The version of Xcode's Interface Builder, without what follows a ".".
+  int64_t toolsVersion;
 };
 
 // False if this is not an interface document. What else is not supported goes

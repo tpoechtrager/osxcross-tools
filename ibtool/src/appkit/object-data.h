@@ -30,6 +30,7 @@ struct ObjectData {
   std::vector<resources::Object *> objects;
   std::vector<resources::Object *> parents;
   std::vector<resources::Object *> connectors;
+  std::vector<resources::Object *> visibleWindows;
 };
 
 resources::Object *makeRoot(resources::Graph &graph, const ObjectData &data);

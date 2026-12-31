@@ -97,7 +97,11 @@ bool readHead(const Document &document, Problems &problems, Head &head) {
 
   reader.expect("version", "3.0");
   reader.expect("targetRuntime", "MacOSX.Cocoa");
-  reader.expect("useAutolayout", "YES");
+  if (reader.has("useAutolayout"))
+    reader.expect("useAutolayout", "YES");
+  const std::string tools = reader.text("toolsVersion", "");
+  if (!parseInteger(tools.substr(0, tools.find('.')), head.toolsVersion))
+    head.toolsVersion = 0;
   // Both give the same output (sweep: no change).
   const Choice access[] = {{"none", 0}, {"localizable", 1}, {nullptr, 0}};
   reader.choice("propertyAccessControl", access, 0);

@@ -1,0 +1,126 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+// NSControl and NSCell.
+
+#include "appkit/controls.h"
+
+#include <string>
+
+namespace appkit {
+
+namespace {
+
+// Bits of NSCellFlags2.
+const uint32_t NoCellFocusRing = 0x8000;
+const uint32_t SmallSize = 0x20000;
+const uint32_t MiniSize = 0x40000;
+const uint32_t RefusesFirstResponder = 0x2000000;
+// Of NSCellFlags: a line that is cut off.
+const uint32_t LineIsCut = 0x40;
+
+struct Field {
+  int64_t control; // the value of the control
+  uint32_t bits;   // of NSCellFlags2
+};
+
+// In the order of NSTextAlignment, left first.
+const Field Alignments[] = {{0, 0},          {2, 0x4000000}, {1, 0x8000000},
+                            {3, 0xC000000},  {4, 0x10000000}};
+const document::Choice AlignmentNames[] = {
+    {"left", 0},    {"right", 1}, {"center", 2}, {"justified", 3},
+    {"natural", 4}, {nullptr, 0}};
+
+// In the order of NSLineBreakMode.
+const Field LineBreakModes[] = {{0, 0},     {1, 0x200}, {2, 0x400},
+                                {3, 0x600}, {4, 0x800}, {5, 0xA00}};
+const document::Choice LineBreakNames[] = {
+    {"wordWrapping", 0},     {"charWrapping", 1},   {"clipping", 2},
+    {"truncatingHead", 3},   {"truncatingTail", 4}, {"truncatingMiddle", 5},
+    {nullptr, 0}};
+
+} // unnamed namespace
+
+CellValues readCellValues(document::Reader &cell) {
+  CellValues values;
+  values.alignment =
+      Alignments[cell.choice("alignment", AlignmentNames, 4)].control;
+  values.lineBreakMode = cell.choice("lineBreakMode", LineBreakNames, 0);
+  const document::Choice sizes[] = {
+      {"regular", 0}, {"small", 1}, {"mini", 2}, {nullptr, 0}};
+  values.size = cell.choice("controlSize", sizes, 0);
+  values.continuous = cell.flag("continuous", false);
+  values.enabled = cell.flag("enabled", true);
+  values.refusesFirstResponder = cell.flag("refusesFirstResponder", false);
+  values.singleLine = cell.flag("usesSingleLineMode", false);
+  return values;
+}
+
+void setCellBits(const CellValues &values, Flags &flags, Flags &flags2) {
+  for (const Field &field : Alignments)
+    if (field.control == values.alignment)
+      flags2.set(field.bits);
+  flags2.set(LineBreakModes[values.lineBreakMode].bits);
+  // Clipping and the three kinds of truncating.
+  flags.set(LineIsCut, values.lineBreakMode >= 2);
+  flags2.set(SmallSize, values.size == 1);
+  flags2.set(MiniSize, values.size == 2);
+  flags.set(CellContinuous, values.continuous);
+  flags.set(CellDisabled, !values.enabled);
+  flags2.set(RefusesFirstResponder, values.refusesFirstResponder);
+}
+
+void readCellFlags(document::Reader &cell, Flags &flags, Flags &flags2) {
+  const document::Choice states[] = {{"off", 0}, {"on", 1}, {nullptr, 0}};
+  flags.set(CellStateOn, cell.choice("state", states, 0) != 0);
+  const document::Choice rings[] = {{"none", 1}, {nullptr, 0}};
+  flags2.set(NoCellFocusRing, cell.choice("focusRingType", rings, 0) != 0);
+}
+
+void fillControlKeys(document::Reader &reader, resources::Object &object,
+                     const char *element, const ViewClass &view,
+                     nib::Builder &builder) {
+  fillViewKeys(reader, object, view, builder);
+  // Of a control, it has no effect.
+  const document::Choice rings[] = {{"none", 1}, {nullptr, 0}};
+  reader.choice("focusRingType", rings, 0);
+
+  const document::Node *node = reader.child(element, "cell");
+  if (!node) {
+    reader.refuseElement("without its cell is not supported");
+    return;
+  }
+  builder.setParent(*node, &object);
+  object.setObject("NSCell", builder.compile(*node));
+
+  document::Reader cell(*node, builder.getPass().problems);
+  const CellValues values = readCellValues(cell);
+  if (reader.has("tag"))
+    object.setInteger("NSTag", reader.integer("tag", 0));
+  object.setBoolean("NSEnabled", values.enabled);
+  // In a document of Base.lproj, the control can be mirrored.
+  object.setBoolean("NSAllowsLogicalLayoutDirection",
+                    builder.getPass().target.localized);
+  object.setInteger("NSControlSize", values.size);
+  object.setBoolean("NSControlContinuous", values.continuous);
+  object.setBoolean("NSControlRefusesFirstResponder",
+                    values.refusesFirstResponder);
+  object.setBoolean("NSControlUsesSingleLineMode", values.singleLine);
+  object.setInteger("NSControlTextAlignment", values.alignment);
+  object.setInteger("NSControlLineBreakMode", values.lineBreakMode);
+  object.setInteger("NSControlWritingDirection", -1);
+  object.setInteger("NSControlSendActionMask",
+                    values.continuous ? 65540 : 4);
+}
+
+} // namespace appkit

@@ -1,0 +1,273 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+// NSWindowTemplate, which makes a window when the NIB is loaded.
+
+#include "appkit/elements.h"
+
+#include <string>
+
+#include "appkit/flags.h"
+#include "appkit/views.h"
+#include "nib/custom-class.h"
+#include "nib/localized-text.h"
+#include "target/class-names.h"
+
+namespace appkit {
+
+namespace {
+
+// NSWTFlags.
+const uint32_t NotHiddenOnToolTips = 0x2000;
+const uint32_t NoShadow = 0x1000;
+const uint32_t KeyViewLoop = 0x800;
+const uint32_t PinnedLeft = 0x80000;
+const uint32_t PinnedRight = 0x100000;
+const uint32_t PinnedTop = 0x200000;
+const uint32_t PinnedBottom = 0x400000;
+const uint32_t Always = 0x20000000;
+const uint32_t NotReleased = 0x40000000;
+const uint32_t HidesOnDeactivate = 0x80000000;
+
+struct Mask {
+  const char *attribute;
+  uint32_t mask;
+};
+
+const Mask StyleMasks[] = {
+    {"titled", 1},     {"closable", 2}, {"miniaturizable", 4},
+    {"resizable", 8},  {"utility", 16}, {"documentModal", 64}};
+
+// The height of the title bar, which the largest and smallest size include.
+const int TitleBar = 32;
+
+uint32_t readStyleMask(document::Reader &reader, nib::Builder &builder) {
+  const document::Node *node =
+      reader.child("windowStyleMask", "styleMask");
+  if (!node)
+    return 0;
+  document::Reader mask(*node, builder.getPass().problems);
+  uint32_t result = 0;
+  for (const Mask &entry : StyleMasks)
+    if (mask.yes(entry.attribute))
+      result |= entry.mask;
+  return result;
+}
+
+struct Struts {
+  bool left, right, top, bottom;
+};
+
+// The sides of the screen that the window keeps its distance to; none
+// without the element, which centers it.
+Struts readStruts(document::Reader &reader, nib::Builder &builder,
+                  bool &present) {
+  Struts struts = {false, false, false, false};
+  const document::Node *node =
+      reader.child("windowPositionMask", "initialPositionMask");
+  present = node != nullptr;
+  if (!node)
+    return struts;
+  document::Reader mask(*node, builder.getPass().problems);
+  struts.left = mask.yes("leftStrut");
+  struts.right = mask.yes("rightStrut");
+  struts.top = mask.yes("topStrut");
+  struts.bottom = mask.yes("bottomStrut");
+  return struts;
+}
+
+// A <rect> of the window; all zero without it.
+nib::Rect readRect(document::Reader &reader, const char *key,
+                   nib::Builder &builder) {
+  nib::Rect rect = {0, 0, 0, 0};
+  const document::Node *node = reader.child("rect", key);
+  if (!node)
+    return rect;
+  document::Reader entry(*node, builder.getPass().problems);
+  rect.x = entry.number("x", 0);
+  rect.y = entry.number("y", 0);
+  rect.width = entry.number("width", 0);
+  rect.height = entry.number("height", 0);
+  if (!(rect.width > 0 && rect.height > 0))
+    entry.refuseElement("without a size is not supported");
+  return rect;
+}
+
+// The <value key="minSize"> or "maxSize".
+bool readSize(document::Reader &reader, const char *key,
+              nib::Builder &builder, double &width, double &height) {
+  const document::Node *node = reader.child("value", key);
+  if (!node)
+    return false;
+  document::Reader value(*node, builder.getPass().problems);
+  value.expect("type", "size");
+  width = value.number("width", 0);
+  height = value.number("height", 0);
+  return true;
+}
+
+void setSizes(document::Reader &reader, resources::Object &object, bool titled,
+              nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  const auto text = [&](double width, double height) {
+    return graph.text("NSString", formatSize(width, height));
+  };
+  const int title = titled ? TitleBar : 0;
+  double width = 0, height = 0;
+  const bool hasMin = readSize(reader, "minSize", builder, width, height);
+  if (hasMin) {
+    object.setObject("NSWindowContentMinSize", text(width, height));
+    object.setObject("NSMinSize", text(width, height + title));
+  }
+  if (readSize(reader, "maxSize", builder, width, height)) {
+    object.setObject("NSWindowContentMaxSize", text(width, height));
+    object.setObject("NSMaxSize", text(width, height + title));
+  } else {
+    object.setObject("NSMaxSize",
+                     graph.text("NSString",
+                                "{10000000000000, 10000000000000}"));
+  }
+}
+
+uint32_t readWindowFlags(document::Reader &reader, const Struts &struts,
+                         bool positioned) {
+  Flags flags(Always);
+  flags.set(NotReleased, !reader.flag("releasedWhenClosed", true));
+  flags.set(PinnedLeft, !positioned || struts.left || !struts.right);
+  flags.set(PinnedRight, !positioned || struts.right || !struts.left);
+  flags.set(PinnedTop, !positioned || struts.top || !struts.bottom);
+  flags.set(PinnedBottom, !positioned || struts.bottom || !struts.top);
+  flags.set(KeyViewLoop,
+            reader.flag("autorecalculatesKeyViewLoop", true));
+  flags.set(NoShadow, !reader.flag("hasShadow", true));
+  flags.set(NotHiddenOnToolTips,
+            reader.flag("allowsToolTipsWhenApplicationIsInactive", true));
+  flags.set(HidesOnDeactivate, reader.flag("hidesOnDeactivate", false));
+  return static_cast<uint32_t>(flags.value());
+}
+
+} // unnamed namespace
+
+resources::Object *createWindow(document::Reader &,
+                                const nib::Element &element,
+                                nib::Builder &builder) {
+  return builder.getGraph().make(element.className, element.className);
+}
+
+void fillWindow(document::Reader &reader, resources::Object &object,
+                nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  const document::Node &node = reader.getNode();
+  const auto text = [&](const std::string &value) {
+    return graph.text("NSString", value);
+  };
+
+  const uint32_t style = readStyleMask(reader, builder);
+  if (style)
+    object.setInteger("NSWindowStyleMask", style);
+  object.setInteger("NSWindowBacking", 2);
+
+  bool positioned = false;
+  const Struts struts = readStruts(reader, builder, positioned);
+  nib::Rect content = readRect(reader, "contentRect", builder);
+  const nib::Rect screen = readRect(reader, "screenRect", builder);
+  if (!(content.width > 0))
+    reader.refuseElement("without the size of its content is not supported");
+  // A side without a strut on it or on the other one is centered.
+  if (!struts.left && !struts.right)
+    content.x = (screen.width - content.width) / 2;
+  if (!struts.top && !struts.bottom)
+    content.y = (screen.height - content.height) / 2;
+  if ((!struts.left && !struts.right) || (!struts.top && !struts.bottom))
+    if (!(screen.width > 0 && screen.height > 0))
+      reader.refuseElement("that is centered needs the size of the screen");
+  object.setObject("NSWindowRect", text(formatRect(content)));
+  object.setInteger("NSWTFlags", static_cast<int32_t>(readWindowFlags(
+                                     reader, struts, positioned)));
+
+  object.setObject("NSWindowTitle",
+                   nib::makeLocalizedText(builder, node, "title",
+                                          reader.text("title", "")));
+  object.setObject("NSWindowSubtitle", text(""));
+  std::string className = "NSWindow";
+  if (reader.has("customClass") || reader.has("customModule") ||
+      reader.has("customModuleProvider")) {
+    const nib::ClassAttributes attributes = nib::readClass(reader);
+    if (attributes.name.empty()) {
+      reader.refuseElement("with a module needs a custom class");
+    } else {
+      className = target::getCustomClass(
+                      attributes.name, attributes.module,
+                      attributes.targetProvider, builder.getPass().target)
+                      .name;
+      object.setObject("IBClassReference",
+                       nib::makeClassReference(builder, attributes));
+    }
+  }
+  object.setObject("NSWindowClass", text(className));
+  object.setObject("NSViewClass", nullptr);
+  object.setObject("NSUserInterfaceItemIdentifier",
+                   reader.has("identifier")
+                       ? text(reader.text("identifier", ""))
+                       : nullptr);
+
+  const document::Node *view = reader.child("view", "contentView");
+  if (!view) {
+    reader.refuseElement("without a content view is not supported");
+  } else {
+    builder.setParent(*view, &object);
+    object.setObject("NSWindowView", builder.compile(*view));
+    // Apple's ibtool lays out a view of another size.
+    const nib::Rect *frame = builder.getPass().frames.find(*view);
+    const nib::Rect given = readRect(reader, "contentRect", builder);
+    if (frame && (frame->width != given.width ||
+                  frame->height != given.height || frame->x || frame->y))
+      reader.refuseElement("with a content view of another size than its "
+                           "content is not supported");
+  }
+
+  object.setObject("NSScreenRect",
+                   text(formatRect(screen)));
+  setSizes(reader, object, style & 1, builder);
+  if (reader.has("frameAutosaveName"))
+    object.setObject("NSFrameAutosaveName",
+                     text(reader.text("frameAutosaveName", "")));
+  object.setBoolean("NSWindowIsRestorable",
+                    reader.flag("restorable", true));
+  object.setObject("NSMinFullScreenContentSize", text("{0, 0}"));
+  object.setObject("NSMaxFullScreenContentSize", text("{0, 0}"));
+  const document::Choice tabbing[] = {
+      {"preferred", 1}, {"disallowed", 2}, {nullptr, 0}};
+  if (reader.has("tabbingMode"))
+    object.setInteger("NSWindowTabbingMode",
+                      reader.choice("tabbingMode", tabbing, 0));
+  const document::Choice toolbars[] = {{"preference", 2}, {nullptr, 0}};
+  if (reader.has("toolbarStyle"))
+    object.setInteger("NSWindowToolbarStyle",
+                      reader.choice("toolbarStyle", toolbars, 0));
+  if (reader.flag("titlebarAppearsTransparent", false))
+    object.setBoolean("NSTitlebarAppearsTransparent", true);
+
+  // These change nothing.
+  if (reader.has("animationBehavior"))
+    reader.expect("animationBehavior", "default");
+  if (reader.has("oneShot"))
+    reader.expect("oneShot", "NO");
+  if (reader.has("showsToolbarButton"))
+    reader.expect("showsToolbarButton", "NO");
+
+  if (reader.flag("visibleAtLaunch", true))
+    builder.getVisibleWindows().push_back(&object);
+}
+
+} // namespace appkit

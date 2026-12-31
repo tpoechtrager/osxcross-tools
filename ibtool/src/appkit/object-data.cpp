@@ -46,7 +46,9 @@ resources::Object *makeRoot(resources::Graph &graph, const ObjectData &data) {
   resources::Object *objectData =
       graph.make("NSIBObjectData", "NSIBObjectData");
   objectData->setObject("NSRoot", data.owner);
-  objectData->setObject("NSVisibleWindows", graph.list("NSMutableSet"));
+  objectData->setObject(
+      "NSVisibleWindows",
+      makeArray(graph, "NSMutableSet", data.visibleWindows));
   objectData->setObject("NSConnections",
                         makeArray(graph, "NSMutableArray", data.connectors));
   objectData->setObject("NSObjectsKeys",

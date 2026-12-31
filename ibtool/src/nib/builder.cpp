@@ -78,6 +78,11 @@ resources::Object *Builder::findObject(const document::Node &node) const {
   return at == entries.end() ? nullptr : at->second.object;
 }
 
+resources::Object *Builder::getParent(const document::Node &node) const {
+  const auto at = parents.find(node.getIndex());
+  return at == parents.end() ? nullptr : at->second;
+}
+
 resources::Object *Builder::compile(const document::Node &node) {
   Entry *entry = getEntry(node);
   if (!entry && contains(node))

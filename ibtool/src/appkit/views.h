@@ -1,0 +1,46 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_IBTOOL_APPKIT_VIEWS_H
+#define OSXCROSS_IBTOOL_APPKIT_VIEWS_H
+
+// What all views share.
+
+#include <string>
+
+#include "nib/builder.h"
+
+namespace appkit {
+
+// What the classes of views differ in.
+struct ViewClass {
+  uint32_t flags;          // bits of NSvFlags that the class adds
+  int horizontalHugging;   // the priority that is not written
+  int verticalHugging;
+  bool emptySubviews;      // NSSubviews is written without subviews too
+};
+
+// Whether an element of this name is a view.
+bool isView(const std::string &name);
+
+// The frame of the view, its flags, priorities, superview and subviews.
+void fillViewKeys(document::Reader &reader, resources::Object &object,
+                  const ViewClass &view, nib::Builder &builder);
+
+// "{400, 120}" and "{{20, 51}, {360, 22}}".
+std::string formatSize(double width, double height);
+std::string formatRect(const nib::Rect &rect);
+
+} // namespace appkit
+
+#endif // OSXCROSS_IBTOOL_APPKIT_VIEWS_H

@@ -19,6 +19,7 @@
 #include <string>
 
 #include "common/base/util/text.h"
+#include "nib/custom-class.h"
 #include "target/class-names.h"
 
 namespace appkit {
@@ -29,45 +30,18 @@ resources::Object *makeText(nib::Builder &builder, const std::string &text) {
   return builder.getGraph().text("NSString", text);
 }
 
-struct ClassAttributes {
-  std::string name, module;
-  bool hasModule, targetProvider;
-};
-
-ClassAttributes readClass(document::Reader &reader) {
-  ClassAttributes result;
-  result.name = reader.text("customClass", "");
-  result.hasModule = reader.has("customModule") ||
-                     reader.has("customModuleProvider");
-  result.module = reader.text("customModule", "");
-  const document::Choice providers[] = {{"target", 1}, {nullptr, 0}};
-  result.targetProvider =
-      reader.choice("customModuleProvider", providers, 0) != 0;
-  return result;
-}
-
 // An NSCustomObject, whose IBClassReference has the names of the class. The
 // name of the object itself is 'standIn' if that is not empty.
 resources::Object *makeCustomObject(nib::Builder &builder,
-                                    const ClassAttributes &attributes,
+                                    const nib::ClassAttributes &attributes,
                                     const char *standIn) {
   resources::Graph &graph = builder.getGraph();
+  resources::Object *object = graph.make("NSCustomObject", "NSCustomObject");
+  object->setObject("IBClassReference",
+                    nib::makeClassReference(builder, attributes));
   const target::CustomClass name = target::getCustomClass(
       attributes.name, attributes.module, attributes.targetProvider,
       builder.getPass().target);
-
-  resources::Object *reference =
-      graph.make("IBClassReference", "IBClassReference");
-  reference->setObject("IBClassName", makeText(builder, name.plain));
-  reference->setObject("IBModuleName", name.module.empty()
-                                           ? nullptr
-                                           : makeText(builder, name.module));
-  reference->setObject("IBModuleProvider",
-                       name.targetProvider ? makeText(builder, "target")
-                                           : nullptr);
-
-  resources::Object *object = graph.make("NSCustomObject", "NSCustomObject");
-  object->setObject("IBClassReference", reference);
   object->setObject("NSClassName",
                     makeText(builder, *standIn ? standIn : name.name));
   return object;
@@ -102,7 +76,7 @@ resources::Object *createCustomObject(document::Reader &reader,
                                       nib::Builder &builder) {
   const document::Head &head = builder.getPass().head;
   const std::string &id = reader.getNode().getID();
-  const ClassAttributes attributes = readClass(reader);
+  const nib::ClassAttributes attributes = nib::readClass(reader);
 
   if (attributes.name.empty()) {
     reader.refuseElement("without a custom class is not supported");

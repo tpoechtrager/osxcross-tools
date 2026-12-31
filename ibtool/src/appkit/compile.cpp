@@ -21,6 +21,7 @@
 #include "appkit/elements.h"
 #include "appkit/object-data.h"
 #include "appkit/scene.h"
+#include "appkit/views.h"
 #include "document/head.h"
 #include "document/reader.h"
 #include "nib/class-rules.h"
@@ -68,6 +69,15 @@ void readXib(const document::Document &document, document::Problems &problems,
                  "and the Application.");
 }
 
+// The frames of the views at 'node' and below.
+void readFrames(const document::Node &node, nib::Frames &frames,
+                document::Problems &problems) {
+  if (isView(node.getName()))
+    frames.read(node, problems);
+  for (const document::Node *child : node.getChildren())
+    readFrames(*child, frames, problems);
+}
+
 // The objects with a node in the order of the archive: the ones of 'node' and
 // below, those of one parent from the last to the first if 'reverse'.
 void addTree(const document::Node &node, bool reverse, nib::Builder &builder,
@@ -80,18 +90,10 @@ void addTree(const document::Node &node, bool reverse, nib::Builder &builder,
             builder, nodes);
 }
 
-resources::Object *getParent(const document::Node &node,
-                             nib::Builder &builder) {
-  for (const document::Node *at = node.getParent(); at; at = at->getParent())
-    if (at->getName() == "menu" || at->getName() == "menuItem")
-      return builder.findObject(*at);
-  return nullptr; // the File's Owner
-}
-
 void addObject(const document::Node &node, nib::Builder &builder,
                ObjectData &data) {
   data.objects.push_back(builder.findObject(node));
-  data.parents.push_back(getParent(node, builder));
+  data.parents.push_back(builder.getParent(node));
 }
 
 resources::Object *makeStandIn(nib::Builder &builder, const char *className) {
@@ -174,7 +176,9 @@ bool compile(const document::Document &document, const target::Target &target,
     readXib(document, problems, contents);
   }
 
-  const nib::Frames frames; // menus have none
+  nib::Frames frames;
+  for (const document::Node *root : contents.part.roots)
+    readFrames(*root, frames, problems);
   const nib::Pass pass = {document,     head,
                           target,       rules,
                           resources::NIB_APPKIT,
@@ -185,6 +189,7 @@ bool compile(const document::Document &document, const target::Target &target,
     builder.compile(*root);
 
   ObjectData data;
+  data.visibleWindows = builder.getVisibleWindows();
   data.connectors = makeConnectors(builder, contents.firstResponder);
   if (head.storyboard)
     collectScene(contents, builder, data);

@@ -44,15 +44,6 @@ const char *const SystemMenus[][2] = {
     {"recentDocuments", "_NSRecentDocumentsMenu"},
 };
 
-// A flag that is only measured with the value YES.
-bool readYes(document::Reader &reader, const char *attribute) {
-  if (!reader.has(attribute))
-    return false;
-  if (reader.text(attribute, "") != "YES")
-    reader.refuse(attribute);
-  return true;
-}
-
 // The image of the state of a menu item, one of each in a NIB.
 resources::Object *getStateImage(nib::Builder &builder,
                                  const std::string &name,
@@ -97,7 +88,7 @@ int64_t readModifiers(document::Reader &reader, bool separator,
   document::Reader mask(*node, builder.getPass().problems);
   int64_t result = 0;
   for (const Modifier &modifier : Modifiers)
-    if (readYes(mask, modifier.attribute))
+    if (mask.yes(modifier.attribute))
       result |= modifier.mask;
   return result;
 }
@@ -117,6 +108,7 @@ void fillMenu(document::Reader &reader, resources::Object &object,
     for (const document::Node *child : items->getChildren()) {
       if (child->getName() != "menuItem")
         continue;
+      builder.setParent(*child, &object);
       if (resources::Object *item = builder.compile(*child))
         list->append(item);
     }
@@ -153,7 +145,7 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
     if (resources::Object *menu = builder.getObject(*items->getParent()))
       object.setObject("NSMenu", menu);
 
-  const bool separator = readYes(reader, "isSeparatorItem");
+  const bool separator = reader.yes("isSeparatorItem");
   const std::string title = readTitle(reader, builder);
   if (separator && !title.empty())
     reader.refuseElement("that is a separator cannot have a title");
@@ -216,6 +208,7 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
   // The action of such an item opens the submenu.
   if (reader.child("connections", ""))
     reader.refuseElement("with a submenu cannot have connections");
+  builder.setParent(*submenu, &object);
   if (resources::Object *menu = builder.compile(*submenu)) {
     object.setObject("NSAction", graph.text("NSString", "submenuAction:"));
     object.setObject("NSTarget", menu);

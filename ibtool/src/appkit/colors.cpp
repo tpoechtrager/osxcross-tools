@@ -1,0 +1,143 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+// The colors of the catalog "System". Each has a plain color beside it, for
+// systems without the name.
+
+#include "appkit/colors.h"
+
+namespace appkit {
+
+namespace {
+
+// The components that Apple's ibtool wrote, on macOS 27.3 in the four runs of
+// the reference. NSWhite and NSRGB end in a NUL byte, NSComponents do not.
+struct Components {
+  const char *plain;      // NSWhite or NSRGB
+  const char *components; // NSComponents
+  bool gray;
+};
+
+const Components Black = {"0", "0 1", true};
+const Components White = {"1", "1 1", true};
+const Components LightGray = {"0.602715373", "0.6666666667 1", true};
+const Components DarkGray = {"0.2637968361", "0.3333333333 1", true};
+const Components MiddleGray = {"0.4246723652", "0.5 1", true};
+const Components Blue = {"0 0 0.9981992245", "0 0 1 1", false};
+const Components Red = {"0.9859541655 0 0.02694000863", "1 0 0 1", false};
+
+const struct {
+  const char *name;
+  const Components &components;
+} SystemColors[] = {
+    {"textColor", Black},
+    {"controlTextColor", Black},
+    {"labelColor", Black},
+    {"headerTextColor", Black},
+    {"selectedTextColor", Black},
+    {"textBackgroundColor", White},
+    {"headerColor", White},
+    {"windowFrameTextColor", White},
+    {"controlColor", LightGray},
+    {"controlBackgroundColor", LightGray},
+    {"selectedTextBackgroundColor", LightGray},
+    {"underPageBackgroundColor", LightGray},
+    {"controlShadowColor", DarkGray},
+    {"disabledControlTextColor", DarkGray},
+    {"secondaryLabelColor", DarkGray},
+    {"gridColor", MiddleGray},
+    {"tertiaryLabelColor", MiddleGray},
+    {"windowBackgroundColor", MiddleGray},
+    {"linkColor", Blue},
+    {"systemBlueColor", Blue},
+    {"controlAccentColor", Blue},
+    {"systemRedColor", Red},
+};
+
+util::Bytes toBytes(const std::string &text, bool terminated) {
+  util::Bytes bytes(text.begin(), text.end());
+  if (terminated)
+    bytes.push_back(0);
+  return bytes;
+}
+
+resources::Object *getColorSpace(bool gray, nib::Builder &builder) {
+  resources::Object *&space =
+      builder.getNamed(gray ? "colorspace:gray" : "colorspace:rgb");
+  if (space)
+    return space;
+  space = builder.getGraph().make("NSColorSpace", "NSColorSpace");
+  space->setInteger("NSID", gray ? 9 : 7);
+  if (gray)
+    space->setInteger("NSModel", 0);
+  return space;
+}
+
+// One object for all names with the same components.
+resources::Object *getPlainColor(const Components &color,
+                                 nib::Builder &builder) {
+  resources::Object *&object =
+      builder.getNamed(std::string("color:") + color.components);
+  if (object)
+    return object;
+  object = builder.getGraph().make("NSColor", "NSColor");
+  object->setInteger("NSColorSpace", color.gray ? 3 : 1);
+  object->setData(color.gray ? "NSWhite" : "NSRGB",
+                  toBytes(color.plain, true));
+  object->setObject("NSCustomColorSpace",
+                    getColorSpace(color.gray, builder));
+  object->setData("NSComponents", toBytes(color.components, false));
+  object->setData("NSLinearExposure", toBytes("1", false));
+  return object;
+}
+
+} // unnamed namespace
+
+std::string readColorName(document::Reader &reader, const char *key,
+                          nib::Builder &builder) {
+  const document::Node *node = reader.child("color", key);
+  if (!node)
+    return std::string();
+  document::Reader color(*node, builder.getPass().problems);
+  color.expect("colorSpace", "catalog");
+  color.expect("catalog", "System");
+  const std::string name = color.text("name", "");
+  if (name.empty())
+    color.refuseElement("needs a name");
+  return name;
+}
+
+resources::Object *makeSystemColor(document::Reader &reader,
+                                   const std::string &name,
+                                   nib::Builder &builder) {
+  resources::Object *&object = builder.getNamed("systemcolor:" + name);
+  if (object)
+    return object;
+  for (const auto &color : SystemColors) {
+    if (name != color.name)
+      continue;
+    resources::Graph &graph = builder.getGraph();
+    resources::Object *plain = getPlainColor(color.components, builder);
+    object = graph.make("NSColor", "NSColor");
+    object->setInteger("NSColorSpace", 6);
+    object->setObject("NSCatalogName", graph.text("NSString", "System"));
+    object->setObject("NSColorName", graph.text("NSString", name));
+    object->setObject("NSColor", plain);
+    return object;
+  }
+  reader.refuseElement("uses the system color \"" + name +
+                       "\", which is not supported");
+  return nullptr;
+}
+
+} // namespace appkit

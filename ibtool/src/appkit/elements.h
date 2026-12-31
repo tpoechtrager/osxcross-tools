@@ -38,6 +38,34 @@ resources::Object *createUserDefaultsController(document::Reader &reader,
                                                 const nib::Element &element,
                                                 nib::Builder &builder);
 
+// windows.cpp
+resources::Object *createWindow(document::Reader &reader,
+                                const nib::Element &element,
+                                nib::Builder &builder);
+void fillWindow(document::Reader &reader, resources::Object &object,
+                nib::Builder &builder);
+
+// views.cpp
+void fillView(document::Reader &reader, resources::Object &object,
+              nib::Builder &builder);
+resources::Object *createCustomView(document::Reader &reader,
+                                    const nib::Element &element,
+                                    nib::Builder &builder);
+void fillCustomView(document::Reader &reader, resources::Object &object,
+                    nib::Builder &builder);
+
+// buttons.cpp
+void fillButton(document::Reader &reader, resources::Object &object,
+                nib::Builder &builder);
+void fillButtonCell(document::Reader &reader, resources::Object &object,
+                    nib::Builder &builder);
+
+// text-fields.cpp
+void fillTextField(document::Reader &reader, resources::Object &object,
+                   nib::Builder &builder);
+void fillTextFieldCell(document::Reader &reader, resources::Object &object,
+                       nib::Builder &builder);
+
 // menus.cpp
 resources::Object *createMenuItem(document::Reader &reader,
                                   const nib::Element &element,

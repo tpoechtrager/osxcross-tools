@@ -51,6 +51,9 @@ public:
 
   std::string text(const char *attribute, const char *missing);
   bool flag(const char *attribute, bool missing);
+  // A flag that the editor only writes if it is set: false without it, true
+  // for "YES", and everything else is refused.
+  bool yes(const char *attribute);
   int64_t integer(const char *attribute, int64_t missing);
   double number(const char *attribute, double missing);
   int64_t choice(const char *attribute, const Choice *choices,

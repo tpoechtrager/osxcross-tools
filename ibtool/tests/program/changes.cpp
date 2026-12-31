@@ -173,23 +173,34 @@ const Attribute *findAttribute(const std::string &element,
                                const std::string &attribute) {
   for (const std::vector<Attribute> *group :
        {&DocumentAttributes, &MenuAttributes, &ViewAttributes,
-        &ConstraintAttributes})
+        &ConstraintAttributes, &ControlAttributes})
     for (const Attribute &entry : *group)
       if (element == entry.element && attribute == entry.attribute)
         return &entry;
   return nullptr;
 }
 
+bool hasKey(const xml::Element &element, const char *key) {
+  for (const auto &attribute : element.attributes)
+    if (attribute.first == "key" && attribute.second == key)
+      return true;
+  return false;
+}
+
 // The elements that one of their parents makes special: the frame of the view
-// of a controller, which the screen replaces, and the value of a system color,
-// which comes from a table. They have their own test.
+// of a controller, which the screen replaces, the value of a system color,
+// which comes from a table, and the two sizes of a window's content, which
+// have to be equal. They have their own test.
 std::set<const xml::Element *> findFixed(xml::Element &root) {
   std::set<const xml::Element *> fixed;
   visit(root, [&](xml::Element &element, const std::string &) {
-    if (element.name != "view" && element.name != "systemColor")
+    if (element.name != "view" && element.name != "systemColor" &&
+        element.name != "window")
       return;
     for (const xml::Element &child : element.children)
-      if (child.name == "rect" || element.name == "systemColor")
+      if (element.name == "window"
+              ? child.name == "rect" && hasKey(child, "contentRect")
+              : child.name == "rect" || element.name == "systemColor")
         fixed.insert(&child);
   });
   return fixed;
@@ -216,6 +227,26 @@ TEST("a screen's frame and a system color's value allow one value") {
       attribute.second = value;
     }
   }
+}
+
+TEST("the content of a window has the size of its view") {
+  xml::Element root = load("windows/first.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  int count = 0;
+  for (const xml::Element *element : findFixed(root)) {
+    xml::Element &target = const_cast<xml::Element &>(*element);
+    for (auto &attribute : target.attributes) {
+      if (attribute.first != "width" && attribute.first != "height")
+        continue;
+      ut::Context context(target.name + " " + attribute.first);
+      const std::string value = attribute.second;
+      attribute.second = "7";
+      checkRefused(root);
+      attribute.second = value;
+      ++count;
+    }
+  }
+  CHECK_EQ(count, 4);
 }
 
 TEST("an outlet and an action to another object change the output") {
