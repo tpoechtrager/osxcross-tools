@@ -21,9 +21,8 @@
 // An object is named by its place: the index of its top-level object and the
 // path below it. Prints both graphs and exits with 1 if they differ.
 //
-// The views are laid out first. The frame of a view may differ by half a point
-// if the two NIBs load it with different frames, as they do with constraints
-// (tests/harness/frames.h); these views are listed. All others are exact.
+// The views are laid out first, and then have to have the same frames, also
+// where the NIBs differ in them (tests/harness/frames.h).
 
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
@@ -35,8 +34,6 @@ static NSMutableArray *shown;
 // The places of the objects, by their identity.
 static NSMapTable *places;
 
-// The frames that the views have after loading, before the layout.
-static NSMapTable *loaded;
 
 // Outlets of classes that only the app has.
 static void setUndefinedKey(__unused id self, __unused SEL cmd,
@@ -228,12 +225,9 @@ static void dump(id object, int depth, NSMutableString *out) {
   NSString *frames = @"";
   if ([object isKindOfClass:[NSView class]]) {
     NSRect now = [object frame];
-    NSRect then = [[loaded objectForKey:object] rectValue];
-    frames = [NSString
-        stringWithFormat:@"\t%.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g",
-                         now.origin.x, now.origin.y, now.size.width,
-                         now.size.height, then.origin.x, then.origin.y,
-                         then.size.width, then.size.height];
+    frames = [NSString stringWithFormat:@"\t%.17g %.17g %.17g %.17g",
+                                        now.origin.x, now.origin.y,
+                                        now.size.width, now.size.height];
   }
   if ([object isKindOfClass:[NSMenuItem class]]) {
     NSMenuItem *item = object;
@@ -254,13 +248,6 @@ static void dump(id object, int depth, NSMutableString *out) {
   [out appendFormat:@"%@\n", frames];
   for (id child in getChildren(object))
     dump(child, depth + 1, out);
-}
-
-static void noteFrames(id object) {
-  if ([object isKindOfClass:[NSView class]])
-    [loaded setObject:[NSValue valueWithRect:[object frame]] forKey:object];
-  for (id child in getChildren(object))
-    noteFrames(child);
 }
 
 static void layOut(id object) {
@@ -304,12 +291,6 @@ static NSString *load(const char *path) {
   NSApp.mainMenu = nil;
   if (![nib instantiateWithOwner:owner topLevelObjects:&top])
     return nil;
-  loaded = [NSMapTable
-      mapTableWithKeyOptions:NSPointerFunctionsStrongMemory |
-                             NSPointerFunctionsObjectPointerPersonality
-                valueOptions:NSPointerFunctionsStrongMemory];
-  for (id object in top)
-    noteFrames(object);
   for (id object in top)
     layOut(object);
 
@@ -354,33 +335,7 @@ static NSString *load(const char *path) {
   return result;
 }
 
-// Whether two lines of a graph are the same. Frames stand after a tab: those
-// after the layout, then those before. Notes in 'out' what differs.
-static BOOL isSameLine(NSString *apple, NSString *ours,
-                       NSMutableString *out) {
-  NSArray *a = [apple componentsSeparatedByString:@"\t"];
-  NSArray *b = [ours componentsSeparatedByString:@"\t"];
-  if (a.count != b.count || ![a[0] isEqual:b[0]])
-    return NO;
-  if (a.count < 2)
-    return YES;
-  NSArray *x = [a[1] componentsSeparatedByString:@" "];
-  NSArray *y = [b[1] componentsSeparatedByString:@" "];
-  BOOL archived = NO;
-  double off = 0;
-  for (NSUInteger i = 0; i < 4; ++i) {
-    archived = archived || [x[i + 4] doubleValue] != [y[i + 4] doubleValue];
-    off = fmax(off, fabs([x[i] doubleValue] - [y[i] doubleValue]));
-  }
-  if (off == 0)
-    return YES;
-  BOOL same = archived && off <= 0.5;
-  [out appendFormat:@"%@ %@\n  Apple's %@\n  ours    %@\n",
-                    same ? @"within half a point:" : @"other frame:", a[0],
-                    a[1], b[1]];
-  return same;
-}
-
+// Whether two graphs are the same; notes in 'out' what differs.
 static BOOL isSameGraph(NSString *apple, NSString *ours,
                         NSMutableString *out) {
   NSArray *a = [apple componentsSeparatedByString:@"\n"];
@@ -389,9 +344,8 @@ static BOOL isSameGraph(NSString *apple, NSString *ours,
     return NO;
   BOOL same = YES;
   for (NSUInteger i = 0; i < a.count; ++i)
-    if (!isSameLine(a[i], b[i], out)) {
-      if (![a[i] isEqual:b[i]])
-        [out appendFormat:@"differs: %@\n", a[i]];
+    if (![a[i] isEqual:b[i]]) {
+      [out appendFormat:@"Apple's: %@\nours:    %@\n", a[i], b[i]];
       same = NO;
     }
   return same;

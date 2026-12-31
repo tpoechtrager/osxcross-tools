@@ -554,14 +554,10 @@ TEST("another item or attribute of a constraint changes the output") {
     visit(root, [&](xml::Element &element, const std::string &) {
       if (element.name != "constraint" || !has(element, "id", row.id))
         return;
-      // v-al has to keep two attributes that go together.
       const std::vector<std::pair<std::string, std::string>> before =
           element.attributes;
       for (auto &attribute : element.attributes)
-        if (attribute.first == row.attribute ||
-            (std::string(row.id) == "v-al" &&
-             (attribute.first == "firstAttribute" ||
-              attribute.first == "secondAttribute")))
+        if (attribute.first == row.attribute)
           attribute.second = row.value;
       checkChanged(root, original);
       element.attributes = before;
@@ -592,24 +588,206 @@ TEST("a view without constraints needs no mask key") {
   CHECK(compileAll(root) == original);
 }
 
-TEST("the content of a window may have another size with constraints") {
+// aligned.xib with only the two text fields that constraints are about.
+xml::Element loadHeld() {
+  xml::Element root = load("windows/aligned.xib");
+  xml::Element *list = findFirst(root, "subviews");
+  REQUIRE(list);
+  list->children.resize(2);
+  return root;
+}
+
+void setHeight(xml::Element &root, const std::string &height) {
+  xml::Element *window = findFirst(root, "window");
+  REQUIRE(window);
+  for (xml::Element &child : window->children)
+    if (child.name == "rect" && has(child, "key", "contentRect"))
+      for (auto &attribute : child.attributes)
+        if (attribute.first == "height")
+          attribute.second = height;
+}
+
+TEST("a window may have another size than a view that constraints hold") {
+  xml::Element root = loadHeld();
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  setHeight(root, "101");
+  checkChanged(root, original);
+  // The views keep the frames of the document.
+  for (const std::string &output : compileAll(root)) {
+    CHECK(output.find("{{20, 56}, {200, 24}}") != std::string::npos);
+    CHECK(output.find("{{226, 60}, {27, 16}}") != std::string::npos);
+    CHECK(output.find("{300, 100}") != std::string::npos);
+  }
+
+  // Not with a subview that no constraint is about, or one that also follows
+  // its mask.
+  xml::Element free = load("windows/aligned.xib");
+  setHeight(free, "101");
+  checkRefused(free);
+  xml::Element *list = findFirst(root, "subviews");
+  auto &attributes = list->children[0].attributes;
+  const auto before = attributes;
+  for (size_t i = 0; i < attributes.size(); ++i)
+    if (attributes[i].first ==
+        "translatesAutoresizingMaskIntoConstraints") {
+      attributes.erase(attributes.begin() + i);
+      break;
+    }
+  CHECK(attributes.size() < before.size());
+  checkRefused(root);
+}
+
+// Apple's tool writes its own mask for them (measured, 2026-12-31).
+TEST("the mask of a view that is not translated changes nothing") {
+  xml::Element root = loadHeld();
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  xml::Element mask;
+  mask.name = "autoresizingMask";
+  mask.attributes = {{"key", "autoresizingMask"}, {"widthSizable", "YES"}};
+  findFirst(root, "subviews")->children[0].children.push_back(mask);
+  CHECK(compileAll(root) == original);
+}
+
+// A constraint of the content view with 'attributes'.
+xml::Element makeConstraint(const std::string &placeholder) {
+  xml::Element constraint;
+  constraint.name = "constraint";
+  constraint.attributes = {{"id", "zz"},
+                           {"firstAttribute", "width"},
+                           {"constant", "5"}};
+  if (!placeholder.empty())
+    constraint.attributes.emplace_back("placeholder", placeholder);
+  return constraint;
+}
+
+TEST("a constraint is refused everywhere but in the list of a view") {
+  xml::Element root = load("windows/constraints.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  std::set<std::string> places;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name == "constraints")
+      return;
+    ut::Context context(element.name);
+    for (const char *placeholder : {"", "YES"}) {
+      element.children.push_back(makeConstraint(placeholder));
+      checkRefused(root);
+      element.children.pop_back();
+    }
+    // A list in an element that is no view, or a second one.
+    bool view = element.name == "view" || element.name == "customView";
+    for (const xml::Element &child : element.children)
+      view = view && child.name != "constraints";
+    if (!view) {
+      xml::Element list;
+      list.name = "constraints";
+      list.children.push_back(makeConstraint(""));
+      element.children.push_back(list);
+      checkRefused(root);
+      element.children.pop_back();
+    }
+    places.insert(element.name);
+  });
+  CHECK(places.size() > 5);
+}
+
+TEST("a list of constraints has nothing else") {
+  xml::Element root = load("windows/constraints.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  xml::Element *list = findFirst(root, "constraints");
+  REQUIRE(list);
+  for (const char *name : {"unknown", "constraints", "view"}) {
+    ut::Context context(name);
+    xml::Element child;
+    child.name = name;
+    child.attributes = {{"id", "zz"}};
+    list->children.push_back(child);
+    checkRefused(root);
+    list->children.pop_back();
+  }
+}
+
+TEST("placeholders alone do not hold a view that is not translated") {
+  xml::Element root = load("windows/aligned.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  int count = 0;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name == "constraint" &&
+        (has(element, "firstItem", "l") || has(element, "id", "k5"))) {
+      element.attributes.emplace_back("placeholder", "YES");
+      ++count;
+    }
+  });
+  CHECK(count > 0);
+  checkRefused(root);
+}
+
+TEST("the numbers of stack views and progress indicators have a range") {
   xml::Element root = load("windows/aligned.xib");
   const std::vector<std::string> original = compileAll(root);
   REQUIRE(isAccepted(original));
-  xml::Element *window = findFirst(root, "window");
-  REQUIRE(window);
-  int count = 0;
-  for (xml::Element &child : window->children) {
-    if (child.name != "rect" || !has(child, "key", "contentRect"))
-      continue;
-    for (auto &attribute : child.attributes)
-      if (attribute.first == "height") {
-        attribute.second = "101";
-        checkChanged(root, original);
-        ++count;
-      }
+  const struct {
+    const char *element, *first, *second, *accepted, *refused;
+  } rows[] = {
+      {"stackView", "horizontalStackHuggingPriority",
+       "verticalStackHuggingPriority", "-1000", "-1001"},
+      {"stackView", "horizontalStackHuggingPriority",
+       "verticalStackHuggingPriority", "100000", "100001"},
+      {"stackView", "verticalClippingResistancePriority", nullptr, "-1",
+       "-1001"},
+      {"stackView", "horizontalClippingResistancePriority", nullptr, "1001",
+       "100001"},
+      {"stackView", "spacing", nullptr, "-5", "-6"},
+      {"stackView", "spacing", nullptr, "1000", "1001"},
+      {"progressIndicator", "maxValue", nullptr, "-100", "-101"},
+      {"progressIndicator", "maxValue", nullptr, "100000", "100001"},
+  };
+  for (const auto &row : rows) {
+    ut::Context context(std::string(row.first) + " " + row.accepted);
+    xml::Element copy = root;
+    xml::Element *element = findFirst(copy, row.element);
+    REQUIRE(element);
+    const auto set = [&](const char *name, const char *value) {
+      if (!name)
+        return;
+      for (auto &attribute : element->attributes)
+        if (attribute.first == name) {
+          attribute.second = value;
+          return;
+        }
+      element->attributes.emplace_back(name, value);
+    };
+    set(row.first, row.accepted);
+    set(row.second, row.accepted);
+    checkChanged(copy, original);
+    set(row.first, row.refused);
+    set(row.second, row.refused);
+    checkRefused(copy);
   }
-  CHECK_EQ(count, 1);
+}
+
+// Both are written, and only together are they accepted.
+TEST("orientation with alignment and both hugging priorities change") {
+  xml::Element root = load("windows/aligned.xib");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  const std::vector<std::vector<std::pair<std::string, std::string>>> rows = {
+      {{"orientation", "vertical"}, {"alignment", "leading"}},
+      {{"horizontalStackHuggingPriority", "700"},
+       {"verticalStackHuggingPriority", "700"}},
+  };
+  for (const auto &row : rows) {
+    ut::Context context(row[0].first);
+    xml::Element copy = root;
+    xml::Element *element = findFirst(copy, "stackView");
+    REQUIRE(element);
+    for (const auto &change : row)
+      for (auto &attribute : element->attributes)
+        if (attribute.first == change.first)
+          attribute.second = change.second;
+    checkChanged(copy, original);
+  }
 }
 
 TEST("a stack view may have no width but not a negative one") {

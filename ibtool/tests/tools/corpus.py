@@ -15,9 +15,10 @@ several targets for each of these. --expect names a file with one name per line
 every file, not only the different ones.
 
 An XIB with constraints may differ in frames only (tests/harness/frames.h). It
-is "same" if --loaded names a file that has the hash of our output in the first
-column of a line: the load check (tests/mac/load.m) passed for this output.
-Else it is "frames" (same but for frames), and printed with the hash.
+is "same" if --loaded names a file with a line for it: the load check
+(tests/mac/load.m) passed for this pair. The first three columns are the hash of
+our output, the hash of Apple's and the deployment target. Else it is "frames"
+(same but for frames), and printed with the three.
 
 A file that Apple's ibtool refused in the reference run is "apple-refused" if
 ibtool refuses it too and "different" if it does not. Exits with 1 if an output
@@ -78,9 +79,9 @@ def listFiles(directory):
     return files
 
 
-def getHash(directory):
+def getHash(directory, names=None):
     digest = hashlib.sha256()
-    for name in sorted(listFiles(directory)):
+    for name in sorted(names or listFiles(directory)):
         with open(os.path.join(directory, name), "rb") as handle:
             data = handle.read()
         digest.update(b"%s\0%d\0" % (name.encode(), len(data)))
@@ -140,10 +141,13 @@ def check(job, options, work):
     if any(not line.startswith("tolerance ") for line in differences):
         return name, document, "different", "\n".join(differences[:8])
     if any(line.startswith("tolerance frames:") for line in differences):
-        digest = getHash(output)
-        if digest not in options.hashes:
+        # A load check is one of these two products at this target.
+        products = [name for name in listFiles(reference)
+                    if name.split(os.sep)[0] in expected]
+        digest = (getHash(output), getHash(reference, products), target)
+        if digest not in options.loads:
             return name, document, "frames", \
-                "%s %s" % (digest, ", ".join(differences))
+                "%s %s" % (" ".join(digest), ", ".join(differences))
     return name, document, "same", ", ".join(differences)
 
 
@@ -165,9 +169,9 @@ def main():
     reference = os.path.abspath(options.reference)
     options.ibtool = os.path.abspath(options.ibtool)
     options.compare = os.path.abspath(options.compare)
-    options.hashes = set()
+    options.loads = set()
     if options.loaded:
-        options.hashes = {row[0] for row in readList(options.loaded)}
+        options.loads = {tuple(row[:3]) for row in readList(options.loaded)}
 
     jobs = []
     if options.targets:

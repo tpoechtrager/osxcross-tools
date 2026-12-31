@@ -30,15 +30,24 @@ struct Frame {
   double x, y, width, height;
 };
 
-// The frames of the views of the XIB at 'path', in its order. False, so that
-// nothing is tolerated, if it has no constraint that is not a placeholder or
-// cannot be read.
-bool readFrames(const std::string &path, std::vector<Frame> &frames);
+// An element with a frame and those of the elements in it.
+struct View {
+  std::string name; // of the element
+  std::string key;  // its key, empty for one of <subviews>
+  Frame frame;
+  std::vector<View> views;
+};
+
+// The views of the XIB at 'path' that are in no other one, in its order.
+// False, so that nothing is tolerated, if it has no constraint that is not a
+// placeholder, an element with two frames or cannot be read.
+bool readFrames(const std::string &path, std::vector<View> &views);
 
 // Gives views of 'reference' the frame value of 'ours', where ours is exactly
-// the frame of the view in 'frames'; returns how many. A view is found by its
-// place in NSObjectsKeys, which has to have as many views as 'frames'.
-size_t tolerateFrames(const std::vector<Frame> &frames, Tree &reference,
+// the frame of the view in 'views'; returns how many. Each element has to have
+// one object, in both archives the same one: an object of its class at its
+// place below the object of the element around it.
+size_t tolerateFrames(const std::vector<View> &views, Tree &reference,
                       const Tree &ours);
 
 } // namespace harness

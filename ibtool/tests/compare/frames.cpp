@@ -52,36 +52,49 @@ std::string makeDocument(const std::string &constraint,
          "</constraints></view></objects></document>";
 }
 
-// A NIB with a view for each value, in NSObjectsKeys.
-void makeNib(const std::string &path, const Values &frames) {
+// A NIB with the view of the first value and the others as its subviews. A
+// value without a key makes an object that is no view in NSObjectsKeys.
+void makeNib(const std::string &path, const Values &frames,
+             const std::string &subviewClass = "NSView") {
   resources::ClassRules rules;
   std::string error;
   REQUIRE(rules.parse(nib::AppKitClassRules, nib::AppKitClassRuleCount,
                       error));
   resources::Graph graph(rules, 1000);
   resources::Object *data = graph.make("NSIBObjectData", "NSIBObjectData");
-  resources::Object *views = graph.list("NSArray");
+  resources::Object *objects = graph.list("NSArray");
+  resources::Object *subviews = graph.list("NSMutableArray");
+  resources::Object *root = nullptr;
   for (const Value &frame : frames) {
-    resources::Object *view = graph.make("NSView", "NSView");
+    const std::string name = root ? subviewClass : "NSView";
+    resources::Object *view = graph.make(name, name);
     view->setInteger("NSvFlags", 256);
     view->setObject(frame.first, graph.text("NSString", frame.second));
-    views->append(view);
+    objects->append(view);
+    if (root) {
+      view->setObject("NSSuperview", root);
+      subviews->append(view);
+    } else {
+      root = view;
+      root->setObject("NSSubviews", subviews);
+    }
   }
-  data->setObject("NSObjectsKeys", views);
-  resources::Object *root = graph.make("NSObject", "NSObject");
-  root->setObject("IB.objectdata", data);
+  data->setObject("NSObjectsKeys", objects);
+  resources::Object *top = graph.make("NSObject", "NSObject");
+  top->setObject("IB.objectdata", data);
   util::Bytes bytes;
-  REQUIRE(resources::encodeNib(graph, *root, resources::NIB_APPKIT, bytes,
+  REQUIRE(resources::encodeNib(graph, *top, resources::NIB_APPKIT, bytes,
                                error));
   REQUIRE(ut::writeFile(path, util::toString(bytes)));
 }
 
 harness::Comparison compare(const Values &apple, const Values &ours,
-                            const std::string &document) {
+                            const std::string &document,
+                            const std::string &subviewClass = "NSView") {
   const std::string a = ut::tmpDir() + "/a.nib", b = ut::tmpDir() + "/b.nib";
   std::string xib;
-  makeNib(a, apple);
-  makeNib(b, ours);
+  makeNib(a, apple, subviewClass);
+  makeNib(b, ours, subviewClass);
   if (!document.empty()) {
     xib = ut::tmpDir() + "/a.xib";
     REQUIRE(ut::writeFile(xib, document));
@@ -92,6 +105,17 @@ harness::Comparison compare(const Values &apple, const Values &ours,
 }
 
 const char *const Constraint = "<constraint id=\"d\"/>";
+
+// As many frames as the document of the three views has, on other elements.
+std::string makeAmbiguous() {
+  std::string text = makeDocument(Constraint);
+  const size_t second = text.rfind("<rect");
+  const size_t end = text.find("/>", second) + 2;
+  const std::string rect = text.substr(second, end - second);
+  text.erase(second, end - second);
+  text.insert(text.find("<rect", text.find("<subviews>")), rect);
+  return text;
+}
 
 } // unnamed namespace
 
@@ -126,6 +150,15 @@ TEST("only the frames of the document are tolerated") {
        makeDocument(Constraint)},
       {"a view without element", {Full, One, Two},
        makeDocument(Constraint, /*secondSubview=*/false)},
+      {"size key for another origin",
+       {Full, {"NSFrameSize", "{30, 40}"}, Two}, makeDocument(Constraint)},
+      {"text after the frame",
+       {Full, {"NSFrame", "{{10, 20}, {30, 40}}x"}, Two},
+       makeDocument(Constraint)},
+      {"numbers only", {Full, {"NSFrame", "10 20 30 40"}, Two},
+       makeDocument(Constraint)},
+      {"two frames in one element and none in another", {Full, One, Two},
+       makeAmbiguous()},
       {"placeholders only", {Full, One, Two},
        makeDocument("<constraint id=\"d\" placeholder=\"YES\"/>")},
       {"no constraint", {Full, One, Two}, makeDocument("")},
@@ -137,4 +170,11 @@ TEST("only the frames of the document are tolerated") {
       reference[0] = {"NSFrame", "{{1, 0}, {200, 100}}"};
     CHECK(!compare(reference, row.ours, row.document).same());
   }
+}
+
+TEST("a frame is given to an object of the class of its element only") {
+  const Values ours = {Full, One, Two};
+  const Values apple = {Full, {"NSFrame", "{{11, 20}, {30, 40}}"}, Two};
+  CHECK(compare(apple, ours, makeDocument(Constraint)).same());
+  CHECK(!compare(apple, ours, makeDocument(Constraint), "NSBox").same());
 }

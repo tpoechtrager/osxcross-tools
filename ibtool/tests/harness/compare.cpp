@@ -37,7 +37,7 @@ struct Run {
   // Placeholders of the UUIDs of each side, over all files.
   std::map<std::string, std::string> uuids[2];
   // The frames of the document, empty without the tolerance for them.
-  std::vector<Frame> frames;
+  std::vector<View> frames;
 };
 
 std::string getPlaceholder(std::map<std::string, std::string> &uuids,
