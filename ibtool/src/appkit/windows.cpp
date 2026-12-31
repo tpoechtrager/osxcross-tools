@@ -44,12 +44,19 @@ struct Mask {
   uint32_t mask;
 };
 
+const uint32_t Titled = 1;
+const uint32_t Resizable = 8;
+const uint32_t Utility = 16;
+
 const Mask StyleMasks[] = {
-    {"titled", 1},     {"closable", 2}, {"miniaturizable", 4},
-    {"resizable", 8},  {"utility", 16}, {"documentModal", 64}};
+    {"titled", Titled},       {"closable", 2},     {"miniaturizable", 4},
+    {"resizable", Resizable}, {"utility", Utility}, {"documentModal", 64}};
 
 // The height of the title bar, which the largest and smallest size include.
+// A utility panel has the lower one; the custom class of a subclass of NSPanel
+// does not count.
 const int TitleBar = 32;
+const int UtilityPanelTitleBar = 24;
 
 uint32_t readStyleMask(document::Reader &reader, nib::Builder &builder) {
   const document::Node *node =
@@ -116,13 +123,12 @@ bool readSize(document::Reader &reader, const char *key,
   return true;
 }
 
-void setSizes(document::Reader &reader, resources::Object &object, bool titled,
-              nib::Builder &builder) {
+void setSizes(document::Reader &reader, resources::Object &object,
+              int title, nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   const auto text = [&](double width, double height) {
     return graph.text("NSString", formatSize(width, height));
   };
-  const int title = titled ? TitleBar : 0;
   double width = 0, height = 0;
   const bool hasMin = readSize(reader, "minSize", builder, width, height);
   if (hasMin) {
@@ -175,6 +181,9 @@ void fillWindow(document::Reader &reader, resources::Object &object,
   const uint32_t style = readStyleMask(reader, builder);
   if (style)
     object.setInteger("NSWindowStyleMask", style);
+  const bool titled = style & Titled;
+  if ((style & Resizable) && !titled)
+    object.setBoolean("NSWindowAllowNontitledResizable", true);
   object.setInteger("NSWindowBacking", 2);
 
   bool positioned = false;
@@ -185,9 +194,9 @@ void fillWindow(document::Reader &reader, resources::Object &object,
     reader.refuseElement("without the size of its content is not supported");
   // A side without a strut on it or on the other one is centered.
   if (!struts.left && !struts.right)
-    content.x = (screen.width - content.width) / 2;
+    content.x = screen.x + (screen.width - content.width) / 2;
   if (!struts.top && !struts.bottom)
-    content.y = (screen.height - content.height) / 2;
+    content.y = screen.y + (screen.height - content.height) / 2;
   if ((!struts.left && !struts.right) || (!struts.top && !struts.bottom))
     if (!(screen.width > 0 && screen.height > 0))
       reader.refuseElement("that is centered needs the size of the screen");
@@ -238,7 +247,10 @@ void fillWindow(document::Reader &reader, resources::Object &object,
 
   object.setObject("NSScreenRect",
                    text(formatRect(screen)));
-  setSizes(reader, object, style & 1, builder);
+  int title = titled ? TitleBar : 0;
+  if (titled && (style & Utility) && className == "NSPanel")
+    title = UtilityPanelTitleBar;
+  setSizes(reader, object, title, builder);
   if (reader.has("frameAutosaveName"))
     object.setObject("NSFrameAutosaveName",
                      text(reader.text("frameAutosaveName", "")));
