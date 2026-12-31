@@ -33,7 +33,7 @@ enum Call : uint64_t {
   GET_PID = 20,
   KILL = 37,
   GET_PPID = 39,
-  // signals (signals/signals.cpp): Darwin's numbers, the arguments of the
+  // signals (signals/signal-calls.cpp): Darwin's numbers, the arguments of the
   // runtime
   SIG_ACTION = 46,
   SIG_PROC_MASK = 48,
@@ -109,7 +109,7 @@ enum Call : uint64_t {
   SYSV_IPC = 0x1130,
   SYS_INFO = 0x1090, // sysctl and Mach host queries (syscalls/system/)
   // sigwait(set): a pending signal of SET, 0 for none yet
-  // (signals/sigwait.cpp)
+  // (signals/waiting.cpp)
   SIG_WAIT = 0x1120,
   // mrun_set_tp(base, slot): i386 and x86_64, the base of %gs of the calling
   // thread

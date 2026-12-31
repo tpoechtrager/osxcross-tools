@@ -54,7 +54,6 @@ src/loader/cpu/unicorn/unicorn.cpp
 src/loader/macho/binding.cpp
 src/loader/macho/loader.cpp
 src/loader/macho/macho.cpp
-src/loader/signals/signals.cpp
 src/loader/support/terminal-settings.cpp
 END
 }
@@ -82,8 +81,8 @@ src/loader/macho/dlfcn.cpp dlopen
 src/loader/macho/image.cpp Image
 src/loader/macho/macho.cpp loadMacho
 src/loader/macho/relocations.cpp relocationFixups
-src/loader/signals/signals.cpp deliver
-src/loader/signals/signals.cpp syscall
+src/loader/signals/frames.cpp deliver
+src/loader/signals/signal-calls.cpp syscall
 END
 }
 
