@@ -82,6 +82,50 @@ std::string describeClass(const NibArchive &archive, size_t index) {
   return text;
 }
 
+// A class with the names of its fallbacks.
+typedef std::pair<std::string, std::vector<std::string>> Class;
+typedef std::vector<Class> Classes;
+
+Class getClass(const NibArchive &archive, size_t index) {
+  Class entry{archive.classes[index].name, {}};
+  for (const uint32_t fallback : archive.classes[index].fallbacks)
+    entry.second.push_back(archive.classes[fallback].name);
+  return entry;
+}
+
+Classes getClasses(const NibArchive &archive) {
+  Classes classes;
+  for (size_t i = 0; i < archive.classes.size(); ++i)
+    classes.push_back(getClass(archive, i));
+  std::sort(classes.begin(), classes.end());
+  return classes;
+}
+
+// The tables of classes and keys, whatever their order. Each name is there
+// once.
+void compareTables(const NibArchive &a, const NibArchive &b,
+                   const std::string &prefix,
+                   std::vector<std::string> &differences) {
+  std::vector<std::string> keys = a.keys, others = b.keys;
+  std::sort(keys.begin(), keys.end());
+  std::sort(others.begin(), others.end());
+  const Classes classes = getClasses(a), theirs = getClasses(b);
+  if (classes != theirs)
+    differences.push_back(prefix + "the tables of classes differ");
+  if (keys != others)
+    differences.push_back(prefix + "the tables of keys differ");
+  const auto sameName = [](const Class &x, const Class &y) {
+    return x.first == y.first;
+  };
+  for (const Classes *side : {&classes, &theirs})
+    if (std::adjacent_find(side->begin(), side->end(), sameName) !=
+        side->end())
+      differences.push_back(prefix + "a class is twice in the table");
+  for (const std::vector<std::string> *side : {&keys, &others})
+    if (std::adjacent_find(side->begin(), side->end()) != side->end())
+      differences.push_back(prefix + "a key is twice in the table");
+}
+
 // The differences between two archives; each with the path from the root.
 std::vector<std::string> compareArchives(const Tree &left, const Tree &right,
                                          const std::string &prefix) {
@@ -98,7 +142,7 @@ std::vector<std::string> compareArchives(const Tree &left, const Tree &right,
     const auto at = [&] {
       return prefix + std::to_string(i) + " " + paths.get(i) + ": ";
     };
-    if (describeClass(a, x.classIndex) != describeClass(b, y.classIndex)) {
+    if (getClass(a, x.classIndex) != getClass(b, y.classIndex)) {
       differences.push_back(at() + "class " + describeClass(a, x.classIndex) +
                             " != " + describeClass(b, y.classIndex));
       continue;
@@ -139,6 +183,7 @@ std::vector<std::string> compareArchives(const Tree &left, const Tree &right,
       differences.size() < MaxDifferences)
     differences.push_back(prefix + std::to_string(a.objects.size()) +
                           " objects != " + std::to_string(b.objects.size()));
+  compareTables(a, b, prefix, differences);
   return differences;
 }
 
@@ -267,7 +312,7 @@ plist::Value normalizePlist(const plist::Value &value, const std::string &file,
                item.isDict()) {
       plist::Value names = normalizePlist(item, std::string(), uuids);
       for (plist::Value &uuid : names.values)
-        if (uuid.isString())
+        if (uuid.isString() && isUUID(uuid.string))
           uuid = plist::makeString(getPlaceholder(uuids, uuid.string));
       item = names;
     } else {
@@ -318,8 +363,12 @@ void compareTrees(const std::string &reference, const std::string &ours,
   }
 
   std::vector<std::string> names, others;
-  util::listDirectory(reference, names);
-  util::listDirectory(ours, others);
+  const bool listed = util::listDirectory(reference, names);
+  if (!listed || !util::listDirectory(ours, others)) {
+    run.comparison.differences.push_back(
+        name + ": cannot list " + (listed ? ours : reference));
+    return;
+  }
   for (const std::string &other : others)
     if (!std::binary_search(names.begin(), names.end(), other))
       run.comparison.differences.push_back(name + "/" + other +

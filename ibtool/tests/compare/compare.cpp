@@ -14,8 +14,10 @@
 // nib-compare reports each kind of difference.
 
 #include <cstring>
+#include <sys/stat.h>
 
 #include "common/base/plist/plist.h"
+#include "common/base/util/file.h"
 #include "common/formats/resources/nib-encoder.h"
 #include "harness/compare.h"
 #include "harness/nib-model.h"
@@ -30,8 +32,14 @@ namespace {
 
 // What makeArchive() can do differently.
 struct Variant {
+  // The destination of an outlet collection.
+  enum Collection { NONE, SUBVIEWS, OBJECT };
+
+  Collection collection = NONE;
   bool reversedSubviews = false;
-  bool otherTarget = false;    // of the outlet and the constraint
+  bool otherOutlet = false;     // the destination of the outlet
+  bool otherConstraint = false; // the item of the constraint
+  bool swappedObject = false;   // two properties of an OBJECT destination
   bool otherColor = false;
   bool otherClass = false;     // of the class swapper
   bool otherEmbedded = false;  // the archive in the UINib
@@ -47,7 +55,9 @@ util::Bytes encode(const resources::Graph &graph,
 }
 
 // An archive of UIKit with subviews, a color, an outlet, a class swapper and
-// an embedded UINib, which its class rules rebuild.
+// an embedded UINib, which its class rules rebuild. The subviews are among
+// the objects at the top before their view, so that their numbers do not
+// follow the order in it.
 NibArchive makeArchive(const Variant &variant = Variant()) {
   resources::ClassRules rules;
   std::string error;
@@ -69,6 +79,7 @@ NibArchive makeArchive(const Variant &variant = Variant()) {
   for (int i = 0; i < 2; ++i) {
     subviews[i] = graph.make("UIView", "UIView");
     subviews[i]->setInteger("UIViewSemanticContentAttribute", i + 2);
+    subviews[i]->setData("UIBounds", util::toBytes("{{5, 6}, {7, 8}}"));
   }
   resources::Object *list = graph.list("NSMutableArray");
   list->append(subviews[variant.reversedSubviews]);
@@ -88,24 +99,43 @@ NibArchive makeArchive(const Variant &variant = Variant()) {
 
   resources::Object *constraint =
       graph.make("NSLayoutConstraint", "NSLayoutConstraint");
-  constraint->setObject("NSFirstItem", subviews[variant.otherTarget]);
+  constraint->setObject("NSFirstItem", subviews[variant.otherConstraint]);
   constraint->setNumber("NSMultiplier", 0);
   resources::Object *outlet = graph.make("UIRuntimeOutletConnection",
                                          "UIRuntimeOutletConnection");
   outlet->setObject("UILabel", graph.text("NSString", "view"));
   outlet->setObject("UISource", controller);
   outlet->setObject("UIDestination",
-                    variant.otherTarget ? subviews[0] : view);
+                    variant.otherOutlet ? subviews[0] : view);
 
   resources::Object *cell = graph.make("UINib", "UINib");
   cell->setObject("archiveData", graph.data("NSData", embedded));
 
   resources::Object *top = graph.list("NSArray");
+  top->append(subviews[0]);
+  top->append(subviews[1]);
   top->append(view);
   top->append(controller);
   top->append(cell);
   resources::Object *connections = graph.list("NSArray");
   connections->append(outlet);
+  if (variant.collection != Variant::NONE) {
+    resources::Object *destination = list;
+    if (variant.collection == Variant::OBJECT) {
+      destination = graph.make("UIRuntimeOutletConnection",
+                               "UIRuntimeOutletConnection");
+      destination->setObject("UISource", subviews[variant.swappedObject]);
+      destination->setObject("UIDestination",
+                             subviews[!variant.swappedObject]);
+    }
+    resources::Object *collection =
+        graph.make("UIRuntimeOutletCollectionConnection",
+                   "UIRuntimeOutletCollectionConnection");
+    collection->setObject("UILabel", graph.text("NSString", "views"));
+    collection->setObject("UISource", controller);
+    collection->setObject("UIDestination", destination);
+    connections->append(collection);
+  }
   resources::Object *objects = graph.list("NSArray");
   objects->append(constraint);
   resources::Object *root = graph.make("NSObject", "NSObject");
@@ -162,11 +192,22 @@ harness::Comparison compare(const std::string &reference,
   return comparison;
 }
 
+const char *const Uuid = "4F1C2A9E-7B3D-4C5E-9A10-2B8D6E4F7A11";
+const char *const OtherUuid = "9B2E7D14-0C6A-4F3B-8E21-5A7C9D1B3F60";
+const char *const ThirdUuid = "C3A8F5B2-1D47-49E0-B6C9-7F2E4A8D0C15";
+
+// What else makeAppKit() can do.
+struct AppKit {
+  bool swappedIds = false;       // the connections in the list of ids
+  bool sharedConnections = false; // another property has their list
+  bool sharedIds = false;
+  bool uuidAsLabel = false; // the UUID is the label of a connection too
+};
+
 // A NIB of AppKit with two connections of 'className' with the labels "a:"
 // and "b:", in the other order if 'swapped', and a controller with the UUID.
-// 'ids' is the order of the connections in the list of ids.
 void makeAppKit(const std::string &path, const char *className, bool swapped,
-                const std::string &uuid, bool swappedIds = false) {
+                const std::string &uuid, const AppKit &also = AppKit()) {
   resources::ClassRules rules;
   std::string error;
   REQUIRE(rules.parse(nib::AppKitClassRules, nib::AppKitClassRuleCount,
@@ -175,16 +216,23 @@ void makeAppKit(const std::string &path, const char *className, bool swapped,
   resources::Object *data = graph.make("NSIBObjectData", "NSIBObjectData");
   resources::Object *connections = graph.list("NSMutableArray");
   resources::Object *connectors[2];
+  resources::Object *identifier = graph.text("NSString", uuid);
   for (int i = 0; i < 2; ++i) {
     connectors[i] = graph.make(className, className);
     connectors[i]->setObject(
-        "NSLabel", graph.text("NSString", i != swapped ? "a:" : "b:"));
+        "NSLabel", also.uuidAsLabel && i == 0
+                       ? identifier
+                       : graph.text("NSString", i != swapped ? "a:" : "b:"));
     connections->append(connectors[i]);
   }
+  if (also.sharedConnections)
+    data->setObject("NSVisibleWindows", connections);
   data->setObject("NSConnections", connections);
   resources::Object *ids = graph.list("NSArray");
-  ids->append(connectors[swappedIds]);
-  ids->append(connectors[!swappedIds]);
+  ids->append(connectors[also.swappedIds]);
+  ids->append(connectors[!also.swappedIds]);
+  if (also.sharedIds)
+    data->setObject("NSObjectsValues", ids);
   data->setObject("NSOidsKeys", ids);
   resources::Object *values = graph.list("NSArray");
   values->append(graph.integer(10));
@@ -193,7 +241,7 @@ void makeAppKit(const std::string &path, const char *className, bool swapped,
   resources::Object *controller =
       graph.make("IBNSWindowController", "IBNSWindowController");
   controller->setObject("uniqueIdentifierForStoryboardCompilation",
-                        graph.text("NSString", uuid));
+                        identifier);
   data->setObject("NSRoot", controller);
   resources::Object *root = graph.make("NSObject", "NSObject");
   root->setObject("IB.objectdata", data);
@@ -283,21 +331,25 @@ const struct {
 const struct {
   const char *name;
   Change change;
+  const char *changed;
 } Values[] = {
     {"value",
      [](NibArchive &a) {
        get(a, find(a, "UIView"), "UIViewSemanticContentAttribute").integer =
            9;
-     }},
+     },
+     "UIViewSemanticContentAttribute"},
     {"frame of zeros",
      [](NibArchive &a) {
        get(a, find(a, "UIView"), "UIBounds").data =
            util::toBytes("{{0, 0}, {0, 0}}");
-     }},
+     },
+     "UIBounds"},
     {"negative zero",
      [](NibArchive &a) {
        get(a, find(a, "NSLayoutConstraint"), "NSMultiplier").number = -0.0;
-     }},
+     },
+     "NSMultiplier"},
 };
 
 bool isRebuilt(const NibArchive &archive) {
@@ -308,8 +360,9 @@ bool isRebuilt(const NibArchive &archive) {
 }
 
 // Compares two archives that both can be rebuilt: the comparison itself has
-// to find the difference.
-void checkDiffers(const NibArchive &reference, const NibArchive &ours) {
+// to find the difference, and name 'changed'.
+void checkDiffers(const NibArchive &reference, const NibArchive &ours,
+                  const std::string &changed) {
   const std::string a = ut::tmpDir() + "/a.nib", b = ut::tmpDir() + "/b.nib";
   write(a, reference);
   write(b, ours);
@@ -318,6 +371,7 @@ void checkDiffers(const NibArchive &reference, const NibArchive &ours) {
   const harness::Comparison comparison = compare(a, b);
   REQUIRE(!comparison.same());
   CHECK_NOT_CONTAINS(comparison.differences[0], "cannot be rebuilt");
+  CHECK_CONTAINS(comparison.differences[0], changed);
 }
 
 } // unnamed namespace
@@ -326,24 +380,122 @@ TEST("two archives that can be rebuilt differ") {
   const struct {
     const char *name;
     bool Variant::*change;
+    const char *changed;
   } variants[] = {
-      {"order of subviews", &Variant::reversedSubviews},
-      {"target of an outlet", &Variant::otherTarget},
-      {"color", &Variant::otherColor},
-      {"class of a swapper", &Variant::otherClass},
-      {"embedded archive", &Variant::otherEmbedded},
+      {"order of subviews", &Variant::reversedSubviews, "UISubviews"},
+      {"target of an outlet", &Variant::otherOutlet, "UIDestination"},
+      {"item of a constraint", &Variant::otherConstraint, "NSFirstItem"},
+      {"color", &Variant::otherColor, "UIRed"},
+      {"class of a swapper", &Variant::otherClass, "UIClassName"},
+      {"embedded archive", &Variant::otherEmbedded, "NS.bytes/"},
   };
   for (const auto &row : variants) {
     ut::Context context(row.name);
     Variant variant;
     variant.*row.change = true;
-    checkDiffers(makeArchive(), makeArchive(variant));
+    checkDiffers(makeArchive(), makeArchive(variant), row.changed);
   }
   for (const auto &row : Values) {
     ut::Context context(row.name);
     NibArchive archive = makeArchive();
     row.change(archive);
-    checkDiffers(makeArchive(), archive);
+    checkDiffers(makeArchive(), archive, row.changed);
+  }
+}
+
+TEST("a list that another property has keeps its order") {
+  // The destinations of an outlet collection are in any order, unless their
+  // list is that of the subviews too.
+  Variant shared;
+  shared.collection = Variant::SUBVIEWS;
+  Variant reversed = shared;
+  reversed.reversedSubviews = true;
+  checkDiffers(makeArchive(shared), makeArchive(reversed), "UISubviews");
+
+  // A destination that is no list has no order at all.
+  Variant object;
+  object.collection = Variant::OBJECT;
+  Variant swapped = object;
+  swapped.swappedObject = true;
+  checkDiffers(makeArchive(object), makeArchive(swapped), "UISource");
+
+  const std::string a = ut::tmpDir() + "/a.storyboardc/x.nib",
+                    b = ut::tmpDir() + "/b.storyboardc/x.nib";
+  AppKit connections, ids;
+  connections.sharedConnections = true;
+  ids.sharedIds = true;
+  for (const AppKit &also : {connections, ids}) {
+    ut::Context context(also.sharedIds ? "ids" : "connections");
+    makeAppKit(a, "NSNibControlConnector", false, Uuid, also);
+    makeAppKit(b, "NSNibControlConnector", true, Uuid, also);
+    CHECK(!compare(a, b).same());
+  }
+}
+
+TEST("the tables of classes and keys are compared") {
+  const std::string a = ut::tmpDir() + "/a.nib", b = ut::tmpDir() + "/b.nib";
+  write(b, makeArchive());
+  const struct {
+    const char *name;
+    Change change;
+  } rows[] = {
+      {"unused key", [](NibArchive &a) { a.keys.push_back("UnusedKey"); }},
+      {"unused class",
+       [](NibArchive &a) { a.classes.push_back({"UnusedClass", {}}); }},
+      {"fallback of a fallback",
+       [](NibArchive &a) {
+         for (NibArchive::Class &entry : a.classes)
+           if (entry.name == "NSColor")
+             entry.fallbacks = {0};
+       }},
+      {"key twice", [](NibArchive &a) { a.keys.push_back(a.keys[0]); }},
+      {"class twice",
+       [](NibArchive &a) { a.classes.push_back(a.classes[0]); }},
+  };
+  for (const auto &row : rows) {
+    ut::Context context(row.name);
+    NibArchive archive = makeArchive();
+    row.change(archive);
+    write(a, archive);
+    const harness::Comparison comparison = compare(a, b);
+    REQUIRE(!comparison.same());
+    CHECK_CONTAINS(comparison.differences[0], "table");
+  }
+  // Twice on both sides is no archive that the comparison understands, too.
+  NibArchive twice = makeArchive();
+  twice.keys.push_back(twice.keys[0]);
+  write(a, twice);
+  CHECK(!compare(a, a).same());
+}
+
+TEST("a cycle through empty keys ends") {
+  NibArchive cycle;
+  cycle.classes = {{"NSObject", {}}};
+  cycle.keys = {""};
+  cycle.trailer = {'L', 'N', 'E', 0};
+  cycle.objects = {{0, {{0, NibArchive::OBJECT, 1, 0, {}}}},
+                   {0, {{0, NibArchive::OBJECT, 1, 0, {}}}}};
+  const std::string a = ut::tmpDir() + "/a.nib", b = ut::tmpDir() + "/b.nib";
+  write(a, cycle);
+  write(b, makeArchive());
+  CHECK(!compare(a, b).same());
+}
+
+TEST("a folder that cannot be listed is a difference") {
+  const std::string a = ut::tmpDir() + "/a", b = ut::tmpDir() + "/b";
+  REQUIRE(ut::writeFile(a + "/x", "x"));
+  REQUIRE(ut::writeFile(b + "/x", "x"));
+  for (const std::string &side : {a, b}) {
+    ut::Context context(side);
+    REQUIRE(::chmod(side.c_str(), 0300) == 0);
+    std::vector<std::string> names;
+    const bool listed = util::listDirectory(side, names);
+    const harness::Comparison comparison = compare(a, b);
+    REQUIRE(::chmod(side.c_str(), 0700) == 0);
+    if (listed)
+      SKIP("every folder can be listed here");
+    REQUIRE(!comparison.same());
+    CHECK_CONTAINS(comparison.differences[0], "cannot list " + side);
   }
 }
 
@@ -486,44 +638,70 @@ TEST("the order of connections and UUIDs of storyboards") {
 
   const std::string a = ut::tmpDir() + "/a.storyboardc";
   const std::string b = ut::tmpDir() + "/b.storyboardc";
-  make(a + "/x.nib", false, "11");
-  make(b + "/x.nib", true, "22");
+  make(a + "/x.nib", false, Uuid);
+  make(b + "/x.nib", true, OtherUuid);
   harness::Comparison comparison = compare(a, b);
   CHECK(comparison.same());
   CHECK_EQ(comparison.tolerated["uuid"], 1u);
 
-  make(b + "/x.nib", true, "11");
+  make(b + "/x.nib", true, Uuid);
   comparison = compare(a, b);
   CHECK(comparison.same());
   CHECK_EQ(comparison.tolerated["order"], 1u);
 
   // In a XIB, the order of actions is that of Apple's tool.
-  make(ut::tmpDir() + "/a.nib", false, "11");
-  make(ut::tmpDir() + "/b.nib", true, "11");
+  make(ut::tmpDir() + "/a.nib", false, Uuid);
+  make(ut::tmpDir() + "/b.nib", true, Uuid);
   CHECK(!compare(ut::tmpDir() + "/a.nib", ut::tmpDir() + "/b.nib").same());
 
   // Info.plist names the UUID of each controller.
-  writeInfo(a, "11", "22");
-  writeInfo(b, "33", "11");
-  make(a + "/x.nib", false, "11");
-  make(b + "/x.nib", false, "11");
+  writeInfo(a, Uuid, OtherUuid);
+  writeInfo(b, ThirdUuid, Uuid);
+  make(a + "/x.nib", false, Uuid);
+  make(b + "/x.nib", false, Uuid);
   CHECK(!compare(a, b).same());
   // Also if the order of the connections is all that differs in the NIB.
-  make(b + "/x.nib", true, "11");
+  make(b + "/x.nib", true, Uuid);
   CHECK(!compare(a, b).same());
+}
+
+TEST("only a UUID that nothing else refers to stands for another one") {
+  const std::string a = ut::tmpDir() + "/a.storyboardc",
+                    b = ut::tmpDir() + "/b.storyboardc";
+  // The string is the label of a connection too.
+  AppKit label;
+  label.uuidAsLabel = true;
+  makeAppKit(a + "/x.nib", "NSNibControlConnector", false, Uuid, label);
+  makeAppKit(b + "/x.nib", "NSNibControlConnector", false, OtherUuid, label);
+  CHECK(!compare(a, b).same());
+
+  for (const char *text : {"", "11", "4F1C2A9E-7B3D-4C5E-9A10-2B8D6E4F7A1G"}) {
+    ut::Context context(text);
+    makeAppKit(a + "/x.nib", "NSNibControlConnector", false, text);
+    makeAppKit(b + "/x.nib", "NSNibControlConnector", false, Uuid);
+    CHECK(!compare(a, b).same());
+    makeAppKit(a + "/x.nib", "NSNibControlConnector", false, Uuid);
+    writeInfo(a, text, Uuid);
+    writeInfo(b, OtherUuid, ThirdUuid);
+    CHECK(!compare(a, b).same());
+    ut::removeAll(a + "/Info.plist");
+    ut::removeAll(b + "/Info.plist");
+  }
 }
 
 TEST("the list of ids follows only a permitted permutation") {
   const std::string a = ut::tmpDir() + "/a.nib", b = ut::tmpDir() + "/b.nib";
   makeAppKit(a, "NSNibOutletConnector", false, "1");
   // Another order of the ids than of the outlets, which a XIB keeps.
-  makeAppKit(b, "NSNibOutletConnector", false, "1", true);
+  AppKit otherIds;
+  otherIds.swappedIds = true;
+  makeAppKit(b, "NSNibOutletConnector", false, "1", otherIds);
   CHECK(!compare(a, b).same());
   // The connections of one class that may change their order.
   makeAppKit(a, "NSNibConnector", false, "1");
   makeAppKit(b, "NSNibConnector", true, "1");
   CHECK(compare(a, b).same());
-  makeAppKit(b, "NSNibConnector", true, "1", true);
+  makeAppKit(b, "NSNibConnector", true, "1", otherIds);
   CHECK(!compare(a, b).same());
 }
 

@@ -368,6 +368,25 @@ private:
   std::vector<std::string> results;
 };
 
+// How many values refer to each object.
+std::vector<size_t> countReferences(const NibArchive &archive) {
+  std::vector<size_t> counts(archive.objects.size());
+  for (const NibArchive::Object &object : archive.objects)
+    for (const NibArchive::Value &value : object.values)
+      if (value.type == NibArchive::OBJECT)
+        ++counts[value.integer];
+  return counts;
+}
+
+// Whether the items of 'list' may be put into another order: it is a list, and
+// no other object refers to it, whose order could matter. A set has none.
+bool isSortable(const NibArchive &archive, size_t list,
+                const std::vector<size_t> &references) {
+  if (list == SIZE_MAX || !isList(getClass(archive, list)))
+    return false;
+  return getClass(archive, list) == "NSSet" || references[list] == 1;
+}
+
 // Sorts each run of items of one class, only the runs of 'only' if that is
 // not null; a 'set' as a whole.
 void sortItems(NibArchive &archive, size_t list, Signatures &signatures,
@@ -394,7 +413,7 @@ void sortItems(NibArchive &archive, size_t list, Signatures &signatures,
     }
     start = end;
   }
-  if (list != SIZE_MAX && items != before) {
+  if (items != before) {
     setItems(archive, list, items);
     sorting.permuted = true;
   }
@@ -582,28 +601,37 @@ void sortConnections(Tree &tree, bool storyboard, Sorting &sorting) {
     Signatures signatures(
         archive,
         getItems(archive, follow(archive, data, "NSObjectsKeys")));
-    sortItems(archive, list, signatures,
-              storyboard ? nullptr : "NSNibConnector", sorting);
-    sortItems(archive, accessibility, signatures, nullptr, sorting);
-    followOrder(archive, list, ids);
-    followOrder(archive, accessibility, accessibilityIds);
+    const std::vector<size_t> references = countReferences(archive);
+    // A list of connections and its list of ids change together or not.
+    const auto sort = [&](size_t list, size_t ids, const char *only) {
+      if (!isSortable(archive, list, references) ||
+          (ids != SIZE_MAX && !isSortable(archive, ids, references)))
+        return;
+      sortItems(archive, list, signatures, only, sorting);
+      followOrder(archive, list, ids);
+    };
+    sort(list, ids, storyboard ? nullptr : "NSNibConnector");
+    sort(accessibility, accessibilityIds, nullptr);
     return;
   }
 
   const std::vector<size_t> objects =
       getItems(archive, follow(archive, 0, "UINibObjectsKey"));
   Signatures signatures(archive, objects);
+  const std::vector<size_t> references = countReferences(archive);
+  const auto sort = [&](size_t list, bool set) {
+    if (isSortable(archive, list, references))
+      sortItems(archive, list, signatures, nullptr, sorting, set);
+  };
   for (size_t i = 0; i < archive.objects.size(); ++i) {
     // The destinations of an outlet collection are in any order, as is a set.
     if (getClass(archive, i) == "NSSet")
-      sortItems(archive, i, signatures, nullptr, sorting, true);
+      sort(i, true);
     if (getClass(archive, i) == "UIRuntimeOutletCollectionConnection")
-      sortItems(archive, follow(archive, i, "UIDestination"), signatures,
-                nullptr, sorting, true);
+      sort(follow(archive, i, "UIDestination"), true);
   }
   if (storyboard)
-    sortItems(archive, follow(archive, 0, "UINibConnectionsKey"), signatures,
-              nullptr, sorting);
+    sort(follow(archive, 0, "UINibConnectionsKey"), false);
 }
 
 bool isNumbered(const Tree &tree) {
@@ -637,21 +665,41 @@ void renumber(Tree &tree) {
   tree.embedded.swap(embedded);
 }
 
+bool isUUID(const std::string &text) {
+  if (text.size() != 36)
+    return false;
+  for (size_t i = 0; i < text.size(); ++i) {
+    const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
+    if (dash ? text[i] != '-'
+             : !std::strchr("0123456789ABCDEFabcdef", text[i]) || !text[i])
+      return false;
+  }
+  return true;
+}
+
 std::vector<size_t> findUUIDs(const NibArchive &archive) {
-  std::vector<size_t> found;
+  // How many of the references to each string are the UUID of a controller.
+  std::map<size_t, size_t> uses;
   for (size_t i = 0; i < archive.objects.size(); ++i) {
     const size_t text =
         follow(archive, i, "uniqueIdentifierForStoryboardCompilation");
-    if (text != SIZE_MAX &&
-        std::find(found.begin(), found.end(), text) == found.end())
-      found.push_back(text);
+    if (text != SIZE_MAX)
+      ++uses[text];
   }
+  const std::vector<size_t> references = countReferences(archive);
+  std::vector<size_t> found;
+  for (const auto &use : uses)
+    if (use.second == references[use.first] &&
+        isUUID(getText(archive, use.first)))
+      found.push_back(use.first);
   return found;
 }
 
 Paths::Paths(const NibArchive &archive)
     : root(getClass(archive, 0)), steps(archive.objects.size(), Step{0, ""}) {
   std::vector<size_t> queue(1, 0);
+  std::vector<bool> visited(archive.objects.size());
+  visited[0] = true;
   for (size_t at = 0; at < queue.size(); ++at) {
     const size_t object = queue[at];
     size_t item = 0;
@@ -659,9 +707,9 @@ Paths::Paths(const NibArchive &archive)
       std::string key = archive.keys[value.key];
       if (key == "UINibEncoderEmptyKey")
         key = "[" + std::to_string(item++) + "]";
-      if (value.type != NibArchive::OBJECT || !value.integer ||
-          !steps[value.integer].key.empty())
+      if (value.type != NibArchive::OBJECT || visited[value.integer])
         continue;
+      visited[value.integer] = true;
       steps[value.integer] = Step{object, key};
       queue.push_back(value.integer);
     }
@@ -671,8 +719,8 @@ Paths::Paths(const NibArchive &archive)
 std::string Paths::get(size_t object) const {
   const size_t maxSteps = 30;
   std::vector<const std::string *> keys;
-  for (; object && !steps[object].key.empty() && keys.size() < maxSteps;
-       object = steps[object].from)
+  // The steps lead back to the root; one that nothing reaches stays there.
+  for (; object && keys.size() < maxSteps; object = steps[object].from)
     keys.push_back(&steps[object].key);
   std::string path = keys.size() < maxSteps ? root : "...";
   for (size_t i = keys.size(); i > 0; --i)

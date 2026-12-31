@@ -67,7 +67,11 @@ bool isNumbered(const Tree &tree);
 // Numbers the objects again, in the order the encoder visits them.
 void renumber(Tree &tree);
 
-// The object of the UUID of each controller.
+// Whether the text has the form of a UUID.
+bool isUUID(const std::string &text);
+
+// The strings with the UUIDs of controllers. A string that something else
+// refers to, or that is no UUID, is none of them.
 std::vector<size_t> findUUIDs(const resources::NibArchive &archive);
 
 // The path of keys from the root to an object.
