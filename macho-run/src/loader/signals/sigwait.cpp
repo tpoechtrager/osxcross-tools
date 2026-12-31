@@ -14,7 +14,7 @@
 // sigwait: takes a pending signal of a set without running its handler, see
 // syscalls/signals.h.
 #include "core/machine.h"
-#include "syscalls/signals.h"
+#include "signals/signals.h"
 
 namespace {
 const uint32_t Unblockable = 1u << (9 - 1) | 1u << (17 - 1); // SIGKILL, SIGSTOP

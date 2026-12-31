@@ -19,7 +19,7 @@
 // in descriptors.h. Calls on paths and fcntl are in file-at.cpp and fcntl.cpp,
 // the calls of sockets in syscalls/net.cpp.
 
-#include "syscalls/signals.h"
+#include "signals/signals.h"
 #include <cstdint>
 #include <sys/types.h>
 

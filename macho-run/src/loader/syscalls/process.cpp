@@ -13,6 +13,7 @@
 
 #include "core/machine.h"
 #include "host.h"
+#include "signals/signals.h"
 #include "support/color.h"
 #include "support/cpu-affinity.h"
 #include "support/own-descriptors.h"
@@ -20,7 +21,6 @@
 #include "support/process-times.h"
 #include "support/terminal-settings.h"
 #include "syscalls/mach-session.h"
-#include "syscalls/signals.h"
 #include <algorithm>
 #include <sys/stat.h>
 #include <sys/time.h>

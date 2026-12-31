@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 // Signals of the guest, see syscalls/signals.h.
-#include "syscalls/signals.h"
+#include "signals/signals.h"
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "support/own-descriptors.h"

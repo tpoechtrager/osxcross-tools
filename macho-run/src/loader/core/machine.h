@@ -24,7 +24,7 @@
 #include "debugger/gdb-stub.h"
 #include "driver/options.h"
 #include "macho/loader.h"
-#include "syscalls/signals.h"
+#include "signals/signals.h"
 #include "syscalls/syscalls.h"
 
 // The program sees registers without signatures (signal frames,

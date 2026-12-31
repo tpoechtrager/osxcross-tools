@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_SIGNALS_H
-#define OSXCROSS_MACHO_RUN_SYSCALLS_SIGNALS_H
+#ifndef OSXCROSS_MACHO_RUN_SIGNALS_SIGNALS_H
+#define OSXCROSS_MACHO_RUN_SIGNALS_SIGNALS_H
 
 // Signals of the guest. The loader plays the kernel: it keeps the actions, the
 // masks and alternate stacks of the threads, the pending signals and the timer
@@ -333,4 +333,4 @@ private:
   bool canArrive(uint32_t set);
 };
 
-#endif // OSXCROSS_MACHO_RUN_SYSCALLS_SIGNALS_H
+#endif // OSXCROSS_MACHO_RUN_SIGNALS_SIGNALS_H
