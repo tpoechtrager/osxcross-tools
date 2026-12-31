@@ -85,8 +85,11 @@ bool Builder::fits(const document::Node &node, const Element &element) const {
       place = owner->getName() + "/subviews";
     } else if (parent->getName() == "subviews") {
       return false;
-    } else if (parent->getName() == "items") {
-      place = owner->getName() + "/items";
+    } else if (parent->getName() == "items" ||
+               parent->getName() == "tableColumns" ||
+               parent->getName() == "tabViewItems") {
+      // Lists of parts, which only one kind of element has.
+      place = owner->getName() + "/" + parent->getName();
     }
   }
   const char *at = element.parts;

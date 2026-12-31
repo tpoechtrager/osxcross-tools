@@ -30,6 +30,13 @@ struct ViewClass {
   bool emptySubviews;      // NSSubviews is written without subviews too
 };
 
+// What a table scroll view says to its scrollers: whether they are hidden,
+// whatever the document says.
+struct ScrollerNote : nib::Note {
+  explicit ScrollerNote(bool hidden) : hidden(hidden) {}
+  bool hidden;
+};
+
 // The names of the lists of views of a stack view with gravity areas.
 extern const char *const StackViewAreas[3];
 

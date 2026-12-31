@@ -649,7 +649,7 @@ const char *const AppKitClassRules[] = {
     "NSTableColumn\t-\t-\tNSClassName:r NSOriginalClassName:r NSIdentifier:r "
     "NSWidth:d NSMinWidth:d NSMaxWidth:d NSHeaderCell:r NSDataCell:r "
     "NSResizingMask:i NSIsResizeable:b NSIsEditable:b NSTableView:r~ "
-    "NSHeaderToolTip:r NSSortDescriptorPrototype:r",
+    "NSHidden:b NSSortDescriptorPrototype:r NSHeaderToolTip:r",
     "NSTableHeaderCell\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSCellFlags:i NSCellFlags2:i NSContents:r NSSupport:r "
     "NSBackgroundColor:r NSTextColor:r NSControlBorderShape:i",
@@ -660,11 +660,11 @@ const char *const AppKitClassRules[] = {
     "IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i NSTableView:r",
     "NSTableView\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSSubviews:r "
-    "NSFrameSize:r NSSuperview:r~ NSNextKeyView:r~ "
+    "NSFrameSize:r NSSuperview:r~ NSNextKeyView:r~ NSViewIsLayerTreeHost:b "
     "NSViewWantsBestResolutionOpenGLSurface:b "
-    "NSDoNotTranslateAutoresizingMask:b NSHuggingPriority:r "
-    "NSReuseIdentifierKey:r IBNSSafeAreaLayoutGuide:r "
-    "IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i NSEnabled:b "
+    "NSDoNotTranslateAutoresizingMask:b NSReuseIdentifierKey:r "
+    "NSHuggingPriority:r IBNSSafeAreaLayoutGuide:r IBNSLayoutMarginsGuide:r "
+    "IBNSClipsToBounds:i NSTag:i NSEnabled:b "
     "NSAllowsLogicalLayoutDirection:b NSControlAllowsExpansionToolTips:b "
     "NSControlSize:i NSControlContinuous:b NSControlRefusesFirstResponder:b "
     "NSControlUsesSingleLineMode:b NSControlTextAlignment:i "
@@ -677,9 +677,9 @@ const char *const AppKitClassRules[] = {
     "NSDraggingSourceMaskForNonLocal:i NSAllowsTypeSelect:b "
     "NSTableViewSelectionHighlightStyle:i NSTableViewStyle:i "
     "NSTableViewDraggingDestinationStyle:i "
-    "NSTableViewArchivedReusableViewsKey:r NSTableViewGroupRowStyle:i "
-    "NSTableViewRowSizeStyle:i NSTableViewUseARH:b "
-    "NSTableViewCellPrototypeNibExternalObjects:r",
+    "NSTableViewArchivedReusableViewsKey:r NSTableViewShouldFloatGroupRows:b "
+    "NSTableViewGroupRowStyle:i NSTableViewRowSizeStyle:i "
+    "NSTableViewCellPrototypeNibExternalObjects:r NSTableViewUseARH:b",
     "NSTableView@10\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSSubviews:r "
     "NSFrameSize:r NSSuperview:r~ NSViewWantsBestResolutionOpenGLSurface:b "

@@ -193,6 +193,10 @@ resources::Object *makeSystemFont(const char *name, int size, int flags,
   return object;
 }
 
+resources::Object *makeHeaderFont(nib::Builder &builder) {
+  return makeTextStyleFont("subheadline", ".SFNS-Regular", builder);
+}
+
 resources::Object *readFont(document::Reader &reader, int standardFlags,
                             nib::Builder &builder, int *lineHeight) {
   // Text styles and the font of the appearance were not measured.

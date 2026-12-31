@@ -208,4 +208,18 @@ const Node *Reader::child(const char *element, const char *key) {
   return found;
 }
 
+const std::string *findValue(const Node &node, const char *attribute) {
+  for (const auto &entry : node.getAttributes())
+    if (entry.first == attribute)
+      return &entry.second;
+  return nullptr;
+}
+
+const Node *findChild(const Node &node, const char *element, const char *key) {
+  for (const Node *child : node.getChildren())
+    if (child->getName() == element && child->getKey() == key)
+      return child;
+  return nullptr;
+}
+
 } // namespace document

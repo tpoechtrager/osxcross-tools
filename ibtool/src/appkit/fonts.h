@@ -30,6 +30,9 @@ const int PopUpFontFlags = 1558;
 resources::Object *makeSystemFont(const char *name, int size, int flags,
                                   nib::Builder &builder);
 
+// The font of a table header, that of the text style "subheadline".
+resources::Object *makeHeaderFont(nib::Builder &builder);
+
 // The font of the <font key="font"> of the element, one object for equal
 // fonts in a NIB. 'standardFlags' are those of the cell's default font. Null,
 // with a problem, for one that is not known or without the element.

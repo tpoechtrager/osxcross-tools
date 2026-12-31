@@ -30,8 +30,11 @@ void compare(const TestDocument &row) {
   std::vector<const char *> targets =
       row.ios ? std::vector<const char *>{"12.0", "13.0", "17.0"}
               : std::vector<const char *>{"10.13", "14.0", "15.0"};
-  // A safe area is refused below macOS 11.0.
-  if (std::string(row.path) == "windows/guides.xib")
+  // A safe area and table styles other than plain are refused below macOS
+  // 11.0.
+  if (std::string(row.path) == "windows/guides.xib" ||
+      std::string(row.path) == "windows/tablestyles.xib" ||
+      std::string(row.path) == "windows/tablewidths.xib")
     targets.erase(targets.begin());
   const char *const device = row.ios ? "iphone" : "mac";
   for (const char *target : targets) {

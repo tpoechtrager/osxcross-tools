@@ -176,8 +176,8 @@ const Attribute *findAttribute(const std::string &element,
                                const std::string &attribute, bool ios,
                                bool iosXib) {
   std::vector<const std::vector<Attribute> *> groups = {
-      &DocumentAttributes, &MenuAttributes, &ViewAttributes,
-      &ConstraintAttributes, &StackViewAttributes};
+      &DocumentAttributes,   &MenuAttributes,      &ViewAttributes,
+      &ConstraintAttributes, &StackViewAttributes, &TableAttributes};
   groups.insert(ios ? groups.end() : groups.begin(), &ControlAttributes);
   if (iosXib)
     groups.insert(groups.begin(), &IosXibAttributes);
@@ -198,6 +198,21 @@ bool has(const xml::Element &element, const std::string &name,
 
 bool hasKey(const xml::Element &element, const char *key) {
   return has(element, "key", key);
+}
+
+xml::Element *findFirst(xml::Element &root, const std::string &name);
+
+// The scrollers of a table scroll view, which hides or shows them itself.
+std::set<const xml::Element *> findTableScrollers(xml::Element &root) {
+  std::set<const xml::Element *> scrollers;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name != "scrollView" || !findFirst(element, "tableView"))
+      return;
+    for (const xml::Element &child : element.children)
+      if (child.name == "scroller")
+        scrollers.insert(&child);
+  });
+  return scrollers;
 }
 
 // The elements that one of their parents makes special: that of a stack view,
@@ -238,6 +253,19 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
     // A constraint that only the editor has has its own test.
     if (element.name == "constraint" && has(element, "placeholder", "YES"))
       fixed.insert(&element);
+    // A table scroll view gives its table, header and shown scrollers their
+    // frames.
+    if (element.name == "tableView" || element.name == "tableHeaderView")
+      for (const xml::Element &child : element.children)
+        if (child.name == "rect")
+          fixed.insert(&child);
+    if (element.name == "scrollView" && findFirst(element, "tableView") &&
+        !has(element, "autohidesScrollers", "YES"))
+      for (const xml::Element &child : element.children)
+        if (child.name == "scroller")
+          for (const xml::Element &part : child.children)
+            if (part.name == "rect")
+              fixed.insert(&part);
     if (element.name != "view" && element.name != "systemColor" &&
         element.name != "window" &&
         (element.name != "scrollView" || isIos(root)) &&
@@ -313,12 +341,15 @@ void rename(xml::Element &sample) {
 // the time. Each one is split, so that its parts run at the same time.
 const size_t Parts = 4;
 
-// origin.xib is left out: its views are those of the other documents.
+// origin.xib is left out: its views are those of the other documents. So is
+// tablewidths.xib, whose columns only fit with its values.
 std::vector<TestDocument> documentsOfPart(size_t part) {
   std::vector<TestDocument> documents;
-  for (size_t i = part; i < TestDocuments.size(); i += Parts)
-    if (std::string(TestDocuments[i].path) != "windows/origin.xib")
+  for (size_t i = part; i < TestDocuments.size(); i += Parts) {
+    const std::string path = TestDocuments[i].path;
+    if (path != "windows/origin.xib" && path != "windows/tablewidths.xib")
       documents.push_back(TestDocuments[i]);
+  }
   return documents;
 }
 
@@ -382,6 +413,7 @@ void checkChangedValues(size_t part) {
     const std::vector<std::string> original = compileAll(root);
     REQUIRE(isAccepted(original));
     const std::set<const xml::Element *> fixed = findFixed(root);
+    const std::set<const xml::Element *> scrollers = findTableScrollers(root);
     visit(root, [&](xml::Element &element, const std::string &parent) {
       // The place on the canvas, which changes nothing.
       if (element.name == "point" || fixed.count(&element))
@@ -389,6 +421,9 @@ void checkChangedValues(size_t part) {
       for (size_t i = 0; i < element.attributes.size(); ++i) {
         const std::string attribute = element.attributes[i].first;
         const std::string value = element.attributes[i].second;
+        // See "a table scroll view hides and shows its scrollers".
+        if (attribute == "hidden" && scrollers.count(&element))
+          continue;
         if (isIdentity(element.name, attribute) ||
             document::isDesignAttribute(element.name, parent, isIos(root),
                                          attribute))

@@ -44,5 +44,6 @@ extern const std::vector<Attribute> ViewAttributes;
 extern const std::vector<Attribute> ControlAttributes;
 extern const std::vector<Attribute> ConstraintAttributes;
 extern const std::vector<Attribute> StackViewAttributes;
+extern const std::vector<Attribute> TableAttributes;
 
 #endif // OSXCROSS_IBTOOL_TESTS_PROGRAM_CHANGES_H

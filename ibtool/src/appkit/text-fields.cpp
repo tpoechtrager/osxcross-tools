@@ -383,7 +383,11 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
                      nib::makeLocalizedText(
                          builder, node, "placeholderString",
                          reader.text("placeholderString", "")));
-  object.setObject("NSControlView", builder.getParent(node));
+  // The data cell of a table column draws in the table.
+  resources::Object *const table = builder.getSuperview(node);
+  object.setObject("NSControlView", table ? table : builder.getParent(node));
+  if (table)
+    object.setInteger("NSControlBorderShape", 2);
   const document::Choice bezels[] = {{"round", 1}, {nullptr, 0}};
   // A search field is round whether the document says so or not.
   const bool round =

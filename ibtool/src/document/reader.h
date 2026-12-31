@@ -40,6 +40,12 @@ bool parseNumber(const std::string &text, double &value);
 // "<menu key=\"submenu\">"
 std::string describe(const Node &node);
 
+// For what another element reads and checks; neither counts as read. The value
+// of the attribute, or null.
+const std::string *findValue(const Node &node, const char *attribute);
+// The first child of this name with this "key" ("" for none), or null.
+const Node *findChild(const Node &node, const char *element, const char *key);
+
 class Reader {
 public:
   // The element and its "id" count as read now.

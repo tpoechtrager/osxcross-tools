@@ -21,6 +21,7 @@
 
 #include "appkit/colors.h"
 #include "appkit/flags.h"
+#include "appkit/tables.h"
 #include "appkit/views.h"
 #include "common/base/util/bytes.h"
 
@@ -62,6 +63,10 @@ const Border Borders[] = {{0, 0}, {1, 1}, {2, 1}, {3, 2}};
 const double UsualScrollAmount = 10;
 const double LargestScrollAmount = 100000;
 
+// The width of a scroller that is shown, regular and small.
+const double ScrollerWidth = 17;
+const double SmallScrollerWidth = 15;
+
 // A smaller content view changes its text view: the view does not get less
 // high than one line.
 const double LeastWidth = 20;
@@ -89,7 +94,48 @@ const document::Node *compilePart(document::Reader &reader,
   return builder.compile(*node) ? node : nullptr;
 }
 
-void setScrollAmounts(document::Reader &reader, resources::Object &object) {
+// Apple's ibtool hides the scrollers of a table scroll view or shows them,
+// whatever they say: with "autohidesScrollers" none is needed, as a table
+// without rows is not too high and one that is too wide is refused. A shown
+// one gets its place, a hidden one keeps the frame of the document. 'inner' is
+// the frame of the content view and 'header' the height of the table header.
+void placeScroller(document::Reader &reader, const char *key, bool present,
+                   bool shown, const nib::Rect &inner, double header,
+                   nib::Builder &builder) {
+  const document::Node *node = reader.child("scroller", key);
+  if (!node)
+    return; // compilePart() refuses it
+  const std::string *given = document::findValue(*node, "controlSize");
+  const std::string size = given ? *given : "regular";
+  const std::string *value = document::findValue(*node, "hidden");
+  const bool hidden = value && *value == "YES";
+  document::Reader scroller(*node, builder.getPass().problems);
+  // What one that the scroll view does not have gets was not measured.
+  if (!present) {
+    if (!hidden)
+      scroller.refuseElement("that its scroll view does not have needs to be "
+                             "hidden");
+    return;
+  }
+  builder.setNote(*node, std::unique_ptr<nib::Note>(new ScrollerNote(!shown)));
+  if (!shown)
+    return;
+  if (size != "regular" && size != "small")
+    scroller.refuseElement("of this size that is shown is not supported");
+  const double width = size == "small" ? SmallScrollerWidth : ScrollerWidth;
+  const bool horizontal = std::string(key) == "horizontalScroller";
+  builder.setFrame(
+      *node, horizontal
+                 ? nib::Rect{inner.x, inner.y + inner.height - width,
+                             inner.width, width}
+                 : nib::Rect{inner.x + inner.width - width, inner.y + header,
+                             width, inner.height - header});
+}
+
+// 'line' is the height of a row and its spacing in a table scroll view, which
+// has that for both line amounts, and null for other views.
+void setScrollAmounts(document::Reader &reader, const double *line,
+                      resources::Object &object) {
   // In the order of the archive.
   const char *const attributes[] = {"horizontalPageScroll",
                                     "verticalPageScroll",
@@ -98,8 +144,14 @@ void setScrollAmounts(document::Reader &reader, resources::Object &object) {
   util::Bytes amounts;
   bool usual = true;
   for (const char *attribute : attributes) {
-    const double amount = reader.number(attribute, UsualScrollAmount);
-    if (amount < 0 || amount > LargestScrollAmount) {
+    double amount = reader.number(attribute, UsualScrollAmount);
+    // A table replaces the line amounts of the document, which have to be in
+    // the range like the others.
+    bool inside = amount >= 0 && amount <= LargestScrollAmount;
+    if (line && std::strstr(attribute, "Line"))
+      amount = *line;
+    inside = inside && amount >= 0 && amount <= LargestScrollAmount;
+    if (!inside) {
       reader.refuse(attribute);
       return;
     }
@@ -168,17 +220,67 @@ void fillScrollView(document::Reader &reader, resources::Object &object,
       builder.getPass().target.deployment >= target::Version(15, 0))
     reader.refuseElement("without a border needs Auto Layout from macOS 15.0 "
                          "on");
-  if (const document::Node *content = reader.child("clipView", "contentView"))
+  const document::Node *content = reader.child("clipView", "contentView");
+  if (content)
     placeContent(reader.getNode(), *content, border.width, builder);
+  const document::Node *table = content ? findTable(*content) : nullptr;
+  const document::Node *header = reader.child("tableHeaderView", "headerView");
+  if (header && !table)
+    reader.refuseElement("with a table header and no table is not supported");
+  if (header && table) {
+    const std::string *used = document::findValue(*table, "headerView");
+    if (!used || *used != header->getID())
+      document::Reader(*header, builder.getPass().problems)
+          .refuseElement("that its table does not refer to is not supported");
+  }
+  const bool horizontalBar = reader.flag("hasHorizontalScroller", true);
+  const bool verticalBar = reader.flag("hasVerticalScroller", true);
+  const bool autohides = reader.flag("autohidesScrollers", false);
+  resources::Object *headerClip = nullptr;
+  const nib::Rect *inner = content ? builder.findFrame(*content) : nullptr;
+  if (table && inner) {
+    placeTable(*table, header, *inner, builder);
+    const nib::Rect *top = header ? builder.findFrame(*header) : nullptr;
+    const double headerHeight = top ? top->height : 0;
+    if (header)
+      headerClip = makeHeaderClip(
+          nib::Rect{inner->x, inner->y, inner->width, headerHeight}, object,
+          builder);
+    placeScroller(reader, "horizontalScroller", horizontalBar,
+                  horizontalBar && !autohides, *inner, headerHeight, builder);
+    placeScroller(reader, "verticalScroller", verticalBar,
+                  verticalBar && !autohides, *inner, headerHeight, builder);
+  }
   const document::Node *clipView =
       compilePart(reader, "clipView", "contentView", object, builder);
   const document::Node *horizontal =
       compilePart(reader, "scroller", "horizontalScroller", object, builder);
   const document::Node *vertical =
       compilePart(reader, "scroller", "verticalScroller", object, builder);
-  for (const document::Node *part : getSubviews(reader.getNode()))
-    if (resources::Object *view = builder.findObject(*part))
-      subviews->append(view);
+  resources::Object *headerView = nullptr;
+  if (headerClip) {
+    builder.setSuperview(*header, headerClip);
+    builder.setParent(*header, &object);
+    headerView = builder.compile(*header);
+  }
+  for (const document::Node *part : getSubviews(reader.getNode())) {
+    resources::Object *view = builder.findObject(*part);
+    if (!view)
+      continue;
+    subviews->append(view);
+    // The clip view of the header follows that of the content.
+    if (headerView && part == content) {
+      subviews->append(headerClip);
+      resources::Object *list = graph.list("NSMutableArray");
+      list->append(headerView);
+      headerClip->setObject("NSSubviews", list);
+      headerClip->setObject("NSNextKeyView", headerView);
+      headerClip->setObject("NSDocView", headerView);
+      if (resources::Object *rows = builder.findObject(*table))
+        headerView->setObject("NSTableView", rows);
+      object.setObject("NSHeaderClipView", headerClip);
+    }
+  }
   if (!clipView || !horizontal || !vertical)
     return;
   if (clipView->getIndex() > horizontal->getIndex() ||
@@ -190,9 +292,9 @@ void fillScrollView(document::Reader &reader, resources::Object &object,
   object.setObject("NSVScroller", builder.findObject(*vertical));
 
   Flags flags(ScrollViewAlways | border.flags);
-  flags.set(HorizontalScroller, reader.flag("hasHorizontalScroller", true));
-  flags.set(VerticalScroller, reader.flag("hasVerticalScroller", true));
-  flags.set(AutohidesScrollers, reader.flag("autohidesScrollers", false));
+  flags.set(HorizontalScroller, horizontalBar);
+  flags.set(VerticalScroller, verticalBar);
+  flags.set(AutohidesScrollers, autohides);
   const document::Choice elasticity[] = {
       {"automatic", 0}, {"none", 1}, {"allowed", 2}, {nullptr, 0}};
   const int64_t horizontally =
@@ -206,7 +308,19 @@ void fillScrollView(document::Reader &reader, resources::Object &object,
   flags.set(PredominantAxis,
             reader.flag("usesPredominantAxisScrolling", true));
   object.setInteger("NSsFlags", flags.value());
-  setScrollAmounts(reader, object);
+  double line = 0;
+  if (table) {
+    // The table reads and checks both.
+    double height = 17, spacing = 0;
+    if (const std::string *value = document::findValue(*table, "rowHeight"))
+      document::parseNumber(*value, height);
+    if (const document::Node *size =
+            document::findChild(*table, "size", "intercellSpacing"))
+      if (const std::string *value = document::findValue(*size, "height"))
+        document::parseNumber(*value, spacing);
+    line = height + spacing;
+  }
+  setScrollAmounts(reader, table ? &line : nullptr, object);
   object.setNumber("NSMinMagnification", 0.25);
   object.setNumber("NSMaxMagnification", 4);
   object.setNumber("NSMagnification", 1);
@@ -216,19 +330,22 @@ void fillClipView(document::Reader &reader, resources::Object &object,
                   nib::Builder &builder) {
   const ViewClass view = {0, 250, 250, false};
   const document::Node *subviews = reader.child("subviews", "");
-  if (!subviews || subviews->getChildren().size() != 1 ||
-      subviews->getChildren()[0]->getName() != "textView") {
-    reader.refuseElement("with another content than one text view is not "
-                         "supported");
+  const document::Node *table = findTable(reader.getNode());
+  if (!table && (!subviews || subviews->getChildren().size() != 1 ||
+                 subviews->getChildren()[0]->getName() != "textView")) {
+    reader.refuseElement("with another content than one text view or table "
+                         "is not supported");
     return;
   }
-  const document::Node &text = *subviews->getChildren()[0];
-  if (const nib::Rect *frame = builder.findFrame(reader.getNode()))
-    builder.setFrame(text, nib::Rect{0, 0, frame->width, frame->height});
+  const document::Node &content = *subviews->getChildren()[0];
+  const nib::Rect *frame = builder.findFrame(reader.getNode());
+  // The scroll view has placed a table.
+  if (frame && !table)
+    builder.setFrame(content, nib::Rect{0, 0, frame->width, frame->height});
   fillViewKeys(reader, object, view, builder);
   resources::Graph &graph = builder.getGraph();
 
-  resources::Object *document = builder.findObject(text);
+  resources::Object *document = builder.findObject(content);
   object.setObject("NSNextKeyView", document);
   object.setObject("NSDocView", document);
   // <nil key="backgroundColor"/> says that there is none.
@@ -241,11 +358,22 @@ void fillClipView(document::Reader &reader, resources::Object &object,
                            : makeSystemColor(reader, "controlBackgroundColor",
                                              builder));
   }
-  // The pointer over a text view.
-  resources::Object *cursor = graph.make("NSCursor", "NSCursor");
-  cursor->setObject("NSHotSpot", graph.text("NSString", "{1, -1}"));
-  cursor->setInteger("NSCursorType", 0);
-  object.setObject("NSCursor", cursor);
+  if (table) {
+    // Below a header, the content starts under it.
+    const nib::Rect *below = builder.findFrame(*table);
+    if (frame && below && below->height < frame->height)
+      object.setObject(
+          "NSBounds",
+          graph.text("NSString",
+                     formatRect(nib::Rect{0, below->height - frame->height,
+                                          frame->width, frame->height})));
+  } else {
+    // The pointer over a text view.
+    resources::Object *cursor = graph.make("NSCursor", "NSCursor");
+    cursor->setObject("NSHotSpot", graph.text("NSString", "{1, -1}"));
+    cursor->setInteger("NSCursorType", 0);
+    object.setObject("NSCursor", cursor);
+  }
   object.setBoolean("NSAutomaticallyAdjustsContentInsets", true);
   Flags flags(0);
   flags.set(DrawsBackground, reader.flag("drawsBackground", true));

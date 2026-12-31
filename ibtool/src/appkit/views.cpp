@@ -206,6 +206,12 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
       reader.refuse("translatesAutoresizingMaskIntoConstraints");
     mask = WidthSizable | HeightSizable;
   }
+  // A table in a scroll view follows its content view, whatever it says.
+  if (node.getName() == "tableView") {
+    if (!given || (mask && mask != (WidthSizable | HeightSizable)))
+      reader.refuse("autoresizingMask");
+    mask = WidthSizable | HeightSizable;
+  }
   // A scroll view sizes its content view, which keeps no mask.
   if (node.getName() != "clipView")
     flags.set(mask);
@@ -214,7 +220,13 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
                          "supported");
   flags.set(AutoresizesSubviews,
             reader.flag("autoresizesSubviews", true));
-  flags.set(Hidden, reader.flag("hidden", false));
+  bool hidden = reader.flag("hidden", false);
+  // Only a scroller gets a note before it is filled.
+  if (node.getName() == "scroller")
+    if (const auto *note =
+            static_cast<const ScrollerNote *>(builder.findNote(node)))
+      hidden = note->hidden;
+  flags.set(Hidden, hidden);
   if (!flags.empty())
     object.setInteger("NSvFlags", flags.value());
 

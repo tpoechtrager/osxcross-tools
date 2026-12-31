@@ -307,6 +307,125 @@ TEST("tab views that were not measured are refused") {
   });
 }
 
+TEST("tables that were not measured are refused") {
+  const char *const tables = "windows/tables.xib";
+  const char *const styles = "windows/tablestyles.xib";
+  check({
+      // Apple's ibtool changes the widths of columns that do not fit, and of
+      // stretched ones.
+      {tables,
+       {{"width=\"94\" minWidth", "width=\"95\" minWidth"}},
+       "Apple's ibtool would resize"},
+      {tables,
+       {{"columnAutoresizingStyle=\"lastColumnOnly\"",
+         "columnAutoresizingStyle=\"uniform\" columnResizing=\"NO\""},
+        {"width=\"94\" minWidth", "width=\"93\" minWidth"}},
+       "Apple's ibtool would resize"},
+      // A last column that does not follow its table is not made narrower.
+      {"windows/tablewidths.xib",
+       {{"<tableColumnResizingMask key=\"resizingMask\" "
+         "resizeWithTable=\"YES\"/>",
+         "<tableColumnResizingMask key=\"resizingMask\" "
+         "userResizable=\"YES\"/>"}},
+       "Apple's ibtool would resize"},
+      // Without a style, a full table keeps its columns only with the
+      // highlight of a source list.
+      {styles,
+       {{"selectionHighlightStyle=\"sourceList\" "
+         "tableStyle=\"automatic\"",
+         "tableStyle=\"automatic\""}},
+       "Apple's ibtool would resize"},
+      {tables,
+       {{"width=\"94\" minWidth=\"40\"", "width=\"94\" minWidth=\"95\""}},
+       "\"minWidth\""},
+      {tables, {{"maxWidth=\"1000\"", "maxWidth=\"50\""}}, "\"maxWidth\""},
+      {tables, {{" maxWidth=\"1000\"", ""}}, "\"maxWidth\""},
+      {tables,
+       {{"width=\"60\" minWidth", "width=\"60.5\" minWidth"}},
+       "\"width\""},
+      // The highlight of a source list gives its style.
+      {tables,
+       {{"selectionHighlightStyle=\"regular\"",
+         "selectionHighlightStyle=\"sourceList\""}},
+       "\"selectionHighlightStyle\""},
+      // Rows of a size have the height 24 in other styles than plain.
+      {styles, {{"rowHeight=\"24\"", "rowHeight=\"17\""}}, "\"rowHeight\""},
+      {tables,
+       {{"rowSizeStyle=\"medium\"", "rowSizeStyle=\"automatic\""}},
+       "\"rowSizeStyle\""},
+      // A clip view without a list of its content.
+      {tables,
+       {{"id=\"clp-1\"><rect key=\"frame\" x=\"1\" y=\"24\" width=\"200\" "
+         "height=\"77\"/><autoresizingMask key=\"autoresizingMask\" "
+         "widthSizable=\"YES\" heightSizable=\"YES\"/><subviews>",
+         "id=\"clp-1\"><rect key=\"frame\" x=\"1\" y=\"24\" width=\"200\" "
+         "height=\"77\"/><autoresizingMask key=\"autoresizingMask\" "
+         "widthSizable=\"YES\" heightSizable=\"YES\"/><subviews key=\"x\">"}},
+       "another content than one text view or table"},
+      {tables,
+       {{"id=\"clp-1\"><rect key=\"frame\" x=\"1\" y=\"24\" width=\"200\" "
+         "height=\"77\"/><autoresizingMask key=\"autoresizingMask\" "
+         "widthSizable=\"YES\" heightSizable=\"YES\"/><subviews>",
+         "id=\"clp-1\"><rect key=\"frame\" x=\"1\" y=\"24\" width=\"200\" "
+         "height=\"77\"/><autoresizingMask key=\"autoresizingMask\" "
+         "widthSizable=\"YES\" heightSizable=\"YES\"/><subviews/>"
+         "<subviews key=\"x\">"}},
+       "another content than one text view or table"},
+      // Numbers that no integer holds.
+      {tables,
+       {{"width=\"202\" height=\"102\"", "width=\"1e20\" height=\"102\""}},
+       "fractional or very large size"},
+      {tables,
+       {{"width=\"200\" height=\"23\"", "width=\"200\" height=\"1e20\""}},
+       "of this height"},
+      // The line amounts of the document have no effect, and are checked.
+      {tables,
+       {{"id=\"scr-1\"", "horizontalLineScroll=\"-1\" id=\"scr-1\""}},
+       "\"horizontalLineScroll\""},
+      {tables,
+       {{"rowHeight=\"17\" headerView=\"hdr-1\"",
+         "rowHeight=\"0\" headerView=\"hdr-1\""}},
+       "\"rowHeight\""},
+      {tables,
+       {{" headerView=\"hdr-1\"", ""}},
+       "that its table does not refer to"},
+      {tables,
+       {{"<color key=\"textColor\" name=\"headerTextColor\" "
+         "catalog=\"System\" colorSpace=\"catalog\"/>",
+         ""}},
+       "without its two colors"},
+  });
+}
+
+// Apple's ibtool leaves the scroll amounts out if rows and spacing give the
+// usual ones, as other scroll views do.
+TEST("a table with usual scroll amounts") {
+  const harness::Result result = harness::compile(
+      "tables.xib",
+      harness::change(readData("windows/tables.xib"),
+                      "rowHeight=\"17\" headerView=\"hdr-1\"",
+                      "rowHeight=\"8\" headerView=\"hdr-1\""),
+      {"--target-device", "mac", "--minimum-deployment-target", "14.0"});
+  CHECK_EQ(result.status, 0);
+  const resources::NibArchive archive = harness::readNib("menu.nib");
+  const std::vector<std::string> objects = harness::getObjects(archive);
+  for (size_t i = 0; i < objects.size(); ++i)
+    if (objects[i].compare(0, 12, "NSScrollView") == 0) {
+      CHECK_EQ(harness::get(archive, i, "NSScrollAmts"), "-");
+      return;
+    }
+  FAIL("no scroll view");
+}
+
+// Below macOS 11.0, Apple's ibtool writes a second NIB for other styles.
+TEST("table styles are refused below macOS 11.0") {
+  const harness::Result result = harness::compile(
+      "tablestyles.xib", readData("windows/tablestyles.xib"),
+      {"--target-device", "mac", "--minimum-deployment-target", "10.13"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "not supported below macOS 11.0");
+}
+
 TEST("a compiler that fails without a reason") {
   document::Problems problems;
   CHECK(!program::takeOutcome(false, problems));

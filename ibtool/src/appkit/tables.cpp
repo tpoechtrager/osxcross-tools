@@ -1,0 +1,399 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+// NSTableView, its header and corner view.
+
+#include "appkit/tables.h"
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+#include "appkit/colors.h"
+#include "appkit/controls.h"
+#include "appkit/elements.h"
+#include "appkit/flags.h"
+#include "appkit/views.h"
+
+namespace appkit {
+
+namespace {
+
+// Bits of NSTvFlags.
+const uint32_t UniformColumns = 0x8000;
+const uint32_t ColumnFitShift = 21;
+const uint32_t AlternatingRows = 0x800000;
+const uint32_t AutosavesColumns = 0x1000000;
+const uint32_t TableAlways = 0x2000000;
+const uint32_t ColumnSelection = 0x4000000;
+const uint32_t MultipleSelection = 0x8000000;
+const uint32_t EmptySelection = 0x10000000;
+const uint32_t GridLines = 0x20000000;
+const uint32_t ColumnResizing = 0x40000000;
+const uint32_t ColumnReordering = 0x80000000;
+
+// NSGridStyleMask.
+const int64_t VerticalGrid = 1;
+const int64_t HorizontalGrid = 2;
+const int64_t DashedGrid = 8;
+
+// NSTableViewStyle, 0 for none in the document.
+const int64_t AutomaticStyle = 0;
+const int64_t FullWidthStyle = 1;
+const int64_t InsetStyle = 2;
+const int64_t SourceListStyle = 3;
+const int64_t PlainStyle = 4;
+
+// NSColumnAutoresizingStyle.
+const int64_t UniformStyle = 1;
+const int64_t LastColumnOnly = 4;
+
+// NSTableViewSelectionHighlightStyle.
+const int64_t RegularHighlight = 0;
+const int64_t SourceListHighlight = 1;
+
+// Below this macOS, Apple's ibtool writes a second NIB for every style but the
+// plain one.
+const target::Version OneNibForStyles(11, 0);
+
+// Larger numbers were not measured.
+const double LargestSize = 10000;
+
+// The whole number of an attribute or size; others were not measured.
+double readWhole(document::Reader &reader, const char *attribute,
+                 double missing) {
+  const double value = reader.number(attribute, missing);
+  if (!(value >= 0 && value <= LargestSize) || value != std::floor(value))
+    reader.refuse(attribute);
+  return value;
+}
+
+// The bits 21 and 22 of NSTvFlags say whether the columns fit into a table of
+// 'width': 1 narrower, 2 exactly. Narrower columns keep their widths, except
+// with "uniform" in a table with "columnResizing" off, which stretches them.
+// Where they are too wide, Apple's ibtool changes widths, in ways that are
+// known for one case: with "lastColumnOnly", columns that are a little too wide
+// for another style than the plain one, and a last column that follows its
+// table, which gets narrower.
+uint32_t readColumnFit(document::Reader &reader,
+                       std::vector<ColumnNote> &columns, double width,
+                       double spacing, int64_t style, int64_t highlight,
+                       int64_t columnStyle, bool resizing) {
+  if (columns.empty()) {
+    reader.refuseElement("without a column is not supported");
+    return 0;
+  }
+  double sum = 0;
+  for (const ColumnNote &column : columns)
+    sum += column.width;
+  // The room that the style takes.
+  const double room = style == PlainStyle       ? spacing
+                      : style == FullWidthStyle ? 12
+                                                : 32;
+  const double needed = sum + (columns.size() - 1) * spacing + room;
+  // Without a style in the document, a full table keeps its columns only with
+  // the highlight of a source list.
+  const bool full =
+      needed == width &&
+      (style != AutomaticStyle || highlight == SourceListHighlight);
+  if (full)
+    return 2;
+  if (needed < width && (resizing || columnStyle != UniformStyle))
+    return 1;
+  const double excess = needed - width;
+  if (columnStyle == LastColumnOnly && style != PlainStyle && excess > 0 &&
+      excess < room - spacing && (columns.back().resizing & FollowsTable)) {
+    columns.back().narrower = room - spacing;
+    return 1;
+  }
+  reader.refuseElement("whose columns Apple's ibtool would resize is not "
+                       "supported");
+  return 0;
+}
+
+int64_t readGrid(document::Reader &reader, nib::Builder &builder) {
+  const document::Node *node =
+      reader.child("tableViewGridLines", "gridStyleMask");
+  if (!node)
+    return 0;
+  document::Reader grid(*node, builder.getPass().problems);
+  int64_t mask = 0;
+  if (grid.yes("vertical"))
+    mask |= VerticalGrid;
+  if (grid.yes("horizontal"))
+    mask |= HorizontalGrid;
+  // Measured with horizontal lines.
+  if (grid.yes("dashed")) {
+    if (mask != HorizontalGrid)
+      grid.refuse("dashed");
+    mask |= DashedGrid;
+  }
+  return mask;
+}
+
+// The keys of a view that no element stands for.
+void fillPlainView(resources::Object &view, resources::Object *superview,
+                   resources::Object *size, const char *sizeKey) {
+  view.setObject("NSNextResponder", superview);
+  view.setObject("NSNibTouchBar", nullptr);
+  view.setInteger("NSvFlags", 256);
+  view.setObject(sizeKey, size);
+  if (superview)
+    view.setObject("NSSuperview", superview);
+  view.setBoolean("NSViewWantsBestResolutionOpenGLSurface", true);
+  view.setObject("IBNSSafeAreaLayoutGuide", nullptr);
+  view.setObject("IBNSLayoutMarginsGuide", nullptr);
+  view.setInteger("IBNSClipsToBounds", 0);
+}
+
+// The view in the corner above the vertical scroller.
+resources::Object *makeCornerView(nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *view = graph.make("_NSCornerView", "_NSCornerView");
+  fillPlainView(*view, nullptr,
+                graph.text("NSString", formatSize(17, 28)), "NSFrameSize");
+  return view;
+}
+
+} // unnamed namespace
+
+const document::Node *findTable(const document::Node &clipView) {
+  const document::Node *list =
+      document::findChild(clipView, "subviews", "");
+  if (list && list->getChildren().size() == 1 &&
+      list->getChildren()[0]->getName() == "tableView")
+    return list->getChildren()[0];
+  return nullptr;
+}
+
+void placeTable(const document::Node &table, const document::Node *header,
+                const nib::Rect &content, nib::Builder &builder) {
+  double height = 0;
+  if (header) {
+    document::Problems &problems = builder.getPass().problems;
+    const nib::Rect *frame = builder.findFrame(*header);
+    height = frame ? frame->height : 0;
+    if (!(height > 0 && height < content.height) ||
+        height != std::floor(height))
+      document::Reader(*header, problems)
+          .refuseElement("of this height is not supported");
+    builder.setFrame(*header, nib::Rect{0, 0, content.width, height});
+  }
+  if (!(content.width <= LargestSize && content.height <= LargestSize) ||
+      content.width != std::floor(content.width) ||
+      content.height != std::floor(content.height))
+    document::Reader(table, builder.getPass().problems)
+        .refuseElement("in a scroll view of a fractional or very large size "
+                       "is not supported");
+  builder.setFrame(table,
+                   nib::Rect{0, 0, content.width, content.height - height});
+}
+
+resources::Object *makeHeaderClip(const nib::Rect &frame,
+                                  resources::Object &scrollView,
+                                  nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *view = graph.make("NSClipView", "NSClipView");
+  const bool origin = frame.x == 0 && frame.y == 0;
+  fillPlainView(*view, &scrollView,
+                graph.text("NSString",
+                           origin ? formatSize(frame.width, frame.height)
+                                  : formatRect(frame)),
+                origin ? "NSFrameSize" : "NSFrame");
+  view->setBoolean("NSAutomaticallyAdjustsContentInsets", true);
+  return view;
+}
+
+void fillTableHeaderView(document::Reader &reader, resources::Object &object,
+                         nib::Builder &builder) {
+  const ViewClass view = {0, 250, 250, false};
+  bool given = false;
+  if (readAutoresizingMask(reader, builder, given) || !given)
+    reader.refuseElement("with an autoresizing mask is not supported");
+  fillViewKeys(reader, object, view, builder);
+}
+
+void fillTableView(document::Reader &reader, resources::Object &object,
+                   nib::Builder &builder) {
+  const document::Node &node = reader.getNode();
+  const nib::Pass &pass = builder.getPass();
+  resources::Graph &graph = builder.getGraph();
+
+  // The keys of a control without a cell.
+  CellLook control;
+  control.values = CellValues();
+  control.values.enabled = true;
+  control.idleMask = 0;
+  control.writingDirection = 0;
+  if (reader.integer("tag", 0))
+    reader.refuse("tag");
+  const ViewClass view = {readFocusRing(reader), 250, 750, false};
+  fillControlKeys(reader, object, control, view, builder);
+  if (reader.flag("allowsExpansionToolTips", false))
+    object.setBoolean("NSControlAllowsExpansionToolTips", true);
+
+  // Only measured in the content view of a scroll view.
+  const document::Node *list = node.getParent();
+  const document::Node *clipView = list ? list->getParent() : nullptr;
+  if (!clipView || clipView->getName() != "clipView")
+    reader.refuseElement("outside of a scroll view is not supported");
+
+  const document::Node *header = nullptr;
+  if (reader.has("headerView")) {
+    header = reader.reference("headerView");
+    const document::Node *owner =
+        header && clipView ? clipView->getParent() : nullptr;
+    resources::Object *headerView =
+        owner && header->getParent() == owner &&
+                header->getName() == "tableHeaderView"
+            ? builder.getObject(*header)
+            : nullptr;
+    if (headerView)
+      object.setObject("NSHeaderView", headerView);
+    else
+      reader.refuse("headerView");
+  }
+  object.setObject("NSCornerView", makeCornerView(builder));
+
+  double spacingWidth = 0, spacingHeight = 0;
+  if (const document::Node *size = reader.child("size", "intercellSpacing")) {
+    document::Reader spacing(*size, pass.problems);
+    spacingWidth = readWhole(spacing, "width", 0);
+    spacingHeight = readWhole(spacing, "height", 0);
+  }
+  const document::Choice styles[] = {
+      {"automatic", AutomaticStyle}, {"fullWidth", FullWidthStyle},
+      {"inset", InsetStyle},         {"sourceList", SourceListStyle},
+      {"plain", PlainStyle},         {nullptr, 0}};
+  int64_t style = reader.choice("tableStyle", styles, 0);
+  const document::Choice highlights[] = {{"regular", RegularHighlight},
+                                         {"sourceList", SourceListHighlight},
+                                         {"none", -1},
+                                         {nullptr, 0}};
+  const int64_t highlight =
+      reader.choice("selectionHighlightStyle", highlights, 0);
+  // The highlight of a source list gives another style.
+  if (highlight == SourceListHighlight && style != AutomaticStyle &&
+      style != SourceListStyle)
+    reader.refuse("selectionHighlightStyle");
+  if (style != PlainStyle && pass.target.deployment < OneNibForStyles)
+    reader.refuseElement("of a style other than plain is not supported below "
+                         "macOS 11.0");
+
+  const document::Choice autoresizing[] = {
+      {"none", 0},
+      {"uniform", UniformStyle},
+      {"sequential", 2},
+      {"reverseSequential", 3},
+      {"lastColumnOnly", LastColumnOnly},
+      {"firstColumnOnly", 5},
+      {nullptr, 0}};
+  const int64_t columnStyle =
+      reader.choice("columnAutoresizingStyle", autoresizing, UniformStyle);
+  const bool resizing = reader.flag("columnResizing", true);
+  std::vector<ColumnNote> sizes;
+  const document::Node *given = reader.child("tableColumns", "");
+  if (given)
+    for (size_t i = 0; i < given->getChildren().size(); ++i)
+      sizes.push_back(readColumn(*given->getChildren()[i], i, builder));
+  const nib::Rect *frame = builder.findFrame(node);
+  const uint32_t fit =
+      readColumnFit(reader, sizes, frame ? frame->width : 0, spacingWidth,
+                    style, highlight, columnStyle, resizing);
+  resources::Object *columns = graph.list("NSMutableArray");
+  object.setObject("NSTableColumns", columns);
+  if (given) {
+    document::Reader all(*given, pass.problems);
+    for (size_t i = 0; i < sizes.size(); ++i) {
+      const document::Node &column = *given->getChildren()[i];
+      builder.setParent(column, &object);
+      builder.setNote(column,
+                      std::unique_ptr<nib::Note>(new ColumnNote(sizes[i])));
+      if (resources::Object *entry = builder.compile(column))
+        columns->append(entry);
+    }
+  }
+
+  object.setNumber("NSIntercellSpacingWidth", spacingWidth);
+  object.setNumber("NSIntercellSpacingHeight", spacingHeight);
+  if (resources::Object *color =
+          readColor(reader, "backgroundColor", builder))
+    object.setObject("NSBackgroundColor", color);
+  if (resources::Object *color = readColor(reader, "gridColor", builder))
+    object.setObject("NSGridColor", color);
+  const double row = readWhole(reader, "rowHeight", 17);
+  // Apple's ibtool writes 24 for rows without a height.
+  if (row == 0)
+    reader.refuse("rowHeight");
+  object.setNumber("NSRowHeight", row);
+
+  const int64_t grid = readGrid(reader, builder);
+  Flags flags(TableAlways);
+  flags.set(fit << ColumnFitShift);
+  flags.set(UniformColumns, columnStyle == UniformStyle);
+  flags.set(AlternatingRows,
+            reader.flag("alternatingRowBackgroundColors", false));
+  flags.set(AutosavesColumns, reader.flag("autosaveColumns", true));
+  flags.set(ColumnSelection, reader.flag("columnSelection", false));
+  flags.set(MultipleSelection, reader.flag("multipleSelection", true));
+  flags.set(EmptySelection, reader.flag("emptySelection", true));
+  flags.set(GridLines, grid != 0);
+  flags.set(ColumnResizing, resizing);
+  flags.set(ColumnReordering, reader.flag("columnReordering", true));
+  object.setInteger("NSTvFlags", flags.value());
+  object.setObject("NSDelegate", nullptr);
+  object.setObject("NSDataSource", nullptr);
+  object.setInteger("NSColumnAutoresizingStyle", columnStyle);
+  object.setInteger("NSDraggingSourceMaskForLocal", -1);
+  object.setInteger("NSDraggingSourceMaskForNonLocal", 0);
+  object.setBoolean("NSAllowsTypeSelect", reader.flag("typeSelect", true));
+  if (grid)
+    object.setInteger("NSGridStyleMask", grid);
+  if (reader.has("autosaveName")) {
+    const std::string name = reader.text("autosaveName", "");
+    if (name.empty())
+      reader.refuse("autosaveName");
+    object.setObject("NSAutosaveName", graph.text("NSString", name));
+  }
+  // Automatic row sizes are an error of Apple's ibtool for some tables.
+  const document::Choice rows[] = {{"systemDefault", -1},
+                                   {"small", 1},
+                                   {"medium", 2},
+                                   {"large", 3},
+                                   {nullptr, 0}};
+  if (const int64_t size = reader.choice("rowSizeStyle", rows, 0)) {
+    object.setInteger("NSTableViewRowSizeStyle", size);
+    // Apple's ibtool gives such rows the height of the size, which is known
+    // to be the written one for the plain style, and 24 for the others.
+    if (style != PlainStyle && reader.number("rowHeight", 17) != 24)
+      reader.refuse("rowHeight");
+  }
+  if (highlight != RegularHighlight)
+    object.setInteger("NSTableViewSelectionHighlightStyle", highlight);
+  if (highlight == SourceListHighlight && style != AutomaticStyle)
+    style = SourceListStyle;
+  if (style != AutomaticStyle)
+    object.setInteger("NSTableViewStyle", style);
+  object.setInteger("NSTableViewDraggingDestinationStyle",
+                    highlight == SourceListHighlight ||
+                        style == SourceListStyle);
+  object.setInteger("NSTableViewGroupRowStyle", 1);
+  if (!reader.flag("floatsGroupRows", true))
+    object.setBoolean("NSTableViewShouldFloatGroupRows", false);
+  if (reader.flag("usesAutomaticRowHeights", false))
+    object.setBoolean("NSTableViewUseARH", true);
+  // Without prototype views, it changes nothing.
+  reader.flag("viewBased", false);
+}
+
+} // namespace appkit
