@@ -74,12 +74,12 @@ bool isIos(const xml::Element &root) {
   return false;
 }
 
-// The macOS deployment target, and those of iOS, between which named colors
+// Two macOS deployment targets, and those of iOS, between which named colors
 // and the files for later systems change.
 std::vector<target::Version> getDeployments(bool ios) {
   if (ios)
     return {target::Version(12, 0), target::Version(17, 0)};
-  return {target::Version(14, 0)};
+  return {target::Version(14, 0), target::Version(15, 0)};
 }
 
 // The names and contents of the files that the document gives for one system,
@@ -353,12 +353,24 @@ TEST("a scroll view and what it shows fit each other") {
   const std::vector<std::string> original = compileAll(root);
   REQUIRE(isAccepted(original));
   int frames = 0, maximums = 0;
+  // The frames of the scroll views themselves.
+  std::set<const xml::Element *> scrollViews;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name == "scrollView")
+      for (const xml::Element &child : element.children)
+        if (child.name == "rect")
+          scrollViews.insert(&child);
+  });
   for (const xml::Element *element : findFixed(root)) {
     xml::Element &target = const_cast<xml::Element &>(*element);
     if (hasKey(target, "contentRect") || hasKey(target, "screenRect"))
       continue;
     for (auto &attribute : target.attributes) {
-      if (attribute.first != "width" && attribute.first != "height")
+      // The scroll view's own origin moves it, its content and what that
+      // shows are at a fixed one.
+      const bool origin = (attribute.first == "x" || attribute.first == "y") &&
+                          !scrollViews.count(&target);
+      if (attribute.first != "width" && attribute.first != "height" && !origin)
         continue;
       ut::Context context(target.name + " " + attribute.first);
       const std::string value = attribute.second;
@@ -372,8 +384,9 @@ TEST("a scroll view and what it shows fit each other") {
     if (element.name != "size" || !hasKey(element, "maxSize"))
       return;
     for (auto &attribute : element.attributes) {
-      if (attribute.first != "width")
+      if (attribute.first != "width" && attribute.first != "height")
         continue;
+      ut::Context context("maxSize " + attribute.first);
       const std::string value = attribute.second;
       attribute.second = "600";
       checkChanged(root, original);
@@ -382,7 +395,41 @@ TEST("a scroll view and what it shows fit each other") {
     }
   });
   CHECK(frames > 0);
-  CHECK_EQ(maximums, 2);
+  CHECK_EQ(maximums, 4);
+}
+
+// Apple's tool gives the same output for both (measured 2026-12-31).
+TEST("a title as a string element gives the same output") {
+  int count = 0;
+  for (const TestDocument &document : TestDocuments) {
+    xml::Element root = load(document.path);
+    if (isIos(root))
+      continue;
+    const std::vector<std::string> original = compileAll(root);
+    visit(root, [&](xml::Element &element, const std::string &) {
+      if (element.name != "buttonCell" && element.name != "textFieldCell" &&
+          element.name != "menuItem")
+        return;
+      for (size_t i = 0; i < element.attributes.size(); ++i) {
+        if (element.attributes[i].first != "title")
+          continue;
+        ut::Context context(std::string(document.path) + " " + element.name +
+                            " " + element.attributes[i].second);
+        const xml::Element before = element;
+        xml::Element text;
+        text.name = "string";
+        text.attributes.emplace_back("key", "title");
+        text.text = element.attributes[i].second;
+        element.attributes.erase(element.attributes.begin() + i);
+        element.children.push_back(text);
+        CHECK(compileAll(root) == original);
+        element = before;
+        ++count;
+        break;
+      }
+    });
+  }
+  CHECK(count > 0);
 }
 
 TEST("an outlet and an action to another object change the output") {
