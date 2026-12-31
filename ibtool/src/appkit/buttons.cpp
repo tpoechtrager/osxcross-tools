@@ -58,6 +58,8 @@ const Bit Modifiers[] = {{"shift", 0x2000000},
                          {"option", 0x8000000},
                          {"command", 0x10000000}};
 
+const uint32_t RoundedFlags = 0x1;
+
 struct BezelStyle {
   const char *name;
   int value;      // NSBezelStyle
@@ -69,7 +71,7 @@ struct BezelStyle {
 
 const BezelStyle BezelStyles[] = {
     {"", 0, 0, 750},
-    {"rounded", 1, 0x1, 750},
+    {"rounded", 1, RoundedFlags, 750},
     {"regularSquare", 2, 0x2, 250},
     {"disclosure", 5, 0x5, 0},
     {"shadowlessSquare", 6, 0x6, 250},
@@ -182,9 +184,15 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
   const int buttonType = getButtonType(type, behavior);
   if (buttonType < 0)
     reader.refuseElement("of this type and behavior is not supported");
+  const bool box = buttonType == 3 || buttonType == 4;
+  // Apple's ibtool writes other flags and another button type for these.
+  if (box && std::strcmp(style.name, "recessed") == 0)
+    reader.refuse("bezelStyle");
+  if (box && reader.has("image"))
+    reader.refuse("image");
 
   buttonFlags.set(behavior);
-  buttonFlags.set(CheckOrRadio, buttonType == 3 || buttonType == 4);
+  buttonFlags.set(CheckOrRadio, box);
   const document::Choice borders[] = {{"border", 1}, {nullptr, 0}};
   const bool border = reader.choice("borderStyle", borders, 0) != 0;
   buttonFlags.set(HasBorder, border);
@@ -205,7 +213,8 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
                                        {nullptr, 0}};
   buttonFlags2.set(
       static_cast<uint32_t>(reader.choice("imageScaling", scalings, 0)));
-  buttonFlags2.set(style.flags);
+  // A border without a bezel style has the bit of the rounded one.
+  buttonFlags2.set(style.value || !border ? style.flags : RoundedFlags);
   buttonFlags2.set(readModifiers(reader, builder));
 
   object.setObject("NSContents",
@@ -221,7 +230,7 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
   object.setInteger("NSButtonFlags", buttonFlags.value());
   object.setInteger("NSButtonFlags2", buttonFlags2.value());
   object.setInteger("NSBezelStyle", style.value);
-  if (buttonType == 3 || buttonType == 4)
+  if (box)
     object.setObject("NSAlternateImage",
                      makeBoxImage(buttonType == 3 ? "NSSwitch"
                                                   : "NSRadioButton",

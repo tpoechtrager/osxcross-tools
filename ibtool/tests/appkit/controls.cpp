@@ -145,3 +145,13 @@ TEST("an image view that uses single line mode is refused") {
                       "usesSingleLineMode=\"YES\""),
                "usesSingleLineMode");
 }
+
+TEST("a check box with an image or a recessed bezel is refused") {
+  const std::string document = readData("windows/controls.xib");
+  checkRefused(change(document, "title=\"Launch at login\"",
+                      "title=\"Login\" image=\"NSGoLeftTemplate\""),
+               "of the attribute \"image\"");
+  checkRefused(change(document, "bezelStyle=\"regularSquare\"",
+                      "bezelStyle=\"recessed\""),
+               "of the attribute \"bezelStyle\"");
+}
