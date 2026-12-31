@@ -28,6 +28,8 @@ void readCapability(const Node &node, Problems &problems, bool ios) {
   const char *version = nullptr;
   if (name == "documents saved in the Xcode 8 format")
     version = "8.0";
+  else if (!ios && name == "box content view")
+    version = "7.0";
   else if (ios && (name == "Named colors" ||
                    name == "Safe area layout guides"))
     version = "9.0";

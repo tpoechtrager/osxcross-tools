@@ -42,7 +42,7 @@ resources::Object *makeString(resources::Graph &graph,
 }
 
 // The system color that the <color> of this key names.
-resources::Object *readColor(document::Reader &reader, const char *key,
+resources::Object *readNeededColor(document::Reader &reader, const char *key,
                              nib::Builder &builder) {
   const std::string name = readColorName(reader, key, builder);
   if (name.empty()) {
@@ -138,11 +138,11 @@ resources::Object *makeSharedData(document::Reader &reader,
   data->setInteger("NSTextCheckingTypes", 0);
   data->setObject("NSMarkedAttributes", nullptr);
   data->setObject("NSBackgroundColor",
-                  readColor(reader, "backgroundColor", builder));
+                  readNeededColor(reader, "backgroundColor", builder));
   data->setObject("NSSelectedAttributes",
                   makeSelectedAttributes(reader, builder));
   data->setObject("NSInsertionColor",
-                  readColor(reader, "insertionPointColor", builder));
+                  readNeededColor(reader, "insertionPointColor", builder));
   data->setObject("NSLinkAttributes", makeLinkAttributes(reader, builder));
   data->setObject("NSDefaultParagraphStyle", nullptr);
   data->setObject("NSTextFinder", nullptr);
@@ -199,7 +199,7 @@ void fillTextView(document::Reader &reader, resources::Object &object,
                      makeString(graph, formatSize(width, height)));
   object.setObject("NSDelegate", nullptr);
   object.setObject("NSTextViewTextColor",
-                   readColor(reader, "textColor", builder));
+                   readNeededColor(reader, "textColor", builder));
 }
 
 } // namespace appkit

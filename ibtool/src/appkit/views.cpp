@@ -123,6 +123,10 @@ void addSubviews(document::Reader &reader, resources::Object &object,
     document::Reader subviews(*node, builder.getPass().problems);
     children = node->getChildren();
   }
+  // The content view is the subview of a box.
+  if (reader.getNode().getName() == "box")
+    if (const document::Node *content = reader.child("view", "contentView"))
+      children.push_back(content);
   if (children.empty() && !emptySubviews)
     return;
   if (reverse)
@@ -144,6 +148,9 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   const document::Node &node = reader.getNode();
   Flags flags(view.flags);
   uint32_t mask = readResizingMask(reader, builder);
+  // A box sizes its content view, whatever the document says.
+  const bool boxContent =
+      node.getParent() && node.getParent()->getName() == "box";
   // Apple's ibtool writes NSDoNotTranslateAutoresizingMask for a view that a
   // constraint is about, also a placeholder, and for a view of its own, but
   // not for a content view. The mask of such a view does not count, from
@@ -159,6 +166,11 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
        node.getParent()->getName() == "objects");
   if (untranslated && (!keepsMask || node.getParent()->getName() == "objects"))
     mask = FlexibleMaxX | FlexibleMinY;
+  if (boxContent) {
+    if (!reader.flag("translatesAutoresizingMaskIntoConstraints", true))
+      reader.refuse("translatesAutoresizingMaskIntoConstraints");
+    mask = WidthSizable | HeightSizable;
+  }
   // A scroll view sizes its content view, which keeps no mask.
   if (node.getName() != "clipView")
     flags.set(mask);
@@ -171,7 +183,7 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   if (!flags.empty())
     object.setInteger("NSvFlags", flags.value());
 
-  const nib::Rect *frame = builder.getPass().frames.find(node);
+  const nib::Rect *frame = builder.findFrame(node);
   if (!frame) {
     reader.refuseElement("without a frame is not supported");
   } else if (frame->x == 0 && frame->y == 0) {
@@ -212,13 +224,12 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   object.setInteger("IBNSClipsToBounds", 0);
 }
 
-// The bit of a view that has no focus ring. Controls do not have it.
+} // unnamed namespace
+
 uint32_t readFocusRing(document::Reader &reader) {
   const document::Choice types[] = {{"none", 1}, {nullptr, 0}};
   return reader.choice("focusRingType", types, 0) ? NoFocusRing : 0;
 }
-
-} // unnamed namespace
 
 std::string formatSize(double width, double height) {
   return "{" + formatNumber(width) + ", " + formatNumber(height) + "}";

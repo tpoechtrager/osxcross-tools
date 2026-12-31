@@ -159,6 +159,11 @@ public:
   bool isConstrained(const document::Node &view) const {
     return constrained.count(view.getIndex()) != 0;
   }
+  // The frame that a view gets instead of that of the document.
+  void setFrame(const document::Node &view, const Rect &frame) {
+    placed[view.getIndex()] = frame;
+  }
+  const Rect *findFrame(const document::Node &view) const;
   // The views that a constraint which is no placeholder is about.
   void setBound(const document::Node &view) { bound.insert(view.getIndex()); }
   bool isBound(const document::Node &view) const {
@@ -203,6 +208,7 @@ private:
   std::map<size_t, resources::Object *> parents;
   std::map<size_t, resources::Object *> superviews;
   std::map<size_t, std::unique_ptr<Note>> notes;
+  std::map<size_t, Rect> placed;
   std::vector<resources::Object *> visibleWindows;
   std::map<size_t, std::vector<resources::Object *>> constraints;
   std::set<size_t> constrained, aligned, bound, laidOut;

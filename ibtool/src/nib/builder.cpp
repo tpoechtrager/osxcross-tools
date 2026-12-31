@@ -132,6 +132,11 @@ resources::Object *Builder::getSuperview(const document::Node &node) const {
   return at == superviews.end() ? nullptr : at->second;
 }
 
+const Rect *Builder::findFrame(const document::Node &view) const {
+  const auto at = placed.find(view.getIndex());
+  return at == placed.end() ? pass.frames.find(view) : &at->second;
+}
+
 const Note *Builder::findNote(const document::Node &node) const {
   const auto at = notes.find(node.getIndex());
   return at == notes.end() ? nullptr : at->second.get();

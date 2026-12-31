@@ -19,20 +19,22 @@
 #include "appkit/controls.h"
 #include "appkit/fonts.h"
 #include "appkit/views.h"
+#include "nib/localized-text.h"
 
 namespace appkit {
 
 namespace {
 
-// The title of a box without one, which a separator does not show.
+// The cell of the title, which a separator does not show.
 resources::Object *makeTitleCell(document::Reader &reader,
+                                 resources::Object *title,
                                  nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   resources::Object *cell =
       graph.make("NSTextFieldCell", "NSTextFieldCell");
   cell->setInteger("NSCellFlags", CellAlways);
   cell->setInteger("NSCellFlags2", 0x8000000); // centered
-  cell->setObject("NSContents", graph.text("NSString", "Title"));
+  cell->setObject("NSContents", title);
   cell->setObject("NSSupport", makeSystemFont(".AppleSystemUIFont", 11,
                                               3100, builder));
   cell->setObject("NSControlView", nullptr);
@@ -43,21 +45,128 @@ resources::Object *makeTitleCell(document::Reader &reader,
   return cell;
 }
 
-} // unnamed namespace
+// The height that a title above a primary box takes from its content.
+const double TitleHeight = 12;
 
-void fillBox(document::Reader &reader, resources::Object &object,
-             nib::Builder &builder) {
-  // Only separators are measured.
-  reader.expect("boxType", "separator");
-  const ViewClass view = {0, 250, 250, true};
+// The widest border and largest corner that were measured.
+const double MaximumBorderWidth = 20;
+const double MaximumCornerRadius = 50;
+
+void fillSeparator(document::Reader &reader, resources::Object &object,
+                   const ViewClass &view, nib::Builder &builder) {
   fillViewKeys(reader, object, view, builder);
+  if (reader.child("view", "contentView"))
+    reader.refuseElement("that separates and has a content view is not "
+                         "supported");
   resources::Graph &graph = builder.getGraph();
+  // Without another priority, a separator hugs its thickness.
+  const nib::Rect *frame = builder.findFrame(reader.getNode());
+  // From macOS 15.0 on, Apple's ibtool leaves this to the system.
+  if (builder.getPass().target.deployment < target::Version(15, 0) &&
+      frame && reader.integer("horizontalHuggingPriority", 250) == 250 &&
+      reader.integer("verticalHuggingPriority", 250) == 250)
+    object.setObject("NSHuggingPriority",
+                     graph.text("NSString", frame->width < frame->height
+                                                ? "{750, 250}"
+                                                : "{250, 750}"));
   object.setObject("NSOffsets", graph.text("NSString", "{5, 5}"));
-  object.setObject("NSTitleCell", makeTitleCell(reader, builder));
+  object.setObject(
+      "NSTitleCell",
+      makeTitleCell(reader, graph.text("NSString", "Title"), builder));
   object.setInteger("NSBorderType", 3);
   object.setInteger("NSBoxType", 2);
   object.setInteger("NSTitlePosition", 2);
   object.setBoolean("NSTransparent", false);
+}
+
+} // unnamed namespace
+
+void fillBox(document::Reader &reader, resources::Object &object,
+             nib::Builder &builder) {
+  const document::Node &node = reader.getNode();
+  const ViewClass view = {readFocusRing(reader), 250, 250, true};
+  const document::Choice types[] = {
+      {"primary", 0}, {"separator", 2}, {"custom", 4}, {nullptr, 0}};
+  const int64_t type = reader.choice("boxType", types, 0);
+  if (type == 2) {
+    fillSeparator(reader, object, view, builder);
+    return;
+  }
+
+  const document::Choice borders[] = {
+      {"none", 0}, {"line", 1}, {"bezel", 2}, {"groove", 3}, {nullptr, 0}};
+  const document::Choice positions[] = {
+      {"noTitle", 0}, {"atTop", 2}, {nullptr, 0}};
+  const int64_t border = reader.choice("borderType", borders, 3);
+  const int64_t position = reader.choice("titlePosition", positions, 2);
+  const double width = reader.number("borderWidth", 1);
+  const double radius = reader.number("cornerRadius", 0);
+  if (width < 0 || width > MaximumBorderWidth)
+    reader.refuse("borderWidth");
+  if (radius < 0 || radius > MaximumCornerRadius)
+    reader.refuse("cornerRadius");
+  const bool transparent = reader.flag("transparent", false);
+
+  // Apple's ibtool places the content view itself: inside of the border of a
+  // custom box, and below the title of a primary one.
+  const nib::Rect *frame = builder.getPass().frames.find(node);
+  const document::Node *content = reader.child("view", "contentView");
+  if (!content) {
+    reader.refuseElement("without a content view is not supported");
+  } else if (frame) {
+    const double inset = type == 4 && border != 0 ? width : 0;
+    const double title = type == 0 && position ? TitleHeight : 0;
+    const nib::Rect inner = {inset, inset, frame->width - 2 * inset,
+                             frame->height - 2 * inset - title};
+    if (inner.width < 0 || inner.height < 0)
+      reader.refuseElement("too small for its content view is not supported");
+    builder.setFrame(*content, inner);
+    // Constraints were ordered by the frames of the document.
+    const nib::Rect *given = builder.getPass().frames.find(*content);
+    if (given &&
+        ((builder.isLaidOut(*content) &&
+          (given->width != inner.width || given->height != inner.height)) ||
+         (builder.isLaidOut(node) &&
+          (given->x != inner.x || given->y != inner.y ||
+           given->width != inner.width || given->height != inner.height))))
+      reader.refuseElement("with constraints in a content view of another "
+                           "size is not supported");
+  }
+  fillViewKeys(reader, object, view, builder);
+
+  resources::Graph &graph = builder.getGraph();
+  object.setObject("NSOffsets", graph.text("NSString", "{0, 0}"));
+  object.setObject(
+      "NSTitleCell",
+      makeTitleCell(reader,
+                    nib::makeLocalizedText(builder, node, "title",
+                                           reader.string("title", "")),
+                    builder));
+  if (content)
+    object.setObject("NSContentView", builder.findObject(*content));
+  object.setInteger("NSBorderType", border);
+  object.setInteger("NSBoxType", type);
+  object.setInteger("NSTitlePosition", position);
+  object.setBoolean("NSTransparent", false);
+  if (transparent) {
+    if (type != 4)
+      reader.refuse("transparent");
+    object.setBoolean("NSFullyTransparent", true);
+  }
+  // A primary box has its own look: Apple's ibtool leaves these out.
+  resources::Object *edge = readColor(reader, "borderColor", builder);
+  resources::Object *fill = readColor(reader, "fillColor", builder);
+  if (type == 4) {
+    if (edge)
+      object.setObject("NSBorderColor2", edge);
+    if (fill)
+      object.setObject("NSFillColor2", fill);
+    if (width != 1)
+      object.setObject("NSBorderWidth2", graph.real(width));
+    if (radius != 0)
+      object.setNumber("NSCornerRadius2", radius);
+  }
+  object.setBoolean("IBNSBoxIsUsingDocumentContentView", true);
 }
 
 } // namespace appkit

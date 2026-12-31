@@ -32,6 +32,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/constraints-xib", false, false},
     {"windows/aligned.xib",
      "windows/aligned-xib", false, false},
+    {"windows/boxes.xib",
+     "windows/boxes-xib", false, false},
     {"windows/effects.xib",
      "windows/effects-xib", false, false},
     {"windows/scroll.xib",

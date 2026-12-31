@@ -198,7 +198,8 @@ bool hasKey(const xml::Element &element, const char *key) {
 }
 
 // The elements that one of their parents makes special: that of a stack view,
-// which may have no size, the frame of the view
+// which may have no size, of a box, which its content view has to fit, the
+// frame of the view
 // of a controller, which the screen replaces, the value of a system color,
 // which comes from a table, and the two sizes of a window's content, which
 // have to be equal. They have their own test.
@@ -208,7 +209,7 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
     if (element.name != "view" && element.name != "systemColor" &&
         element.name != "window" && element.name != "scrollView" &&
         element.name != "clipView" && element.name != "textView" &&
-        element.name != "stackView")
+        element.name != "stackView" && element.name != "box")
       return;
     for (const xml::Element &child : element.children)
       if (element.name == "window"
@@ -831,4 +832,26 @@ TEST("a number next to a symbolic constant changes nothing") {
     ++count;
   });
   CHECK_EQ(count, 1);
+}
+
+// Apple's tool places it (measured, 2026-12-31); with constraints the frames
+// of the document have to be those.
+TEST("a box places its content view") {
+  xml::Element root = load("windows/boxes.xib");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  const auto widen = [](xml::Element &document, const char *id) {
+    visit(document, [&](xml::Element &element, const std::string &) {
+      if (element.name != "view" || !has(element, "id", id))
+        return;
+      for (auto &attribute : element.children[0].attributes)
+        if (attribute.first == "width")
+          attribute.second = "100";
+    });
+  };
+  xml::Element free = root;
+  widen(free, "c2"); // of a box without constraints
+  CHECK(compileAll(free) == original);
+  widen(root, "c1"); // of a box that has some
+  checkRefused(root);
 }

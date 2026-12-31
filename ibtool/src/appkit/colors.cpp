@@ -16,6 +16,9 @@
 
 #include "appkit/colors.h"
 
+#include <cstdio>
+#include <vector>
+
 namespace appkit {
 
 namespace {
@@ -101,7 +104,82 @@ resources::Object *getPlainColor(const Components &color,
   return object;
 }
 
+// A component as Apple's ibtool writes it.
+std::string formatComponent(double value) {
+  char text[32];
+  std::snprintf(text, sizeof(text), "%.10g", value == 0 ? 0.0 : value);
+  return text;
+}
+
+// A color of a space without a profile: the components and an alpha other
+// than 1.
+resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
+                                   bool gray, nib::Builder &builder) {
+  std::string text;
+  const std::vector<const char *> names =
+      gray ? std::vector<const char *>{"white"}
+           : std::vector<const char *>{"red", "green", "blue"};
+  double alpha = 1;
+  for (size_t i = 0; i <= names.size(); ++i) {
+    const bool last = i == names.size();
+    const char *name = last ? "alpha" : names[i];
+    if (!color.has(name))
+      color.refuseElement(std::string("without ") + name +
+                          " is not supported");
+    const double value = color.number(name, last ? 1 : 0);
+    // Apple's ibtool cuts others off.
+    if (value < 0 || value > 1)
+      color.refuse(name);
+    if (!last)
+      text += (i ? " " : "") + formatComponent(value);
+    else
+      alpha = value;
+  }
+  if (alpha != 1)
+    text += " " + formatComponent(alpha);
+
+  resources::Object *&object = builder.getNamed(
+      "color:" + std::to_string(space) + ":" + text);
+  if (!object) {
+    object = builder.getGraph().make("NSColor", "NSColor");
+    object->setInteger("NSColorSpace", space);
+    object->setData(gray ? "NSWhite" : "NSRGB", toBytes(text, true));
+  }
+  return object;
+}
+
 } // unnamed namespace
+
+resources::Object *readColor(document::Reader &reader, const char *key,
+                             nib::Builder &builder) {
+  const document::Node *node = reader.child("color", key);
+  if (!node)
+    return nullptr;
+  document::Reader color(*node, builder.getPass().problems);
+  const std::string space = color.text("colorSpace", "");
+  if (space == "catalog") {
+    color.expect("catalog", "System");
+    const std::string name = color.text("name", "");
+    if (name.empty()) {
+      color.refuseElement("needs a name");
+      return nullptr;
+    }
+    return makeSystemColor(color, name, builder);
+  }
+  const struct {
+    const char *name;
+    int64_t space;
+    bool gray;
+  } spaces[] = {{"calibratedRGB", 1, false},
+                {"deviceRGB", 2, false},
+                {"calibratedWhite", 3, true},
+                {"deviceWhite", 4, true}};
+  for (const auto &entry : spaces)
+    if (space == entry.name)
+      return makeDeviceColor(color, entry.space, entry.gray, builder);
+  color.refuse("colorSpace");
+  return nullptr;
+}
 
 std::string readColorName(document::Reader &reader, const char *key,
                           nib::Builder &builder) {

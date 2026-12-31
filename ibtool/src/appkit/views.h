@@ -30,6 +30,9 @@ struct ViewClass {
   bool emptySubviews;      // NSSubviews is written without subviews too
 };
 
+// The bit of a view that has no focus ring. Controls do not have it.
+uint32_t readFocusRing(document::Reader &reader);
+
 // The frame of the view, its flags, priorities, superview and subviews.
 void fillViewKeys(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder);

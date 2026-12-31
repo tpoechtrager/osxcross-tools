@@ -33,6 +33,12 @@ resources::Object *makeSystemColor(document::Reader &reader,
                                    const std::string &name,
                                    nib::Builder &builder);
 
+// The color of the <color> with this key: one of the catalog "System", or a
+// calibrated or device color, one object for equal ones. Null without the
+// element, and with a problem for another one.
+resources::Object *readColor(document::Reader &reader, const char *key,
+                             nib::Builder &builder);
+
 } // namespace appkit
 
 #endif // OSXCROSS_IBTOOL_APPKIT_COLORS_H

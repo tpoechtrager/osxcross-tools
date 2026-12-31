@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-// Stack views, effect views, text styles and progress indicators.
+// Stack views, effect views, boxes, text styles and progress indicators.
 
 #include "changes.h"
 
@@ -48,4 +48,16 @@ const std::vector<Attribute> StackViewAttributes = {
     {"visualEffectView", "wantsLayer", "x", Removed},
     {"visualEffectView", "translatesAutoresizingMaskIntoConstraints", "x",
      NoOther},
+    {"box", "boxType", "x", NoOther},
+    {"box", "borderType", "x", "bezel"},
+    {"box", "borderWidth", "21", "3"},
+    {"box", "cornerRadius", "51", "6"},
+    {"box", "title", nullptr, "Other"},
+    {"box", "titlePosition", "x", NoOther},
+    {"box", "autoresizesSubviews", "x", Removed},
+    {"box", "transparent", "x", Removed},
+    {"box", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
+    {"color", "white", "2", "0.75"},
+    {"color", "red", "2", "0.75"},
+    {"color", "alpha", "2", "0.5"},
 };

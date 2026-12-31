@@ -23,7 +23,7 @@ namespace appkit {
 namespace {
 
 // The kinds of connections, in the order of the archive.
-enum Kind { OUTLET, ACTION };
+enum Kind { ATTRIBUTE, OUTLET, ACTION };
 
 struct Connection {
   Kind kind;
@@ -43,10 +43,9 @@ struct Connection {
 
 void setSource(Connection &connection, const std::string &id) {
   connection.named = !document::parseInteger(id, connection.number);
-  if (connection.named) {
+  if (connection.named)
     connection.number = 0;
-    connection.source = id;
-  }
+  connection.source = id;
 }
 
 resources::Object *makeOutlet(document::Reader &reader,
@@ -101,11 +100,35 @@ resources::Object *makeAction(document::Reader &reader,
   return connector;
 }
 
+// Apple's ibtool sets this flag of a box at runtime.
+resources::Object *makeBoxAttribute(const document::Node &box,
+                                    nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *connector =
+      graph.make("NSIBUserDefinedRuntimeAttributesConnector",
+                 "NSIBUserDefinedRuntimeAttributesConnector");
+  connector->setObject("NSObject", builder.getObject(box));
+  resources::Object *values = graph.list("NSArray");
+  values->append(graph.boolean(false));
+  connector->setObject("NSValues", values);
+  resources::Object *paths = graph.list("NSArray");
+  paths->append(graph.text("NSString", "autoresizesSubviews"));
+  connector->setObject("NSKeyPaths", paths);
+  return connector;
+}
+
 void readConnections(const document::Node &source,
                      const document::Node *firstResponder,
                      std::vector<Connection> &connections,
                      nib::Builder &builder) {
   document::Problems &problems = builder.getPass().problems;
+  if (source.getName() == "box" && builder.getObject(source) &&
+      !document::Reader(source, problems).flag("autoresizesSubviews", true)) {
+    Connection connection{ATTRIBUTE, false, 0, "", "",
+                          makeBoxAttribute(source, builder)};
+    setSource(connection, source.getID());
+    connections.push_back(connection);
+  }
   const document::Node *list =
       document::Reader(source, problems).child("connections", "");
   if (!list)

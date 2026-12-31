@@ -119,16 +119,22 @@ bool isEdgePair(shared::Attribute first, shared::Attribute second) {
 // The elements whose subviews the constraints of the views around them can be
 // about.
 bool holdsViews(const std::string &name) {
-  return name == "view" || name == "customView" || name == "visualEffectView";
+  return name == "box" || name == "view" || name == "customView" ||
+         name == "visualEffectView";
 }
 
 // The views from 'view' down to 'item', without 'view'; false if 'item' is not
-// inside of 'view' through the subviews of views and custom views.
+// inside of 'view' through the subviews of views and custom views. The content
+// view of a box stands for the box.
 bool getPath(const document::Node &view, const document::Node &item,
              std::vector<const document::Node *> &path) {
   path.clear();
   for (const document::Node *at = &item; at != &view;) {
     const document::Node *list = at->getParent();
+    if (list && list->getName() == "box" && at != &item) {
+      at = list;
+      continue;
+    }
     if (!list || list->getName() != "subviews")
       return false;
     path.push_back(at);
@@ -283,8 +289,10 @@ int compare(const Entry &a, const Entry &b, const document::Node &view,
     // Deeper subviews of different views are not measured.
     if (first.size() != 1 || second.size() != 1)
       return 0;
-    const Corner one = getCorner(*a.group, view, frames);
-    const Corner two = getCorner(*b.group, view, frames);
+    // The view, or the content view of the box.
+    const document::Node &parent = *a.group->getParent()->getParent();
+    const Corner one = getCorner(*a.group, parent, frames);
+    const Corner two = getCorner(*b.group, parent, frames);
     if (one.square != two.square) {
       // Nearly equal distances are not measured.
       if (std::fabs(one.square - two.square) < 1e-6 * one.square)
@@ -293,7 +301,8 @@ int compare(const Entry &a, const Entry &b, const document::Node &view,
     }
     // Measured for subviews inside of the view only.
     if ((one.x != two.x || one.top != two.top) &&
-        !(isInside(*a.group, view, frames) && isInside(*b.group, view, frames)))
+        !(isInside(*a.group, parent, frames) &&
+          isInside(*b.group, parent, frames)))
       return 0;
     if (one.x != two.x)
       return one.x < two.x ? -1 : 1;
