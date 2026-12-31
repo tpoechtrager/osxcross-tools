@@ -227,7 +227,7 @@ bool scaleDecimal(const std::string &text, uint64_t factor, uint64_t &result) {
   for (size_t i = text.size(); i > point + 1; --i)
     part = (static_cast<uint64_t>(text[i - 1] - '0') * factor + part) / 10;
 
-  if (large || (factor != 0 && whole > (UINT64_MAX - factor) / factor))
+  if (large || (factor != 0 && whole > (UINT64_MAX - part) / factor))
     result = UINT64_MAX;
   else
     result = whole * factor + part;

@@ -142,3 +142,17 @@ TEST("toSentence starts in upper case and ends with a period") {
   CHECK_EQ(util::toSentence("failed (why)"), "Failed (why)");
   CHECK_EQ(util::toSentence(""), "");
 }
+
+TEST("scaleDecimal is UINT64_MAX only for what does not fit") {
+  const auto scale = [](const char *text, uint64_t factor) {
+    uint64_t result = 0;
+    REQUIRE(util::scaleDecimal(text, factor, result));
+    return result;
+  };
+
+  CHECK_EQ(scale("15", UINT64_C(1) << 60), UINT64_C(17293822569102704640));
+  CHECK_EQ(scale("16", UINT64_C(1) << 60), UINT64_MAX);
+  CHECK_EQ(scale("10", UINT64_MAX / 10), UINT64_MAX - 5);
+  CHECK_EQ(scale("10.6", UINT64_MAX / 10), UINT64_MAX);
+  CHECK_EQ(scale("10", 0), 0u);
+}
