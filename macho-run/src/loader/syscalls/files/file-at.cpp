@@ -315,8 +315,12 @@ int64_t FileAt::changeMode(int64_t fd, uint64_t path, int64_t flags,
   int dirfd = AT_FDCWD;
 
   // Without a path this is fchmod(fd, mode).
-  if (!path)
+  if (!path) {
+    if (descriptors.belongsToLoader((int)fd))
+      return darwin::BAD_DESCRIPTOR;
+
     return check(fchmod((int)fd, (mode_t)(mode & 07777)) == 0);
+  }
 
   if (!directory(fd, path, dirfd))
     return darwin::BAD_DESCRIPTOR;
@@ -334,8 +338,12 @@ int64_t FileAt::changeOwner(int64_t fd, uint64_t path, int64_t uid, int64_t gid,
   int dirfd = AT_FDCWD;
 
   // Without a path this is fchown(fd, uid, gid).
-  if (!path)
+  if (!path) {
+    if (descriptors.belongsToLoader((int)fd))
+      return darwin::BAD_DESCRIPTOR;
+
     return check(fchown((int)fd, (uid_t)uid, (gid_t)gid) == 0);
+  }
 
   if (!directory(fd, path, dirfd))
     return darwin::BAD_DESCRIPTOR;
@@ -375,8 +383,12 @@ int64_t FileAt::setTimes(int64_t fd, uint64_t path, int64_t accessed,
   }
 
   // Without a path this is futimens(fd, times).
-  if (!path)
+  if (!path) {
+    if (descriptors.belongsToLoader((int)fd))
+      return darwin::BAD_DESCRIPTOR;
+
     return check(futimens((int)fd, ts) == 0);
+  }
 
   if (!directory(fd, path, dirfd))
     return darwin::BAD_DESCRIPTOR;

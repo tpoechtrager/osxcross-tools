@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #if __has_include(<libproc.h>)
@@ -65,7 +66,7 @@ static int threadsAndSignals(void) {
 int main(int argc, char** argv) {
   struct rlimit rl;
 
-  if (argc > 1) { // started with the low limit
+  if (argc > 1 && !strcmp(argv[1], "low")) { // started with the low limit; the test table passes "arg1"
     return threadsAndSignals() || listed() ? 1 : 0;
   }
 
@@ -87,6 +88,9 @@ int main(int argc, char** argv) {
     CHECK(close(fd) < 0 && errno == EBADF);
     CHECK(dup(fd) < 0 && errno == EBADF);
     CHECK(dup2(0, fd) < 0 && errno == EBADF);
+    CHECK(fchmod(fd, 0600) < 0 && errno == EBADF);
+    CHECK(fchown(fd, (uid_t)-1, (gid_t)-1) < 0 && errno == EBADF);
+    CHECK(futimes(fd, NULL) < 0 && errno == EBADF);
   }
   close(q);
 #if __has_include(<libproc.h>)
