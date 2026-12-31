@@ -919,9 +919,9 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
 
     case Action::CLOSE:
       if (guestFd(a.fd)) {
-        close(a.fd);
-        // only the entry and the flag go, not all of closed()
-        descriptors.remove(a.fd);
+        // Everything noted for the descriptor goes, as with close(): the number
+        // can be used again if the exec fails.
+        files.close(a.fd);
       } else if (!named.count(a.fd)) {
         fail(EBADF);
       }

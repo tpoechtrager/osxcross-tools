@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -35,6 +36,13 @@ int test_system(const char*) __asm__("_system"); // unavailable on iOS
 #define START_SUSPENDED 0x80
 #define SETSID 0x400
 extern char** environ;
+
+static volatile sig_atomic_t sigpipes;
+
+static void count(int signal) {
+  (void)signal;
+  sigpipes++;
+}
 
 static int n;
 #define CHECK(c)                                                                                   \
@@ -223,6 +231,24 @@ int main(int argc, char** argv) {
   CHECK(fd >= 0 && read(fd, buf, sizeof(buf)) == 9 && !memcmp(buf, "replaced\n", 9));
   close(fd);
   unlink(file);
+
+  // A POSIX_SPAWN_SETEXEC that fails, after a close action for a socket with SO_NOSIGPIPE: a pipe that gets the
+  // number later has nothing of the socket. macOS keeps the descriptor open, so it is closed here.
+  int s[2], on = 1;
+  CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, s) == 0 && setsockopt(s[1], SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on) == 0);
+  CHECK(posix_spawn_file_actions_init(&fa) == 0 && posix_spawn_file_actions_addclose(&fa, s[1]) == 0);
+  CHECK(attr_flags(&attr, SETEXEC) == 0);
+  CHECK(posix_spawn(&pid, "/no/such/program", &fa, &attr, args, environ) == ENOENT);
+  posix_spawn_file_actions_destroy(&fa);
+  posix_spawnattr_destroy(&attr);
+  close(s[0]);
+  close(s[1]);
+  CHECK(pipe(p) == 0 && p[1] == s[1]);
+  CHECK(signal(SIGPIPE, count) != SIG_ERR);
+  close(p[0]);
+  CHECK(write(p[1], "x", 1) == -1 && errno == EPIPE && sigpipes == 1);
+  close(p[1]);
+  CHECK(sigaction(SIGPIPE, &old, 0) == 0);
 
   // system
   CHECK(test_system(0) != 0);
