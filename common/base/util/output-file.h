@@ -35,7 +35,7 @@ class OutputFile {
 public:
   OutputFile()
       : overwrite(false), committed(false), hasReplaced(false),
-        keepMode(false) {}
+        keepMode(false), synced(false) {}
   ~OutputFile(); // removes the temporary file of a file that was not committed
 
   OutputFile(const OutputFile &) = delete;
@@ -53,8 +53,8 @@ public:
   // With 'replaced' the destination itself (a link is not followed) must
   // have these device and file numbers, now and at commit(). With 'keepMode'
   // it must be a regular file, and the new file gets its permissions,
-  // without those of a group that it cannot keep; until then only the user
-  // can access it.
+  // without those of a group that it cannot keep; until then it has the mode
+  // 0600.
   bool open(const std::string &destination, bool overwrite,
             const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
             std::string &error,
@@ -63,6 +63,11 @@ public:
 
   // Appends data. Fails if the system reports an error.
   bool write(const uint8_t *data, size_t size);
+
+  // Returns when what was written is on the disk. commit() does this itself
+  // with 'keepMode'; a caller that checks something right before commit()
+  // calls it first, as it can take long. On failure the file is removed.
+  bool sync(std::string &error);
 
   // Checks the close of the file and renames it to the destination. Without
   // 'overwrite' nothing that another process made there is replaced
@@ -89,6 +94,7 @@ private:
   bool committed;
   bool hasReplaced;
   bool keepMode;
+  bool synced;
   std::pair<uint64_t, uint64_t> replacedFile;
 };
 

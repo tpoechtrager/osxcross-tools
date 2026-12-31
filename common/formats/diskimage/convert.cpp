@@ -210,8 +210,9 @@ private:
                     : target.open(request.image, destination, inputs, error)) &&
            writeDisk(disk, request.format, request.progress, target, error) &&
            checkSource() && checkResult(target) &&
-           // Reading the result back takes long.
-           (!inPlace || checkSource()) && target.commit(error);
+           // Reading the result back and writing it to the disk take long.
+           (!inPlace || (target.sync(error) && lastCheck())) &&
+           target.commit(error);
   }
 
   // The source was read more than once, so it must not have changed.
@@ -228,6 +229,13 @@ private:
 
     error = request.source + ": changed while it was read";
     return false;
+  }
+
+  bool lastCheck() {
+    if (request.beforeLastCheck)
+      request.beforeLastCheck();
+
+    return checkSource();
   }
 
   // Reads the new image back before it gets its name.

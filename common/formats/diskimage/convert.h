@@ -42,6 +42,9 @@ struct ConvertRequest {
   SourceMode mode;
   OutputFormat format;
   Progress progress;
+  // Called in place right before the last check of the source, for tests. May
+  // be empty.
+  std::function<void()> beforeLastCheck;
 };
 
 // What is lost or could not be checked.

@@ -244,6 +244,31 @@ TEST("nothing is committed while a signal is held back") {
   CHECK_EQ(namesIn(dir), std::vector<std::string>(1, "out"));
 }
 
+TEST("the umask does not change the mode of a file that keeps another's") {
+  const std::string dir = dirOf("output-umask");
+  REQUIRE(ut::writeFile(dir + "/out", "old"));
+  REQUIRE(chmod((dir + "/out").c_str(), 0640) == 0);
+  platform::FileInfo old;
+  REQUIRE(platform::getFileInfo(dir + "/out", false, old));
+  const std::pair<uint64_t, uint64_t> replaced(old.device, old.file);
+  util::OutputFile file;
+  std::string error;
+  const mode_t mask = umask(0477);
+  const bool opened =
+      file.open(dir + "/out", true, NoInputs, error, &replaced, true);
+  umask(mask);
+  REQUIRE(opened);
+  platform::FileInfo info;
+  REQUIRE(platform::getFileInfo(file.getTemporaryPath(), false, info));
+  CHECK_EQ(info.mode, 0600u);
+  CHECK(put(file, "new"));
+  REQUIRE(file.sync(error));
+  REQUIRE(file.commit(error));
+  CHECK_EQ(contentOf(dir + "/out"), "new");
+  REQUIRE(platform::getFileInfo(dir + "/out", false, info));
+  CHECK_EQ(info.mode, 0640u);
+}
+
 TEST("a directory that cannot be written is an error") {
   const std::string dir = dirOf("output-nodir");
   util::OutputFile file;

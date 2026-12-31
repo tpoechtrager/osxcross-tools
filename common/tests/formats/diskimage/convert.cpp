@@ -16,6 +16,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <fstream>
+
 #include "common/base/platform/platform.h"
 #include "common/base/plist/plist.h"
 #include "common/base/udif/trailer.h"
@@ -60,6 +62,15 @@ struct InPlace {
 
     for (const std::string &name : names)
       CHECK(name == "disk.raw" || name == "other");
+  }
+
+  // "other" is a second name of the file.
+  void checkLinked() {
+    platform::FileInfo first, second;
+    REQUIRE(platform::getFileInfo(path, false, first));
+    REQUIRE(platform::getFileInfo(dir + "/other", false, second));
+    CHECK_EQ(first.file, second.file);
+    CHECK_EQ(first.linkCount, 2u);
   }
 
   std::string dir, path, disk, error;
@@ -108,6 +119,7 @@ TEST("a conversion replaces its source only under its one name") {
   CHECK_EQ(test.run(), diskimage::CONVERT_FAILED);
   CHECK_CONTAINS(test.error, "is the input");
   test.checkKept(test.disk, 0600);
+  test.checkLinked();
   REQUIRE(unlink((test.dir + "/other").c_str()) == 0);
 
   const mode_t mask = umask(022);
@@ -130,6 +142,59 @@ TEST("a source that gets another name is not replaced") {
   CHECK_EQ(test.run(), diskimage::CONVERT_FAILED);
   CHECK_CONTAINS(test.error, "changed while it was read");
   test.checkKept(test.disk, 0640);
+  test.checkLinked();
+}
+
+// Reading the result back and writing it to the disk take long.
+TEST("a source that changes before it is replaced is not replaced") {
+  InPlace test;
+  REQUIRE(chmod(test.path.c_str(), 0640) == 0);
+  const std::string added(512, 'x');
+  const std::string changed = test.disk + added;
+  // The same file, with its mode.
+  test.request.beforeLastCheck = [&] {
+    std::ofstream file(test.path.c_str(), std::ios::app | std::ios::binary);
+    file << added;
+    REQUIRE(file.flush().good());
+  };
+  CHECK_EQ(test.run(), diskimage::CONVERT_FAILED);
+  CHECK_CONTAINS(test.error, "changed while it was read");
+  test.checkKept(changed, 0640);
+
+  test.request.beforeLastCheck = [&test] {
+    REQUIRE(link(test.path.c_str(), (test.dir + "/other").c_str()) == 0);
+  };
+  CHECK_EQ(test.run(), diskimage::CONVERT_FAILED);
+  CHECK_CONTAINS(test.error, "changed while it was read");
+  test.checkKept(changed, 0640);
+  test.checkLinked();
+}
+
+// The result is read back by its name.
+TEST("a umask does not keep a conversion in place from reading its result") {
+  InPlace test;
+  REQUIRE(chmod(test.path.c_str(), 0600) == 0);
+  const mode_t mask = umask(0477);
+  unsigned written = 0;
+  test.request.beforeLastCheck = [&] {
+    std::vector<std::string> names;
+    REQUIRE(util::listDirectory(test.dir, names));
+
+    for (const std::string &name : names) {
+      platform::FileInfo info;
+
+      if (name != "disk.raw" &&
+          platform::getFileInfo(test.dir + "/" + name, false, info))
+        written = info.mode;
+    }
+  };
+  const diskimage::ConvertResult result = test.run();
+  umask(mask);
+  CHECK_EQ(result, diskimage::CONVERTED);
+  CHECK_EQ(written, 0600u);
+  platform::FileInfo info;
+  REQUIRE(platform::getFileInfo(test.path, false, info));
+  CHECK_EQ(info.mode, 0600u);
 }
 
 TEST("an image without checksums is not converted in place") {

@@ -95,6 +95,9 @@ public:
     return file.getTemporaryPath();
   }
 
+  // See util::OutputFile::sync().
+  bool sync(std::string &error) { return file.sync(error); }
+
   // Renames the temporary file to the image.
   bool commit(std::string &error) {
     return file.commit(error, block.get());

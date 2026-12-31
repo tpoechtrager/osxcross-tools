@@ -79,6 +79,7 @@ bool OutputFile::open(
     bool keep) {
   abandon();
   committed = false;
+  synced = false;
   hasReplaced = replaced != nullptr;
   keepMode = hasReplaced && keep;
 
@@ -112,16 +113,13 @@ bool OutputFile::open(
   }
 
   // What it refers to, which the input must not be.
-  unsigned mode = 0666;
-
   if (!isNoInput(destination, inputs, error) ||
       (hasReplaced && !isStill(destination, replacedFile, !keepMode, info,
                                error)))
     return false;
 
-  // Never more than the file that is replaced gives.
-  if (keepMode)
-    mode = info.mode & 0600;
+  // With 'keepMode' the mode of the replaced file is set at the end.
+  const unsigned mode = keepMode ? 0600 : 0666;
 
   const std::string directory = getDirName(destination);
 
@@ -142,6 +140,15 @@ bool OutputFile::open(
 
     if (writer.create(candidate, mode)) {
       temporary = candidate;
+
+      // The umask must not take away what reading it back needs.
+      if (keepMode && !setMode(temporary, mode)) {
+        error = "cannot set the mode of a file in '" + directory +
+                "': " + describe(errno);
+        abandon();
+        return false;
+      }
+
       return true;
     }
 
@@ -157,7 +164,19 @@ bool OutputFile::open(
 }
 
 bool OutputFile::write(const uint8_t *data, size_t size) {
+  synced = false;
   return writer.isOpen() && writer.write(data, size);
+}
+
+bool OutputFile::sync(std::string &error) {
+  synced = writer.isOpen() && writer.sync();
+
+  if (synced)
+    return true;
+
+  error = "cannot write '" + destination + "': " + describe(errno);
+  abandon();
+  return false;
 }
 
 bool OutputFile::commit(std::string &error,
@@ -169,9 +188,10 @@ bool OutputFile::commit(std::string &error,
 
   // A file that keeps the mode of another replaces the only other copy of
   // its data, so it has to be on the disk first.
-  const bool synced = !keepMode || writer.sync();
+  if (keepMode && !synced && !sync(error))
+    return false;
 
-  if (!writer.close() || !synced) {
+  if (!writer.close()) {
     error = "cannot write '" + destination + "': " + describe(errno);
     abandon();
     return false;
