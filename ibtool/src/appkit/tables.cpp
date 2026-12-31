@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <vector>
@@ -128,12 +129,14 @@ bool narrowColumns(std::vector<ColumnNote> &columns, int64_t columnStyle,
 // 'width': 1 narrower, 2 exactly. Narrower columns keep their widths, except
 // with "uniform" in a table with "columnResizing" off, which stretches them.
 // Columns that fit with the plain style and not with another one get narrower
-// by the difference. For columns that stay too wide, Apple's ibtool makes the
-// table wider and shows the horizontal scroller, which is refused.
+// by the difference. That was measured where the document gives the table the
+// width of the content view; 'placed' says that it does not. For columns that
+// stay too wide, Apple's ibtool makes the table wider and shows the horizontal
+// scroller, which is refused.
 uint32_t readColumnFit(document::Reader &reader,
                        std::vector<ColumnNote> &columns, double width,
                        double spacing, int64_t style, int64_t highlight,
-                       int64_t columnStyle, bool resizing) {
+                       int64_t columnStyle, bool resizing, bool placed) {
   if (columns.empty()) {
     reader.refuseElement("without a column is not supported");
     return 0;
@@ -167,7 +170,8 @@ uint32_t readColumnFit(document::Reader &reader,
   if (excess == 0)
     return automatic ? refuse() : 2;
   // The columns need the plain style to fit and another style not to.
-  if ((!resizing && columnStyle == UniformStyle) || sum() + spacing > width ||
+  if (placed || (!resizing && columnStyle == UniformStyle) ||
+      sum() + spacing > width ||
       !narrowColumns(columns, columnStyle, room - spacing))
     return refuse();
   const double needed = sum() + room;
@@ -443,9 +447,14 @@ void fillTableView(document::Reader &reader, resources::Object &object,
     for (size_t i = 0; i < given->getChildren().size(); ++i)
       sizes.push_back(readColumn(*given->getChildren()[i], i, builder));
   const nib::Rect *frame = builder.findFrame(node);
+  const document::Node *rect = document::findChild(node, "rect", "frame");
+  const std::string *drawn =
+      rect ? document::findValue(*rect, "width") : nullptr;
+  const bool placed =
+      frame && drawn && std::atof(drawn->c_str()) != frame->width;
   const uint32_t fit =
       readColumnFit(reader, sizes, frame ? frame->width : 0, spacingWidth,
-                    style, highlight, columnStyle, resizing);
+                    style, highlight, columnStyle, resizing, placed);
   // As the columns will be, for the views in them.
   ColumnLayout layout{sizes, spacingWidth, spacingHeight, style};
   // The prototype views of a source list are further in, whatever says so.

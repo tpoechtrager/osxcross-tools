@@ -384,6 +384,14 @@ TEST("tab views that were not measured are refused") {
 }
 
 TEST("views in scroll views that were not measured are refused") {
+  const char *const white = "<color key=\"backgroundColor\" white=\"1\" "
+                            "alpha=\"1\" colorSpace=\"calibratedWhite\"/>";
+  check({{"windows/scrolls.xib",
+          {{"<color key=\"backgroundColor\" name=\"textBackgroundColor\" "
+            "catalog=\"System\" colorSpace=\"catalog\"/>",
+            white},
+           {"</subviews>", std::string("</subviews>") + white}},
+          "both have a white background"}});
   const char *const views = "windows/scrollviews.xib";
   check({
       // One that is larger than its content view, one in a scroll view with
@@ -434,6 +442,19 @@ TEST("tables that were not measured are refused") {
        "\"minWidth\""},
       {tables, {{"maxWidth=\"1000\"", "maxWidth=\"50\""}}, "\"maxWidth\""},
       {tables, {{" maxWidth=\"1000\"", ""}}, "\"maxWidth\""},
+      // Columns that Apple's ibtool narrows in a table that the document
+      // gives another width than its content view.
+      {"windows/tableresize.xib",
+       {{"<rect key=\"frame\" x=\"0\" y=\"0\" width=\"200\" "
+         "height=\"77\"/>",
+         "<rect key=\"frame\" x=\"0\" y=\"0\" width=\"190\" "
+         "height=\"77\"/>"}},
+       "Apple's ibtool would resize"},
+      // Below macOS 15.0, a fraction moves the prototype views of a table
+      // without a style.
+      {"windows/prototypestyles.xib",
+       {{"width=\"80\" minWidth", "width=\"80.5\" minWidth"}},
+       "a column width that has a fraction"},
       // Rounded, a width can leave its range.
       {tables,
        {{"width=\"60\" minWidth=\"40\"",

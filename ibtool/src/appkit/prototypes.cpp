@@ -15,6 +15,7 @@
 
 #include "appkit/prototypes.h"
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 
@@ -110,6 +111,14 @@ std::vector<ReusableView> placePrototypes(const document::Node &table,
           reader.refuseElement("is not supported as a prototype view");
           continue;
         }
+        // Apple's ibtool then gives the views another place.
+        if (first && std::any_of(layout.columns.begin(), layout.columns.end(),
+                                 [](const ColumnNote &note) {
+                                   return note.written != note.width;
+                                 }))
+          reader.refuseElement("in a table without a style and with a column "
+                               "width that has a fraction is not supported "
+                               "below macOS 15.0");
         if (extra < 0 || frame->height != std::floor(frame->height) ||
             width != std::floor(width))
           reader.refuseElement("with such a size is not supported");

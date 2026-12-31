@@ -105,6 +105,21 @@ void checkPlainView(document::Reader &reader, const document::Node &clipView,
     reader.refuseElement("with this view in it is not supported");
 }
 
+// Whether the background of an element is the calibrated white.
+bool isCalibratedWhite(const document::Node &node) {
+  const document::Node *color =
+      document::findChild(node, "color", "backgroundColor");
+  if (!color)
+    return false;
+  const auto has = [color](const char *attribute, const char *value) {
+    const std::string *given = document::findValue(*color, attribute);
+    return given && *given == value;
+  };
+  return (has("colorSpace", "calibratedWhite") ||
+          has("customColorSpace", "calibratedWhite")) &&
+         has("white", "1") && has("alpha", "1");
+}
+
 // The <clipView> or <scroller> of a scroll view, compiled. Null with a
 // problem without it.
 const document::Node *compilePart(document::Reader &reader,
@@ -368,6 +383,13 @@ void fillClipView(document::Reader &reader, resources::Object &object,
     return;
   }
   const document::Node &inside = *subviews->getChildren()[0];
+  // Apple's ibtool then writes another color for the content view.
+  if (text && isCalibratedWhite(reader.getNode()) &&
+      isCalibratedWhite(inside)) {
+    reader.refuseElement("and a text view that both have a white background "
+                         "are not supported");
+    return;
+  }
   const nib::Rect *frame = builder.findFrame(reader.getNode());
   // The scroll view has placed a table. A text view gets the size of the
   // content view, another view only its place in the corner.
