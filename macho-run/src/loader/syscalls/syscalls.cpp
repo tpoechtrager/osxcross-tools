@@ -306,10 +306,10 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     sysNet(arg0, arg1);
     return;
   case guest::Call::SEM_OPEN: // sem_open(name, oflag, mode, value)
-    sysSemOpen(arg0, arg1, arg2, machine.reg(Reg::ARG3));
+    machine.setRet(semaphores.open(arg0, arg1, arg2, machine.reg(Reg::ARG3)));
     return;
   case guest::Call::SEM: // the other calls of named semaphores
-    sysSem(arg0, arg1);
+    machine.setRet(semaphores.serve(arg0, arg1));
     return;
   case guest::Call::SYS_INFO: // sysctl() and the host queries of Mach
     sysSysInfo(arg0, arg1, arg2);

@@ -17,7 +17,7 @@
 // processes (and their loaders) share it. The host name is "/macho-run-sem."
 // and the Darwin name in hex (a macOS host: a hash of it): Darwin's names are
 // plain strings ("a", "/a" and "/a/b" are three different semaphores) that host
-// names cannot hold. The runtime gets a number that indexes `sems`.
+// names cannot hold. The runtime gets a number that indexes 'sems'.
 //
 // The loader waits in slices, so that the program can still end (--timeout);
 // the runtime then calls again (-SEM_RETRY, the value of -MRUN_NET_RETRY). A
@@ -26,6 +26,7 @@
 #include "guest/darwin-errors.h"
 #include "guest/darwin-flags.h"
 #include "syscalls/blocking.h"
+#include "syscalls/ipc/semaphores.h"
 #include "syscalls/syscalls.h"
 #include <algorithm>
 #include <atomic>
@@ -248,32 +249,25 @@ bool guestName(Memory &m, uint64_t addr, std::string &name, int &error) {
 }
 } // namespace
 
-// sem_open(name, oflag, mode, value): the number of the semaphore, or -errno.
-void Syscalls::sysSemOpen(uint64_t nameAddr, uint64_t oflag, uint64_t mode,
-                          uint64_t value) {
+int64_t NamedSemaphores::open(uint64_t nameAddr, uint64_t oflag, uint64_t mode,
+                              uint64_t value) {
   std::string name;
   int error = 0;
 
-  if (!guestName(machine.mem(), nameAddr, name, error)) {
-    machine.setRet(-error);
-    return;
-  }
+  if (!guestName(machine.mem(), nameAddr, name, error))
+    return -error;
 
   int flags = (oflag & darwin::CREATE ? O_CREAT : 0) |
               (oflag & darwin::EXCLUSIVE ? O_EXCL : 0);
 
-  if ((flags & O_CREAT) && (uint32_t)value > VALUE_MAX) {
-    machine.setRet(-darwin::INVALID_ARGUMENT);
-    return;
-  }
+  if ((flags & O_CREAT) && (uint32_t)value > VALUE_MAX)
+    return -darwin::INVALID_ARGUMENT;
 
   sem_t *s =
       openSem(hostName(name), flags, (mode_t)(mode & 07777), (unsigned)value);
 
-  if (s == SEM_FAILED) {
-    machine.setRet(-semError(errno));
-    return;
-  }
+  if (s == SEM_FAILED)
+    return -semError(errno);
 
   size_t i = 0;
 
@@ -284,28 +278,22 @@ void Syscalls::sysSemOpen(uint64_t nameAddr, uint64_t oflag, uint64_t mode,
     sems.push_back(nullptr);
 
   sems[i] = s;
-  machine.setRet(i);
+  return i;
 }
 
-// The other calls: OP on the semaphore number ARG (sem_unlink: ARG is the
-// name).
-void Syscalls::sysSem(uint64_t op, uint64_t arg) {
+int64_t NamedSemaphores::serve(uint64_t op, uint64_t arg) {
   if (op == UNLINK) {
     std::string name;
     int error = 0;
 
     if (!guestName(machine.mem(), arg, name, error))
-      machine.setRet(-error);
-    else
-      machine.setRet(unlinkSem(hostName(name)) == 0 ? 0 : -semError(errno));
+      return -error;
 
-    return;
+    return unlinkSem(hostName(name)) == 0 ? 0 : -semError(errno);
   }
 
-  if (arg >= sems.size() || !sems[arg]) {
-    machine.setRet(-darwin::BAD_DESCRIPTOR);
-    return;
-  }
+  if (arg >= sems.size() || !sems[arg])
+    return -darwin::BAD_DESCRIPTOR;
 
   sem_t *s = (sem_t *)sems[arg];
   int r;
@@ -314,27 +302,22 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
   case CLOSE:
     closeSem(s);
     sems[arg] = nullptr;
-    machine.setRet(0);
-    return;
+    return 0;
 
   case POST:
-    machine.setRet(sem_post(s) == 0 ? 0 : -semError(errno));
-    return;
+    return sem_post(s) == 0 ? 0 : -semError(errno);
 
   case TRY_WAIT:
-    machine.setRet(sem_trywait(s) == 0 ? 0 : -semError(errno));
-    return;
+    return sem_trywait(s) == 0 ? 0 : -semError(errno);
 
   case WAIT:
     while ((r = sem_trywait(s)) != 0 && errno == EINTR) {
     }
 
-    if (r == 0) {
-      machine.setRet(0);
-      return;
-    }
+    if (r == 0)
+      return 0;
 
-    beforeWait();
+    calls.beforeWait();
 
     {
       timespec t;
@@ -350,20 +333,13 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
       // SA_RESTART.
       if (int64_t g = blockingCall(machine, false, r,
                                    [&] { return timedWait(s, t); })) {
-        machine.setRet(g);
-        return;
+        return g;
       }
 
-      if (r == 0)
-        machine.setRet(0);
-      else
-        machine.setRet(-SEM_RETRY);
+      return r == 0 ? 0 : -SEM_RETRY;
     }
 
-    return;
-
   default:
-    machine.setRet(-darwin::INVALID_ARGUMENT);
-    return;
+    return -darwin::INVALID_ARGUMENT;
   }
 }

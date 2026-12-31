@@ -21,6 +21,7 @@
 #include <cstdint>
 #include "syscalls/files/descriptor-calls.h"
 #include "syscalls/files/descriptors.h"
+#include "syscalls/ipc/semaphores.h"
 #include "syscalls/ipc/system-v.h"
 #include "syscalls/events/kqueue.h"
 #include "syscalls/memory/address-space.h"
@@ -87,6 +88,7 @@ private:
   AddressSpace space{machine, descriptors};
   MemoryCalls memory{machine, space};
   SystemVIpc systemV{machine, space};
+  NamedSemaphores semaphores{machine, *this};
   Kqueues kqueues{machine, *this};
   DescriptorCalls files{machine, *this, descriptors, kqueues};
   ProcessCalls processCalls{machine, *this,   children, descriptors,
@@ -113,11 +115,6 @@ private:
   void sysNet(uint64_t op, uint64_t block);
   void sysDyld(uint64_t req);
   void sysSysInfo(uint64_t what, uint64_t buf, uint64_t size);
-  void sysSemOpen(uint64_t name, uint64_t oflag, uint64_t mode, uint64_t value);
-  void sysSem(uint64_t op, uint64_t arg);
-
-  // the host's sem_t of the guest's named semaphores, by number (null: closed)
-  std::vector<void *> sems;
   void sysMachSession(uint64_t buf, uint64_t size);
   void sysRenameFlags(uint64_t block);
 };
