@@ -396,6 +396,15 @@ TEST("convert drops a signature and other resources with a warning") {
   CHECK_EQ(udif::getSignatureLength(koly), 0u);
 }
 
+TEST("convert escapes what the warnings take from an image") {
+  const Setup setup;
+  edit("named.dmg", "root['resource-fork']['a\\n\\x7f\\x85'] = []\n");
+  const harness::Result result =
+      convert({"named.dmg", "-format", "UDZO", "-o", "out", "-quiet"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "(a\\x0a\\x7f\\xc2\\x85)");
+}
+
 TEST("convert never takes a damaged or unsupported image as a raw disk") {
   const Setup setup({"-format", "UDRO"});
   const std::string image = read("source.dmg");

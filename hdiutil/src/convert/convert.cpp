@@ -13,6 +13,7 @@
 
 #include "convert/convert.h"
 
+#include "common/base/util/text.h"
 #include "common/formats/diskimage/convert.h"
 #include "output/report.h"
 
@@ -35,7 +36,7 @@ void addWarnings(const std::string &source,
     std::string names;
 
     for (const std::string &name : notes.resources)
-      names += (names.empty() ? "" : ", ") + name;
+      names += (names.empty() ? "" : ", ") + util::escapeControls(name);
 
     warnings.push_back(source + ": the resources of the image are not kept (" +
                        names + "), such as a licence to accept");
