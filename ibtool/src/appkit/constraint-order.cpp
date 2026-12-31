@@ -139,8 +139,10 @@ int compareConstraints(const Entry &a, const Entry &b,
         g2 ? Corner{0, height, height * height}
            : getCorner(*b.group, parent, frames);
     if (one.square != two.square) {
-      // Nearly equal distances are not measured.
-      if (std::fabs(one.square - two.square) < 1e-6 * one.square)
+      // Nearly equal distances are not measured. Which of the two is 'a' must
+      // not matter.
+      if (std::fabs(one.square - two.square) <
+          1e-6 * std::max(one.square, two.square))
         return 0;
       return one.square < two.square ? -1 : 1;
     }
