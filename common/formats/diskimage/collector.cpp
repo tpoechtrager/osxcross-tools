@@ -71,8 +71,7 @@ public:
       if (!given.contents) {
         if (!addSource(given.path, given.name, source))
           return false;
-      } else if ((options.rules.rootAttributes &&
-                  !addAttributes(0, platform::getRealPath(given.path))) ||
+      } else if (!addRootAttributes(platform::getRealPath(given.path)) ||
                  !addTree(0, given.path)) {
         return false;
       }
@@ -196,6 +195,26 @@ private:
       return false;
 
     entries[index].hardLinkOf = inserted.first->second;
+    return true;
+  }
+
+  // The attributes of a folder whose contents are the root of the volume.
+  // Even where they are left out, a resource fork is not lost silently.
+  bool addRootAttributes(const std::string &path) {
+    if (options.rules.rootAttributes)
+      return addAttributes(0, path);
+
+    std::vector<std::string> names;
+
+    if (!platform::listAttributes(path, names))
+      return errno == ENOTSUP || failAttribute(path);
+
+    for (const std::string &name : names) {
+      // It is refused or, if empty, not stored.
+      if (name == ResourceForkName && !addAttribute(entries[0], path, name))
+        return false;
+    }
+
     return true;
   }
 

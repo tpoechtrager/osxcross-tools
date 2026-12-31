@@ -602,6 +602,20 @@ TEST("create refuses the resource fork of a folder") {
   CHECK(!exists("out.dmg"));
 }
 
+// Its contents become the volume, without its other attributes.
+TEST("create refuses the resource fork of the source folder") {
+  const Setup setup;
+  const std::vector<uint8_t> fork = {'f', 'o', 'r', 'k'};
+
+  if (!platform::writeEntryAttribute("src", "com.apple.ResourceFork", fork))
+    SKIP("no extended attributes here");
+
+  CHECK_CONTAINS(failure({"-srcfolder", "src", "out"}),
+                 "/src: the resource fork of a folder or link cannot be "
+                 "stored");
+  CHECK(!exists("out.dmg"));
+}
+
 TEST("create leaves the image out of its source folder") {
   const Setup setup;
   create({"-quiet", "-srcfolder", "src", "src/inner"});
