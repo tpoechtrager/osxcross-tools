@@ -17,6 +17,7 @@
 // What all views have, and UIView.
 
 #include <initializer_list>
+#include <vector>
 
 #include "nib/builder.h"
 
@@ -41,6 +42,31 @@ resources::Object *makeList(nib::Builder &builder,
 
 // The data of a point, a size or four margins: a 7 and the doubles.
 util::Bytes packDoubles(std::initializer_list<double> values);
+
+// The objects of the <subviews> of 'reader'.
+std::vector<resources::Object *> compileSubviews(document::Reader &reader,
+                                                nib::Builder &builder);
+
+// What a view has in it.
+struct Content {
+  std::vector<resources::Object *> children, constraints;
+  // The items of the constraints.
+  std::vector<const document::Node *> named;
+};
+
+// Compiles the subviews and the constraints of 'reader', in this order.
+Content compileContent(document::Reader &reader, nib::Builder &builder);
+
+// What some views have in addition: the guides that are listed without a view,
+// and the old layout guides of a controller's view with their constraints.
+struct Additions {
+  std::vector<resources::Object *> guides, supports, supportConstraints;
+};
+
+// Puts 'content' into 'view', the object of 'node', and lists its objects.
+void setContent(const document::Node &node, resources::Object &view,
+                const Content &content, const Additions &additions,
+                nib::Builder &builder);
 
 // The constraints of a view without subviews.
 void setOwnConstraints(const document::Node &node, resources::Object &view,

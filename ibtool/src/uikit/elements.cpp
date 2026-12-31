@@ -20,6 +20,7 @@
 #include "uikit/image-views.h"
 #include "uikit/labels.h"
 #include "uikit/proxies.h"
+#include "uikit/scroll-views.h"
 #include "uikit/stack-views.h"
 #include "uikit/views.h"
 
@@ -48,8 +49,11 @@ const nib::Element Elements[] = {
     {"stackView", "UIStackView", makeViewObject, fillStackView,
      View, nullptr, "subviews"},
     {"button", "UIButton", makeViewObject, fillButton, View, nullptr, nullptr},
-    {"viewLayoutGuide", "UILayoutGuide", nib::makePlain, fillSafeAreaGuide, 0,
-     "view/safeArea", nullptr},
+    {"scrollView", "UIScrollView", makeViewObject, fillScrollView, View,
+     nullptr, "subviews"},
+    {"viewLayoutGuide", "UILayoutGuide", makeGuideObject, fillLayoutGuide, 0,
+     "view/safeArea scrollView/contentLayoutGuide scrollView/frameLayoutGuide",
+     nullptr},
     {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr, 0,
      "constraints/", nullptr},
     {"viewController", "UIViewController", makeController, fillController,

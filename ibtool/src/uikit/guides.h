@@ -24,9 +24,13 @@ namespace uikit {
 void fillSafeArea(resources::Object &guide, resources::Object &view,
                   nib::Builder &builder);
 
-// The fill function of <viewLayoutGuide>.
-void fillSafeAreaGuide(document::Reader &reader, resources::Object &object,
-                       nib::Builder &builder);
+// The create and fill functions of <viewLayoutGuide>: the safe area of a view
+// or a guide of a scroll view.
+resources::Object *makeGuideObject(document::Reader &reader,
+                                   const nib::Element &element,
+                                   nib::Builder &builder);
+void fillLayoutGuide(document::Reader &reader, resources::Object &object,
+                     nib::Builder &builder);
 
 // The guide without a view that a view with a safe area has among its
 // objects.
@@ -36,7 +40,8 @@ resources::Object *makeEmptyGuide(nib::Builder &builder);
 // document without safe areas has. Their constraints to the view are appended
 // to 'constraints'.
 std::vector<resources::Object *>
-makeSupportGuides(resources::Object &view, resources::Object &constraints,
+makeSupportGuides(resources::Object &view,
+                  std::vector<resources::Object *> &constraints,
                   nib::Builder &builder);
 
 } // namespace uikit

@@ -239,7 +239,8 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
     if (element.name == "constraint" && has(element, "placeholder", "YES"))
       fixed.insert(&element);
     if (element.name != "view" && element.name != "systemColor" &&
-        element.name != "window" && element.name != "scrollView" &&
+        element.name != "window" &&
+        (element.name != "scrollView" || isIos(root)) &&
         element.name != "clipView" && element.name != "textView" &&
         element.name != "stackView" && element.name != "box")
       return;
@@ -339,6 +340,41 @@ void checkUnknownNames(size_t part) {
   }
 }
 
+std::string getValue(const xml::Element &element, const std::string &name) {
+  for (const auto &attribute : element.attributes)
+    if (attribute.first == name)
+      return attribute.second;
+  return std::string();
+}
+
+// Whether 'element' is one of those of RemovedIfLaidOut.
+bool isLaidOut(xml::Element &root, const xml::Element &element) {
+  const std::string id = getValue(element, "id");
+  bool laidOut = false;
+  visit(root, [&](xml::Element &parent, const std::string &name) {
+    for (const xml::Element &child : parent.children) {
+      if (&child == &element &&
+          (parent.name == "objects" ||
+           (parent.name == "subviews" && name == "stackView")))
+        laidOut = true;
+      // A stack view constrains itself, too.
+      if (&parent == &element && element.name == "stackView" &&
+          child.name == "subviews" && !child.children.empty())
+        laidOut = true;
+      if (child.name != "constraints")
+        continue;
+      for (const xml::Element &constraint : child.children) {
+        const std::string first = getValue(constraint, "firstItem");
+        if (getValue(constraint, "placeholder") != "YES" &&
+            (first == id || getValue(constraint, "secondItem") == id ||
+             (first.empty() && &parent == &element)))
+          laidOut = true;
+      }
+    }
+  });
+  return laidOut;
+}
+
 // Wrong values are refused and other ones change the output.
 void checkChangedValues(size_t part) {
   for (const TestDocument &document : documentsOfPart(part)) {
@@ -393,10 +429,16 @@ void checkChangedValues(size_t part) {
           checkRefused(root);
           element.attributes[i].second = value;
         }
-        if (entry->other == Removed) {
+        const bool ifLaidOut =
+            entry->other && entry->other == std::string(RemovedIfLaidOut);
+        if (entry->other == Removed || ifLaidOut) {
+          const bool changes = !ifLaidOut || isLaidOut(root, element);
           const auto removed = element.attributes[i];
           element.attributes.erase(element.attributes.begin() + i);
-          checkChanged(root, original);
+          if (changes)
+            checkChanged(root, original);
+          else
+            CHECK(compileAll(root) == original);
           element.attributes.insert(element.attributes.begin() + i, removed);
         } else if (*entry->other && value != entry->other) {
           element.attributes[i].second = entry->other;

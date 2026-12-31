@@ -388,3 +388,42 @@ TEST("what was not measured about buttons") {
         "preferredSymbolConfiguration");
   check("", "<state key=\"application\" title=\"A\"/>", "state");
 }
+
+TEST("what was not measured about scroll views") {
+  const auto check = [](const std::string &attributes,
+                        const std::string &content, const char *message) {
+    checkRefused(makeTree("<scrollView id=\"s\" " + attributes + ">" +
+                              makeRect("0", "0", "50", "30") + content +
+                              "</scrollView>",
+                          ""),
+                 message);
+  };
+  check("indicatorStyle=\"gray\"", "", "indicatorStyle");
+  check("minimumZoomScale=\"-1\"", "", "minimumZoomScale");
+  check("maximumZoomScale=\"inf\"", "", "maximumZoomScale");
+  check("", "<point key=\"contentOffset\" x=\"1\" y=\"1\"/>", "point");
+  check("", "<viewLayoutGuide key=\"safeArea\" id=\"g\"/>", "viewLayoutGuide");
+}
+
+// A constraint about a layout guide does not count for its scroll view.
+TEST("a scroll view that only its guides constrain") {
+  for (const char *key : {"frameLayoutGuide", "contentLayoutGuide"}) {
+    ut::Context context(key);
+    const auto compileNib = [&](const std::string &attributes) {
+      const std::string scrollView =
+          "<scrollView id=\"s\" " + attributes + ">" +
+          makeRect("0", "0", "50", "50") + "<viewLayoutGuide key=\"" + key +
+          "\" id=\"g\"/><subviews>" + makeView("v", "0", "0") +
+          "</subviews><constraints>" +
+          makeConstraint("c", "firstItem=\"v\" firstAttribute=\"width\" "
+                              "secondItem=\"g\" secondAttribute=\"width\"") +
+          "</constraints></scrollView>";
+      util::Bytes data;
+      REQUIRE(compileXib(makeTree(scrollView, "")).status == 0);
+      REQUIRE(util::readFile(ut::tmpDir() + "/out/menu.nib", data));
+      return data;
+    };
+    CHECK(compileNib("translatesAutoresizingMaskIntoConstraints=\"NO\"") ==
+          compileNib(""));
+  }
+}

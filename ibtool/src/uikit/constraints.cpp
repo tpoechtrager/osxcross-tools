@@ -277,7 +277,7 @@ bool isItem(const document::Node &item, const nib::Builder &builder) {
   if (!builder.contains(item))
     return false;
   if (item.getName() == "viewLayoutGuide")
-    return item.getKey() == "safeArea" && item.getParent();
+    return item.getParent();
   const nib::Element *element = nib::findElement(
       builder.getPass().elements, builder.getPass().elementCount,
       item.getName());

@@ -247,33 +247,6 @@ void setColors(document::Reader &reader, resources::Object &view,
                "of a controller.");
 }
 
-std::vector<resources::Object *> compileSubviews(document::Reader &reader,
-                                                nib::Builder &builder) {
-  std::vector<resources::Object *> children;
-  const document::Node *list = reader.child("subviews", "");
-  if (!list)
-    return children;
-  document::Reader all(*list, builder.getPass().problems);
-  // The frames of the view of a controller change with the screen. What that
-  // does to the views in it is only measured for one image view.
-  if (builder.getPass().head.storyboard) {
-    if (list->getChildren().size() > 1) {
-      all.refuseElement("with more than one view is not supported");
-      return children;
-    }
-    for (const document::Node *child : list->getChildren()) {
-      document::Reader subview(*child, builder.getPass().problems);
-      if (child->getName() != "imageView" ||
-          subview.flag("translatesAutoresizingMaskIntoConstraints", true))
-        subview.refuseElement("is not supported as a subview");
-    }
-  }
-  for (const document::Node *child : list->getChildren())
-    if (resources::Object *object = builder.compile(*child))
-      children.push_back(object);
-  return children;
-}
-
 } // unnamed namespace
 
 // UIBounds and UICenter: a byte for the type of the numbers, then doubles.
@@ -326,17 +299,68 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
   return true;
 }
 
-void setOwnConstraints(const document::Node &node, resources::Object &view,
-                       nib::Builder &builder) {
-  std::vector<const document::Node *> named;
-  const std::vector<resources::Object *> constraints =
-      makeConstraints(node, builder, named);
+std::vector<resources::Object *> compileSubviews(document::Reader &reader,
+                                                nib::Builder &builder) {
+  std::vector<resources::Object *> children;
+  const document::Node *list = reader.child("subviews", "");
+  if (!list)
+    return children;
+  document::Reader all(*list, builder.getPass().problems);
+  // The frames of the view of a controller change with the screen. What that
+  // does to the views in it is only measured for one image view.
+  if (builder.getPass().head.storyboard) {
+    if (list->getChildren().size() > 1) {
+      all.refuseElement("with more than one view is not supported");
+      return children;
+    }
+    for (const document::Node *child : list->getChildren()) {
+      document::Reader subview(*child, builder.getPass().problems);
+      if (child->getName() != "imageView" ||
+          subview.flag("translatesAutoresizingMaskIntoConstraints", true))
+        subview.refuseElement("is not supported as a subview");
+    }
+  }
+  for (const document::Node *child : list->getChildren())
+    if (resources::Object *object = builder.compile(*child))
+      children.push_back(object);
+  return children;
+}
+
+Content compileContent(document::Reader &reader, nib::Builder &builder) {
+  Content content;
+  content.children = compileSubviews(reader, builder);
+  content.constraints =
+      makeConstraints(reader.getNode(), builder, content.named);
+  return content;
+}
+
+void setContent(const document::Node &node, resources::Object &view,
+                const Content &content, const Additions &additions,
+                nib::Builder &builder) {
+  Note &note = getNote(node, builder);
+  for (const std::vector<resources::Object *> *list :
+       {&additions.guides, &content.constraints, &additions.supports,
+        &content.children})
+    note.references.insert(note.references.end(), list->begin(), list->end());
+
+  std::vector<resources::Object *> constraints = additions.supportConstraints;
+  constraints.insert(constraints.end(), content.constraints.begin(),
+                     content.constraints.end());
   if (!constraints.empty())
     view.setObject("UIViewAutolayoutConstraints",
                    makeList(builder, constraints));
-  Note &note = getNote(node, builder);
-  note.references.insert(note.references.end(), constraints.begin(),
-                         constraints.end());
+  std::vector<resources::Object *> views = content.children;
+  views.insert(views.end(), additions.supports.begin(),
+               additions.supports.end());
+  if (!views.empty())
+    view.setObject("UISubviews", makeList(builder, views));
+}
+
+void setOwnConstraints(const document::Node &node, resources::Object &view,
+                       nib::Builder &builder) {
+  Content content;
+  content.constraints = makeConstraints(node, builder, content.named);
+  setContent(node, view, content, Additions(), builder);
 }
 
 resources::Object *makeViewObject(document::Reader &reader,
@@ -404,52 +428,34 @@ void fillView(document::Reader &reader, resources::Object &object,
     reader.refuseElement("needs a safe area if and only if the document uses "
                          "safe areas");
 
-  const std::vector<resources::Object *> children =
-      compileSubviews(reader, builder);
-  std::vector<const document::Node *> named;
-  const std::vector<resources::Object *> constraints =
-      makeConstraints(node, builder, named);
+  const Content content = compileContent(reader, builder);
   // In a storyboard, its constraints name a view that does not translate its
   // mask.
   if (storyboard)
     for (const document::Node *list : node.getChildren())
       if (list->getName() == "subviews")
         for (const document::Node *subview : list->getChildren())
-          if (std::find(named.begin(), named.end(), subview) == named.end())
+          if (std::find(content.named.begin(), content.named.end(), subview) ==
+              content.named.end())
             reader.refuseElement("with a subview that no constraint of the "
                                  "view names is not supported");
 
   // A view lists its safe area only if one of its own constraints uses it.
-  if (guide && std::find(named.begin(), named.end(), guide) != named.end())
+  if (guide && std::find(content.named.begin(), content.named.end(), guide) !=
+                   content.named.end())
     if (resources::Object *area = builder.findObject(*guide))
       object.setObject("UIViewLayoutGuides", makeList(builder, {area}));
 
-  Note &note = getNote(node, builder);
+  Additions additions;
   if (guide) {
     resources::Object *empty = makeEmptyGuide(builder);
     getNote(*guide, builder).listedAs = empty;
-    note.references.push_back(empty);
+    additions.guides.push_back(empty);
   }
-  note.references.insert(note.references.end(), constraints.begin(),
-                         constraints.end());
-
-  resources::Object *all = builder.getGraph().list("NSMutableArray");
-  std::vector<resources::Object *> supports;
   if (controllerView && !builder.getPass().head.safeAreas)
-    supports = makeSupportGuides(object, *all, builder);
-  for (resources::Object *constraint : constraints)
-    all->append(constraint);
-  if (!all->getItems().empty())
-    object.setObject("UIViewAutolayoutConstraints", all);
-  note.references.insert(note.references.end(), supports.begin(),
-                         supports.end());
-  note.references.insert(note.references.end(), children.begin(),
-                         children.end());
-
-  std::vector<resources::Object *> views = children;
-  views.insert(views.end(), supports.begin(), supports.end());
-  if (!views.empty())
-    object.setObject("UISubviews", makeList(builder, views));
+    additions.supports =
+        makeSupportGuides(object, additions.supportConstraints, builder);
+  setContent(node, object, content, additions, builder);
 }
 
 } // namespace uikit

@@ -53,6 +53,38 @@ resources::Object *make(const shared::Constraint &constraint, bool archived,
   return object;
 }
 
+// The content and the frame layout guide of a scroll view. Unlike a safe area,
+// they are not archived, and their constraints neither.
+void fillScrollGuide(resources::Object &guide, resources::Object &view,
+                     bool frame, nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  const std::string name = std::string("UIScrollView-") +
+                           (frame ? "frameLayoutGuide" : "contentLayoutGuide");
+  guide.setObject("UILayoutGuideOwningView", &view);
+  guide.setObject("UILayoutGuideIdentifier", graph.text("NSString", name));
+  guide.setBoolean("UILayoutGuideOwningViewIsLocked", true);
+  guide.setBoolean("UILayoutGuideShouldBeArchived", false);
+  guide.setBoolean("UILayoutGuideAllowsNegativeDimensions", false);
+  resources::Object *constraints = graph.list("NSArray");
+  const struct {
+    const char *name;
+    shared::Attribute attribute;
+  } sides[] = {{"-minX", shared::LEFT},
+               {"-minY", shared::TOP},
+               {"-width", shared::WIDTH},
+               {"-height", shared::HEIGHT}};
+  // The content guide has no size of its own.
+  for (size_t i = 0; i < (frame ? 4u : 2u); ++i) {
+    resources::Object *constraint =
+        make(makeEqual(guide, &view, sides[i].attribute), false,
+             "NSLayoutConstraint", builder);
+    constraint->setObject("NSLayoutIdentifier",
+                          graph.text("NSString", name + sides[i].name));
+    constraints->append(constraint);
+  }
+  guide.setObject("UILayoutGuideSystemConstraints", constraints);
+}
+
 } // unnamed namespace
 
 void fillSafeArea(resources::Object &guide, resources::Object &view,
@@ -82,12 +114,26 @@ void fillSafeArea(resources::Object &guide, resources::Object &view,
   guide.setObject("UILayoutGuideSystemConstraints", constraints);
 }
 
-void fillSafeAreaGuide(document::Reader &reader, resources::Object &object,
-                       nib::Builder &builder) {
-  if (resources::Object *view =
-          builder.getObject(*reader.getNode().getParent())) {
+resources::Object *makeGuideObject(document::Reader &reader,
+                                   const nib::Element &element,
+                                   nib::Builder &builder) {
+  if (reader.getNode().getKey() == "contentLayoutGuide")
+    return builder.getGraph().make("_UIScrollViewLayoutGuide",
+                                   "_UIScrollViewLayoutGuide");
+  return nib::makePlain(reader, element, builder);
+}
+
+void fillLayoutGuide(document::Reader &reader, resources::Object &object,
+                     nib::Builder &builder) {
+  resources::Object *view =
+      builder.getObject(*reader.getNode().getParent());
+  if (!view)
+    return;
+  const std::string &key = reader.getNode().getKey();
+  if (key == "safeArea")
     fillSafeArea(object, *view, builder);
-  }
+  else
+    fillScrollGuide(object, *view, key == "frameLayoutGuide", builder);
 }
 
 resources::Object *makeEmptyGuide(nib::Builder &builder) {
@@ -98,7 +144,8 @@ resources::Object *makeEmptyGuide(nib::Builder &builder) {
 }
 
 std::vector<resources::Object *>
-makeSupportGuides(resources::Object &view, resources::Object &constraints,
+makeSupportGuides(resources::Object &view,
+                  std::vector<resources::Object *> &constraints,
                   nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   std::vector<resources::Object *> guides;
@@ -139,7 +186,7 @@ makeSupportGuides(resources::Object &view, resources::Object &constraints,
       resources::Object *object =
           make(constraint, true, "NSLayoutConstraint", builder);
       remove->append(object);
-      constraints.append(object);
+      constraints.push_back(object);
     }
     guide->setObject("_UILayoutGuideConstraintsToRemove", remove);
     guides.push_back(guide);
