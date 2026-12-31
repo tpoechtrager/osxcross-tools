@@ -79,6 +79,12 @@ VIEW_KEYS = """UIBounds:D UICenter:D UISubviews:r UIBackgroundColor:r
     UIViewLayoutMarginsAreDirectional:b UIViewInsetsLayoutMarginsFromSafeArea:i
     UIRestorationIdentifier:r UIViewSemanticContentAttribute:i
     UIViewLargeContentStoredProperties:r"""
+GESTURE_KEYS = """UIGestureRecognizer.disabled:b
+        UIGestureRecognizer.cancelsTouchesInView:b
+        UIGestureRecognizer.delaysTouchesBegan:b
+        UIGestureRecognizer.delaysTouchesEnded:b
+        UIGestureRecognizer.allowedTouchTypes:i
+        UIGestureRecognizer.requiresExclusiveTouchType:b"""
 MEASURED = {
     ("uikit", "UIButton"): VIEW_KEYS + """ UIHighlighted:b UISelected:b
         UIDisabled:b UIContentVerticalAlignment:i
@@ -225,6 +231,25 @@ MEASURED = {
         "UIAccessibileObject:r UIAccessibilityHint:r "
         "UIAccessibilityIdentifier:r UIAccessibilityLabel:r "
         "UIAccessibilityTraits:r UIIsAccessibilityElement:r",
+    ("uikit", "UIPanGestureRecognizer"): GESTURE_KEYS + """
+        UIPanGestureRecognizer.minimumNumberOfTouches:i
+        UIPanGestureRecognizer.maximumNumberOfTouches:i
+        UIPanGestureRecognizer.allowedScrollTypesMask:i""",
+    ("uikit", "UIScreenEdgePanGestureRecognizer"): GESTURE_KEYS + """
+        UIPanGestureRecognizer.minimumNumberOfTouches:i
+        UIPanGestureRecognizer.maximumNumberOfTouches:i
+        UIPanGestureRecognizer.allowedScrollTypesMask:i
+        UIScreenEdgePanGestureRecognizer.edges:i""",
+    ("uikit", "UILongPressGestureRecognizer"): GESTURE_KEYS + """
+        UILongPressGestureRecognizer._imp:r
+        UILongPressGestureRecognizer.numberOfTouchesRequired:i
+        UILongPressGestureRecognizer.minimumPressDuration:f
+        UILongPressGestureRecognizer.allowableMovement:f""",
+    ("uikit", "UISwipeGestureRecognizer"): GESTURE_KEYS + """
+        UISwipeGestureRecognizer.numberOfTouchesRequired:i
+        UISwipeGestureRecognizer.direction:i""",
+    ("uikit", "UIPinchGestureRecognizer"): GESTURE_KEYS,
+    ("uikit", "UIRotationGestureRecognizer"): GESTURE_KEYS,
     ("uikit", "UITapGestureRecognizer"):
         "UIGestureRecognizer.disabled:b "
         "UIGestureRecognizer.cancelsTouchesInView:b "

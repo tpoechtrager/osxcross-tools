@@ -24,6 +24,28 @@ namespace uikit {
 void fillTapRecognizer(document::Reader &reader, resources::Object &object,
                        nib::Builder &builder);
 
+// The fill function of <pongPressGestureRecognizer>, a long press.
+void fillLongPressRecognizer(document::Reader &reader,
+                             resources::Object &object,
+                             nib::Builder &builder);
+
+// The fill function of <panGestureRecognizer>.
+void fillPanRecognizer(document::Reader &reader, resources::Object &object,
+                       nib::Builder &builder);
+
+// The fill function of <screenEdgePanGestureRecognizer>.
+void fillScreenEdgeRecognizer(document::Reader &reader,
+                              resources::Object &object,
+                              nib::Builder &builder);
+
+// The fill function of <swipeGestureRecognizer>.
+void fillSwipeRecognizer(document::Reader &reader, resources::Object &object,
+                         nib::Builder &builder);
+
+// The fill function of pinch and rotation recognizers.
+void fillPlainRecognizer(document::Reader &reader, resources::Object &object,
+                         nib::Builder &builder);
+
 } // namespace uikit
 
 #endif // OSXCROSS_IBTOOL_UIKIT_GESTURES_H

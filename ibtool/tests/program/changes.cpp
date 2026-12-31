@@ -594,6 +594,9 @@ bool isWithoutEffect(const xml::Element &element,
         return getValue(child, "style").find("Material") == std::string::npos;
     return false;
   }
+  // The largest number of 32 bits is no maximum.
+  if (attribute == "maximumNumberOfTouches")
+    return getValue(element, attribute) == "4294967295";
   // The first attribute that names a system color counts.
   return element.name == "color" &&
          ((attribute == "cocoaTouchSystemColor" &&

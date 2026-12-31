@@ -329,6 +329,9 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
                    builder.getNamed("restorationIdentifier " + identifier) =
                        builder.getGraph().text("NSString", identifier));
   setColors(reader, view, builder, usual);
+  // An empty list changes nothing. What is in one is refused as not read.
+  if (const document::Node *list = reader.child("gestureRecognizers", ""))
+    document::Reader(*list, builder.getPass().problems);
   return true;
 }
 

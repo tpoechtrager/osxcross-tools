@@ -756,3 +756,30 @@ TEST("what was not measured about visual effect views") {
            "<color key=\"tintColor\" systemColor=\"systemRedColor\"/>"),
       "<color key=\"tintColor\">");
 }
+
+TEST("what was not measured about gesture recognizers") {
+  const auto make = [](const std::string &element) {
+    return makeXib(Proxies + element + "<view id=\"v\">" +
+                   makeRect("0", "0", "414", "896") + "</view>");
+  };
+  CHECK_EQ(compileXib(make("<panGestureRecognizer id=\"g\"/>")).status, 0);
+  checkRefused(make("<pinchGestureRecognizer id=\"g\" scale=\"2\"/>"),
+               "\"scale\"");
+  checkRefused(make("<rotationGestureRecognizer id=\"g\" "
+                    "rotationInDegrees=\"30\"/>"),
+               "\"rotationInDegrees\"");
+  checkRefused(make("<panGestureRecognizer id=\"g\" "
+                    "allowedScrollTypesMask=\"3\"/>"),
+               "\"allowedScrollTypesMask\"");
+  checkRefused(make("<pongPressGestureRecognizer id=\"g\" "
+                    "numberOfTouchesRequired=\"0\"/>"),
+               "\"numberOfTouchesRequired\"");
+  checkRefused(
+      makeXib(Proxies + std::string("<view id=\"v\">") +
+              makeRect("0", "0", "414", "896") +
+              "<gestureRecognizers><view id=\"w\"/></gestureRecognizers>"
+              "</view>"),
+      "<view>");
+  checkRefused(make("<hoverGestureRecognizer id=\"g\"/>"),
+               "<hoverGestureRecognizer>");
+}

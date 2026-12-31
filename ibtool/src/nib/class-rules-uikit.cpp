@@ -319,10 +319,14 @@ const char *const UIKitClassRules[] = {
     "UIViewLayoutMarginsAreDirectional:b UIViewSemanticContentAttribute:i "
     "UIViewLargeContentStoredProperties:r configuration:r UIClassName:r "
     "UIOriginalClassName:r",
-    "UILongPressGestureRecognizer\t-\t-\t"
+    "UILongPressGestureRecognizer\t-\t-\tUIGestureRecognizer.disabled:b "
+    "UIGestureRecognizer.cancelsTouchesInView:b "
+    "UIGestureRecognizer.delaysTouchesBegan:b "
+    "UIGestureRecognizer.delaysTouchesEnded:b "
     "UIGestureRecognizer.allowedTouchTypes:i "
     "UIGestureRecognizer.requiresExclusiveTouchType:b "
     "UILongPressGestureRecognizer._imp:r "
+    "UILongPressGestureRecognizer.numberOfTouchesRequired:i "
     "UILongPressGestureRecognizer.minimumPressDuration:f "
     "UILongPressGestureRecognizer.allowableMovement:f UIClassName:r "
     "UIOriginalClassName:r",
@@ -359,8 +363,14 @@ const char *const UIKitClassRules[] = {
     "UIAutoresizesArchivedViewToFullSize:b UITransitionStyle:i "
     "UINavigationOrientation:i UISpineLocation:i UIPageSpacing:i "
     "UIClassName:r UIOriginalClassName:r",
-    "UIPanGestureRecognizer\t-\t-\tUIGestureRecognizer.allowedTouchTypes:i "
+    "UIPanGestureRecognizer\t-\t-\tUIGestureRecognizer.disabled:b "
+    "UIGestureRecognizer.cancelsTouchesInView:b "
+    "UIGestureRecognizer.delaysTouchesBegan:b "
+    "UIGestureRecognizer.delaysTouchesEnded:b "
+    "UIGestureRecognizer.allowedTouchTypes:i "
     "UIGestureRecognizer.requiresExclusiveTouchType:b "
+    "UIPanGestureRecognizer.minimumNumberOfTouches:i "
+    "UIPanGestureRecognizer.maximumNumberOfTouches:i "
     "UIPanGestureRecognizer.allowedScrollTypesMask:i UIClassName:r "
     "UIOriginalClassName:r",
     "UIPickerView\t-\t-\tUIBounds:D UICenter:D UIBackgroundColor:r "
@@ -369,6 +379,13 @@ const char *const UIKitClassRules[] = {
     "UIViewContentHuggingPriority:r UIViewSemanticContentAttribute:i "
     "UIViewLargeContentStoredProperties:r UIAllowSelectingCells:b "
     "UIClassName:r UIOriginalClassName:r",
+    "UIPinchGestureRecognizer\t-\t-\tUIGestureRecognizer.disabled:b "
+    "UIGestureRecognizer.cancelsTouchesInView:b "
+    "UIGestureRecognizer.delaysTouchesBegan:b "
+    "UIGestureRecognizer.delaysTouchesEnded:b "
+    "UIGestureRecognizer.allowedTouchTypes:i "
+    "UIGestureRecognizer.requiresExclusiveTouchType:b UIClassName:r "
+    "UIOriginalClassName:r",
     "UIProgressView\t-\t-\tUIBounds:D UICenter:D UISubviews:r "
     "UIBackgroundColor:r UIDeepDrawRect:b UIOpaque:b UIHidden:b UITag:i "
     "UIUserInteractionDisabled:b UIMultipleTouchEnabled:b "
@@ -394,6 +411,13 @@ const char *const UIKitClassRules[] = {
     "UIViewSemanticContentAttribute:i UIViewLargeContentStoredProperties:r "
     "UIDisabled:b UIRefreshControlStyle:i UITintColor:r UIClassName:r "
     "UIOriginalClassName:r",
+    "UIRotationGestureRecognizer\t-\t-\tUIGestureRecognizer.disabled:b "
+    "UIGestureRecognizer.cancelsTouchesInView:b "
+    "UIGestureRecognizer.delaysTouchesBegan:b "
+    "UIGestureRecognizer.delaysTouchesEnded:b "
+    "UIGestureRecognizer.allowedTouchTypes:i "
+    "UIGestureRecognizer.requiresExclusiveTouchType:b UIClassName:r "
+    "UIOriginalClassName:r",
     "UIRuntimeAccessibilityConfiguration\t-\t-\tUIAccessibileObject:r "
     "UIAccessibilityHint:r UIAccessibilityIdentifier:r "
     "UIAccessibilityLabel:r UIAccessibilityTraits:r "
@@ -405,6 +429,17 @@ const char *const UIKitClassRules[] = {
     "addsContentToExistingCollection:b UIClassName:r UIOriginalClassName:r",
     "UIRuntimeOutletConnection\t-\t-\tUILabel:r UISource:r UIDestination:r "
     "UIClassName:r UIOriginalClassName:r",
+    "UIScreenEdgePanGestureRecognizer\t-\t-\tUIGestureRecognizer.disabled:b "
+    "UIGestureRecognizer.cancelsTouchesInView:b "
+    "UIGestureRecognizer.delaysTouchesBegan:b "
+    "UIGestureRecognizer.delaysTouchesEnded:b "
+    "UIGestureRecognizer.allowedTouchTypes:i "
+    "UIGestureRecognizer.requiresExclusiveTouchType:b "
+    "UIPanGestureRecognizer.minimumNumberOfTouches:i "
+    "UIPanGestureRecognizer.maximumNumberOfTouches:i "
+    "UIPanGestureRecognizer.allowedScrollTypesMask:i "
+    "UIScreenEdgePanGestureRecognizer.edges:i UIClassName:r "
+    "UIOriginalClassName:r",
     "UIScrollView\t-\t-\tUIBounds:D UICenter:D UISubviews:r "
     "UIBackgroundColor:r UIDeepDrawRect:b UIOpaque:b UIHidden:b UITag:i "
     "UIUserInteractionDisabled:b UIMultipleTouchEnabled:b "
@@ -533,8 +568,12 @@ const char *const UIKitClassRules[] = {
     "UIStoryboardViewControllerPlaceholder\t-\t-\tUIStoryboardIdentifier:r "
     "UIParentViewController:r UIClassName:r UIOriginalClassName:r",
     "UISwipeGestureRecognizer\t-\t-\tUIGestureRecognizer.disabled:b "
+    "UIGestureRecognizer.cancelsTouchesInView:b "
+    "UIGestureRecognizer.delaysTouchesBegan:b "
+    "UIGestureRecognizer.delaysTouchesEnded:b "
     "UIGestureRecognizer.allowedTouchTypes:i "
     "UIGestureRecognizer.requiresExclusiveTouchType:b "
+    "UISwipeGestureRecognizer.numberOfTouchesRequired:i "
     "UISwipeGestureRecognizer.direction:i UIClassName:r UIOriginalClassName:r",
     "UISwitch\t-\t-\tUIBounds:D UICenter:D UISubviews:r UIBackgroundColor:r "
     "UIDeepDrawRect:b UIOpaque:b UIHidden:b UITag:i "
