@@ -39,6 +39,10 @@ void setGeometry(document::Reader &reader, resources::Object &view,
   const double x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
   if (!std::isfinite(x) || !std::isfinite(y))
     reader.refuseElement("with a frame this large is not supported");
+  // The facts say that Apple's ibtool leaves these out if they are zero, which
+  // was not measured for the views that are supported.
+  if ((rect.width == 0 && rect.height == 0) || (x == 0 && y == 0))
+    reader.refuseElement("with zero bounds or a zero center is not supported");
   view.setData("UIBounds", packDoubles({0, 0, rect.width, rect.height}));
   view.setData("UICenter", packDoubles({x, y}));
 }

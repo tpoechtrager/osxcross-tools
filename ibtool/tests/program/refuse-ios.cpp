@@ -310,3 +310,13 @@ TEST("what was not measured about connections and named colors") {
   checkRefused(document, "named color in this place", "12.0");
   CHECK_EQ(compileXib(document, "17.0").status, 0);
 }
+
+TEST("zero bounds and a zero center are refused") {
+  checkRefused(makeXib(Proxies + std::string("<stackView id=\"s\">"
+                                             "<rect key=\"frame\"/>"
+                                             "</stackView>")),
+               "zero bounds or a zero center");
+  checkRefused(makeXib(Proxies + std::string("<view id=\"v\">") +
+                       makeRect("-5", "-5", "10", "10") + "</view>"),
+               "zero bounds or a zero center");
+}
