@@ -1,4 +1,19 @@
-#pragma once
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_SYSCALLS_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_SYSCALLS_H
+
 #include <atomic>
 #include <map>
 #include <set>
@@ -250,3 +265,5 @@ private:
   void sysMachSession(uint64_t buf, uint64_t size);
   void sysRenameFlags(uint64_t block);
 };
+
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_SYSCALLS_H

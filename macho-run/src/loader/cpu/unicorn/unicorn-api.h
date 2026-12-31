@@ -1,4 +1,19 @@
-#pragma once
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_CPU_UNICORN_UNICORN_API_H
+#define OSXCROSS_MACHO_RUN_CPU_UNICORN_UNICORN_API_H
+
 #include <string>
 #include <unicorn/unicorn.h>
 
@@ -42,3 +57,5 @@ const UcApi *loadUnicorn();
 // The version of the libunicorn that loadUnicorn() would use, such as "2.1.4",
 // or "" if it cannot be loaded.
 std::string unicornVersion();
+
+#endif // OSXCROSS_MACHO_RUN_CPU_UNICORN_UNICORN_API_H

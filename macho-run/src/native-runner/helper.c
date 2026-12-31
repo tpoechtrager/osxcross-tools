@@ -1,3 +1,15 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
 
 /* Helper for macho-run --native: one source for 32-bit ARM, aarch64, x86_64 and
  * i386 (the files arm, arm64, x86_64 and i386 in build/native-runner/). A

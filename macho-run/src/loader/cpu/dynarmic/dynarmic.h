@@ -1,6 +1,22 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_CPU_DYNARMIC_DYNARMIC_H
+#define OSXCROSS_MACHO_RUN_CPU_DYNARMIC_DYNARMIC_H
+
 // The experimental dynarmic backend (make DYNARMIC=1): arm64, arm64e and
 // arm64_32 programs on x86_64 Linux. See docs/development/loader/dynarmic.md.
-#pragma once
+
 #include <atomic>
 #include <condition_variable>
 #include <map>
@@ -465,3 +481,5 @@ private:
 };
 
 } // namespace dynarmic
+
+#endif // OSXCROSS_MACHO_RUN_CPU_DYNARMIC_DYNARMIC_H

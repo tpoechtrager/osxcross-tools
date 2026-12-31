@@ -1,9 +1,25 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_VERSION_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_VERSION_H
+
 // /System/Library/CoreServices/SystemVersion.plist, which the loader provides
 // to macOS programs: a read-only file in memory with the version that
 // kern.osproductversion reports. The host's file at that path, on a macOS host,
 // is not seen. Only the absolute path names it, as on a case-sensitive file
 // system.
-#pragma once
+
 #include <cstdint>
 
 // The file is there from now on, for macOS VERSION (major * 10000 + minor * 100
@@ -22,3 +38,5 @@ int systemVersionDescriptor();
 // Gives the 20 words of hostStat the owner and mode of a system file when they
 // are those of the file.
 void ownSystemVersion(int64_t *v);
+
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_VERSION_H

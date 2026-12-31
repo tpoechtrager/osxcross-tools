@@ -1,10 +1,26 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_SIGNALS_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_SIGNALS_H
+
 // Signals of the guest. The loader plays the kernel: it keeps the actions, the
 // masks and alternate stacks of the threads, the pending signals and the timer
 // of setitimer(ITIMER_REAL), and it delivers a signal by writing a frame
 // (Darwin's siginfo_t, ucontext_t and mcontext) on the guest stack and starting
 // the trampoline of the runtime (mrun_sigtramp), which calls the handler and
 // then sigreturn. Signal numbers, flags and layouts are Darwin's.
-#pragma once
+
 #include <atomic>
 #include <csignal>
 #include <condition_variable>
@@ -316,3 +332,5 @@ private:
   // a sigsuspend or sigwait of the only thread.
   bool canArrive(uint32_t set);
 };
+
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_SIGNALS_H

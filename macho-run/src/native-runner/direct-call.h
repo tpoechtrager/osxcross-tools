@@ -1,3 +1,19 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_NATIVE_RUNNER_DIRECT_CALL_H
+#define OSXCROSS_MACHO_RUN_NATIVE_RUNNER_DIRECT_CALL_H
+
 /* A call to the loader without SIGSYS and the socket (x86_64 with real
  * threads): the places in the record of a thread (struct shared in helper.c,
  * Shared in src/loader/cpu/native/native.h) that mrun_direct_call in
@@ -15,8 +31,6 @@
  * handler, other registers, new mappings). The program sets SOCKET when it does
  * not want to look any longer. After SOCKET, the rest of the exchange has the
  * messages that a call through SIGSYS has. */
-#ifndef DIRECT_CALL_H
-#define DIRECT_CALL_H
 
 /* struct shared.mask: %gs:-8 of the program points to it */
 #define DIRECT_MASK 16
@@ -32,4 +46,4 @@
 #define DIRECT_DONE 1
 #define DIRECT_SOCKET 2
 
-#endif
+#endif // OSXCROSS_MACHO_RUN_NATIVE_RUNNER_DIRECT_CALL_H

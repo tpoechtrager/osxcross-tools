@@ -1,3 +1,19 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_NATIVE_RUNNER_PATCH_AARCH64_H
+#define OSXCROSS_MACHO_RUN_NATIVE_RUNNER_PATCH_AARCH64_H
+
 /* Replaces instructions that the CPU lacks in the text of the program, so that
  * only the first executions of each raise SIGILL. Used by the signal handlers
  * of helper.c.
@@ -10,8 +26,7 @@
  *
  * The program must not see that it runs in a stub: a handler that uses the
  * registers of the program calls patch_leave() first. */
-#ifndef PATCH_AARCH64_H
-#define PATCH_AARCH64_H
+
 #include "emulate-aarch64.h"
 
 /* For MACHO_RUN_INSN_COUNTS of the loader, which maps the counters too. */
@@ -110,4 +125,5 @@ struct patch_stub {
   uint8_t scratch[4];
   uint32_t code[STUB_CODE];
 };
-#endif
+
+#endif // OSXCROSS_MACHO_RUN_NATIVE_RUNNER_PATCH_AARCH64_H

@@ -1,8 +1,24 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_SUPPORT_FDS_H
+#define OSXCROSS_MACHO_RUN_SUPPORT_FDS_H
+
 // The descriptors of the loader and those of the program share the descriptor
 // table of the process. The loader keeps its own at fdBase() and above, which
 // the descriptor limit of the program never reaches, so that for the program
 // they are closed descriptors.
-#pragma once
+
 #include <vector>
 
 // Reads the descriptor limit, which is the program's, and caps it at fdBase().
@@ -50,3 +66,5 @@ int loaderFd(int fd);
 // program does not have, one of the loader or a closed one. Darwin gives EBADF
 // for it.
 bool isClosedFdPath(const char *path);
+
+#endif // OSXCROSS_MACHO_RUN_SUPPORT_FDS_H

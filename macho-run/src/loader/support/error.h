@@ -1,4 +1,19 @@
-#pragma once
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_SUPPORT_ERROR_H
+#define OSXCROSS_MACHO_RUN_SUPPORT_ERROR_H
+
 #include <stdexcept>
 #include <string>
 
@@ -43,3 +58,5 @@ struct ProgramAddressFault : Fail {
 };
 
 std::string fmt(const char *f, ...) __attribute__((format(printf, 1, 2)));
+
+#endif // OSXCROSS_MACHO_RUN_SUPPORT_ERROR_H

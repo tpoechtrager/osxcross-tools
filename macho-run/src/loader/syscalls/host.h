@@ -1,4 +1,19 @@
-#pragma once
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_HOST_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_HOST_H
+
 #include <fcntl.h>
 #include <cerrno>
 #include <cstdint>
@@ -330,3 +345,5 @@ inline int64_t darwinRdev(uint64_t host, uint32_t mode) {
 // DIRFD. Both return 0 or a host errno.
 int hostStat(int dirfd, const char *path, bool nofollow, int64_t *v);
 int hostDescriptorPath(int fd, std::string &path);
+
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_HOST_H

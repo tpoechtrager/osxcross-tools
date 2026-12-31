@@ -1,10 +1,26 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_CPU_DYNARMIC_PTRAUTH_H
+#define OSXCROSS_MACHO_RUN_CPU_DYNARMIC_PTRAUTH_H
+
 // Pointer authentication for arm64e programs in dynarmic, which has the
 // instructions only for a CPU whose keys are switched off. It gives the others
 // to the backend one by one (DynarmicCpu::authenticate). The signatures behave
 // as on a CPU without FEAT_FPAC: a pointer that fails gets an error code, and
 // its use faults. Their values are those of a hash and not of QARMA5; a program
 // cannot tell.
-#pragma once
+
 #include <cstdint>
 
 namespace ptrauth {
@@ -117,3 +133,5 @@ inline uint32_t withoutHint(uint32_t insn) {
 }
 
 } // namespace ptrauth
+
+#endif // OSXCROSS_MACHO_RUN_CPU_DYNARMIC_PTRAUTH_H

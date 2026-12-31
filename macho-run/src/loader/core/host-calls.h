@@ -1,9 +1,25 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_CORE_HOST_CALLS_H
+#define OSXCROSS_MACHO_RUN_CORE_HOST_CALLS_H
+
 // System calls of green threads that wait in the host. The program runs on one
 // thread of the loader. A call that would block it is made by a worker, another
 // thread of the loader, as with real threads: only one of them runs at a time,
 // except while the worker waits in the host (Machine::HostWait). The program's
 // other threads run meanwhile.
-#pragma once
+
 #include <memory>
 #include <vector>
 
@@ -43,3 +59,5 @@ private:
   void work(Worker &w);
   bool run(Worker &w);
 };
+
+#endif // OSXCROSS_MACHO_RUN_CORE_HOST_CALLS_H

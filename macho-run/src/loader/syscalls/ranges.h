@@ -1,7 +1,23 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_RANGES_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_RANGES_H
+
 // The address ranges of mmap: a first-fit allocator over [lo, hi) with a list
 // of the free ranges that merges neighbours, and the list of the blocks in use
 // (what the program has mapped).
-#pragma once
+
 #include "core/arch.h"
 #include <algorithm>
 #include <cstdint>
@@ -244,3 +260,5 @@ private:
   std::map<uint64_t, uint64_t> freeRanges; // start -> end
   std::map<uint64_t, Used> usedRanges;     // start -> end of the blocks in use
 };
+
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_RANGES_H

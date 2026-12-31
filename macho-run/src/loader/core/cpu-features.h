@@ -1,6 +1,22 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_CORE_CPU_FEATURES_H
+#define OSXCROSS_MACHO_RUN_CORE_CPU_FEATURES_H
+
 // What the CPU of the host supports, for the choice of the mode and the
 // messages of the native mode.
-#pragma once
+
 #include "core/arch.h"
 #include <cstdint>
 #include <string>
@@ -34,3 +50,5 @@ std::string listFeatures(const std::vector<std::string> &names);
 // unknown.
 std::string x86Feature(const uint8_t *insn,
                        const std::vector<std::string> &missing);
+
+#endif // OSXCROSS_MACHO_RUN_CORE_CPU_FEATURES_H

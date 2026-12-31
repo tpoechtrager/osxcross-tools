@@ -1,10 +1,26 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_CORE_GDBSTUB_H
+#define OSXCROSS_MACHO_RUN_CORE_GDBSTUB_H
+
 // A stub of the GDB remote serial protocol (macho-run --gdb PORT) for LLDB and
 // GDB. It serves the registers and the memory of the guest, breakpoints, single
 // steps, the threads of the scheduler, stop signals and the list of the loaded
 // Mach-O images. The program stops before its first instruction until a
 // debugger connects and continues it. Unicorn only: the stub runs in the
 // execution loop of Machine::execute, between two runs of the CPU.
-#pragma once
+
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -132,3 +148,5 @@ private:
   void dropWatchpoints();
   void closeConnection();
 };
+
+#endif // OSXCROSS_MACHO_RUN_CORE_GDBSTUB_H

@@ -1,4 +1,19 @@
-#pragma once
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_SUPPORT_PATH_H
+#define OSXCROSS_MACHO_RUN_SUPPORT_PATH_H
+
 #include <string>
 #include <vector>
 
@@ -29,3 +44,5 @@ bool isMachO(const std::string &path);
 // The words of the #! line of PATH, split as Darwin splits them: at blanks, up
 // to a '#'. False without such a line.
 bool shebangWords(const std::string &path, std::vector<std::string> &words);
+
+#endif // OSXCROSS_MACHO_RUN_SUPPORT_PATH_H

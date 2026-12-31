@@ -1,3 +1,18 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_CORE_SCHEDULER_H
+#define OSXCROSS_MACHO_RUN_CORE_SCHEDULER_H
 
 // The thread scheduler. All guest threads take turns on the one emulated CPU: a
 // thread runs for a slice of instructions (Options::slice) or until it blocks,
@@ -8,7 +23,7 @@
 // word in shared memory or in the host (HostCalls); when none has a timeout the
 // program is deadlocked (exit 122). The scheduler only uses the architecture
 // neutral interface of Cpu (register roles, context_*).
-#pragma once
+
 #include "syscalls/abi.h"
 #include <functional>
 #include <map>
@@ -161,3 +176,5 @@ private:
   void switchTo(Thread *nxt);
   uint64_t curPc();
 };
+
+#endif // OSXCROSS_MACHO_RUN_CORE_SCHEDULER_H

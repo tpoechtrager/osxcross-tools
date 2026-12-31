@@ -1,8 +1,23 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_MACHO_RUN_NATIVE_RUNNER_EMULATE_AARCH64_H
+#define OSXCROSS_MACHO_RUN_NATIVE_RUNNER_EMULATE_AARCH64_H
+
 /* Emulation of the arm64 instructions that code for the Apple M1 can use and an
  * ARMv8.0 CPU lacks, see a64_kind in insn-aarch64.h. It knows the registers and
  * the memory of the program, but no signals and nothing of the loader. */
-#ifndef EMULATE_AARCH64_H
-#define EMULATE_AARCH64_H
+
 #include "insn-aarch64.h"
 #include <stdint.h>
 
@@ -144,4 +159,5 @@ ACCESS_ATOMIC(swp);
  * faults, a signal handler continues it at access_failed, which returns
  * ACCESS_FAULT to its caller. */
 extern char access_begin[], access_end[], access_failed[];
-#endif
+
+#endif // OSXCROSS_MACHO_RUN_NATIVE_RUNNER_EMULATE_AARCH64_H
