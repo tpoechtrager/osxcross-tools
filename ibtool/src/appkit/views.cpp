@@ -14,6 +14,7 @@
 // NSView and what all views share, and the views of custom classes.
 
 #include "appkit/views.h"
+#include "appkit/tables.h"
 
 #include <algorithm>
 #include <cmath>
@@ -207,7 +208,7 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
     mask = WidthSizable | HeightSizable;
   }
   // A table in a scroll view follows its content view, whatever it says.
-  if (node.getName() == "tableView") {
+  if (isTable(node)) {
     if (!given || (mask && mask != (WidthSizable | HeightSizable)))
       reader.refuse("autoresizingMask");
     mask = WidthSizable | HeightSizable;

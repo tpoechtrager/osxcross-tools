@@ -78,6 +78,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/prototypes-xib", false, false},
     {"windows/prototypestyles.xib",
      "windows/prototypestyles-xib", false, false},
+    {"windows/outlines.xib",
+     "windows/outlines-xib", false, false},
     {"windows/tabs.xib",
      "windows/tabs-xib", false, false},
     {"windows/texts.xib",

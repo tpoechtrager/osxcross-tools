@@ -348,8 +348,6 @@ TEST("tables that were not measured are refused") {
        {{"selectionHighlightStyle=\"regular\"",
          "selectionHighlightStyle=\"sourceList\""}},
        "\"selectionHighlightStyle\""},
-      // Rows of a size have the height 24 in other styles than plain.
-      {styles, {{"rowHeight=\"24\"", "rowHeight=\"17\""}}, "\"rowHeight\""},
       {tables,
        {{"rowSizeStyle=\"medium\"", "rowSizeStyle=\"automatic\""}},
        "\"rowSizeStyle\""},
@@ -471,6 +469,55 @@ TEST("prototype views that were not measured are refused") {
 }
 
 // Below macOS 11.0, Apple's ibtool writes a second NIB for other styles.
+TEST("outline views that were not measured are refused") {
+  const char *const outlines = "windows/outlines.xib";
+  check({
+      // Apple's ibtool writes the key of the outline column in some runs only.
+      {outlines,
+       {{"outlineTableColumn=\"col-2-1\" ", ""}},
+       "without an outline column"},
+      {outlines,
+       {{"outlineTableColumn=\"col-2-1\"", "outlineTableColumn=\"hdr-1\""}},
+       "\"outlineTableColumn\""},
+      // Above the minimum width of the outline column.
+      {outlines,
+       {{"indentationPerLevel=\"16\"", "indentationPerLevel=\"41\""}},
+       "\"indentationPerLevel\""},
+      // A source list with rows of the default size drops their spacing.
+      {outlines,
+       {{"rowSizeStyle=\"large\"", "rowSizeStyle=\"systemDefault\""}},
+       "\"rowSizeStyle\""},
+      {outlines,
+       {{"rowSizeStyle=\"automatic\"", "rowSizeStyle=\"x\""}},
+       "\"rowSizeStyle\""},
+  });
+}
+
+// Apple's ibtool can make such a table higher than its scroll view.
+TEST("too many prototype views in a column are refused") {
+  std::string text = readData("windows/outlines.xib");
+  const size_t start = text.find("<tableCellView identifier=\"I1\"");
+  const std::string end = "</tableCellView>";
+  const size_t stop = text.find(end, start) + end.size();
+  REQUIRE(start != std::string::npos);
+  std::string cells;
+  for (int i = 0; i < 8; ++i) {
+    std::string cell = text.substr(start, stop - start);
+    for (size_t at = 0; (at = cell.find("id", at)) != std::string::npos;
+         at += 2)
+      if (cell.compare(at, 4, "id=\"") == 0 ||
+          cell.compare(at, 11, "identifier=") == 0)
+        cell.insert(cell.find('"', at) + 1, std::to_string(i));
+    cells += cell;
+  }
+  text.insert(stop, cells);
+  const harness::Result result = harness::compile(
+      "outlines.xib", text,
+      {"--target-device", "mac", "--minimum-deployment-target", "14.0"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "with this many prototype views");
+}
+
 TEST("table styles are refused below macOS 11.0") {
   const harness::Result result = harness::compile(
       "tablestyles.xib", readData("windows/tablestyles.xib"),

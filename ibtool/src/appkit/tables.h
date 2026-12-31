@@ -62,6 +62,9 @@ struct RowNote : nib::Note {
   double line;
 };
 
+// Whether the element is a table view or an outline view.
+bool isTable(const document::Node &node);
+
 // The table in the <subviews> of a clip view, null without one.
 const document::Node *findTable(const document::Node &clipView);
 

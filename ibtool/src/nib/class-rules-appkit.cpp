@@ -24,7 +24,7 @@ const char *const AppKitClassRules[] = {
     "explicitStoryboardIdentifier:r showSeguePresentationStyle:i "
     "uniqueIdentifierForStoryboardCompilation:r",
     "NSActionCell\t-\t-\tNSClassName:r NSOriginalClassName:r NSCellFlags:i "
-    "NSCellFlags2:i NSSupport:r NSControlView:r~",
+    "NSCellFlags2:i NSContents:r NSSupport:r NSControlView:r~",
     "NSAppearance\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSAppearanceName:r NSAppearanceTintColor:r",
     "NSArrayController\t-\t-\tNSClassName:r NSOriginalClassName:r "
@@ -60,8 +60,8 @@ const char *const AppKitClassRules[] = {
     "NSControlLineBreakMode:i NSControlWritingDirection:i "
     "NSControlSendActionMask:i IBNSShadowedSymbolConfiguration:r",
     "NSButtonCell\t-\t-\tNSClassName:r NSOriginalClassName:r NSCellFlags:i "
-    "NSCellFlags2:i NSAccessibilityOverriddenAttributes:r NSControlSize2:i "
-    "NSControlSizeExtraLarge:b NSContents:r NSSupport:r NSCellIdentifier:r "
+    "NSCellFlags2:i NSControlSize2:i NSControlSizeExtraLarge:b NSContents:r "
+    "NSAccessibilityOverriddenAttributes:r NSSupport:r NSCellIdentifier:r "
     "NSControlView:r~ NSAction:r NSTag:i NSTarget:r NSButtonFlags:i "
     "NSButtonFlags2:i NSBezelStyle:i NSNormalImage:r NSAlternateImage:r "
     "NSAlternateContents:r NSKeyEquivalent:r NSPeriodicDelay:i "
@@ -126,7 +126,7 @@ const char *const AppKitClassRules[] = {
     "NSCharacterPickerEnabled:b NSAutomaticTextCompletionDisabled:b "
     "NSControlBorderShape:i NSVisibleItemCount:i NSHasVerticalScroller:b "
     "NSUsesDataSource:b NSCompletes:b NSPopUpListData:r NSDataSource:r "
-    "NSComboBoxItemHeight:d NSComboBoxIntercellSpacingWidth:d "
+    "NSDelegate:r NSComboBoxItemHeight:d NSComboBoxIntercellSpacingWidth:d "
     "NSComboBoxIntercellSpacingHeight:d NSButtonBordered:b "
     "NSAutomaticTextCompletionStored:b",
     "NSComparisonPredicate\t-\t-\tNSClassName:r NSOriginalClassName:r "
@@ -267,8 +267,9 @@ const char *const AppKitClassRules[] = {
     "NSControlTextAlignment:i NSControlLineBreakMode:i "
     "NSControlWritingDirection:i NSControlSendActionMask:i NSNumRows:i "
     "NSNumCols:i NSCells:r NSCellSize:r NSIntercellSpacing:r NSMatrixFlags:i "
-    "NSCellClass:r NSProtoCell:r NSSelectedRow:i NSSelectedCol:i "
-    "NSBackgroundColor:r NSCellBackgroundColor:r NSAutorecalculatesCellSize:b",
+    "NSCellClass:r NSProtoCell:r NSSelectedCell:r NSSelectedRow:i "
+    "NSSelectedCol:i NSBackgroundColor:r NSCellBackgroundColor:r "
+    "NSAutorecalculatesCellSize:b",
     "NSMenu\t-\t-\tNSClassName:r NSOriginalClassName:r NSTitle:r "
     "NSMenuItems:r NSName:r NSNoAutoenable:b",
     "NSMenuItem\t-\t-\tNSClassName:r NSOriginalClassName:r NSMenu:r~ "
@@ -315,8 +316,8 @@ const char *const AppKitClassRules[] = {
     "NSOutlineView\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSSubviews:r "
     "NSFrameSize:r NSSuperview:r~ NSViewWantsBestResolutionOpenGLSurface:b "
-    "IBNSSafeAreaLayoutGuide:r IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i "
-    "NSEnabled:b NSAllowsLogicalLayoutDirection:b "
+    "NSHuggingPriority:r IBNSSafeAreaLayoutGuide:r IBNSLayoutMarginsGuide:r "
+    "IBNSClipsToBounds:i NSEnabled:b NSAllowsLogicalLayoutDirection:b "
     "NSControlAllowsExpansionToolTips:b NSControlSize:i "
     "NSControlContinuous:b NSControlRefusesFirstResponder:b "
     "NSControlUsesSingleLineMode:b NSControlTextAlignment:i "
@@ -334,6 +335,7 @@ const char *const AppKitClassRules[] = {
     "NSOutlineViewAutoresizesOutlineColumnKey:b "
     "NSOutlineViewIndentationPerLevelKey:f "
     "NSOutlineViewIndentationMarkerFollowsCellKey:b "
+    "NSOutlineViewOutlineTableColumnKey:r "
     "NSOutineViewStronglyReferencesItems:b",
     "NSOutlineView@10\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSFrameSize:r "
@@ -760,11 +762,12 @@ const char *const AppKitClassRules[] = {
     "NS.resolvesNaturalAlignmentWithBaseWritingDirection:b "
     "NSTokenFieldVersion:i",
     "NSTokenFieldCell\t-\t-\tNSClassName:r NSOriginalClassName:r "
-    "NSCellFlags:i NSCellFlags2:i NSSupport:r NSPlaceholderString:r "
-    "NSCellIdentifier:r NSControlView:r~ NSDrawsBackground:b "
-    "NSTextBezelStyle:i NSBackgroundColor:r NSTextColor:r "
-    "NSAutomaticTextCompletionDisabled:b NSCharacterPickerEnabled:b "
-    "NSCompletionDelay:d NSTokenStyle:i NS.representedObjects:r",
+    "NSCellFlags:i NSCellFlags2:i NSContents:r NSSupport:r "
+    "NSPlaceholderString:r NSCellIdentifier:r NSControlView:r~ "
+    "NSDrawsBackground:b NSTextBezelStyle:i NSBackgroundColor:r "
+    "NSTextColor:r NSAutomaticTextCompletionDisabled:b "
+    "NSCharacterPickerEnabled:b NSCompletionDelay:d NSTokenStyle:i "
+    "NS.representedObjects:r",
     "NSToolbar\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSToolbarIdentifier:r NSToolbarDelegate:r NSToolbarPrefersToBeShown:b "
     "NSToolbarAllowsUserCustomization:b NSToolbarAutosavesConfiguration:b "

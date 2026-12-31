@@ -16,6 +16,7 @@
 #include "appkit/tables.h"
 #include "appkit/prototypes.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <string>
@@ -151,6 +152,54 @@ void fillPlainView(resources::Object &view, resources::Object *superview,
   view.setInteger("IBNSClipsToBounds", 0);
 }
 
+// The keys that an outline view has beside those of a table view.
+void fillOutline(document::Reader &reader, resources::Object &object,
+                 int64_t style, nib::Builder &builder) {
+  const document::Node &node = reader.getNode();
+  object.setBoolean("NSOutineViewStronglyReferencesItems", true);
+  if (!reader.flag("autoresizesOutlineColumn", false))
+    object.setBoolean("NSOutlineViewAutoresizesOutlineColumnKey", false);
+  if (!reader.flag("indentationMarkerFollowsCell", true))
+    object.setBoolean("NSOutlineViewIndentationMarkerFollowsCellKey", false);
+
+  // The key is left out for the first column. Without the attribute, Apple's
+  // ibtool writes it in some runs and not in others.
+  size_t index = 0;
+  if (!reader.has("outlineTableColumn")) {
+    reader.refuseElement("without an outline column is not supported");
+  } else {
+    const document::Node *column = reader.reference("outlineTableColumn");
+    const document::Node *list = column ? column->getParent() : nullptr;
+    if (list && list->getName() == "tableColumns" &&
+        list->getParent() == &node) {
+      const auto &columns = list->getChildren();
+      index =
+          std::find(columns.begin(), columns.end(), column) - columns.begin();
+      if (index)
+        if (resources::Object *outline = builder.getObject(*column))
+          object.setObject("NSOutlineViewOutlineTableColumnKey", outline);
+    } else {
+      reader.refuse("outlineTableColumn");
+    }
+  }
+  // The default of AppKit is left out: 16 for the plain style, 13 for the
+  // others. Apple's ibtool raises the width of the outline column to the
+  // indentation, and below macOS 15.0 its minimum width too, which is refused.
+  const double indentation = readWhole(reader, "indentationPerLevel", 0) + 0.0;
+  double width = 0, least = 0;
+  const document::Node *list = document::findChild(node, "tableColumns", "");
+  if (list && index < list->getChildren().size())
+    if (const auto *note = static_cast<const ColumnNote *>(
+            builder.findNote(*list->getChildren()[index]))) {
+      width = note->width;
+      least = note->least;
+    }
+  if (indentation > width || indentation > least)
+    reader.refuse("indentationPerLevel");
+  if (indentation != (style == PlainStyle ? 16 : 13))
+    object.setNumber("NSOutlineViewIndentationPerLevelKey", indentation);
+}
+
 // The view in the corner above the vertical scroller.
 resources::Object *makeCornerView(nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
@@ -194,11 +243,15 @@ void checkPrototypeRows(document::Reader &reader,
 
 } // unnamed namespace
 
+bool isTable(const document::Node &node) {
+  return node.getName() == "tableView" || node.getName() == "outlineView";
+}
+
 const document::Node *findTable(const document::Node &clipView) {
   const document::Node *list =
       document::findChild(clipView, "subviews", "");
   if (list && list->getChildren().size() == 1 &&
-      list->getChildren()[0]->getName() == "tableView")
+      isTable(*list->getChildren()[0]))
     return list->getChildren()[0];
   return nullptr;
 }
@@ -415,15 +468,14 @@ void fillTableView(document::Reader &reader, resources::Object &object,
       rowHeight = getCommonHeight(prototypes);
   } else if (size) {
     object.setInteger("NSTableViewRowSizeStyle", size);
-    // Apple's ibtool gives such rows the height of the size, which is known
-    // to be the written one for the plain style, 24 for the others, and 17
-    // with prototype views.
-    if (!prototypes.empty()) {
-      if (style != PlainStyle)
+    // Apple's ibtool gives such rows the height that the style has for the
+    // size, whatever the document says.
+    rowHeight = style == PlainStyle ? 17 : 24;
+    if (highlight == SourceListHighlight || style == SourceListStyle) {
+      rowHeight = size == 1 ? 24 : size == 3 ? 40 : 32;
+      // Apple's ibtool also drops the spacing of rows of the default size.
+      if (size == -1 && spacingHeight != 0)
         reader.refuse("rowSizeStyle");
-      rowHeight = 17;
-    } else if (style != PlainStyle && reader.number("rowHeight", 17) != 24) {
-      reader.refuse("rowHeight");
     }
   }
   checkPrototypeRows(reader, prototypes, rowHeight, spacingHeight,
@@ -445,6 +497,8 @@ void fillTableView(document::Reader &reader, resources::Object &object,
     object.setBoolean("NSTableViewShouldFloatGroupRows", false);
   if (reader.flag("usesAutomaticRowHeights", false))
     object.setBoolean("NSTableViewUseARH", true);
+  if (node.getName() == "outlineView")
+    fillOutline(reader, object, style, builder);
   // Without prototype views, it changes nothing.
   if (!reader.flag("viewBased", false) && !prototypes.empty())
     reader.refuseElement("with prototype views needs to be view based");

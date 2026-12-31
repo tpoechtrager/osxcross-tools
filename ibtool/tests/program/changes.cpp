@@ -206,7 +206,8 @@ xml::Element *findFirst(xml::Element &root, const std::string &name);
 std::set<const xml::Element *> findTableScrollers(xml::Element &root) {
   std::set<const xml::Element *> scrollers;
   visit(root, [&](xml::Element &element, const std::string &) {
-    if (element.name != "scrollView" || !findFirst(element, "tableView"))
+    if (element.name != "scrollView" || (!findFirst(element, "tableView") &&
+                                         !findFirst(element, "outlineView")))
       return;
     for (const xml::Element &child : element.children)
       if (child.name == "scroller")
@@ -215,24 +216,40 @@ std::set<const xml::Element *> findTableScrollers(xml::Element &root) {
   return scrollers;
 }
 
-// Attributes without effect in a document with prototypes: those of its views
-// that only layout by constraints reads, and the row height of a table that
-// takes it from its prototypes. Apple's output is the same without them
-// (measured).
+// Attributes whose other values have no effect in a document with tables, so
+// that only "x" is tried, which is refused: those of the views in prototypes
+// that only layout by constraints reads, and the row height of a table with a
+// row size. Apple's output is the same without them (measured).
 std::set<std::pair<const xml::Element *, std::string>>
 findIgnored(xml::Element &root) {
   std::set<std::pair<const xml::Element *, std::string>> ignored;
   visit(root, [&](xml::Element &element, const std::string &) {
-    if (has(element, "rowSizeStyle", "automatic"))
-      ignored.emplace(&element, "rowHeight");
+    for (const auto &attribute : element.attributes)
+      if (attribute.first == "rowSizeStyle")
+        ignored.emplace(&element, "rowHeight");
     if (element.name != "prototypeCellViews")
       return;
     visit(element, [&](xml::Element &below, const std::string &) {
-      ignored.emplace(&below, "fixedFrame");
       ignored.emplace(&below, "translatesAutoresizingMaskIntoConstraints");
     });
   });
   return ignored;
+}
+
+// The parts of frames that are replaced in a document with tables: a scroll
+// view gives the header its place and width, and a table its prototype views.
+std::set<std::pair<const xml::Element *, std::string>>
+findReplaced(xml::Element &root) {
+  std::set<std::pair<const xml::Element *, std::string>> replaced;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name != "tableCellView" && element.name != "tableHeaderView")
+      return;
+    for (const xml::Element &child : element.children)
+      if (child.name == "rect")
+        for (const char *attribute : {"x", "y", "width"})
+          replaced.emplace(&child, attribute);
+  });
+  return replaced;
 }
 
 // The elements that one of their parents makes special: that of a stack view,
@@ -273,20 +290,22 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
     // A constraint that only the editor has has its own test.
     if (element.name == "constraint" && has(element, "placeholder", "YES"))
       fixed.insert(&element);
-    // A table scroll view gives its table, header and shown scrollers their
-    // frames, and a table the places of its prototype views.
-    if (element.name == "tableCellView")
+    // A table scroll view gives its table and the scrollers that it shows
+    // their frames.
+    if (element.name == "tableView" || element.name == "outlineView")
       for (const xml::Element &child : element.children)
         if (child.name == "rect")
           fixed.insert(&child);
-    if (element.name == "tableView" || element.name == "tableHeaderView")
-      for (const xml::Element &child : element.children)
-        if (child.name == "rect")
-          fixed.insert(&child);
-    if (element.name == "scrollView" && findFirst(element, "tableView") &&
+    if (element.name == "scrollView" &&
+        (findFirst(element, "tableView") ||
+         findFirst(element, "outlineView")) &&
         !has(element, "autohidesScrollers", "YES"))
       for (const xml::Element &child : element.children)
-        if (child.name == "scroller")
+        if (child.name == "scroller" &&
+            !has(element,
+                 hasKey(child, "horizontalScroller") ? "hasHorizontalScroller"
+                                                     : "hasVerticalScroller",
+                 "NO"))
           for (const xml::Element &part : child.children)
             if (part.name == "rect")
               fixed.insert(&part);
@@ -439,6 +458,7 @@ void checkChangedValues(size_t part) {
     const std::set<const xml::Element *> fixed = findFixed(root);
     const std::set<const xml::Element *> scrollers = findTableScrollers(root);
     const auto ignored = findIgnored(root);
+    const auto replaced = findReplaced(root);
     visit(root, [&](xml::Element &element, const std::string &parent) {
       // The place on the canvas, which changes nothing.
       if (element.name == "point" || fixed.count(&element))
@@ -449,7 +469,7 @@ void checkChangedValues(size_t part) {
         // See "a table scroll view hides and shows its scrollers".
         if (attribute == "hidden" && scrollers.count(&element))
           continue;
-        if (ignored.count({&element, attribute}) ||
+        if (replaced.count({&element, attribute}) ||
             isIdentity(element.name, attribute) ||
             document::isDesignAttribute(element.name, parent, isIos(root),
                                          attribute))
@@ -468,6 +488,12 @@ void checkChangedValues(size_t part) {
               : value == "YES"          ? "NO"
                                         : "YES";
           checkChanged(root, original);
+          element.attributes[i].second = value;
+          continue;
+        }
+        if (ignored.count({&element, attribute})) {
+          element.attributes[i].second = "x";
+          checkRefused(root);
           element.attributes[i].second = value;
           continue;
         }
