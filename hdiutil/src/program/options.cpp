@@ -93,6 +93,17 @@ protected:
     return false;
   }
 
+  // Sets the one name of the image.
+  void setImage(std::string &image, const std::string &path) {
+    if (!image.empty()) {
+      message = "only one image can be given: \"" + image +
+                "\" and \"" + path + "\"";
+      result = OPTIONS_USAGE;
+    }
+
+    image = path;
+  }
+
   // 'raw' for UDRW, the sectors without a container; otherwise the block
   // type of a disk image.
   void parseFormat(const std::string &value, uint32_t &compression,
@@ -158,7 +169,7 @@ public:
       if (arg.size() > 1 && arg[0] == '-')
         parseOption(arg);
       else
-        setImage(arg);
+        setImage(options.image, arg);
     }
 
     if (result != OPTIONS_OK)
@@ -191,16 +202,6 @@ public:
   }
 
 private:
-  void setImage(const std::string &path) {
-    if (!options.image.empty()) {
-      message = "only one image can be given: \"" + options.image +
-                "\" and \"" + path + "\"";
-      result = OPTIONS_USAGE;
-    }
-
-    options.image = path;
-  }
-
   void parseOption(const std::string &option) {
     static const char *const Ignored[] = {"-anyowners", "-noanyowners",
                                           "-atomic",    "-noatomic",
@@ -230,7 +231,7 @@ private:
         options.sources.push_back(value);
     } else if (option == "-o") {
       if (getValue(option, value))
-        setImage(value);
+        setImage(options.image, value);
     } else if (option == "-volname") {
       if (getValue(option, value)) {
         options.hasVolumeName = true;
@@ -422,7 +423,7 @@ private:
       options.puppetStrings = true;
     else if (option == "-o") {
       if (getValue(option, value))
-        options.image = value;
+        setImage(options.image, value);
     } else if (option == "-format") {
       if (getValue(option, value)) {
         format = true;
