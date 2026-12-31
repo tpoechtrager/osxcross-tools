@@ -60,7 +60,7 @@ void write(const xml::Element &element, std::string &out) {
   for (const auto &attribute : element.attributes)
     out += " " + attribute.first + "=\"" + escape(attribute.second) + "\"";
   out += ">";
-  if (element.name == "string")
+  if (element.name == "string" || element.name == "mutableString")
     out += escape(element.text);
   for (const xml::Element &child : element.children)
     write(child, out);
