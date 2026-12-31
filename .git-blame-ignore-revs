@@ -1,0 +1,17 @@
+# Commits that only format or rename, for git blame. GitHub reads this file,
+# git needs: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# [macho-run] Refactor: Format the loader and the helper with clang-format
+5ebdb88b67569d8385939558c12191ed5ba73313
+
+# [macho-run] Refactor: Rename what clang-tidy cannot rename in the loader
+1a638e82e0dcce01a7765989a8b95dcad672664e
+
+# [macho-run] Refactor: Apply the naming rules to the loader
+795b201f16c9760aeadcba00dc7bb86cc1292c21
+
+# [macho-run] Refactor: Wrap the long lines of the helper's assembler files
+74cad2cde8d072249ebe939c21f0d7e61460e83b
+
+# [macho-run] Refactor: Rename the constants that are still in capitals
+e15b7262d4255bd1666c3ee6fb6ae674dc667671
