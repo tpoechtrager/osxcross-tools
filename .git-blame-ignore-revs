@@ -72,3 +72,6 @@ d7094a69509c9f822ce28a8f937ebcbefa1a0a53
 
 # [macho-run] Refactor: Move the functions of AddressSpace to address-space.cpp and file-mappings.cpp
 1874741e694a0479e16c08e740f0a0a0196cbe7e
+
+# [macho-run] Refactor: Split the process calls into syscalls/process/
+e5593bcf80ec3e077b275b53492319554e572542
