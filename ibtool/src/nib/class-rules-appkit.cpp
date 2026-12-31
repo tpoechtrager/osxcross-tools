@@ -357,7 +357,8 @@ const char *const AppKitClassRules[] = {
     "NSPageController\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "showSeguePresentationStyle:i NSTransitionStyle:i",
     "NSParagraphStyle\t-\t-\tNSClassName:r NSOriginalClassName:r "
-    "NSAlignment:i NSTabStops:r NSAllowsTighteningForTruncation:i",
+    "NSAlignment:i NSTighteningFactorForTruncation:d NSTabStops:r "
+    "NSAllowsTighteningForTruncation:i",
     "NSPathCell\t-\t-\tNSClassName:r NSOriginalClassName:r NSCellFlags:i "
     "NSCellFlags2:i NSContents:r NSSupport:r NSControlView:r~ "
     "NSPathComponentCells:r NSPathStyle:i NSDelegate:r NSAllowedTypes:r",
@@ -735,7 +736,7 @@ const char *const AppKitClassRules[] = {
     "NSSuperview:r~ NSNextKeyView:r~ NSViewIsLayerTreeHost:b "
     "NSViewWantsBestResolutionOpenGLSurface:b IBNSSafeAreaLayoutGuide:r "
     "IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i NSTextContainer:r "
-    "NSSharedData:r NSTVFlags:i NSMaxSize:r NSDelegate:r "
+    "NSSharedData:r NSTVFlags:i NSMaxSize:r NSMinize:r NSDelegate:r "
     "NSTextViewTextColor:r",
     "NSTextViewSharedData\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSAutomaticTextCompletionDisabled:b NSFlags:i NSMoreFlags:i "

@@ -499,38 +499,31 @@ TEST("the content of a window has the size of its view") {
   CHECK_EQ(count, 4);
 }
 
-TEST("a scroll view and what it shows fit each other") {
+// Apple's ibtool places the content view and the text view itself, so their
+// frames change nothing while the maximum size is above them.
+TEST("the frames inside of a scroll view change only the maximum size") {
   xml::Element root = load("windows/scroll.xib");
   const std::vector<std::string> original = compileAll(root);
   REQUIRE(isAccepted(original));
   int frames = 0, maximums = 0;
-  // The frames of the scroll views themselves.
-  std::set<const xml::Element *> scrollViews;
   visit(root, [&](xml::Element &element, const std::string &) {
-    if (element.name == "scrollView")
-      for (const xml::Element &child : element.children)
-        if (child.name == "rect")
-          scrollViews.insert(&child);
-  });
-  for (const xml::Element *element : findFixed(root)) {
-    xml::Element &target = const_cast<xml::Element &>(*element);
-    if (hasKey(target, "contentRect") || hasKey(target, "screenRect"))
-      continue;
-    for (auto &attribute : target.attributes) {
-      // The scroll view's own origin moves it, its content and what that
-      // shows are at a fixed one.
-      const bool origin = (attribute.first == "x" || attribute.first == "y") &&
-                          !scrollViews.count(&target);
-      if (attribute.first != "width" && attribute.first != "height" && !origin)
+    if (element.name != "clipView" && element.name != "textView")
+      return;
+    for (xml::Element &target : element.children) {
+      if (target.name != "rect")
         continue;
-      ut::Context context(target.name + " " + attribute.first);
-      const std::string value = attribute.second;
-      attribute.second = "7";
-      checkRefused(root);
-      attribute.second = value;
-      ++frames;
+      for (auto &attribute : target.attributes) {
+        if (attribute.first == "key")
+          continue;
+        ut::Context context(element.name + " " + attribute.first);
+        const std::string value = attribute.second;
+        attribute.second = "400";
+        CHECK(compileAll(root) == original);
+        attribute.second = value;
+        ++frames;
+      }
     }
-  }
+  });
   visit(root, [&](xml::Element &element, const std::string &) {
     if (element.name != "size" || !hasKey(element, "maxSize"))
       return;
@@ -547,6 +540,21 @@ TEST("a scroll view and what it shows fit each other") {
   });
   CHECK(frames > 0);
   CHECK_EQ(maximums, 4);
+}
+
+// A width of 0 is kept for a scroller only.
+TEST("a scroll view without a size is refused") {
+  xml::Element root = load("windows/scroll.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  for (xml::Element &child : findFirst(root, "scrollView")->children) {
+    if (child.name != "rect")
+      continue;
+    for (auto &attribute : child.attributes)
+      if (attribute.first == "width") {
+        attribute.second = "0";
+        checkRefused(root);
+      }
+  }
 }
 
 // Apple's tool gives the same output for both (measured 2026-12-31).

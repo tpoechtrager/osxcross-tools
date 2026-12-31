@@ -15,6 +15,7 @@
 
 #include "appkit/elements.h"
 
+#include <algorithm>
 #include <string>
 
 #include "appkit/colors.h"
@@ -152,27 +153,64 @@ resources::Object *makeSharedData(document::Reader &reader,
   return data;
 }
 
+// Whether the mask of the view has this bit.
+bool hasMask(document::Reader &reader, const char *attribute,
+             nib::Builder &builder) {
+  const document::Node *node =
+      reader.child("autoresizingMask", "autoresizingMask");
+  return node && document::Reader(*node, builder.getPass().problems)
+                     .yes(attribute);
+}
+
+// The minimum size is not in the output. Apple's ibtool raises the maximum to
+// the sizes that the views have before it places them, those of the document,
+// and to that of the scroll view. A text view that follows the width of its
+// clip view grows with it on the way. The maximum is left out if the text view
+// has that size in the end.
+void setMaximumSize(document::Reader &reader, resources::Object &object,
+                    bool horizontally, nib::Builder &builder) {
+  const document::Node &node = reader.getNode();
+  const document::Node &clipView = *node.getParent()->getParent();
+  const nib::Frames &frames = builder.getPass().frames;
+  const nib::Rect *frame = builder.findFrame(node);
+  const nib::Rect *text = frames.find(node);
+  const nib::Rect *clip = frames.find(clipView);
+  const nib::Rect *scroll = builder.findFrame(*clipView.getParent());
+  double width = 0, height = 0;
+  readSize(reader, "minSize", width, height, builder);
+  if (!readSize(reader, "maxSize", width, height, builder) || !text ||
+      !clip || !scroll || width < 0 || height < 0) {
+    reader.refuseElement("needs a maximum size");
+    return;
+  }
+  double least = std::max({text->width, clip->width, scroll->width});
+  const double tallest = std::max(clip->height, scroll->height);
+  if (!horizontally && hasMask(reader, "widthSizable", builder))
+    least = std::max(least, text->width + scroll->width - clip->width);
+  // Without Auto Layout, only a maximum that nothing raises is measured.
+  if (!builder.getPass().head.autolayout && (width < least || height < tallest))
+    reader.refuseElement("with a maximum size below that of its views needs "
+                         "Auto Layout");
+  width = std::max(width, least);
+  height = std::max(height, tallest);
+  if (width != frame->width || height != frame->height)
+    object.setObject("NSMaxSize", makeString(builder.getGraph(),
+                                             formatSize(width, height)));
+}
+
 } // unnamed namespace
 
 void fillTextView(document::Reader &reader, resources::Object &object,
                   nib::Builder &builder) {
   const ViewClass view = {0, 250, 250, false};
   fillViewKeys(reader, object, view, builder);
-  resources::Graph &graph = builder.getGraph();
 
-  // Apple's ibtool gives a text view the size of its clip view.
-  const nib::Frames &frames = builder.getPass().frames;
-  const nib::Rect *frame = frames.find(reader.getNode());
-  const document::Node *subviews = reader.getNode().getParent();
-  const document::Node *clipView =
-      subviews ? subviews->getParent() : nullptr;
-  const nib::Rect *clip =
-      clipView && clipView->getName() == "clipView"
-          ? frames.find(*clipView)
-          : nullptr;
-  if (!frame || !clip || frame->x != 0 || frame->y != 0 ||
-      frame->width != clip->width || frame->height != clip->height) {
-    reader.refuseElement("that does not fill a clip view is not supported");
+  // The clip view has given its text view its size.
+  const nib::Rect *frame = builder.findFrame(reader.getNode());
+  const document::Node *list = reader.getNode().getParent();
+  if (!frame || !list || !list->getParent() ||
+      list->getParent()->getName() != "clipView") {
+    reader.refuseElement("outside of a scroll view is not supported");
     return;
   }
 
@@ -188,15 +226,7 @@ void fillTextView(document::Reader &reader, resources::Object &object,
     reader.refuseElement("that is not vertically resizable is not supported");
   object.setInteger("NSTVFlags", TextViewFlags);
 
-  // The minimum size is not in the output.
-  double width = 0, height = 0;
-  readSize(reader, "minSize", width, height, builder);
-  if (!readSize(reader, "maxSize", width, height, builder) ||
-      width < frame->width || height < frame->height)
-    reader.refuseElement("needs a maximum size that is not below its frame");
-  else
-    object.setObject("NSMaxSize",
-                     makeString(graph, formatSize(width, height)));
+  setMaximumSize(reader, object, /*horizontally=*/false, builder);
   object.setObject("NSDelegate", nullptr);
   object.setObject("NSTextViewTextColor",
                    readNeededColor(reader, "textColor", builder));

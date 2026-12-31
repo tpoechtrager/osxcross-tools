@@ -28,9 +28,10 @@ void Frames::read(const document::Node &view, document::Problems &problems) {
   rect.y = frame.number("y", 0);
   rect.width = frame.number("width", 0);
   rect.height = frame.number("height", 0);
-  // A stack view without views can have no width or height.
-  const bool empty = view.getName() == "stackView" && rect.width >= 0 &&
-                     rect.height >= 0;
+  // A stack view without views and a scroller can have no width or height.
+  const bool empty = (view.getName() == "stackView" ||
+                      view.getName() == "scroller") &&
+                     rect.width >= 0 && rect.height >= 0;
   if (!(rect.width > 0 && rect.height > 0) && !empty)
     frame.refuseElement("without a size is not supported");
   set(view, rect);
