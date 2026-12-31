@@ -101,7 +101,7 @@ const nib::Element Elements[] = {
      Control | Constrained, nullptr, nullptr},
     {"textFieldCell", "NSTextFieldCell", nib::makeSwappable, fillTextFieldCell,
      nib::SendsActions, "textField/cell", nullptr},
-    {"textView", "NSTextView", nib::makePlain, fillTextView, nib::IsView,
+    {"textView", "NSTextView", nib::makeSwappable, fillTextView, nib::IsView,
      "clipView/subviews", nullptr},
     {"userDefaultsController", "NSUserDefaultsController",
      createUserDefaultsController, nullptr, nib::AsObject, nullptr, nullptr},

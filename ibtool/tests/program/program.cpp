@@ -343,3 +343,42 @@ TEST("a storyboard with a file for each system is compiled again and linked") {
   REQUIRE(runTool({"--link", dir + "/app", compiled}).status == 0);
   CHECK(readTree(dir + "/app/named.storyboardc") == second);
 }
+
+// The borders between the versions of Xcode are only known so far.
+TEST("a text view depends on the version of Xcode") {
+  const struct {
+    const char *version;
+    const char *resizable; // NSTVFlags, null if refused
+    bool textColor;        // whether a text view without one gets one
+  } rows[] = {{"11134", "132", true}, {"11135", nullptr, true},
+              {"11191", "134", true}, {"13000", "134", true},
+              {"13122", "132", true}, {"14200", "132", true},
+              {"14201", nullptr, true}, {"14269", "132", false}};
+  for (const auto &row : rows) {
+    ut::Context context(std::string("toolsVersion ") + row.version);
+    std::string text = harness::change(
+        harness::readData("windows/texts.xib"), "toolsVersion=\"11762\"",
+        std::string("toolsVersion=\"") + row.version + "\"");
+    // The second text view has no colors. Without the attribute, its
+    // resizing depends on the version.
+    text = harness::change(text, "verticallyResizable=\"YES\" id=\"txv-2\"",
+                           "id=\"txv-2\"");
+    // The first one resizes horizontally, which needs the other too.
+    text = harness::change(text, "horizontallyResizable=\"YES\" ", "");
+    const harness::Result result = harness::compile(
+        "texts.xib", text,
+        {"--target-device", "mac", "--minimum-deployment-target", "14.0"});
+    CHECK_EQ(result.status, row.resizable ? 0 : 1);
+    if (!row.resizable || result.status != 0)
+      continue;
+    const resources::NibArchive nib = harness::readNib("menu.nib");
+    std::vector<size_t> views;
+    for (size_t i = 0; i < nib.objects.size(); ++i)
+      if (harness::get(nib, i, "NSTVFlags") != "-")
+        views.push_back(i);
+    REQUIRE(views.size() == 4);
+    CHECK_EQ(harness::get(nib, views[1], "NSTVFlags"), row.resizable);
+    CHECK_EQ(harness::get(nib, views[1], "NSTextViewTextColor") != "-",
+             row.textColor);
+  }
+}

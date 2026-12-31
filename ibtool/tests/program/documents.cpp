@@ -66,6 +66,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/scroll-xib", false, false},
     {"windows/scrolls.xib",
      "windows/scrolls-xib", false, false},
+    {"windows/texts.xib",
+     "windows/texts-xib", false, false},
     {"launch/safearea.storyboard",
      "launch/safearea-storyboard", true, true},
     {"launch/guides.storyboard",

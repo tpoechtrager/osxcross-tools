@@ -27,31 +27,95 @@ namespace appkit {
 namespace {
 
 // NSFlags of NSTextViewSharedData.
-const uint32_t SharedAlways = 0x905;
+const uint32_t SharedAlways = 0x800;
+const uint32_t Selectable = 0x1;
 const uint32_t Editable = 0x2;
+const uint32_t RichText = 0x4;
 const uint32_t ImportsGraphics = 0x8;
+const uint32_t DrawsBackground = 0x100;
 const uint32_t UsesFindPanel = 0x2000;
-// NSTVFlags of a text view that is vertically resizable.
-const uint32_t TextViewFlags = 0x86;
+
+// The bits of NSFlags that one attribute gives, all off without it.
+const struct {
+  const char *attribute;
+  uint32_t mask;
+} Options[] = {{"usesFontPanel", 0x20},
+               {"usesRuler", 0x40},
+               {"continuousSpellChecking", 0x80},
+               {"smartInsertDelete", 0x200},
+               {"allowsUndo", 0x400},
+               {"allowsDocumentBackgroundColorChange", 0x4000},
+               {"grammarChecking", 0x8000},
+               {"allowsImageEditing", 0x10000},
+               {"quoteSubstitution", 0x20000},
+               {"linkDetection", 0x40000},
+               {"dataDetection", 0xc00000},
+               {"dashSubstitution", 0x1000000},
+               {"textReplacement", 0x2000000},
+               {"spellingCorrection", 0x4000000},
+               {"incrementalSearchingEnabled", 0x40000000},
+               {"usesInspectorBar", 0x80000000}};
+
+// NSTVFlags of a text view.
+const uint32_t TextViewAlways = 0x84;
+const uint32_t HorizontallyResizable = 0x1;
+const uint32_t VerticallyResizable = 0x2;
+
 // NSLMFlags.
 const uint32_t LayoutAlways = 0x66;
 const uint32_t NonContiguousLayout = 0x80;
+
+// Without "verticallyResizable", a text view of a document of these versions
+// of Xcode resizes, one of the earlier and later ones does not. Where the two
+// borders are is only known to these versions.
+const int64_t LastFixedVersion = 11134;
+const int64_t FirstResizingVersion = 11191;
+const int64_t LastResizingVersion = 13000;
+const int64_t FirstLaterFixedVersion = 13122;
+
+// In a document up to the first of these versions of Xcode, a text view without
+// a text color gets textColor, and a plain white background is
+// textBackgroundColor. From the second on, both stay as the document says.
+const int64_t LastSystemColorVersion = 14200;
+const int64_t FirstDocumentColorVersion = 14269;
 
 resources::Object *makeString(resources::Graph &graph,
                               const std::string &text) {
   return graph.text("NSString", text);
 }
 
-// The system color that the <color> of this key names.
-resources::Object *readNeededColor(document::Reader &reader, const char *key,
-                             nib::Builder &builder) {
-  const std::string name = readColorName(reader, key, builder);
-  if (name.empty()) {
-    reader.refuseElement(std::string("without its ") + key +
-                         " is not supported");
-    return nullptr;
-  }
-  return makeSystemColor(reader, name, builder);
+// The blue of a text view that says no color for the pointer of its text.
+resources::Object *makeInsertionColor(document::Reader &reader,
+                                      nib::Builder &builder) {
+  resources::Object *&object = builder.getNamed("color:insertion-point");
+  if (object)
+    return object;
+  resources::Object *blue =
+      makeSystemColor(reader, "systemBlueColor", builder);
+  resources::Graph &graph = builder.getGraph();
+  object = graph.make("NSColor", "NSColor");
+  object->setInteger("NSColorSpace", 6);
+  object->setObject("NSCatalogName", graph.text("NSString", "System"));
+  object->setObject("NSColorName",
+                    graph.text("NSString", "textInsertionPointColor"));
+  object->setObject("NSColor", blue);
+  return object;
+}
+
+bool readVerticallyResizable(document::Reader &reader, nib::Builder &builder) {
+  if (reader.has("verticallyResizable"))
+    return reader.flag("verticallyResizable", false);
+  const document::Head &head = builder.getPass().head;
+  if (head.hasToolsVersion &&
+      (!head.isNewerThan(LastFixedVersion) ||
+       head.toolsVersion >= FirstLaterFixedVersion))
+    return false;
+  if (head.hasToolsVersion && head.toolsVersion >= FirstResizingVersion &&
+      !head.isNewerThan(LastResizingVersion))
+    return true;
+  reader.refuseElement("without verticallyResizable of this version of Xcode "
+                       "is not supported");
+  return false;
 }
 
 // The <size> of this key. False without it.
@@ -122,28 +186,78 @@ resources::Object *makeLinkAttributes(document::Reader &reader,
   return attributes;
 }
 
+// Whether the colors of the document are replaced by system colors, and refuses
+// the element for a version of Xcode in between.
+bool hasSystemColors(document::Reader &reader, nib::Builder &builder) {
+  const document::Head &head = builder.getPass().head;
+  if (head.hasToolsVersion && !head.isNewerThan(LastSystemColorVersion))
+    return true;
+  if (!head.hasToolsVersion || head.toolsVersion < FirstDocumentColorVersion)
+    reader.refuseElement("with these colors of this version of Xcode is not "
+                         "supported");
+  return false;
+}
+
+// Calibrated white 1, without transparency.
+bool hasWhiteBackground(document::Reader &reader, nib::Builder &builder) {
+  const document::Node *node = reader.child("color", "backgroundColor");
+  if (!node)
+    return false;
+  document::Reader color(*node, builder.getPass().problems);
+  const std::string space = color.text("colorSpace", "");
+  return (space == "calibratedWhite" ||
+          (space == "custom" &&
+           color.text("customColorSpace", "") == "calibratedWhite")) &&
+         color.number("white", 0) == 1 && color.number("alpha", 1) == 1;
+}
+
+resources::Object *makeBackgroundColor(document::Reader &reader,
+                                       nib::Builder &builder) {
+  const bool white = hasWhiteBackground(reader, builder);
+  // readColor() reads the attributes of the element in any case.
+  resources::Object *color = readColor(reader, "backgroundColor", builder);
+  if (white && hasSystemColors(reader, builder))
+    return makeSystemColor(reader, "textBackgroundColor", builder);
+  return color;
+}
+
 resources::Object *makeSharedData(document::Reader &reader,
                                   nib::Builder &builder) {
   resources::Object *data = builder.getGraph().make("NSTextViewSharedData",
                                                     "NSTextViewSharedData");
+  const bool selectable = reader.flag("selectable", true);
+  const bool editable = reader.flag("editable", true);
+  const bool richText = reader.flag("richText", true);
+  const bool graphics = reader.flag("importsGraphics", true);
   Flags flags(SharedAlways);
-  flags.set(Editable, reader.flag("editable", true));
-  flags.set(ImportsGraphics, reader.flag("importsGraphics", true));
+  flags.set(Selectable, selectable);
+  // Only selectable text is editable, and only rich text has graphics.
+  flags.set(Editable, selectable && editable);
+  flags.set(RichText, richText);
+  flags.set(ImportsGraphics, richText && graphics);
+  flags.set(DrawsBackground, reader.flag("drawsBackground", true));
+  for (const auto &option : Options)
+    flags.set(option.mask, reader.flag(option.attribute, false));
   const document::Choice styles[] = {
-      {"panel", 1}, {"bar", 2}, {nullptr, 0}};
+      {"panel", 1}, {"bar", 2}, {"none", 0}, {nullptr, 0}};
   const int64_t find = reader.choice("findStyle", styles, 0);
   flags.set(UsesFindPanel, find == 1);
-  data->setBoolean("NSAutomaticTextCompletionDisabled", false);
+  data->setBoolean("NSAutomaticTextCompletionDisabled",
+                   !reader.flag("textCompletion", true));
   data->setInteger("NSFlags", flags.value());
-  data->setInteger("NSMoreFlags", 1);
+  data->setInteger(
+      "NSMoreFlags",
+      reader.flag("allowsCharacterPickerTouchBarItem", true) ? 1 : 3);
   data->setInteger("NSTextCheckingTypes", 0);
   data->setObject("NSMarkedAttributes", nullptr);
-  data->setObject("NSBackgroundColor",
-                  readNeededColor(reader, "backgroundColor", builder));
+  data->setObject("NSBackgroundColor", makeBackgroundColor(reader, builder));
   data->setObject("NSSelectedAttributes",
                   makeSelectedAttributes(reader, builder));
+  resources::Object *insertion =
+      readColor(reader, "insertionPointColor", builder);
   data->setObject("NSInsertionColor",
-                  readNeededColor(reader, "insertionPointColor", builder));
+                  insertion ? insertion
+                            : makeInsertionColor(reader, builder));
   data->setObject("NSLinkAttributes", makeLinkAttributes(reader, builder));
   data->setObject("NSDefaultParagraphStyle", nullptr);
   data->setObject("NSTextFinder", nullptr);
@@ -202,7 +316,7 @@ void setMaximumSize(document::Reader &reader, resources::Object &object,
 
 void fillTextView(document::Reader &reader, resources::Object &object,
                   nib::Builder &builder) {
-  const ViewClass view = {0, 250, 250, false};
+  const ViewClass view = {readFocusRing(reader), 250, 250, false};
   fillViewKeys(reader, object, view, builder);
 
   // The clip view has given its text view its size.
@@ -220,16 +334,24 @@ void fillTextView(document::Reader &reader, resources::Object &object,
                    makeContainer(object, frame->width, nonContiguous,
                                  builder));
   object.setObject("NSSharedData", makeSharedData(reader, builder));
-  // What a missing attribute stands for depends on the version of the tool,
-  // so only a text view with it is supported.
-  if (!reader.yes("verticallyResizable"))
-    reader.refuseElement("that is not vertically resizable is not supported");
-  object.setInteger("NSTVFlags", TextViewFlags);
+  const bool horizontally = reader.flag("horizontallyResizable", false);
+  Flags flags(TextViewAlways);
+  flags.set(HorizontallyResizable, horizontally);
+  const bool vertically = readVerticallyResizable(reader, builder);
+  // Apple's ibtool gives such a view another height.
+  if (horizontally && !vertically)
+    reader.refuseElement("that is only horizontally resizable is not "
+                         "supported");
+  flags.set(VerticallyResizable, vertically);
+  object.setInteger("NSTVFlags", flags.value());
 
-  setMaximumSize(reader, object, /*horizontally=*/false, builder);
+  setMaximumSize(reader, object, horizontally, builder);
   object.setObject("NSDelegate", nullptr);
-  object.setObject("NSTextViewTextColor",
-                   readNeededColor(reader, "textColor", builder));
+  resources::Object *color = readColor(reader, "textColor", builder);
+  if (!color && hasSystemColors(reader, builder))
+    color = makeSystemColor(reader, "textColor", builder);
+  if (color)
+    object.setObject("NSTextViewTextColor", color);
 }
 
 } // namespace appkit
