@@ -21,6 +21,7 @@
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
 #include "common/formats/compress/lzfse.h"
+#include "common/formats/diskimage/convert.h"
 #include "common/formats/image/volume.h"
 #include "common/tests/harness/image.h"
 #include "common/tests/harness/python.h"
@@ -358,7 +359,9 @@ TEST("from refuses the images that only Apple's tool reads") {
         "<plist version=\"1.0\"><dict><key>diskimage-bundle-type</key>"
         "<string>com.apple.diskimage.sparsebundle</string></dict></plist>");
   REQUIRE(ut::makeDirs("empty.sparsebundle"));
-  write("sparse", std::string("shdw") + std::string(4092, 0));
+  // The header of an ASIF image that macOS 27 made.
+  const std::string header("shdw\0\0\0\x01\0\0\x02\0", 12);
+  write("sparse", header + std::string(4084, 0));
 
   for (const char *source : {"bundle", "empty.sparsebundle"}) {
     CHECK_CONTAINS(runCreate({"from", source, "x"}).err,
@@ -372,6 +375,24 @@ TEST("from refuses the images that only Apple's tool reads") {
   CHECK_CONTAINS((harness::runTool({"image", "info", "sparse"}).err),
                  "ASIF images are not supported");
   CHECK(!exists("x.dmg"));
+
+  // A raw disk may start with the same four bytes.
+  write("raw", std::string("shdw") + std::string(4092, 0));
+  succeed({"from", "raw", "r"});
+
+  // So may the data of a UDIF image start with the whole header.
+  write("headed", header + std::string(4084, 0));
+  diskimage::ConvertRequest request;
+  request.source = "headed";
+  request.image = "u.dmg";
+  request.mode = diskimage::FORCED_RAW;
+  request.format.compression = image::UDIF_RAW;
+  diskimage::ConvertNotes notes;
+  std::string error;
+  REQUIRE(diskimage::convert(request, notes, error) == diskimage::CONVERTED);
+  CHECK(read("u.dmg").compare(0, header.size(), header) == 0);
+  succeed({"from", "u.dmg", "v"});
+  CHECK_EQ(harness::runTool({"image", "info", "u.dmg"}).status, 0);
 }
 
 TEST("--verbose names what is made, other options change nothing") {

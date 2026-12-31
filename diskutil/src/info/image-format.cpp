@@ -13,7 +13,11 @@
 
 #include "info/image-format.h"
 
+#include <algorithm>
+
 #include "common/base/plist/plist.h"
+#include "common/base/udif/trailer.h"
+#include "common/base/util/bytes.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 #include "common/formats/archive/file-source.h"
@@ -40,6 +44,36 @@ ImageFormat getUdifFormat(const image::UdifImage &image) {
   return UDRO;
 }
 
+namespace {
+
+// The trailer of a UDIF image of a version that is read.
+bool hasUDIFTrailer(const std::string &path) {
+  archive::FileSource file;
+  uint8_t koly[udif::TrailerSize];
+  std::string error;
+
+  return file.open(path, error) && file.size() >= sizeof(koly) &&
+         file.read(file.size() - sizeof(koly), koly, sizeof(koly), error) &&
+         udif::hasMagic(koly) && udif::getVersion(koly) == 4 &&
+         util::readBE32(koly + udif::HeaderSizeField) == sizeof(koly);
+}
+
+// The header of the images that macOS 27 makes: "shdw", version 1, a header
+// of 512 bytes. A raw disk can start with "shdw" alone, and the data of a
+// UDIF image with anything.
+bool isASIF(const std::string &path) {
+  static const uint8_t Header[] = {'s', 'h', 'd', 'w', 0, 0, 0, 1, 0, 0, 2, 0};
+  util::Bytes start;
+
+  return util::readRegularFileStart(path, start, sizeof(Header),
+                                    /*followLinks=*/true) &&
+         start.size() == sizeof(Header) &&
+         std::equal(start.begin(), start.end(), Header) &&
+         !hasUDIFTrailer(path);
+}
+
+} // unnamed namespace
+
 const char *getUnsupportedContainer(const std::string &path) {
   if (util::isDirectory(path)) {
     util::Bytes bytes;
@@ -56,13 +90,7 @@ const char *getUnsupportedContainer(const std::string &path) {
     return nullptr;
   }
 
-  util::Bytes start;
-
-  if (util::readRegularFileStart(path, start, 4, /*followLinks=*/true) &&
-      start.size() == 4 && std::string(start.begin(), start.end()) == "shdw")
-    return "ASIF images";
-
-  return nullptr;
+  return isASIF(path) ? "ASIF images" : nullptr;
 }
 
 bool getImageFormat(const std::string &path, ImageFormat &format,
