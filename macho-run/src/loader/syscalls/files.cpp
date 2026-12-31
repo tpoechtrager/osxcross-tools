@@ -480,7 +480,7 @@ void Syscalls::sysFileops(uint64_t r0) {
   int64_t op = b[0], fd = b[1], buf = b[2], count = b[3], off = b[4];
   const auto operation = static_cast<FileOp>(op);
 
-  if (op >= 32) { // the calls of files-at.cpp
+  if (op >= 32) { // the calls of files/file-at.cpp
     machine.setRet(FileAt(machine, descriptors, files, r0, b).run());
     return;
   }

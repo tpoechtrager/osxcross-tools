@@ -60,6 +60,8 @@ void Descriptors::addAboveStandard(int fd) {
   }
 }
 
+// close() of the program drops everything. dup2() keeps the entry of 'to' and
+// replaces what belongs to it.
 void Descriptors::closed(int fd) {
   listings.erase(fd);
   remove(fd);

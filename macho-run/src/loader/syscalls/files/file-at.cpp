@@ -13,7 +13,7 @@
 
 // The operations of FILE_OP from 32 on (file-at.h): the calls with a directory
 // descriptor, fchdir and umask. fcntl, flock and fsync are in fcntl.cpp,
-// statfs in file-system.cpp.
+// statfs in file-system.cpp, stat in syscalls/files.cpp.
 
 #include "syscalls/files/file-at.h"
 #include "core/machine.h"
@@ -55,6 +55,7 @@ enum class AtOp : int64_t {
   MKFIFOAT = 49,
 };
 
+// The AT_ flags of Darwin as those of the host.
 int hostAtFlags(int flags) {
   int hf = 0;
 
@@ -167,6 +168,7 @@ int64_t FileAt::run() {
   return status;
 }
 
+// A directory descriptor does not matter for an absolute path.
 bool FileAt::directory(int64_t fd, uint64_t path, int &out) {
   Memory &m = machine.mem();
   uint8_t c = 0;
@@ -181,6 +183,7 @@ bool FileAt::directory(int64_t fd, uint64_t path, int &out) {
 
 int64_t FileAt::check(bool ok) { return ok ? 0 : fileError(errno); }
 
+// openat(fd, path, flags, mode), see DescriptorCalls::openHost.
 int64_t FileAt::openAt(int64_t fd, uint64_t path, uint64_t flags,
                        uint64_t mode) {
   Memory &m = machine.mem();
@@ -189,6 +192,7 @@ int64_t FileAt::openAt(int64_t fd, uint64_t path, uint64_t flags,
   if (!directory(fd, path, dirfd))
     return darwin::BAD_DESCRIPTOR;
 
+  // a negative result is -errno of the host
   const int opened = files.openHost(dirfd, m.path(path).c_str(), flags, mode);
 
   if (opened < 0)
@@ -237,6 +241,7 @@ int64_t FileAt::renameAt(int64_t fd, uint64_t fromPath, int64_t toFd,
   if (!directory(fd, fromPath, dirfd) || !directory(toFd, toPath, dirfd2))
     return darwin::BAD_DESCRIPTOR;
 
+  // The strings are copied because the call runs without the lock.
   std::string from = m.path(fromPath), to = m.path(toPath);
 
   return check(machine.unlocked([&] {
@@ -255,6 +260,7 @@ int64_t FileAt::symlinkAt(uint64_t target, int64_t fd, uint64_t linkPath) {
                          m.path(linkPath).c_str()) == 0);
 }
 
+// readlinkat(fd, path, buffer, size). The result has no NUL.
 int64_t FileAt::readLinkAt(int64_t fd, uint64_t path, uint64_t buffer,
                            int64_t size) {
   Memory &m = machine.mem();
@@ -308,6 +314,7 @@ int64_t FileAt::changeMode(int64_t fd, uint64_t path, int64_t flags,
   Memory &m = machine.mem();
   int dirfd = AT_FDCWD;
 
+  // Without a path this is fchmod(fd, mode).
   if (!path)
     return check(fchmod((int)fd, (mode_t)(mode & 07777)) == 0);
 
@@ -326,6 +333,7 @@ int64_t FileAt::changeOwner(int64_t fd, uint64_t path, int64_t uid, int64_t gid,
   Memory &m = machine.mem();
   int dirfd = AT_FDCWD;
 
+  // Without a path this is fchown(fd, uid, gid).
   if (!path)
     return check(fchown((int)fd, (uid_t)uid, (gid_t)gid) == 0);
 
@@ -344,6 +352,7 @@ int64_t FileAt::setTimes(int64_t fd, uint64_t path, int64_t accessed,
   Memory &m = machine.mem();
   int dirfd = AT_FDCWD;
 
+  // The access and modification time in ns, -1 now, -2 unchanged.
   struct timespec ts[2];
   int64_t v[2] = {accessed, modified};
 
@@ -365,6 +374,7 @@ int64_t FileAt::setTimes(int64_t fd, uint64_t path, int64_t accessed,
     }
   }
 
+  // Without a path this is futimens(fd, times).
   if (!path)
     return check(futimens((int)fd, ts) == 0);
 

@@ -12,6 +12,8 @@
  ***********************************************************************/
 
 // statfs and fstatfs: struct statfs of Darwin from a file system of the host.
+// statvfs and the other functions that use them are in the runtime
+// (macho-runtime/libc/file/file-fs.c).
 
 #include "syscalls/files/file-at.h"
 #include "core/machine.h"
@@ -70,8 +72,9 @@ void mountOf(const std::string &path, char *from, char *on, char *type) {
 // from 'sf', the file system that holds the path 'where'. 'rec' is zeroed.
 void fileSystemRecord(const struct statfs &sf, const std::string &where,
                       uint8_t *rec) {
-  // 13 words, then fstypename[16], mntonname[1024] and mntfromname[1024] (the
-  // record of file-fs.c)
+  // struct fsrec of file-fs.c: 13 words, then fstypename[16], mntonname[1024]
+  // and mntfromname[1024]. The words are bsize, iosize, blocks, bfree, bavail,
+  // files, ffree, the two of fsid, owner, type, flags and subtype.
   int64_t w[13] = {0};
 #ifdef __linux__
   w[0] = sf.f_bsize;
@@ -119,6 +122,9 @@ void fileSystemRecord(const struct statfs &sf, const std::string &where,
 }
 } // namespace
 
+// statfs(path, buf) and fstatfs(fd, buf). Linux has no names of the mount in
+// its struct, so they come from /proc/self/mounts and the path of the file.
+// A descriptor without a path, such as a pipe, is given that of '/'.
 int64_t FileAt::statFileSystem(int64_t fd, uint64_t path, uint64_t record) {
   Memory &m = machine.mem();
   struct statfs sf;

@@ -108,11 +108,13 @@ public:
   // loader leaks into another program. The flag that the program sees is kept
   // here and applied when it starts a program.
 
+  // The flag of the program, not that of the host.
   bool closesOnExec(int fd) const;
   void setCloseOnExec(int fd, bool on);
 
   // ---- Sockets ----
 
+  // Notes that 'fd' is a socket, whose errors the calls translate differently.
   bool isSocket(int fd) const;
   void markSocket(int fd);
 
@@ -136,17 +138,21 @@ public:
   Listing &addListing(int fd);
 
 private:
-  // host descriptors the program opened
+  // The table: the numbers that the program opened or got from another
+  // program.
   std::set<int> files;
-  // guest descriptors with FD_CLOEXEC; on the host every descriptor above 2 has
-  // it
+
+  // What Darwin keeps for a descriptor, by its number. These can have entries
+  // for standard descriptors, which 'files' normally has not.
+
+  // those with FD_CLOEXEC for the program
   std::set<int> cloexec;
-  std::set<int> sockets; // the ones of them that are sockets
-  // sockets with SO_NOSIGPIPE set (SIGPIPE is ignored anyway; for getsockopt)
+  std::set<int> sockets;
+  // sockets with SO_NOSIGPIPE set; the value is always 1
   std::map<int, int> noSigpipe;
   // sockets that shutdown() was called on: 1 read side, 2 write side
   std::map<int, int> shutSides;
-  // of getattrlistbulk, by descriptor; the descriptor's offset is the position
+  // of getattrlistbulk; the offset of the descriptor is the position in it
   std::map<int, Listing> listings;
 };
 

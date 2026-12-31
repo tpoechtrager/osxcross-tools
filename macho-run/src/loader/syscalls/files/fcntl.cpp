@@ -11,7 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// fcntl (fcntl.h), and the flock and fsync of FILE_OP.
+// fcntl (fcntl.h) with its record locks and F_PREALLOCATE, and the flock and
+// fsync of FILE_OP (file-at.h). The table of descriptors is in descriptors.h.
 
 #include "syscalls/files/fcntl.h"
 #include "core/machine.h"
@@ -31,6 +32,7 @@
 #include <unistd.h>
 
 namespace {
+// The commands of fcntl in sys/fcntl.h of Darwin.
 enum DarwinFcntl {
   DARWIN_F_DUP_FD = 0,
   DARWIN_F_GET_FD = 1,
@@ -59,7 +61,7 @@ enum DarwinFcntl {
 };
 
 // Darwin's struct flock: off_t start, off_t len, pid_t pid, short type, short
-// whence.
+// whence. The types are F_RDLCK 1, F_UNLCK 2 and F_WRLCK 3.
 struct DarwinFlock {
   int64_t start;
   int64_t len;
@@ -113,13 +115,13 @@ int hostLockCommand(int command, int &tryCommand) {
 } // namespace
 
 int64_t FcntlCall::run() {
-  // A standard descriptor that the guest has closed is as bad as any other.
+  // A standard descriptor that the program has closed is as bad as any other.
   if (!descriptors.isOpen(fd))
     return fail(EBADF);
 
   switch (command) {
   case DARWIN_F_DUP_FD:
-  // the host descriptor always has close-on-exec; the guest sees its own flag
+  // the host descriptor always has close-on-exec; the program sees its own flag
   case DARWIN_F_DUP_FD_CLOEXEC:
     return duplicate();
 
@@ -246,6 +248,7 @@ int64_t FcntlCall::recordLock() {
   int tryIt = F_SETLK;
   const int hc = hostLockCommand(command, tryIt);
 
+  // F_SETLKW waits. Green threads first try the command that does not.
   int rc;
 
   if (command == DARWIN_F_GETLK || command == DARWIN_F_SETLK) {
@@ -259,6 +262,7 @@ int64_t FcntlCall::recordLock() {
   if (rc < 0)
     return fail(errno);
 
+  // F_GETLK returns the lock that is in the way, or F_UNLCK.
   if (command == DARWIN_F_GETLK
 #ifdef F_OFD_SETLK
       || command == DARWIN_F_OFD_GETLK
@@ -304,6 +308,7 @@ int64_t FcntlCall::getPath() {
   return 0;
 }
 
+// Both ask the drive to write its cache. A Linux host has fsync() for it.
 int64_t FcntlCall::fullSync() {
 #ifdef __APPLE__
   if (fcntl(fd, F_FULLFSYNC) < 0) {
@@ -343,6 +348,10 @@ int64_t FcntlCall::unknownCommand() {
   return fail(S_ISFIFO(st.st_mode) || S_ISSOCK(st.st_mode) ? EBADF : ENOTTY);
 }
 
+// fcntl(fd, F_PREALLOCATE, fstore_t *): flags, position mode, offset, length
+// and the number of bytes allocated, which is returned in the last field. As on
+// macOS, the space comes after what the file already has, and the size of the
+// file does not change.
 int64_t FcntlCall::preallocate(uint64_t store) {
   Memory &m = machine.mem();
   struct FStore {
@@ -395,6 +404,7 @@ int64_t FcntlCall::preallocate(uint64_t store) {
   return 0;
 }
 
+// flock(fd, operation) with the values of Darwin, which are those of Linux.
 int64_t FileAt::lockFile(int64_t fd, int64_t operation) {
   int descriptor = (int)fd;
 
@@ -427,6 +437,7 @@ int64_t FileAt::lockFile(int64_t fd, int64_t operation) {
   return check(rc == 0);
 }
 
+// fsync(fd), fdatasync(fd) and fcntl(fd, F_FULLFSYNC).
 int64_t FileAt::syncFile(int64_t fd, int64_t kind) {
   int descriptor = (int)fd;
 

@@ -29,6 +29,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+// The Darwin forms of the calls and their results are described in the header.
 namespace {
 // Whether a read failed because nobody has the terminal of a pty master open.
 // Linux reports EIO, Darwin the end of the file.
@@ -66,20 +67,26 @@ int64_t DescriptorCalls::open(uint64_t pathAddress, uint64_t flags,
 int DescriptorCalls::openHost(int dirfd, const char *path, uint64_t flags,
                               uint64_t mode) {
   int hf = hostOpenFlags(flags);
+  // O_SYMLINK of Darwin opens a symbolic link itself.
 #ifdef __linux__
-  if (flags & darwin::SYMLINK) // the link itself
+  if (flags & darwin::SYMLINK)
     hf = O_PATH | O_NOFOLLOW;
 #endif
   if (isClosedFdPath(path))
     return -EBADF;
 
-  // O_SHLOCK, O_EXLOCK: locked at once
+  // O_SHLOCK and O_EXLOCK of Darwin lock the file as part of the open. Linux
+  // has no such flags, so the flock follows the open.
   const bool locks = flags & (darwin::SHARED_LOCK | darwin::EXCLUSIVE_LOCK);
 
-  // not after the open, which may create or empty the file
+  // With green threads, a call that may wait for the lock starts again on a
+  // worker. That has to happen before the open, which may create or empty the
+  // file.
   if (locks && !(flags & darwin::NON_BLOCK))
     calls.beforeWait();
 
+  // An open that only reads may go to another file of the host, such as the
+  // root certificates (hostPathToRead).
   std::string readable;
 
   if ((hf & O_ACCMODE) == O_RDONLY && !(hf & (O_CREAT | O_TRUNC))) {
@@ -90,6 +97,7 @@ int DescriptorCalls::openHost(int dirfd, const char *path, uint64_t flags,
   bool slash = false;
   int fd;
 
+  // SystemVersion.plist is a file that the loader makes up.
   if (isSystemVersionPath(path, &slash)) {
     fd = slash ? -ENOTDIR : openSystemVersion(hostOpenFlags(flags));
 
@@ -107,6 +115,8 @@ int DescriptorCalls::openHost(int dirfd, const char *path, uint64_t flags,
       return error;
   }
 
+  // The host descriptor has FD_CLOEXEC. The flag of the program is kept in the
+  // table.
   descriptors.add(fd, flags & darwin::CLOSE_ON_EXEC);
 
   return fd;
@@ -121,6 +131,7 @@ int DescriptorCalls::openFile(int dirfd, const char *path, int hf,
   int fd;
   bool fifo = false;
 
+  // Whether the path is a FIFO decides how to open it.
   // Other opens can block too, on a slow file system. One that changes
   // nothing takes the lock only once.
   const bool changes = (hf & O_ACCMODE) != O_RDONLY || (hf & O_TRUNC);
@@ -138,6 +149,8 @@ int DescriptorCalls::openFile(int dirfd, const char *path, int hf,
     if (int64_t g = machine.blockingCall(true, fd, openIt))
       return (int)g;
   } else if (changes) {
+    // Private mappings of this file keep their contents, as on macOS
+    // (beforeWriting, beforeCut).
     if (!calls.privateMaps.empty() && fstatat(dirfd, path, &st, 0) == 0) {
       calls.beforeWriting(st);
 
@@ -151,6 +164,8 @@ int DescriptorCalls::openFile(int dirfd, const char *path, int hf,
       machine.mem().filesCut();
   }
 
+  // A call without the lock of the loader can return a number beyond the limit
+  // of the program (programFd).
   fd = programFd(fd);
 
   if (fd < 0) {
@@ -192,15 +207,17 @@ int DescriptorCalls::lockOpened(int fd, int hf, uint64_t flags) {
 }
 
 int64_t DescriptorCalls::close(int fd) {
-  // The standard descriptors are not in the table, but the guest may close
+  // The standard descriptors are not in the table, but the program may close
   // them (minigzip does).
   if (descriptors.isOpen(fd)) {
+    // On Darwin, a close ends the waits of other threads for the descriptor, a
+    // kqueue ends and the events of the descriptor go away.
     machine.sigs.closing(fd);
     kqueues.closed(fd);
     descriptors.closed(fd);
 
     // The descriptor is gone whatever close reports, but an error such as EIO
-    // reaches the guest.
+    // reaches the program.
     return ::close(fd) == 0 ? 0 : -fileError(errno);
   } else {
     return -darwin::BAD_DESCRIPTOR;
@@ -218,6 +235,8 @@ int64_t DescriptorCalls::read(int fd, uint64_t buffer, uint64_t count,
 
   bool socket = descriptors.isSocket(fd);
 
+  // With green threads, a read that would wait starts again on a worker. This
+  // is decided before anything is read from the program.
   calls.beforeTransfer(fd, false, 0);
 
   HostIov iov;
@@ -230,6 +249,7 @@ int64_t DescriptorCalls::read(int fd, uint64_t buffer, uint64_t count,
   ssize_t n = 0;
 
   auto readIt = [&] { return readv(fd, iov.data(), iov.count()); };
+  // Another thread of the program can close 'fd' while this one waits.
   Signals::FdWait closable(machine.sigs, fd);
 
   if (iov.count() && regularFile(fd)) {
@@ -239,15 +259,21 @@ int64_t DescriptorCalls::read(int fd, uint64_t buffer, uint64_t count,
       return g;
   }
 
+  // Errors of the host that are the end of the stream on Darwin: the other end
+  // of a pipe or socket closed it during the wait, a Unix stream socket whose
+  // peer left data unread, a pty master whose terminal nobody has open.
   if (n < 0 && (closable.closed() ? closable.closedPipe()
                 : socket          ? unixStreamReset(fd)
                                   : terminalClosed(fd))) {
     n = 0;
   }
 
+  // Errors of sockets have other numbers on Darwin than those of files.
   if (n < 0)
     return -(socket ? socketError(errno) : fileError(errno));
 
+  // The host has filled a copy where it could not use the memory of the
+  // program.
   return iov.filled(n) ? n : -fileError(EFAULT);
 }
 
@@ -269,12 +295,15 @@ int64_t DescriptorCalls::write(int fd, uint64_t buffer, uint64_t count,
     return iov.fault ? -fileError(EFAULT) : -darwin::INVALID_ARGUMENT;
   }
 
+  // With green threads, a write that would wait starts again on a worker.
   calls.beforeTransfer(fd, true, iov.total());
   ssize_t n;
 
   // Without a byte to write, writev does not reach the file, so an empty
   // datagram would be lost.
   const bool noWait = socket && sendsNoWait(fd);
+  // The call of the host, from byte 'done' on: a signal for another thread can
+  // cut a blocking write short (Machine::blockingTransfer).
   auto writeIt = [&](size_t done) -> ssize_t {
     if (noWait) {
       msghdr h = {};
@@ -306,6 +335,8 @@ int64_t DescriptorCalls::write(int fd, uint64_t buffer, uint64_t count,
 int64_t DescriptorCalls::finishWrite(int fd, ssize_t n, bool socket,
                                      bool noWait,
                                      const Signals::FdWait &closable) {
+  // Turns the errno of the host into that of Darwin, step by step: a later step
+  // looks at what an earlier one set.
   if (n < 0 && noWait && errno == EAGAIN)
     errno = ENOBUFS;
 
@@ -326,7 +357,7 @@ int64_t DescriptorCalls::finishWrite(int fd, ssize_t n, bool socket,
     errno = EPIPE; // neverConnected() asks the socket for its peer
   }
 
-  // sockets: EOPNOTSUPP is 102
+  // for sockets, EOPNOTSUPP is 102 on Darwin
   return n < 0 ? -(socket ? socketError(errno) : fileError(errno)) : n;
 }
 
@@ -338,6 +369,8 @@ int64_t DescriptorCalls::seek(int fd, uint64_t second, uint64_t third,
   int64_t off;
   uint64_t whence;
 
+  // On 32 bits the runtime passes off_t in the third and fourth register and
+  // 'whence' in the second.
   if (machine.arch().reg64) {
     off = (int64_t)second;
     whence = third;
@@ -365,6 +398,8 @@ int64_t DescriptorCalls::dup2(int from, int to) {
   if (descriptors.belongsToLoader(from) || to < 0)
     return -EBADF;
 
+  // What 'to' was ends as with close(): waits for it and a kqueue. The kqueues
+  // are told before the call, and again if it fails.
   if (from != to) {
     machine.sigs.closing(to);
     kqueues.replacing(to);
@@ -372,8 +407,9 @@ int64_t DescriptorCalls::dup2(int from, int to) {
 
   int r = ::dup2(from, to);
 
-  // Linux: another thread opens a file and has the number TO already. That is
-  // over soon, unless it is a FIFO.
+  // Linux fails with EBUSY while another thread is opening a file that will get
+  // the number 'to'. Darwin has no such error. The open ends soon, unless it
+  // waits for the other end of a FIFO, so give up after 5 ms.
   for (int i = 0; r < 0 && errno == EBUSY && i < 100; i++) {
     usleep(50);
     r = ::dup2(from, to);
@@ -396,6 +432,8 @@ int64_t DescriptorCalls::dup2(int from, int to) {
 }
 
 int64_t DescriptorCalls::pipe(uint64_t address) {
+  // Both ends are host descriptors with FD_CLOEXEC, as after open(). The
+  // program gets them without the flag.
   int fds[2];
 #ifdef __APPLE__ // no pipe2
   int rc = ::pipe(fds);

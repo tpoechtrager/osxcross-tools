@@ -151,7 +151,7 @@ private:
   uint64_t childUserUs = 0, childSystemUs = 0;
   void prepareChildTimes();
   void takeChildTimes(int pid, uint64_t &user, uint64_t &system);
-  Descriptors descriptors; // of the program
+  Descriptors descriptors; // which descriptors are the program's
   Kqueues kqueues{machine, *this};
   DescriptorCalls files{machine, *this, descriptors, kqueues};
 
@@ -190,6 +190,7 @@ private:
   void execProgram(bool execve, uint64_t path, uint64_t argv, uint64_t envp,
                    uint64_t signalSets);
   void vforkCall();
+  // With --trace: writes where the program called abort().
   void traceAbort();
   void dispatchTraced();
   void memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2);

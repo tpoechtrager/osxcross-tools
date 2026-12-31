@@ -241,7 +241,7 @@ const char *const OpNames[] = {
     "MemAvailable", "Chdir",    "ListDir",    "Symlink", "Readlink",
     "Link",         "ReadDir",  "AdvanceDir", "Preadv",  "Pwritev"};
 
-// The operations from 32 on are those of files-at.cpp.
+// The operations from 32 on are those of files/file-at.cpp.
 const char *const AtNames[] = {
     "Openat", "Mkdirat",  "Unlinkat", "Renameat",  "Symlinkat", "Readlinkat",
     "Linkat", "Fchmodat", "Fchownat", "Utimensat", "Faccessat", "Fcntl",

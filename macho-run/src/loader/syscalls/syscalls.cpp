@@ -137,11 +137,16 @@ void Syscalls::dispatchCall() {
   }
 }
 
+// The system call 'num' of the program. The arguments are in the registers, as
+// the stubs of the runtime leave them (src/macho-runtime/syscalls/). Most calls
+// return one value or -errno of Darwin: their functions return it and it is set
+// at the end. The calls of serveOtherCall() are different.
 void Syscalls::serveCall(uint64_t num) {
   const uint64_t arg0 = machine.reg(Reg::ARG0);
   const uint64_t arg1 = machine.reg(Reg::ARG1);
   const uint64_t arg2 = machine.reg(Reg::ARG2);
 
+  // the calls of green threads and of signals
   if (Scheduler::isThreadCall(num)) {
     machine.sigs.threadCall(num, arg0);
     machine.sched.syscall(num, arg0, arg1);
@@ -153,6 +158,7 @@ void Syscalls::serveCall(uint64_t num) {
     return;
   }
 
+  // Some calls of the child of a vfork have to run in the parent.
   if (machine.cpu().isVforkChild() && parentRuns(num))
     return;
 
@@ -224,7 +230,9 @@ void Syscalls::serveCall(uint64_t num) {
   machine.setRet(result);
 }
 
-// The calls that have no result or whose function sets it itself.
+// The calls that have no result or whose function sets the result registers
+// itself. FILE_INFO and FILE_OP return 0 or a positive error number of Darwin,
+// their values go to memory.
 void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
                               uint64_t arg2) {
   switch (num) {
@@ -237,77 +245,78 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     // ends the loader by SIGABRT, as Darwin's abort()
     machine.sigs.abortProgram();
     return;
-  case guest::Call::FILE_INFO:
+  case guest::Call::FILE_INFO: // stat(), access(), realpath() and others
     sysStat(arg0, arg1, arg2);
     return;
-  case guest::Call::FILE_OP:
+  case guest::Call::FILE_OP: // calls on files, by the operation in the block
     sysFileops(arg0);
     return;
-  case guest::Call::SPAWN:
+  case guest::Call::SPAWN: // posix_spawn()
     sysSpawn(arg0);
     return;
-  case guest::Call::CLOCK:
+  case guest::Call::CLOCK: // the clocks of the host
     sysClock(arg0);
     return;
-  case guest::Call::HOST_INFO:
+  case guest::Call::HOST_INFO: // the CPUs of the host, --fixed-clock
     sysHostInfo(arg0);
     return;
-  case guest::Call::TERMINAL_INFO:
+  case guest::Call::TERMINAL_INFO: // the size of a terminal
     sysTerminalInfo(arg0);
     return;
-  case guest::Call::NET:
+  case guest::Call::NET: // sockets, poll(), name lookups (net.cpp)
     sysNet(arg0, arg1);
     return;
-  case guest::Call::SEM_OPEN:
+  case guest::Call::SEM_OPEN: // sem_open(name, oflag, mode, value)
     sysSemOpen(arg0, arg1, arg2, machine.reg(Reg::ARG3));
     return;
-  case guest::Call::SEM:
+  case guest::Call::SEM: // the other calls of named semaphores
     sysSem(arg0, arg1);
     return;
-  case guest::Call::SYS_INFO:
+  case guest::Call::SYS_INFO: // sysctl() and the host queries of Mach
     sysSysInfo(arg0, arg1, arg2);
     return;
   // mrun_thread_ctl(op, thread, buffer, size): see Scheduler::control
   case guest::Call::THREAD_CONTROL:
     machine.sched.control(arg0, arg1, arg2, machine.reg(Reg::ARG3));
     return;
-  case guest::Call::EXTRAS:
+  case guest::Call::EXTRAS: // extended attributes, pseudo terminals
     sysExtras(arg0, arg1);
     return;
-  case guest::Call::DYLD:
+  case guest::Call::DYLD: // dlopen() and friends
     sysDyld(arg0);
     return;
-  case guest::Call::RENAME_FLAGS:
+  case guest::Call::RENAME_FLAGS: // renameatx_np()
     sysRenameFlags(arg0);
     return;
-  case guest::Call::MACH_SESSION:
+  case guest::Call::MACH_SESSION: // the directory for Mach IPC
     sysMachSession(arg0, arg1);
     return;
-  case guest::Call::SYSV_IPC:
+  case guest::Call::SYSV_IPC: // System V semaphores, memory and queues
     sysIpc(arg0, arg1);
     return;
-  case guest::Call::WAIT:
+  case guest::Call::WAIT: // wait4(pid, status, options, usage)
     sysWait(arg0, arg1, arg2);
     return;
-  case guest::Call::PROCESS:
+  case guest::Call::PROCESS: // ids and resource limits
     sysProcess(arg0, arg1, arg2);
     return;
-  case guest::Call::FORK:
+  case guest::Call::FORK: // fork()
     sysFork(false);
     return;
-  case guest::Call::VFORK:
+  case guest::Call::VFORK: // vfork()
     vforkCall();
     return;
-  case guest::Call::LEGACY_SPAWN:
+  case guest::Call::LEGACY_SPAWN: // posix_spawn() of older runtimes
     sysSpawnLegacy(arg0, arg1, arg2);
     return;
   case guest::Call::EXECV:
-  // execv (the original guest environment) and execve(path, argv, envp)
+  // execv(path, argv) with the environment of the loader's options, and
+  // execve(path, argv, envp)
   case guest::Call::EXECVE:
     execProgram(num == guest::Call::EXECVE, arg0, arg1, arg2,
                 machine.reg(Reg::ARG3));
     return;
-  default:
+  default: // mmap() and the other calls on memory (memory.cpp)
     return memoryCall(num, arg0, arg1, arg2);
   }
 }
@@ -325,7 +334,7 @@ void Syscalls::execProgram(bool execve, uint64_t path, uint64_t argv,
       env = processEnv(envp);
     }
 
-    // execve passes the signal mask and the ignored signals of the guest (two
+    // execve passes the signal mask and the ignored signals of the program (two
     // uint32_t).
     SpawnAttr attr;
     uint32_t sig[2];
@@ -342,6 +351,7 @@ void Syscalls::execProgram(bool execve, uint64_t path, uint64_t argv,
   }
 }
 
+// vfork(), or -ENOTSUP, after which the runtime uses fork.
 void Syscalls::vforkCall() {
   // The one place that decides whether vfork shares the memory. Green
   // threads: the other threads of the parent could not run meanwhile, and the

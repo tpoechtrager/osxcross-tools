@@ -920,7 +920,7 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
     case Action::CLOSE:
       if (guestFd(a.fd)) {
         close(a.fd);
-        // not closed(): this process calls exec next
+        // only the entry and the flag go, not all of closed()
         descriptors.remove(a.fd);
       } else if (!named.count(a.fd)) {
         fail(EBADF);

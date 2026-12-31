@@ -68,7 +68,8 @@ public:
   // two halves of the offset, the lower one first.
   int64_t seek(int fd, uint64_t second, uint64_t third, uint64_t fourth);
 
-  // dup2(from, to).
+  // dup2(from, to). The program also uses it to redirect descriptors before
+  // exec.
   int64_t dup2(int from, int to);
 
   // pipe(int[2]): stores the two descriptors at 'address'.

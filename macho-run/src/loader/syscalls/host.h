@@ -216,8 +216,8 @@ inline int processError(int error) {
   return error ? fileError(error) : darwin::INVALID_ARGUMENT;
 }
 
-// Darwin open flags to the flags of the host. The guest sees CLOEXEC through
-// its own flag (Syscalls::cloexec), and the host descriptor always has it.
+// Darwin open flags to the flags of the host. The program sees CLOEXEC
+// through its own flag (Descriptors), and the host descriptor always has it.
 inline int hostOpenFlags(uint64_t f) {
   int hf = (int)(f & 3); // O_RDONLY, O_WRONLY, O_RDWR
 

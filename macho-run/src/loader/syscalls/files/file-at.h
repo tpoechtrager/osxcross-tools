@@ -26,7 +26,7 @@ class Machine;
 
 // Serves one call. The request block is six 64-bit words {operation, fd, a, b,
 // c, d}; what a to d hold depends on the operation. Flags, record layouts and
-// error numbers are those of Darwin. The guest descriptors are host
+// error numbers are those of Darwin. The descriptors of the program are host
 // descriptors, so a directory descriptor goes to the host as it is.
 //
 // Every method returns what the program gets for FILE_OP: 0, or a POSITIVE
