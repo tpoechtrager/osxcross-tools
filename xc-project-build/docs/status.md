@@ -210,4 +210,4 @@ The options that work are in [Options](options.md). Any other option ends with `
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
 | OpenBSD | ❔ | Only parts were tried |
-| Windows | ❌ | |
+| Windows | ⚠️ | Only reads projects (`-list`, `-showBuildSettings`, `-showTestPlans`, `-version`), with a MinGW build. An SDK only works as a path. Nothing is built |

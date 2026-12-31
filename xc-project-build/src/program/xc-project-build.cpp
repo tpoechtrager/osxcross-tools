@@ -29,6 +29,7 @@
 #include "build/defaults.h"
 #include "build/install.h"
 #include "build/settings.h"
+#include "common/base/platform/platform.h"
 #include "common/base/platform/process.h"
 #include "common/base/util/build-info.h"
 #include "common/base/util/file.h"
@@ -177,7 +178,7 @@ std::string getCurrentDir() {
     buffer.resize(buffer.size() * 2);
   }
 
-  return buffer.data();
+  return platform::normalizePath(buffer.data());
 }
 
 // The real path of the program at path. If that is the link, its name is
@@ -255,7 +256,7 @@ bool getContainerPath(const Options &options, std::string &path,
                                   build && options.scheme.empty());
   }
 
-  path = given[0] == '/' ? given : util::joinPath(cwd, given);
+  path = platform::isAbsolutePath(given) ? given : util::joinPath(cwd, given);
 
   if (!util::isDirectory(path)) {
     error = "'" + given + "' does not exist.";
@@ -1207,12 +1208,10 @@ bool writeCompileCommands(const Options &options,
 
 // How many commands run at the same time.
 int getJobs(const Options &options) {
-  const long count = sysconf(_SC_NPROCESSORS_ONLN);
-
   if (options.jobs > 0)
     return options.jobs;
 
-  return count > 0 ? static_cast<int>(count) : 1;
+  return static_cast<int>(platform::getCpuCount());
 }
 
 int dryRun(const Options &options, const project::Container &container,
@@ -1577,6 +1576,25 @@ int runActions(const Options &options, const project::Container &container,
   return SUCCEEDED;
 }
 
+// On Windows no program can be run, so that only what reads a project works.
+// Refuses the rest, before anything is written.
+bool refuseOnWindows(bool refused, const char *message) {
+#ifdef _WIN32
+  if (refused) {
+    printError(message);
+    return true;
+  }
+#else
+  static_cast<void>(refused);
+  static_cast<void>(message);
+#endif
+  return false;
+}
+
+const char *const NoBuildMessage =
+    "building is not supported on Windows, only reading a project (-list, "
+    "-showBuildSettings, -showTestPlans)";
+
 } // unnamed namespace
 
 // -exportArchive. Of the settings, only OTHER_CODE_SIGN_FLAGS is used, for
@@ -1623,7 +1641,8 @@ int run(int argc, char **argv) {
   std::string error;
 
   if (std::find(args.begin(), args.end(), "-create-xcframework") != args.end())
-    return xcframework::runCreate(args);
+    return refuseOnWindows(true, NoBuildMessage) ? USAGE_ERROR
+                                                 : xcframework::runCreate(args);
 
   if (package::isConfinedCall(args))
     return package::runConfined(args);
@@ -1635,12 +1654,28 @@ int run(int argc, char **argv) {
     return USAGE_ERROR;
   }
 
+  for (std::string *path : {&options.project, &options.workspace, &options.sdk,
+                            &options.xcconfig, &options.derivedDataPath})
+    *path = platform::normalizePath(*path);
+
   const std::string programPath = getProgramPath(argv[0]);
 
   if (options.version) {
     std::cout << util::formatBuildInfo(ProgramName);
     return 0;
   }
+
+  // These look for SDKs with xcrun and would list none.
+  const bool searchesSDKs =
+      options.showSDKs || options.showDestinations ||
+      (options.xcodeVersion &&
+       (options.sdkVersions ||
+        (!options.sdk.empty() && !platform::isAbsolutePath(options.sdk))));
+
+  if (refuseOnWindows(searchesSDKs,
+                      "SDKs cannot be searched for on Windows; give the path "
+                      "of an SDK with -sdk"))
+    return USAGE_ERROR;
 
   int status = SUCCEEDED;
 
@@ -1660,6 +1695,15 @@ int run(int argc, char **argv) {
     printError(error);
     return USAGE_ERROR;
   }
+
+  // -dry-run also loads the packages, which writes their checkouts.
+  const bool reads =
+      !options.exportArchive && !options.dryRun &&
+      !options.resolvePackageDependencies &&
+      (options.list || options.showBuildSettings || options.showTestPlans);
+
+  if (refuseOnWindows(!reads, NoBuildMessage))
+    return USAGE_ERROR;
 
   options.scriptTools = exec::findScriptTools(programPath);
 

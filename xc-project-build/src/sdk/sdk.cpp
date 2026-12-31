@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "common/base/json/json.h"
+#include "common/base/platform/platform.h"
 #include "common/base/platform/process.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
@@ -199,7 +200,7 @@ bool readSDK(const std::string &path, SDK &sdk, std::string &error) {
 }
 
 bool findSDK(const std::string &nameOrPath, SDK &sdk, std::string &error) {
-  if (!nameOrPath.empty() && nameOrPath[0] == '/')
+  if (platform::isAbsolutePath(nameOrPath))
     return readSDK(nameOrPath, sdk, error);
 
   std::string output;

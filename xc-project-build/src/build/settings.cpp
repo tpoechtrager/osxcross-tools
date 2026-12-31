@@ -743,13 +743,13 @@ void resolveBuildPaths(settings::Table &table) {
         "TARGET_BUILD_DIR", "TARGET_TEMP_DIR"}) {
     const std::string value = table.get(name);
 
-    if (value.empty() || (value[0] == '/' &&
-                          value.find("/..") == std::string::npos))
+    const bool absolute = platform::isAbsolutePath(value);
+
+    if (value.empty() || (absolute && value.find("/..") == std::string::npos))
       continue;
 
     table.push(name, settings::escapeValue(
-                         value[0] == '/' ? value
-                                         : util::joinPath(root, value)));
+                         absolute ? value : util::joinPath(root, value)));
     table.push(name, "$(inherited:standardizepath)");
   }
 }

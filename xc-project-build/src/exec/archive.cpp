@@ -16,6 +16,7 @@
 #include "exec/archive.h"
 
 #include <cerrno>
+#include <cstdio>
 #include <ctime>
 #include <set>
 
@@ -23,6 +24,7 @@
 #include "common/base/macho/macho.h"
 #include "common/base/platform/platform.h"
 #include "common/base/plist/plist.h"
+#include "common/base/util/civil-time.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 
@@ -126,14 +128,11 @@ plist::Value getApplication(const std::vector<Target> &targets,
 }
 
 std::string getCreationDate() {
-  const time_t now = time(nullptr);
-  struct tm utc;
+  const util::CivilTime now = util::toCivilTime(time(nullptr));
   char text[32];
-
-  if (!gmtime_r(&now, &utc) ||
-      !strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%SZ", &utc))
-    return "2001-01-01T00:00:00Z";
-
+  snprintf(text, sizeof(text), "%04d-%02d-%02dT%02d:%02d:%02dZ",
+           static_cast<int>(now.year), now.month, now.day, now.hour,
+           now.minute, now.second);
   return text;
 }
 

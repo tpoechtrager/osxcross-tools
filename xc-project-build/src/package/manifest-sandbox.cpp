@@ -21,8 +21,10 @@
 #include <cstring>
 #include <iostream>
 
+#ifndef _WIN32
 #include <pwd.h>
 #include <unistd.h>
+#endif
 
 #include "common/base/platform/sandbox.h"
 #include "common/base/util/file.h"
@@ -85,10 +87,12 @@ std::vector<std::string> getHomeDirectories() {
   if (home && *home)
     homes.push_back(home);
 
+#ifndef _WIN32
   const struct passwd *user = getpwuid(getuid());
 
   if (user && user->pw_dir && *user->pw_dir)
     homes.push_back(user->pw_dir);
+#endif
 
   return homes;
 }

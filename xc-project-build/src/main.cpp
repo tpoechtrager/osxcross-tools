@@ -11,10 +11,12 @@
  *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/standard-output.h"
 #include "program/xc-project-build.h"
 
 int main(int argc, char **argv) {
+  platform::initialize(argc, argv);
   return util::finishStandardOutput("xc-project-build",
                                     program::run(argc, argv));
 }

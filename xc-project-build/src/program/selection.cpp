@@ -20,18 +20,23 @@
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
 #include <grp.h>
 #include <sys/utsname.h>
 #include <unistd.h>
+#endif
 
 #include "build/install.h"
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "project/workspace.h"
 #include "sdk/sdk.h"
 #include "settings/table.h"
 
+#ifndef _WIN32
 // unistd.h declares it on some systems only.
 extern char **environ;
+#endif
 
 namespace program {
 namespace {
@@ -225,6 +230,11 @@ build::Request getProjectRequest(const build::Request &request) {
 }
 
 std::string getNativeArch() {
+#ifdef _WIN32
+  std::string processor;
+  platform::getEnvironment("PROCESSOR_ARCHITECTURE", processor);
+  return processor == "ARM64" ? "arm64" : "x86_64";
+#else
   struct utsname name;
 
   if (uname(&name) != 0)
@@ -239,6 +249,7 @@ std::string getNativeArch() {
     return "x86_64";
 
   return machine;
+#endif
 }
 
 bool selectTargets(const Options &options,
@@ -251,8 +262,13 @@ bool selectTargets(const Options &options,
   request.user = user ? user : "";
   request.home = home ? home : "";
   request.nativeArch = getNativeArch();
+  request.group = std::to_string(platform::getGroupId());
+#ifndef _WIN32
   const struct group *primary = getgrgid(getgid());
-  request.group = primary ? primary->gr_name : std::to_string(getgid());
+
+  if (primary)
+    request.group = primary->gr_name;
+#endif
 
   for (char **entry = environ; *entry; ++entry) {
     const std::string variable = *entry;
@@ -266,7 +282,7 @@ bool selectTargets(const Options &options,
   // Colors on a terminal unless NO_COLOR is set (https://no-color.org).
   const char *noColor = getenv("NO_COLOR");
   request.colorDiagnostics =
-      isatty(STDOUT_FILENO) && (!noColor || !*noColor);
+      platform::isTerminal(1) && (!noColor || !*noColor);
 
   if (container.isWorkspace)
     request.workspaceDir = util::getDirName(container.path);
@@ -358,7 +374,7 @@ bool selectTargets(const Options &options,
   }
 
   if (!options.derivedDataPath.empty()) {
-    request.derivedDataPath = options.derivedDataPath[0] == '/'
+    request.derivedDataPath = platform::isAbsolutePath(options.derivedDataPath)
                                   ? options.derivedDataPath
                                   : util::getRealPath(".") + "/" +
                                         options.derivedDataPath;

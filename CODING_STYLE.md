@@ -10,15 +10,15 @@ Use only C++11 language and library features (`-std=c++11`). Every part must bui
 warnings under current GCC and Clang, GCC 9.5, GCC 4.9.4 and Clang 10. GCC 4.9.4 builds and runs  
 the tests only without sanitizers (`SANITIZE=`), since it lacks `-fno-sanitize-recover=all`. Keep  
 the tools working on Linux, macOS, FreeBSD and OpenBSD. Keep the MinGW builds of codesign,  
-xc-sdk-gen, xc-unpack, productsign, pkgutil, csreq, notarytool, stapler, plutil and PlistBuddy working  
-too.
+xc-project-build, xc-sdk-gen, xc-unpack, productsign, pkgutil, csreq, notarytool, stapler, plutil  
+and PlistBuddy working too.
 `ditto` is for POSIX systems only.
 
 Use `common/base/platform/platform.h` for operating system services. Put implementations in  
 `posix/` and `win32/` under `common/base/platform/`. Guard system-specific code within an  
 implementation with `#ifdef`. For a POSIX-only service, add `<name>.h` and `posix/<name>.cpp`  
-there and select the source in `common/sources.mk`. Leave out the Windows file, as for  
-`process.h`.
+there and select the source in `common/sources.mk`. If a Windows build has to link it, add a  
+`win32/<name>.cpp` whose calls fail, as for `process.h`.
 
 ## Names
 
