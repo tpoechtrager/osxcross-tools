@@ -32,10 +32,10 @@ using hostsignals::signalInCall;
 
 namespace hostsignals {
 
-Signals *instance; // for the handler of host signals
-
+Signals *instance;
 thread_local volatile sig_atomic_t signalInCall;
 
+// Async-signal-safe: sets a flag of this thread.
 void onInterrupt(int) { signalInCall = 1; }
 
 } // namespace hostsignals
@@ -64,6 +64,8 @@ void reapChildren(pid_t helper) {
   }
 }
 
+// Async-signal-safe: errno, fromHost, reapChildren (waitid, waitpid and an
+// atomic), hostArrived and the flag of this thread.
 void onHostSignal(int hs, siginfo_t *si, void *) {
   int saved = errno;
   int sig = Signals::fromHost(hs);

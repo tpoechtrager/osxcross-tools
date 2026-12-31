@@ -43,8 +43,10 @@ void forked();
 // Before the program changes the settings of the terminal FD.
 void willChange(int fd);
 
-// Puts the saved settings back. Safe in a signal handler; does nothing unless
-// this is the outermost run.
+// Puts the saved settings back; does nothing unless this is the outermost run.
+// restore, suspend and resume are Async-signal-safe with glibc: they call
+// recvmsg, open, read, tcgetattr, tcsetattr and, outside POSIX's list, isatty
+// and strtoul.
 void restore();
 
 // The loader is about to stop by a signal, and it has continued.

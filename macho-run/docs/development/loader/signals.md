@@ -3,7 +3,8 @@
 For signals, the loader does the work of the kernel. It keeps the handlers, the signal masks, the alternate stacks  
 and the pending signals of the program, and it decides when a handler runs.
 
-The code is in [signals.cpp](../../../src/loader/signals/signals.cpp).  
+The code is in [src/loader/signals](../../../src/loader/signals), and  
+[signals.h](../../../src/loader/signals/signals.h) lists what each file does.  
 The program only sees Darwin's signal numbers, flags and structures.  
 `Signals` translates them to and from those of the host.
 

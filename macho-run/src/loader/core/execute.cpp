@@ -38,6 +38,8 @@ static const std::string ColoredTimeLimit =
 // the CPU backend. Neither helps while the loader itself waits in a host call
 // (a read from a pipe or terminal, waitpid), so a host timer ends the process a
 // little later. It only runs the signal-safe part of the report.
+// Async-signal-safe: write, color::enabled (tcgetattr), two constant strings,
+// terminal::restore and _exit.
 static void onWatchdog(int) {
   const std::string &msg = color::enabled() ? ColoredTimeLimit : PlainTimeLimit;
 

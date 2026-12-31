@@ -321,6 +321,7 @@ bool foreground(int fd) {
   return group < 0 || group == getpgrp();
 }
 
+// Async-signal-safe: restore, signal, pthread_sigmask and raise.
 void onFatal(int hs) {
   restore();
   signal(hs, SIG_DFL);
@@ -340,6 +341,8 @@ void install(int hs, void (*handler)(int)) {
   sigaction(hs, &sa, nullptr);
 }
 
+// Async-signal-safe: suspend, resume, install, signal, pthread_sigmask, kill,
+// raise and errno.
 void onStop(int hs) {
   int e = errno;
   suspend();
