@@ -115,12 +115,7 @@ void setInsets(document::Reader &reader, const char *key,
 
 // The flags of the button that are only written if they are set.
 void setFlags(document::Reader &reader, resources::Object &button) {
-  if (reader.yes("highlighted"))
-    button.setBoolean("UIHighlighted", true);
-  if (reader.yes("selected"))
-    button.setBoolean("UISelected", true);
-  if (!reader.flag("enabled", true))
-    button.setBoolean("UIDisabled", true);
+  setControlStates(reader, button);
   if (reader.yes("pointerInteraction"))
     button.setBoolean("UIPointerInteractionEnabled", true);
   if (reader.yes("reversesTitleShadowWhenHighlighted"))

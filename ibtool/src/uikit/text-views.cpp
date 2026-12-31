@@ -26,10 +26,6 @@ namespace uikit {
 
 namespace {
 
-const document::Choice Alignments[] = {{"left", 0},      {"center", 1},
-                                       {"right", 2},     {"justified", 3},
-                                       {"natural", 4},   {nullptr, 0}};
-
 const document::Choice LayoutManagers[] = {
     {"textKit1", 1}, {"textKit2", 2}, {nullptr, 0}};
 
@@ -212,7 +208,7 @@ void fillTextView(document::Reader &reader, resources::Object &object,
   else if (const document::Node *none = reader.child("nil", "textColor"))
     document::Reader(*none, builder.getPass().problems);
   const Font font = makeFont(reader, "fontDescription", 17, builder);
-  const int64_t alignment = reader.choice("textAlignment", Alignments, 0);
+  const int64_t alignment = readTextAlignment(reader);
   if (font.object)
     setText(reader, object, color, font.object, alignment, builder);
   if (reader.yes("adjustsFontForContentSizeCategory"))
@@ -226,7 +222,8 @@ void fillTextView(document::Reader &reader, resources::Object &object,
   setDataDetectors(reader, object, builder);
   if (!reader.flag("selectable", true))
     object.setBoolean("UISelectable", false);
-  setTextInputTraits(reader, object, /*usual=*/2, builder); // sentences
+  setTextInputTraits(reader, object, /*usual=*/2, /*takesSecure=*/false,
+                     builder); // sentences
   if (reader.has("layoutManager"))
     object.setInteger("UITextViewTextKitCodingFlavor",
                       reader.choice("layoutManager", LayoutManagers, 0));

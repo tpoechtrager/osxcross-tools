@@ -21,6 +21,9 @@
 
 namespace uikit {
 
+// highlighted, selected and enabled.
+void setControlStates(document::Reader &reader, resources::Object &control);
+
 // The alignment attributes of a control.
 void setAlignment(document::Reader &reader, resources::Object &control);
 

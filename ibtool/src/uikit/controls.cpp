@@ -70,6 +70,15 @@ void setImage(document::Reader &reader, const char *attribute, const char *key,
 
 } // unnamed namespace
 
+void setControlStates(document::Reader &reader, resources::Object &control) {
+  if (reader.yes("highlighted"))
+    control.setBoolean("UIHighlighted", true);
+  if (reader.yes("selected"))
+    control.setBoolean("UISelected", true);
+  if (!reader.flag("enabled", true))
+    control.setBoolean("UIDisabled", true);
+}
+
 void setAlignment(document::Reader &reader, resources::Object &control) {
   if (const int64_t h =
           reader.choice("contentHorizontalAlignment", Horizontal, 0))

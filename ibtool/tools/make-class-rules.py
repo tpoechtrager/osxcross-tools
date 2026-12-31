@@ -178,6 +178,20 @@ MEASURED = {
         UIScrollViewContentInsetAdjustmentBehavior:i UICollectionLayout:r
         UIAllowsUserInitiatedMultipleSelection:b
         UICollectionViewPrefetchingEnabled:b UISpringLoaded:b""",
+    ("uikit", "UITextField"): VIEW_KEYS + """ UIHighlighted:b UISelected:b
+        UIDisabled:b UIContentVerticalAlignment:i
+        UIContentVerticalAlignment2:i UIContentHorizontalAlignment:i
+        UIAdjustsFontForContentSizeCategory:b UIFont:r UIPlaceholder:r
+        UITextAlignment:i UIText:r UITextColor:r UIBorderStyle:i
+        UIClearsOnBeginEditing:b UIAdjustsFontSizeToFit:b UIMinimumFontSize:f
+        UIClearButtonMode:i UIClearButtonOffset:D UIAutocapitalizationType:i
+        UIAutocorrectionType:i UISpellCheckingType:i UIKeyboardAppearance:i
+        UIKeyboardType:i UIReturnKeyType:i UIEnablesReturnKeyAutomatically:b
+        UISecureTextEntry:b UITextContentType:r UITextSmartInsertDeleteType:i
+        UITextSmartQuotesType:i UITextSmartDashesType:i
+        UITextInlinePredictionType:i
+        UIDisableTextColorUpdateOnTraitCollectionChange:b
+        UIRoundedRectBackgroundCornerRadius:d""",
     ("uikit", "UITextView"): VIEW_KEYS + """
         UIScrollViewIndicatorInsetAdjustmentBehavior:i UIIndicatorStyle:i
         UIBounceEnabled:b UIShowsHorizontalScrollIndicator:b

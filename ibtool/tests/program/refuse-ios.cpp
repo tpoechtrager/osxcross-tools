@@ -702,3 +702,29 @@ TEST("what was not measured about text views") {
   checkRefused(make("", "<string key=\"text\">" + faces + "</string>", ""),
                "outside of the basic plane");
 }
+
+TEST("what was not measured about text fields") {
+  const auto make = [](const std::string &attributes,
+                       const std::string &children) {
+    return makeXib(Proxies + std::string("<view id=\"v\">") +
+                   makeRect("0", "0", "414", "896") +
+                   "<subviews><textField id=\"t\"" + attributes + ">" +
+                   makeRect("0", "0", "100", "30") + children +
+                   "</textField></subviews></view>");
+  };
+  CHECK_EQ(compileXib(make("", "")).status, 0);
+  checkRefused(make("", "<subviews/>"), "<subviews>");
+  checkRefused(make("", "<attributedString key=\"attributedText\"/>"),
+               "<attributedString");
+  checkRefused(make("", "<mutableString key=\"text\">a</mutableString>"),
+               "<mutableString");
+  checkRefused(make(" background=\"a.png\"", ""), "\"background\"");
+  for (const char *size : {"-5", "1e100"})
+    checkRefused(make(" minimumFontSize=\"" + std::string(size) + "\"", ""),
+                 "\"minimumFontSize\"");
+  checkRefused(make(" clearsOnInsertion=\"x\"", ""),
+               "\"clearsOnInsertion\"");
+  checkRefused(make("", "<textInputTraits key=\"textInputTraits\" "
+                        "keyboardType=\"asciiCapableNumberPad\"/>"),
+               "\"keyboardType\"");
+}

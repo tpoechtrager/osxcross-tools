@@ -19,15 +19,12 @@
 #include "nib/localized-text.h"
 #include "uikit/colors.h"
 #include "uikit/fonts.h"
+#include "uikit/text-input.h"
 #include "uikit/views.h"
 
 namespace uikit {
 
 namespace {
-
-const document::Choice Alignments[] = {{"left", 0},      {"center", 1},
-                                       {"right", 2},     {"justified", 3},
-                                       {"natural", 4},   {nullptr, 0}};
 
 const document::Choice LineBreaks[] = {
     {"wordWrap", 0},       {"characterWrap", 1},
@@ -157,7 +154,7 @@ void fillLabel(document::Reader &reader, resources::Object &object,
   setShadowOffset(reader, object, "shadowOffset", "UIShadowOffset", -1,
                   builder);
   object.setInteger("UITextAlignment",
-                    reader.choice("textAlignment", Alignments, 0));
+                    readTextAlignment(reader));
   setLineBreakMode(reader, object, /*usual=*/4); // tailTruncation
   const int64_t lines = reader.integer("numberOfLines", 1);
   if (lines < 0)

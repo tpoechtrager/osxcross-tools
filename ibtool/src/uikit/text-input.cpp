@@ -19,6 +19,10 @@ namespace uikit {
 
 namespace {
 
+const document::Choice Alignments[] = {{"left", 0},      {"center", 1},
+                                       {"right", 2},     {"justified", 3},
+                                       {"natural", 4},   {nullptr, 0}};
+
 const document::Choice Capitalizations[] = {{"none", 0},
                                             {"words", 1},
                                             {"sentences", 2},
@@ -60,8 +64,13 @@ const char *const ContentTypes[] = {
 
 } // unnamed namespace
 
+int64_t readTextAlignment(document::Reader &reader) {
+  return reader.choice("textAlignment", Alignments, 0);
+}
+
 void setTextInputTraits(document::Reader &reader, resources::Object &view,
-                        int64_t usual, nib::Builder &builder) {
+                        int64_t usual, bool takesSecure,
+                        nib::Builder &builder) {
   const document::Node *node =
       reader.child("textInputTraits", "textInputTraits");
   if (!node) {
@@ -80,7 +89,15 @@ void setTextInputTraits(document::Reader &reader, resources::Object &view,
       traits.choice("autocapitalizationType", Capitalizations, 0);
   if (capitalization != usual)
     view.setInteger("UIAutocapitalizationType", capitalization);
-  set("autocorrectionType", YesNo, "UIAutocorrectionType");
+  int64_t correction = traits.choice("autocorrectionType", YesNo, 0);
+  // A secure field does not correct, whatever the document says.
+  if (takesSecure && traits.flag("secureTextEntry", false)) {
+    correction = 1;
+    view.setBoolean("UISecureTextEntry", true);
+    view.setInteger("UITextInlinePredictionType", 1);
+  }
+  if (correction)
+    view.setInteger("UIAutocorrectionType", correction);
   set("spellCheckingType", YesNo, "UISpellCheckingType");
   set("keyboardType", KeyboardTypes, "UIKeyboardType");
   set("keyboardAppearance", Appearances, "UIKeyboardAppearance");

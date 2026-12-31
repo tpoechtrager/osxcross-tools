@@ -1,0 +1,219 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 36
+  UINibConnectionsKey object 37
+  UINibVisibleWindowsKey object 37
+  UINibAccessibilityConfigurationsKey object 37
+  UINibTraitStorageListsKey object 37
+  UINibKeyValuePairsKey object 37
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 31
+8 UITextField
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Àr@\x00\x00\x00\x00\x00\x00A@"
+  UICenter data "\x07\x00\x00\x00\x00\x00@e@\x00\x00\x00\x00\x00\x001@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIContentHorizontalAlignment int8 1
+  UIFont object 9
+  UIPlaceholder object 17
+  UITextAlignment int8 4
+  UITextColor object 20
+  UIAdjustsFontSizeToFit true
+  UIMinimumFontSize float 17
+  UIClearButtonOffset data "\x07\x00\x00\x00\x00\x00\x00\x08@\x00\x00\x00\x00\x00\x00ð?"
+  UIDisableTextColorUpdateOnTraitCollectionChange true
+9 UIFont NSFont
+  UIFontName object 10
+  UIFontDescriptor object 11
+  UIFontPointSize double 14
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 10
+  NSSize double 14
+10 NSString
+  NS.bytes data ".SFUI-Regular"
+11 UIFontDescriptor
+  UIFontDescriptorAttributes object 12
+  UIFontDescriptorOptions int64 2147517444
+12 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 16
+13 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+14 NSString
+  NS.bytes data "CTFontRegularUsage"
+15 NSString
+  NS.bytes data "NSFontSizeAttribute"
+16 NSNumber
+  NS.dblval double 14
+17 NSLocalizableString
+  NS.bytes data "Name"
+  NSKey object 18
+  NSDev object 19
+18 NSString
+  NS.bytes data "tex-ff-001.placeholder"
+19 NSString
+  NS.bytes data "Name"
+20 UIColor NSColor
+  UISystemColorName object 21
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+21 NSString
+  NS.bytes data "labelColor"
+22 UITextField
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Àr@\x00\x00\x00\x00\x00\x00A@"
+  UICenter data "\x07\x00\x00\x00\x00\x00@e@\x00\x00\x00\x00\x00€L@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIContentVerticalAlignment int8 2
+  UIContentVerticalAlignment2 int8 2
+  UIAdjustsFontForContentSizeCategory true
+  UIFont object 23
+  UITextAlignment int8 1
+  UIText object 25
+  UITextColor object 28
+  UIBorderStyle int8 3
+  UIClearsOnBeginEditing true
+  UIMinimumFontSize float 12
+  UIClearButtonMode int8 1
+  UIClearButtonOffset data "\x07\x00\x00\x00\x00\x00\x00\x08@\x00\x00\x00\x00\x00\x00ð?"
+  UIAutocapitalizationType int8 1
+  UIAutocorrectionType int8 1
+  UISpellCheckingType int8 1
+  UIKeyboardType int8 7
+  UIReturnKeyType int8 4
+  UIEnablesReturnKeyAutomatically true
+  UITextContentType object 30
+  UITextSmartInsertDeleteType int8 1
+  UITextSmartQuotesType int8 1
+  UITextSmartDashesType int8 1
+  UIDisableTextColorUpdateOnTraitCollectionChange true
+  UIRoundedRectBackgroundCornerRadius double 0
+23 UIFont NSFont
+  UIFontName object 10
+  UIIBTextStyle object 24
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 10
+  NSSize double 14
+24 NSString
+  NS.bytes data "UICTFontTextStyleBody"
+25 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 26
+  NSDev object 27
+26 NSString
+  NS.bytes data "tex-ff-002.text"
+27 NSString
+  NS.bytes data "Hello"
+28 UIColor NSColor
+  UISystemColorName object 29
+  UIColorComponentCount int8 4
+  UIRed float 1
+  UIGreen float 0.21960784494876862
+  UIGreen-Double double 0.21960784310000001
+  UIBlue float 0.23529411852359772
+  UIBlue-Double double 0.23529411759999999
+  UIAlpha float 1
+  NSRGB data "1 0.22 0.235"
+  NSColorSpace int8 2
+29 NSString
+  NS.bytes data "systemRedColor"
+30 NSString
+  NS.bytes data "email"
+31 UITextField
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Àr@\x00\x00\x00\x00\x00\x00A@"
+  UICenter data "\x07\x00\x00\x00\x00\x00@e@\x00\x00\x00\x00\x00@X@"
+  UIBackgroundColor object 32
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIDisabled true
+  UIContentHorizontalAlignment int8 5
+  UIFont object 9
+  UIPlaceholder object 34
+  UITextAlignment int8 2
+  UITextColor object 20
+  UIBorderStyle int8 1
+  UIAdjustsFontSizeToFit true
+  UIClearButtonMode int8 3
+  UIClearButtonOffset data "\x07\x00\x00\x00\x00\x00\x00\x08@\x00\x00\x00\x00\x00\x00ð?"
+  UIAutocorrectionType int8 1
+  UISecureTextEntry true
+  UITextContentType object 35
+  UITextInlinePredictionType int8 1
+  UIDisableTextColorUpdateOnTraitCollectionChange true
+32 UIColor NSColor
+  UISystemColorName object 33
+  UIColorComponentCount int8 2
+  UIWhite float 1
+  UIAlpha float 1
+  NSWhite data "1"
+  NSColorSpace int8 4
+33 NSString
+  NS.bytes data "systemBackgroundColor"
+34 NSString
+  NS.bytes data ""
+35 NSString
+  NS.bytes data "password"
+36 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 31
+37 NSArray
+  NSInlinedValue true

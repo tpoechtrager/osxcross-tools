@@ -21,11 +21,15 @@
 
 namespace uikit {
 
+// The textAlignment of a view that has text; 0 is left, without the attribute.
+int64_t readTextAlignment(document::Reader &reader);
+
 // <textInputTraits>, or what a view without it has. 'usual' is the
 // autocapitalization of the class, which is not written; without the attribute
-// it is none.
+// it is none. Only a text field takes secureTextEntry.
 void setTextInputTraits(document::Reader &reader, resources::Object &view,
-                        int64_t usual, nib::Builder &builder);
+                        int64_t usual, bool takesSecure,
+                        nib::Builder &builder);
 
 } // namespace uikit
 
