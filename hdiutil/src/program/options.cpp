@@ -96,6 +96,10 @@ protected:
 
   // Sets the one name of the image.
   void setImage(std::string &image, const std::string &path) {
+    // An empty one would also count as not given.
+    if (path.empty())
+      return usage("the image name is empty");
+
     if (!image.empty()) {
       message = "only one image can be given: \"" + image +
                 "\" and \"" + path + "\"";
@@ -384,6 +388,8 @@ public:
 
       if (arg.size() > 1 && arg[0] == '-')
         parseOption(arg);
+      else if (arg.empty())
+        usage("the image name is empty");
       else if (options.source.empty())
         options.source = arg;
       else

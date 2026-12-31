@@ -358,6 +358,8 @@ TEST("create says what is wrong with the command line") {
                  "hdiutil: create: image name parameter missing\nUsage: ");
   CHECK_CONTAINS(failure({"-srcfolder", "src", "a", "b"}),
                  "only one image can be given");
+  CHECK_CONTAINS(failure({"-srcfolder", "src", "", "b"}),
+                 "hdiutil: create: the image name is empty\nUsage: ");
   CHECK_CONTAINS(failure({"out", "-srcfolder"}), "needs a value");
   CHECK_EQ(failure({"out"}),
            failed("Invalid argument (-size or -srcfolder is needed)"));

@@ -239,6 +239,10 @@ TEST("convert says what is wrong with the command line") {
   CHECK_CONTAINS(failure({"a", "b"}), "only one source can be given");
   CHECK_CONTAINS(failure({"a", "-format", "UDZO", "-o", "b", "-o", "c"}),
                  "only one image can be given: \"b\" and \"c\"");
+  CHECK_CONTAINS(failure({"a", "-format", "UDZO", "-o", "", "-o", "c"}),
+                 "hdiutil: convert: the image name is empty\nUsage: ");
+  CHECK_CONTAINS(failure({"", "a", "-format", "UDZO", "-o", "c"}),
+                 "the image name is empty");
   CHECK_CONTAINS(failure({"source.dmg", "-bogus"}), "unknown option");
   CHECK_CONTAINS(failure({"source.dmg", "-format", "UDTO", "-o", "out"}),
                  "convert failed - -format UDTO is not supported\n");
