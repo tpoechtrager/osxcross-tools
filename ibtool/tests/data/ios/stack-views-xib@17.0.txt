@@ -1,0 +1,340 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 38
+  UINibConnectionsKey object 41
+  UINibVisibleWindowsKey object 41
+  UINibAccessibilityConfigurationsKey object 41
+  UINibTraitStorageListsKey object 41
+  UINibKeyValuePairsKey object 41
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00‡y@\x00\x00\x00\x00\x00\x00å@"
+  UICenter data "\x07\x00\x00\x00\x00\x00‡i@\x00\x00\x00\x00\x00\x00|@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 34
+8 UIStackView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00i@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00I@"
+  UISubviews object 9
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewArrangedSubviews object 12
+  UIStackViewAxis int8 1
+  UIStackViewDistribution int8 1
+  UIStackViewAlignment int8 3
+  UIStackViewSpacing double 8
+  UIStackViewBaselineRelative false
+  UIStackViewLayoutMarginsRelative false
+9 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 11
+10 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x00I@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x009@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+11 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x00I@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x009@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIHidden true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+12 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 11
+13 UIStackView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00i@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00¿b@"
+  UISubviews object 14
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00?\x00\x00\x00\x00\x00\x00\x00@\x00\x00\x00\x00\x00\x00\x08@\x00\x00\x00\x00\x00\x00\x10@"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewArrangedSubviews object 20
+  UIStackViewAxis int8 0
+  UIStackViewDistribution int8 3
+  UIStackViewAlignment int8 1
+  UIStackViewSpacing double 0
+  UIStackViewBaselineRelative true
+  UIStackViewLayoutMarginsRelative true
+14 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 16
+15 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x00I@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x009@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+16 UIStackView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00i@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00I@"
+  UISubviews object 17
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewArrangedSubviews object 19
+  UIStackViewAxis int8 0
+  UIStackViewDistribution int8 2
+  UIStackViewAlignment int8 1
+  UIStackViewSpacing double 1.1754943508222875e-38
+  UIStackViewBaselineRelative false
+  UIStackViewLayoutMarginsRelative false
+17 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 18
+18 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x00I@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x009@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+19 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 18
+20 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 16
+21 UIStackView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00i@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00@o@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewAxis int8 0
+  UIStackViewDistribution int8 4
+  UIStackViewAlignment int8 4
+  UIStackViewSpacing double -2.5
+  UIStackViewBaselineRelative false
+  UIStackViewLayoutMarginsRelative false
+22 UIStackView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00i@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00‡u@"
+  UISubviews object 23
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewAutolayoutConstraints object 26
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewArrangedSubviews object 29
+  UIStackViewAxis int8 0
+  UIStackViewDistribution int8 0
+  UIStackViewAlignment int8 5
+  UIStackViewSpacing double 0
+  UIStackViewBaselineRelative false
+  UIStackViewLayoutMarginsRelative false
+23 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+24 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x00I@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x009@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+25 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x00I@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x009@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+26 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 28
+27 NSLayoutConstraint
+  NSFirstItem object 22
+  NSFirstAttributeV2 int8 8
+  NSFirstAttribute int8 8
+  NSConstantV2 double 100
+  NSShouldBeArchived true
+  NSConstant double 100
+28 NSLayoutConstraint
+  NSFirstItem object 24
+  NSFirstAttributeV2 int8 7
+  NSFirstAttribute int8 7
+  NSSecondItem object 25
+  NSSecondAttributeV2 int8 7
+  NSSecondAttribute int8 7
+  NSShouldBeArchived true
+29 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+30 UIStackView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00i@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00 |@"
+  UISubviews object 31
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewArrangedSubviews object 33
+  UIStackViewAxis int8 0
+  UIStackViewDistribution int8 0
+  UIStackViewAlignment int8 2
+  UIStackViewSpacing double 0
+  UIStackViewBaselineRelative false
+  UIStackViewLayoutMarginsRelative false
+31 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 32
+32 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x00I@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x009@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+33 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 32
+34 UIStackView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00i@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x000Å@"
+  UISubviews object 35
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewArrangedSubviews object 37
+  UIStackViewAxis int8 0
+  UIStackViewDistribution int8 0
+  UIStackViewAlignment int8 4
+  UIStackViewSpacing double 0
+  UIStackViewBaselineRelative false
+  UIStackViewLayoutMarginsRelative false
+35 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 36
+36 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x00I@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x009@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+37 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 36
+38 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 18
+39 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 40
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+40 NSString
+  NS.bytes data ""
+41 NSArray
+  NSInlinedValue true

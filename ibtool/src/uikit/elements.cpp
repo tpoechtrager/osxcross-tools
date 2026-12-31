@@ -19,6 +19,7 @@
 #include "uikit/image-views.h"
 #include "uikit/labels.h"
 #include "uikit/proxies.h"
+#include "uikit/stack-views.h"
 #include "uikit/views.h"
 
 namespace uikit {
@@ -35,6 +36,9 @@ const nib::Element Elements[] = {
      fillTapRecognizer, nib::AsObject, nullptr, nullptr},
     {"label", "UILabel", makeViewObject, fillLabel,
      nib::AsObject | nib::AsSubview | nib::IsView, nullptr, nullptr},
+    {"stackView", "UIStackView", makeViewObject, fillStackView,
+     nib::AsObject | nib::AsSubview | nib::IsView | nib::MayBeEmpty, nullptr,
+     "subviews"},
     {"viewLayoutGuide", "UILayoutGuide", nib::makePlain, fillSafeAreaGuide, 0,
      "view/safeArea", nullptr},
     {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr, 0,

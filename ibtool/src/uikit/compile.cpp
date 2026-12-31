@@ -129,6 +129,14 @@ void findConstrained(const document::Node &node, nib::Builder &builder) {
           builder.setConstrained(*item);
     }
   }
+  // A stack view constrains itself and the views that it arranges.
+  if (node.getName() == "stackView")
+    for (const document::Node *list : node.getChildren())
+      if (list->getName() == "subviews" && !list->getChildren().empty()) {
+        builder.setConstrained(node);
+        for (const document::Node *view : list->getChildren())
+          builder.setConstrained(*view);
+      }
   for (const document::Node *child : node.getChildren())
     findConstrained(*child, builder);
 }
