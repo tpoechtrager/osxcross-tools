@@ -57,7 +57,6 @@ src/loader/macho/loader.cpp
 src/loader/macho/macho.cpp
 src/loader/signals/signals.cpp
 src/loader/support/terminal-settings.cpp
-src/loader/syscalls/events/kqueue.cpp
 src/loader/syscalls/extras.cpp
 src/loader/syscalls/files.cpp
 src/loader/syscalls/sysinfo.cpp
@@ -93,9 +92,9 @@ src/loader/macho/relocations.cpp relocationFixups
 src/loader/signals/signals.cpp deliver
 src/loader/signals/signals.cpp syscall
 src/loader/syscalls/dyld.cpp sysDyld
-src/loader/syscalls/events/kqueue.cpp attach
+src/loader/syscalls/events/knote.cpp attach
 src/loader/syscalls/events/kqueue.cpp kevent
-src/loader/syscalls/events/kqueue.cpp ready
+src/loader/syscalls/events/event-state.cpp ready
 src/loader/syscalls/extras.cpp sysExtras
 src/loader/syscalls/files-at.cpp hostStat
 src/loader/syscalls/files.cpp sysFileops
