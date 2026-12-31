@@ -11,8 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// The accesses to the memory of the program for the emulation, see emulate-aarch64.h. The functions keep sp and x30, so
-// access_failed can return for each of them.
+// The accesses to the memory of the program for the emulation, see
+// emulate-aarch64.h. The functions keep sp and x30, so access_failed can return
+// for each of them.
   .text
   .p2align  2
   .globl    access_begin
@@ -60,8 +61,9 @@ access_invalidate:
   mov       w0, #0
   ret
 
-// A value that differs is stored again: the instructions need the permission to write in this case too, and the pair of
-// ldaxp is one atomic value only if stlxp succeeds.
+// A value that differs is stored again: the instructions need the permission to
+// write in this case too, and the pair of ldaxp is one atomic value only if
+// stlxp succeeds.
 .macro cas size, suffix, r, extend:vararg
   .globl    access_cas\size
 access_cas\size:
@@ -79,9 +81,11 @@ access_cas\size:
   ret
 .endm
 
-// An atomic operation of LSE. It must compute the new value between ldaxr and stlxr: a compare and swap with a value that
-// was computed before fails after every change by another thread, and against a loop without a pause it can take several
-// times as long. compute_OPERATION gets the old value in x3 and the operand in x1 and leaves the new value in x4.
+// An atomic operation of LSE. It must compute the new value between ldaxr and
+// stlxr: a compare and swap with a value that was computed before fails after
+// every change by another thread, and against a loop without a pause it can
+// take several times as long. compute_OPERATION gets the old value in x3 and
+// the operand in x1 and leaves the new value in x4.
 .macro atomic operation, size, suffix, r, extend
   .globl    access_\operation\size
 access_\operation\size:
@@ -171,7 +175,7 @@ access_cas16:
   cset      w0, ne
   ret
 
-  .irp      operation, ldadd, ldclr, ldeor, ldset, ldsmax, ldsmin, ldumax, ldumin, swp
+  .irp      operation,ldadd,ldclr,ldeor,ldset,ldsmax,ldsmin,ldumax,ldumin,swp
   atomic    \operation, 1, b, w, sxtb
   atomic    \operation, 2, h, w, sxth
   atomic    \operation, 4, , w, sxtw

@@ -21,15 +21,16 @@ _start:
   call      helper_main
   ud2
 
-# rt_sigreturn, the return address of the SIGSYS handler: it must lie inside the image (seccomp filter)
+# rt_sigreturn, the return address of the SIGSYS handler: it must lie inside the
+# image (seccomp filter)
   .globl    mrun_restorer
 mrun_restorer:
   movl      $173, %eax
   int       $0x80
   ud2
 
-# long sc(n, a, b, c, d, e, f): a system call with up to six arguments (ebx, ecx, edx, esi, edi, ebp). Not inline
-# assembly: ebp cannot be an operand there.
+# long sc(n, a, b, c, d, e, f): a system call with up to six arguments (ebx,
+# ecx, edx, esi, edi, ebp). Not inline assembly: ebp cannot be an operand there.
   .globl    sc
 sc:
   pushl     %ebx
@@ -50,8 +51,9 @@ sc:
   popl      %ebx
   ret
 
-# mrun_jump(regs): all general registers from the block (eax, ecx, edx, ebx, esi, edi, ebp, esp, eip). The eip goes
-# through the word below the new esp, which is free.
+# mrun_jump(regs): all general registers from the block (eax, ecx, edx, ebx,
+# esi, edi, ebp, esp, eip). The eip goes through the word below the new esp,
+# which is free.
   .globl    mrun_jump
 mrun_jump:
   movl      4(%esp), %eax
@@ -66,8 +68,9 @@ mrun_jump:
   movl      (%eax), %eax
   ret
 
-# long mrun_clone(flags, stack, ctid, fn, arg): clone(2) with CLONE_CHILD_CLEARTID at ctid. The child runs fn(arg)
-# on the new stack and never returns; the parent gets the result of the system call.
+# long mrun_clone(flags, stack, ctid, fn, arg): clone(2) with
+# CLONE_CHILD_CLEARTID at ctid. The child runs fn(arg) on the new stack and
+# never returns; the parent gets the result of the system call.
   .globl    mrun_clone
 mrun_clone:
   pushl     %ebx

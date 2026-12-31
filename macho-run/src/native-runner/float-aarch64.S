@@ -11,12 +11,15 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// The floating-point operations of emulate-float-aarch64.c, with the FPCR of the program. The helper is built with
-// -mgeneral-regs-only: the kernel restores the vector registers, FPSR and FPCR of the program from the signal frame.
+// The floating-point operations of emulate-float-aarch64.c, with the FPCR of
+// the program. The helper is built with -mgeneral-regs-only: the kernel
+// restores the vector registers, FPSR and FPCR of the program from the signal
+// frame.
   .arch     armv8-a+fp
   .text
 
-// Trapped exceptions are not supported: their enable bits (8 to 12 and 15) are cleared.
+// Trapped exceptions are not supported: their enable bits (8 to 12 and 15) are
+// cleared.
 .macro begin name, fpcr
   .globl    \name
   .type     \name, %function

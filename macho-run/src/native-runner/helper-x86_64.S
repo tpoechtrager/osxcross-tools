@@ -22,18 +22,22 @@ _start:
   call      helper_main
   ud2
 
-# rt_sigreturn, the return address of the SIGSYS handler: it must lie inside the image (seccomp filter)
+# rt_sigreturn, the return address of the SIGSYS handler: it must lie inside the
+# image (seccomp filter)
   .globl    mrun_restorer
 mrun_restorer:
   movl      $15, %eax
   syscall
   ud2
 
-# The functions of mrun_direct (mrun-interface.h), called by the C library of the program: system calls that need no
-# SIGSYS, as they are inside the image. They run on the stack of the program, write nothing there and change only the
-# registers that a call may change. Each one ends with the only ret, which leave_direct relies on (mrun_direct_call: with
-# the jump at mrun_direct_call_return).
-  .globl    mrun_direct_begin, mrun_direct_end, mrun_direct_clock, mrun_direct_wake, mrun_direct_yield
+# The functions of mrun_direct (mrun-interface.h), called by the C library of
+# the program: system calls that need no SIGSYS, as they are inside the image.
+# They run on the stack of the program, write nothing there and change only the
+# registers that a call may change. Each one ends with the only ret, which
+# leave_direct relies on (mrun_direct_call: with the jump at
+# mrun_direct_call_return).
+  .globl    mrun_direct_begin, mrun_direct_end, mrun_direct_clock
+  .globl    mrun_direct_wake, mrun_direct_yield
   .globl    mrun_direct_barrier
 mrun_direct_begin:
   .p2align  4
@@ -44,7 +48,8 @@ mrun_direct_clock:
   .p2align  4
 mrun_direct_wake:
   movl      %esi, %edx
-  movl      $1, %esi          # FUTEX_WAKE, not private: see mrun_fwait in local_call
+  # FUTEX_WAKE, not private: see mrun_fwait in local_call
+  movl      $1, %esi
   movl      $202, %eax
   syscall
   ret
@@ -61,10 +66,11 @@ mrun_direct_barrier:
   syscall
   ret
 
-# A call to the loader (direct-call.h). The stub jumps here with the registers of the call and, in rcx, the address behind
-# its syscall instruction, where that instruction leaves it too: the loader sees what it sees after a SIGSYS. The stack
-# is not used. The record of the thread is at %gs:-8, as mrun_set_tp has said. If the loader does not look at it, the stub
-# makes its system call.
+# A call to the loader (direct-call.h). The stub jumps here with the registers
+# of the call and, in rcx, the address behind its syscall instruction, where
+# that instruction leaves it too: the loader sees what it sees after a SIGSYS.
+# The stack is not used. The record of the thread is at %gs:-8, as mrun_set_tp
+# has said. If the loader does not look at it, the stub makes its system call.
   .globl    mrun_direct_call, mrun_direct_call_return, mrun_direct_call_moved
   .p2align  4
 mrun_direct_call:
@@ -120,7 +126,8 @@ mrun_direct_call_moved:
   jmp       *%r11
 mrun_direct_end:
 
-# mrun_jump(regs): rdi, rsi, rsp and rip from the block (slots 1, 2, 7, 10), the other registers are cleared.
+# mrun_jump(regs): rdi, rsi, rsp and rip from the block (slots 1, 2, 7, 10), the
+# other registers are cleared.
   .globl    mrun_jump
 mrun_jump:
   movq      %rdi, %rax
@@ -142,8 +149,9 @@ mrun_jump:
   xorl      %eax, %eax
   jmpq      *%rcx
 
-# long mrun_clone(flags, stack, ctid, fn, arg): clone(2) with CLONE_CHILD_CLEARTID at ctid. The child runs fn(arg)
-# on the new stack and never returns; the parent gets the result of the system call.
+# long mrun_clone(flags, stack, ctid, fn, arg): clone(2) with
+# CLONE_CHILD_CLEARTID at ctid. The child runs fn(arg) on the new stack and
+# never returns; the parent gets the result of the system call.
   .globl    mrun_clone
 mrun_clone:
   andq      $-16, %rsi
