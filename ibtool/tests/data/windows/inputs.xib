@@ -91,6 +91,24 @@
                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                         </comboBoxCell>
                     </comboBox>
+                    <searchField verticalHuggingPriority="750" tag="4" identifier="find" textCompletion="NO" id="f-one">
+                        <rect key="frame" x="260" y="170" width="120" height="22"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                        <searchFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" borderStyle="bezel" placeholderString="Find" bezelStyle="round" continuous="YES" sendsSearchStringImmediately="YES" sendsWholeSearchString="YES" recentsAutosaveName="Recent" maximumRecents="10" id="f-one-cell">
+                            <font key="font" metaFont="system"/>
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
+                        </searchFieldCell>
+                    </searchField>
+                    <searchField verticalHuggingPriority="750" id="f-two">
+                        <rect key="frame" x="260" y="200" width="120" height="19"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                        <searchFieldCell key="cell" lineBreakMode="clipping" selectable="YES" borderStyle="bezel" title="abc" usesSingleLineMode="YES" controlSize="small" enabled="NO" id="f-two-cell">
+                            <font key="font" metaFont="system"/>
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
+                        </searchFieldCell>
+                    </searchField>
                 </subviews>
             </view>
         </window>

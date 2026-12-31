@@ -88,6 +88,11 @@ void fillComboBox(document::Reader &reader, resources::Object &object,
 void fillComboBoxCell(document::Reader &reader, resources::Object &object,
                       nib::Builder &builder);
 
+void fillSearchField(document::Reader &reader, resources::Object &object,
+                     nib::Builder &builder);
+void fillSearchFieldCell(document::Reader &reader, resources::Object &object,
+                         nib::Builder &builder);
+
 // images.cpp
 void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);

@@ -37,6 +37,9 @@ const uint32_t Editable = 0x10000000;
 const uint32_t SingleLine = 0x40;
 const uint32_t TruncatesLastLine = 0x100;
 const uint32_t NoUndo = 0x1000;
+// Bit of NSCellFlags of the buttons of a search field.
+const int64_t DisabledButton = 0x20000000;
+const int64_t DetachedButtonFlags2 = 0x2000000;
 const uint32_t ActsOnEndEditing = 0x400000;
 
 // Up to this version of Xcode, an editable text field with a background that
@@ -47,6 +50,8 @@ const int64_t FirstTextColorVersion = 14300;
 // From this macOS on, a text field with a bezel has a list of subviews. Below
 // it has one if a constraint is about its baseline.
 const target::Version EmptySubviews(15, 0);
+
+const target::Version DetachedSearchButtons(15, 0);
 
 // Below this macOS the cell of a round text field does not say that it draws
 // its background.
@@ -209,12 +214,85 @@ void fillComboBoxItems(document::Reader &cell, resources::Object &object,
   object.setBoolean("NSAutomaticTextCompletionStored", true);
 }
 
-// Secure fields and combo boxes are text fields with a few other keys.
-enum class Field { TEXT, SECURE, COMBO_BOX };
+// One of the two buttons of a search field, which the document does not have.
+resources::Object *makeSearchButton(const resources::Object &cell,
+                                    resources::Object *field, bool cancel,
+                                    bool enabled, nib::Builder &builder) {
+  // From macOS 15.0 on the buttons do not know their field.
+  const bool modern =
+      builder.getPass().target.deployment >= DetachedSearchButtons;
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *button = graph.make("NSButtonCell", "NSButtonCell");
+  // The cancel button has an accessibility description, the other a title.
+  const int64_t disabled = enabled ? 0 : DisabledButton;
+  button->setInteger("NSCellFlags",
+                     cancel ? static_cast<int64_t>(INT32_MIN) | disabled
+                            : disabled);
+  button->setInteger("NSCellFlags2", modern ? DetachedButtonFlags2 : 0);
+  if (cancel) {
+    resources::Object *attribute = graph.dictionary("NSMutableDictionary");
+    attribute->append(graph.text("NSString", "AXDescription"),
+                      graph.text("NSString", "cancel"));
+    attribute->append(
+        graph.text("NSString", "NSAccessibilityEncodedAttributesValueType"),
+        graph.integer(1));
+    resources::Object *attributes = graph.list("NSMutableArray");
+    attributes->append(attribute);
+    button->setObject("NSAccessibilityOverriddenAttributes", attributes);
+  } else {
+    button->setObject("NSContents", graph.text("NSString", "search"));
+  }
+  button->setObject("NSControlView", modern ? nullptr : field);
+  button->setObject("NSAction",
+                    graph.text("NSString", cancel ? "_searchFieldCancel:"
+                                                  : "_searchFieldSearch:"));
+  button->setObject("NSTarget", const_cast<resources::Object *>(&cell));
+  button->setInteger("NSButtonFlags", 138428416);
+  button->setInteger("NSButtonFlags2", 0);
+  button->setInteger("NSBezelStyle", 0);
+  button->setObject("NSKeyEquivalent", graph.text("NSString", ""));
+  button->setInteger("NSPeriodicDelay", 400);
+  button->setInteger("NSPeriodicInterval", 75);
+  button->setInteger("NSAuxButtonType", 5);
+  return button;
+}
+
+// The keys that only the cell of a search field has.
+void fillSearchKeys(document::Reader &cell, resources::Object &object,
+                    bool enabled, nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *const field = builder.getParent(cell.getNode());
+  object.setObject("NSSearchButtonCell",
+                   makeSearchButton(object, field, false, enabled, builder));
+  object.setObject("NSCancelButtonCell",
+                   makeSearchButton(object, field, true, enabled, builder));
+  // 0 recents are left out. The range is that of the field in the editor.
+  const int64_t recents = cell.integer("maximumRecents", 255);
+  if (recents < 0 || recents > 255)
+    cell.refuseElement("with this number of recent searches is not supported");
+  else if (recents)
+    object.setInteger("NSMaximumRecents", recents);
+  if (cell.has("recentsAutosaveName"))
+    object.setObject(
+        "NSRecentsAutosaveName",
+        graph.text("NSString", cell.text("recentsAutosaveName", "")));
+  const bool immediately = cell.flag("sendsSearchStringImmediately", false);
+  util::Bytes flags(4, 0);
+  flags[0] = immediately ? 0x0e : 0x06;
+  object.setData("NSSearchFieldFlags", flags);
+  if (cell.flag("sendsWholeSearchString", false))
+    object.setBoolean("NSSendsWholeSearchString", true);
+  object.setBoolean("NSAutomaticTextCompletionStored", true);
+}
+
+// Secure fields, combo boxes and search fields are text fields with a few
+// other keys.
+enum class Field { TEXT, SECURE, COMBO_BOX, SEARCH };
 
 const char *getCellElement(Field field) {
   return field == Field::SECURE      ? "secureTextFieldCell"
          : field == Field::COMBO_BOX ? "comboBoxCell"
+         : field == Field::SEARCH    ? "searchFieldCell"
                                      : "textFieldCell";
 }
 
@@ -254,7 +332,8 @@ void fillField(document::Reader &reader, resources::Object &object,
   if (width && builder.getPass().head.autolayout)
     object.setNumber("NSPreferredMaxLayoutWidth", width);
   object.setInteger("NSTextFieldAlignmentRectInsetsVersion", 2);
-  object.setBoolean("NSAllowsWritingTools", field != Field::SECURE);
+  object.setBoolean("NSAllowsWritingTools",
+                    field == Field::TEXT || field == Field::COMBO_BOX);
   object.setBoolean("NSTextFieldAllowsWritingToolsAffordance", false);
   object.setBoolean("NS.resolvesNaturalAlignmentWithBaseWritingDirection",
                     false);
@@ -312,8 +391,12 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
                          reader.text("placeholderString", "")));
   object.setObject("NSControlView", builder.getParent(node));
   const document::Choice bezels[] = {{"round", 1}, {nullptr, 0}};
-  const bool round = field != Field::COMBO_BOX &&
-                     reader.choice("bezelStyle", bezels, 0) == 1;
+  // A search field is round whether the document says so or not.
+  const bool round =
+      field == Field::SEARCH ? (reader.choice("bezelStyle", bezels, 1), true)
+      : field == Field::COMBO_BOX
+          ? false
+          : reader.choice("bezelStyle", bezels, 0) == 1;
   const bool drawsBackground = reader.flag("drawsBackground", false);
   if (drawsBackground &&
       (!round || builder.getPass().target.deployment >= RoundDrawsBackground))
@@ -330,6 +413,8 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
     fillInputLocales(reader, object, builder);
   if (field == Field::COMBO_BOX && font)
     fillComboBoxItems(reader, object, *font, builder);
+  if (field == Field::SEARCH)
+    fillSearchKeys(reader, object, values.enabled, builder);
 }
 
 } // unnamed namespace
@@ -363,6 +448,16 @@ void fillComboBox(document::Reader &reader, resources::Object &object,
 void fillComboBoxCell(document::Reader &reader, resources::Object &object,
                       nib::Builder &builder) {
   fillFieldCell(reader, object, Field::COMBO_BOX, builder);
+}
+
+void fillSearchField(document::Reader &reader, resources::Object &object,
+                     nib::Builder &builder) {
+  fillField(reader, object, Field::SEARCH, builder);
+}
+
+void fillSearchFieldCell(document::Reader &reader, resources::Object &object,
+                         nib::Builder &builder) {
+  fillFieldCell(reader, object, Field::SEARCH, builder);
 }
 
 } // namespace appkit
