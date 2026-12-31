@@ -93,6 +93,14 @@ MEASURED = {
         UIButtonConfiguration:r""",
     ("uikit", "UIButtonContent"): "UITitle:r UIImage:r UIBackgroundImage:r "
                                   "UITitleColor:r UIShadowColor:r",
+    ("uikit", "UIScrollView"): VIEW_KEYS + """
+        UIScrollViewIndicatorInsetAdjustmentBehavior:i UIIndicatorStyle:i
+        UIBounceEnabled:b UIShowsHorizontalScrollIndicator:b
+        UIShowsVerticalScrollIndicator:b UIScrollDisabled:b
+        UIDelaysContentTouches:b UICanCancelContentTouches:b UIPagingEnabled:b
+        UIBouncesZoom:b UIAlwaysBounceVertical:b UIAlwaysBounceHorizontal:b
+        UIDirectionalLockEnabled:b UIMinimumZoomScale:f UIMaximumZoomScale:f
+        UIKeyboardDismissMode:i UIScrollViewContentInsetAdjustmentBehavior:i""",
     ("uikit", "UIImageView"): VIEW_KEYS + " UIImage:r",
     ("uikit", "UILabel"): VIEW_KEYS + """ UIText:r
         UIAdjustsFontForContentSizeCategory:b UIFont:r UITextColor:r
