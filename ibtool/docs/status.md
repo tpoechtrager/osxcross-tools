@@ -55,12 +55,13 @@ message that names the object and the attribute.
 | Activity indicators, switches, progress views, sliders | ⚠️ | No progress views with the bar style. |
 | Auto Layout constraints | ⚠️ | Refused if the order in which Apple's tool writes them is not known. |
 | Outlets, actions, user defined runtime attributes, accessibility | ⚠️ | |
-| Tap gesture recognizers | ⚠️ | Other recognizers are refused. |
+| Gesture recognizers | ⚠️ | No hover recognizers. |
 | Table view cells | ⚠️ | The default style without the built-in labels. |
 | Collection view cells and reusable views | ⚠️ | |
 | Table and collection views | ⚠️ | Without prototypes, static cells and header or footer views. Collection views with a flow layout or a layout of a custom class. |
 | Colors | ⚠️ | System colors and custom ones. Calibrated RGB only for black and white. |
-| Text fields, text views | ❌ | |
+| Text fields, text views | ⚠️ | Plain text only, in the fonts that labels take. No secure text views. |
+| Visual effect views | ⚠️ | Blur and vibrancy effects. |
 | Size classes | ❌ | |
 
 ## Output
