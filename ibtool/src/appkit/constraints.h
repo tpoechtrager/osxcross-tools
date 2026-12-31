@@ -30,6 +30,8 @@ namespace appkit {
 struct Entry {
   const document::Node *node;
   const document::Node *first, *second;
+  // The safe area guide in place of the first or second item, or null.
+  const document::Node *guides[2];
   // The subview that the constraint belongs to, null for the view itself.
   const document::Node *group;
   shared::Constraint constraint;

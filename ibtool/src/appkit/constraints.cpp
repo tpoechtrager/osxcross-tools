@@ -130,6 +130,10 @@ bool holdsViews(const std::string &name) {
 bool getPath(const document::Node &view, const document::Node &item,
              std::vector<const document::Node *> &path) {
   path.clear();
+  if (item.getName() == "viewLayoutGuide" && item.getParent() == &view) {
+    path.push_back(&item);
+    return true;
+  }
   for (const document::Node *at = &item; at != &view;) {
     const document::Node *list = at->getParent();
     if (list && list->getName() == "box" && at != &item) {
@@ -157,12 +161,28 @@ bool readEntry(const document::Node &node, const document::Node &view,
   entry.first =
       reader.has("firstItem") ? reader.reference("firstItem") : &view;
   entry.second = reader.reference("secondItem");
+  // The safe area of the view stands for the view in every check.
+  const document::Node **items[] = {&entry.first, &entry.second};
+  for (size_t i = 0; i < 2; ++i) {
+    const document::Node *item = *items[i];
+    entry.guides[i] = nullptr;
+    if (item && item->getName() == "viewLayoutGuide" &&
+        item->getParent() == &view)
+      entry.guides[i] = item;
+  }
   const bool read = shared::readConstraint(reader, Attributes, constraint);
   entry.placeholder = reader.flag("placeholder", false);
   entry.symbolic = reader.flag("symbolic", false);
   if (!read || !entry.first ||
       (entry.second == nullptr) !=
           (constraint.secondAttribute == shared::NONE)) {
+    reader.refuseElement("is not of a supported kind");
+    return false;
+  }
+
+  // A guide with a subview only; its own size and the view are not measured.
+  if ((entry.guides[0] && (!entry.second || entry.second == &view)) ||
+      (entry.guides[1] && entry.first == &view)) {
     reader.refuseElement("is not of a supported kind");
     return false;
   }
@@ -208,9 +228,8 @@ bool readEntry(const document::Node &node, const document::Node &view,
   // Views have a frame; the parts of a scroll view and of a text view are
   // not measured.
   for (const document::Node *end : {&view, entry.group, item})
-    if (end &&
-        (!builder.getPass().frames.find(*end) ||
-         end->getName() == "textView"))
+    if (end && end->getName() != "viewLayoutGuide" &&
+        (!builder.getPass().frames.find(*end) || end->getName() == "textView"))
       supported = false;
 
   if (entry.symbolic)
@@ -291,9 +310,19 @@ int compare(const Entry &a, const Entry &b, const document::Node &view,
     if (first.size() != 1 || second.size() != 1)
       return 0;
     // The view, or the content view of the box.
-    const document::Node &parent = *a.group->getParent()->getParent();
-    const Corner one = getCorner(*a.group, parent, frames);
-    const Corner two = getCorner(*b.group, parent, frames);
+    const bool g1 = a.group->getName() == "viewLayoutGuide";
+    const bool g2 = b.group->getName() == "viewLayoutGuide";
+    const document::Node &parent =
+        g1 ? (g2 ? view : *b.group->getParent()->getParent())
+           : *a.group->getParent()->getParent();
+    // A guide counts as an empty view at the origin.
+    const double height = frames.find(view)->height;
+    const Corner one =
+        g1 ? Corner{0, height, height * height}
+           : getCorner(*a.group, parent, frames);
+    const Corner two =
+        g2 ? Corner{0, height, height * height}
+           : getCorner(*b.group, parent, frames);
     if (one.square != two.square) {
       // Nearly equal distances are not measured.
       if (std::fabs(one.square - two.square) < 1e-6 * one.square)
@@ -302,8 +331,8 @@ int compare(const Entry &a, const Entry &b, const document::Node &view,
     }
     // Measured for subviews inside of the view only.
     if ((one.x != two.x || one.top != two.top) &&
-        !(isInside(*a.group, parent, frames) &&
-          isInside(*b.group, parent, frames)))
+        !((g1 || isInside(*a.group, parent, frames)) &&
+          (g2 || isInside(*b.group, parent, frames))))
       return 0;
     if (one.x != two.x)
       return one.x < two.x ? -1 : 1;
@@ -323,6 +352,7 @@ bool isOwner(const document::Node &view, const std::vector<Entry> &entries) {
   if (holdsViews(name))
     return true;
   if (name != "button" && name != "imageView" && name != "popUpButton" &&
+      name != "progressIndicator" &&
       name != "scrollView" && name != "textField")
     return false;
   for (const Entry &entry : entries)
@@ -364,6 +394,9 @@ void readList(const document::Node &view, const document::Node &list,
         builder.setBound(*items[i]);
       }
     }
+    for (const document::Node *guide : entry.guides)
+      if (guide && !entry.placeholder)
+        builder.setBound(*guide);
     entries.push_back(entry);
   }
   if (entries.empty())
@@ -453,9 +486,13 @@ void makeConstraints(const Constraints &constraints, nib::Builder &builder,
     owner->setObject("NSViewConstraints", array);
     for (const Entry &entry : view.second.entries) {
       shared::Constraint constraint = entry.constraint;
-      constraint.first = builder.getObject(*entry.first);
+      constraint.first = entry.guides[0]
+                             ? builder.findPart(*entry.guides[0])
+                             : builder.getObject(*entry.first);
       constraint.second =
-          entry.second ? builder.getObject(*entry.second) : nullptr;
+          entry.guides[1]  ? builder.findPart(*entry.guides[1])
+          : entry.second ? builder.getObject(*entry.second)
+                         : nullptr;
       if (entry.symbolic)
         constraint.symbol = graph.text("NSString", "NSSpace");
       resources::Object *object = builder.compile(*entry.node);

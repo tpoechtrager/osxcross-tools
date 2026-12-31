@@ -71,13 +71,44 @@ const uint32_t Utility = 16;
 
 const Mask StyleMasks[] = {
     {"titled", Titled},       {"closable", 2},     {"miniaturizable", 4},
-    {"resizable", Resizable}, {"utility", Utility}, {"documentModal", 64}};
+    {"resizable", Resizable}, {"utility", Utility}, {"documentModal", 64},
+    {"fullSizeContentView", 32768}};
 
 // The height of the title bar, which the largest and smallest size include.
 // A utility panel has the lower one; the custom class of a subclass of NSPanel
 // does not count.
 const int TitleBar = 32;
 const int UtilityPanelTitleBar = 24;
+
+// NSWindowCollectionBehavior of <windowCollectionBehavior>, 0 without it.
+uint32_t readCollectionBehavior(document::Reader &reader,
+                                nib::Builder &builder) {
+  const document::Node *node =
+      reader.child("windowCollectionBehavior", "collectionBehavior");
+  if (!node)
+    return 0;
+  document::Reader behavior(*node, builder.getPass().problems);
+  const struct {
+    const char *name;
+    uint32_t bit;
+  } flags[] = {{"canJoinAllSpaces", 1},
+               {"moveToActiveSpace", 2},
+               {"managed", 4},
+               {"transient", 8},
+               {"stationary", 16},
+               {"participatesInCycle", 32},
+               {"ignoresCycle", 64},
+               {"fullScreenPrimary", 128},
+               {"fullScreenAuxiliary", 256},
+               {"fullScreenNone", 512},
+               {"fullScreenAllowsTiling", 2048},
+               {"fullScreenDisallowsTiling", 4096}};
+  uint32_t value = 0;
+  for (const auto &flag : flags)
+    if (behavior.flag(flag.name, false))
+      value |= flag.bit;
+  return value;
+}
 
 uint32_t readStyleMask(document::Reader &reader, nib::Builder &builder) {
   const document::Node *node =
@@ -269,7 +300,7 @@ void fillWindow(document::Reader &reader, resources::Object &object,
 
   const document::Node *view = reader.child("view", "contentView");
   if (!view) {
-    reader.refuseElement("without a content view is not supported");
+    object.setObject("NSWindowView", nullptr);
   } else {
     builder.setParent(*view, &object);
     object.setObject("NSWindowView", builder.compile(*view));
@@ -310,6 +341,10 @@ void fillWindow(document::Reader &reader, resources::Object &object,
                       reader.choice("toolbarStyle", toolbars, 0));
   if (reader.flag("titlebarAppearsTransparent", false))
     object.setBoolean("NSTitlebarAppearsTransparent", true);
+
+  const uint32_t behavior = readCollectionBehavior(reader, builder);
+  if (behavior)
+    object.setInteger("NSWindowCollectionBehavior", behavior);
 
   // These change nothing.
   if (reader.has("animationBehavior"))

@@ -38,6 +38,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/stacked-xib", false, false},
     {"windows/areas.xib",
      "windows/areas-xib", false, false},
+    {"windows/guides.xib",
+     "windows/guides-xib", false, false},
     {"windows/effects.xib",
      "windows/effects-xib", false, false},
     {"windows/scroll.xib",

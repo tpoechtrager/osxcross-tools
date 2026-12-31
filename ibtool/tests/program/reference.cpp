@@ -27,9 +27,12 @@ namespace {
 
 // Compiles the document for each target and compares.
 void compare(const TestDocument &row) {
-  const std::vector<const char *> targets =
+  std::vector<const char *> targets =
       row.ios ? std::vector<const char *>{"12.0", "13.0", "17.0"}
               : std::vector<const char *>{"10.13", "14.0", "15.0"};
+  // A safe area is refused below macOS 11.0.
+  if (std::string(row.path) == "windows/guides.xib")
+    targets.erase(targets.begin());
   const char *const device = row.ios ? "iphone" : "mac";
   for (const char *target : targets) {
     const std::string reference =

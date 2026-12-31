@@ -113,6 +113,15 @@ public:
   resources::Object *getObject(const document::Node &node);
   // The object that the node already has, or null. Makes none.
   resources::Object *findObject(const document::Node &node) const;
+  // The object of a node that is compiled as part of another one. It is not
+  // an object of the document.
+  void setPart(const document::Node &node, resources::Object *object) {
+    parts[node.getIndex()] = object;
+  }
+  resources::Object *findPart(const document::Node &node) const {
+    const auto at = parts.find(node.getIndex());
+    return at == parts.end() ? nullptr : at->second;
+  }
   // Calls 'fill' the first time. An element without a function is a
   // problem. Every object is filled by the function that
   // puts it into the archive.
@@ -211,6 +220,7 @@ private:
   std::map<size_t, resources::Object *> superviews;
   std::map<size_t, std::unique_ptr<Note>> notes;
   std::map<size_t, Rect> placed;
+  std::map<size_t, resources::Object *> parts;
   std::vector<resources::Object *> visibleWindows;
   std::map<size_t, std::vector<resources::Object *>> constraints;
   std::set<size_t> constrained, aligned, bound, laidOut;

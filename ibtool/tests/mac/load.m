@@ -118,7 +118,8 @@ static NSString *describeReference(id object) {
 static NSArray *getChildren(id object) {
   NSMutableArray *children = [NSMutableArray array];
   if ([object isKindOfClass:[NSWindow class]]) {
-    [children addObject:[object contentView]];
+    if ([object contentView])
+      [children addObject:[object contentView]];
   } else if ([object isKindOfClass:[NSMenu class]]) {
     [children addObjectsFromArray:[object itemArray]];
   } else if ([object isKindOfClass:[NSMenuItem class]]) {

@@ -151,6 +151,60 @@ void addSubviews(document::Reader &reader, resources::Object &object,
   }
 }
 
+resources::Object *makeGuide(const char *identifier, nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *guide = graph.make("NSLayoutGuide", "NSLayoutGuide");
+  guide->setObject("NSLayoutGuideIdentifier",
+                   graph.text("NSString", identifier));
+  guide->setBoolean("NSShouldBeArchived", true);
+  guide->setBoolean("NSLayoutGuideNegativeSize", true);
+  guide->setBoolean("NSLayoutGuideLockedToOwningView", true);
+  guide->setObject("NSLayoutGuideSystemConstraints",
+                   graph.list("NSMutableArray"));
+  return guide;
+}
+
+// The guides of a view with a safe area in the document: that of the safe area
+// and one of the margins. Without it, the keys are null.
+void fillGuides(document::Reader &reader, resources::Object &object,
+                nib::Builder &builder) {
+  const document::Node *node = reader.child("viewLayoutGuide", "safeArea");
+  if (!node) {
+    object.setObject("IBNSSafeAreaLayoutGuide", nullptr);
+    object.setObject("IBNSLayoutMarginsGuide", nullptr);
+    return;
+  }
+  document::Reader(*node, builder.getPass().problems).requireID();
+  if (!hasKey(object, "NSViewLayoutGuides"))
+    reader.refuseElement("with a safe area is not supported");
+  // Below 11.0 Apple's ibtool writes a second NIB for older systems.
+  if (builder.getPass().target.deployment < target::Version(11, 0))
+    reader.refuseElement("with a safe area is not supported below macOS 11.0");
+
+  // From 15.0 on, Apple's ibtool archives only a guide that a constraint is
+  // about.
+  const bool all =
+      builder.getPass().target.deployment < target::Version(15, 0);
+  resources::Graph &graph = builder.getGraph();
+  if (all || builder.isBound(*node)) {
+    resources::Object *safe = makeGuide("NSViewSafeAreaLayoutGuide", builder);
+    builder.setPart(*node, safe);
+    resources::Object *list = graph.list("NSArray");
+    list->append(safe);
+    if (all)
+      list->append(makeGuide("NSViewLayoutMarginsGuide", builder));
+    object.setObject("NSViewLayoutGuides", list);
+  }
+  const char *const keys[] = {"IBNSSafeAreaLayoutGuide",
+                              "IBNSLayoutMarginsGuide"};
+  for (int i = 0; i < 2; ++i) {
+    resources::Object *guide = graph.make("IBNSViewAutolayoutGuide",
+                                          "IBNSViewAutolayoutGuide");
+    guide->setInteger("IBNSLayoutGuideSystemType", 2 - i);
+    object.setObject(keys[i], guide);
+  }
+}
+
 // The keys without the subviews.
 void fillViewBase(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder) {
@@ -199,6 +253,19 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   if (!flags.empty())
     object.setInteger("NSvFlags", flags.value());
 
+  // Only measured for views that only hold others.
+  if (node.getName() == "view" || node.getName() == "customView") {
+    const double alpha = reader.number("alphaValue", 1);
+    if (alpha < 0 || alpha > 1)
+      reader.refuse("alphaValue");
+    if (alpha != 1) {
+      if (hasKey(object, "NSViewAlphaValue"))
+        object.setNumber("NSViewAlphaValue", alpha);
+      else
+        reader.refuse("alphaValue");
+    }
+  }
+
   const nib::Rect *frame = builder.findFrame(node);
   if (!frame) {
     reader.refuseElement("without a frame is not supported");
@@ -235,8 +302,7 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   setPriority(reader, "horizontalCompressionResistancePriority",
               "verticalCompressionResistancePriority", MissingResistance,
               750, 750, "NSAntiCompressionPriority", object, builder);
-  object.setObject("IBNSSafeAreaLayoutGuide", nullptr);
-  object.setObject("IBNSLayoutMarginsGuide", nullptr);
+  fillGuides(reader, object, builder);
   object.setInteger("IBNSClipsToBounds", 0);
 }
 
