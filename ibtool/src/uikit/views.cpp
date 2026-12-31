@@ -33,18 +33,24 @@ const char *const TraitStoragesName = "traitStorages";
 
 namespace {
 
+bool isAtTop(const document::Node &view) {
+  return view.getParent() && view.getParent()->getName() == "objects";
+}
 
 void setGeometry(document::Reader &reader, resources::Object &view,
                  const nib::Rect &rect) {
   const double x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
   if (!std::isfinite(x) || !std::isfinite(y))
     reader.refuseElement("with a frame this large is not supported");
-  // The facts say that Apple's ibtool leaves these out if they are zero, which
-  // was not measured for the views that are supported.
-  if ((rect.width == 0 && rect.height == 0) || (x == 0 && y == 0))
-    reader.refuseElement("with zero bounds or a zero center is not supported");
-  view.setData("UIBounds", packDoubles({0, 0, rect.width, rect.height}));
-  view.setData("UICenter", packDoubles({x, y}));
+  const bool flat = rect.width == 0 && rect.height == 0;
+  // For a frame of zeros, Apple's ibtool makes up one of 1000 by 1000. A view
+  // at the top without a size was not measured.
+  if (flat && ((rect.x == 0 && rect.y == 0) || isAtTop(reader.getNode())))
+    reader.refuseElement("without a size is not supported");
+  if (!flat)
+    view.setData("UIBounds", packDoubles({0, 0, rect.width, rect.height}));
+  if (x != 0 || y != 0)
+    view.setData("UICenter", packDoubles({x, y}));
 }
 
 // Where 'key' stands in the archives of this class is not known if no rule
@@ -92,9 +98,6 @@ const document::Choice Semantics[] = {
     {"spatial", 2},          {"forceLeftToRight", 3},
     {"forceRightToLeft", 4}, {nullptr, 0}};
 
-bool isAtTop(const document::Node &view) {
-  return view.getParent() && view.getParent()->getName() == "objects";
-}
 
 // Without the element, the right and the bottom margin are flexible. A view
 // at the top that does not translate its mask gets those whatever it says.

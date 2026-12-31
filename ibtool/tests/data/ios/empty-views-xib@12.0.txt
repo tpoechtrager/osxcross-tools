@@ -1,0 +1,188 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 27
+  UINibConnectionsKey object 28
+  UINibVisibleWindowsKey object 28
+  UINibAccessibilityConfigurationsKey object 28
+  UINibTraitStorageListsKey object 28
+  UINibKeyValuePairsKey object 28
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 26
+8 UIView
+  UICenter data "\x07\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x00D@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+9 UILabel
+  UICenter data "\x07\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x00T@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText nil
+  UIFont object 10
+  UITextColor object 18
+  UIHighlightedColor object 20
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+10 UIFont NSFont
+  UIFontName object 11
+  UIFontDescriptor object 12
+  UIFontPointSize double 17
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 11
+  NSSize double 17
+11 NSString
+  NS.bytes data ".SFUI-Regular"
+12 UIFontDescriptor
+  UIFontDescriptorAttributes object 13
+  UIFontDescriptorOptions int64 2147517444
+13 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 17
+14 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+15 NSString
+  NS.bytes data "CTFontRegularUsage"
+16 NSString
+  NS.bytes data "NSFontSizeAttribute"
+17 NSNumber
+  NS.dblval double 17
+18 UIColor NSColor
+  UISystemColorName object 19
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+19 NSString
+  NS.bytes data "labelColor"
+20 UIColor NSColor
+  UISystemColorName object 21
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+21 NSString
+  NS.bytes data "blackColor"
+22 UIImageView
+  UICenter data "\x07\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x00^@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+23 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00àe@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+24 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00\x00\x00\x00"
+  UICenter data "\x07\x00\x00\x00\x00\x00€A@\x00\x00\x00\x00\x00\x00i@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText nil
+  UIFont object 10
+  UITextColor object 18
+  UIHighlightedColor object 20
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+25 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00$@\x00\x00\x00\x00\x00\x00$@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+26 UIStackView
+  UICenter data "\x07\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x00n@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewAxis int8 0
+  UIStackViewDistribution int8 0
+  UIStackViewAlignment int8 0
+  UIStackViewSpacing double 0
+  UIStackViewBaselineRelative false
+  UIStackViewLayoutMarginsRelative false
+27 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 26
+28 NSArray
+  NSInlinedValue true

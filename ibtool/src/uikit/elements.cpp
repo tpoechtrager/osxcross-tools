@@ -24,21 +24,28 @@
 
 namespace uikit {
 
+namespace {
+
+// Every view of a XIB can have no width or height. views.cpp refuses the cases
+// that are not supported.
+const unsigned View =
+    nib::AsObject | nib::AsSubview | nib::IsView | nib::MayBeEmpty;
+
+} // unnamed namespace
+
 const nib::Element Elements[] = {
     {"placeholder", "UIProxyObject", makeProxyObject, fillProxyObject,
      nib::AsObject, nullptr, nullptr},
     {"view", "UIView", makeViewObject, fillView,
-     nib::AsObject | nib::AsSubview | nib::IsView, "viewController/view",
-     "subviews"},
+     View, "viewController/view", "subviews"},
     {"imageView", "UIImageView", makeViewObject, fillImageView,
-     nib::AsObject | nib::AsSubview | nib::IsView, nullptr, nullptr},
+     View, nullptr, nullptr},
     {"tapGestureRecognizer", "UITapGestureRecognizer", makeViewObject,
      fillTapRecognizer, nib::AsObject, nullptr, nullptr},
     {"label", "UILabel", makeViewObject, fillLabel,
-     nib::AsObject | nib::AsSubview | nib::IsView, nullptr, nullptr},
+     View, nullptr, nullptr},
     {"stackView", "UIStackView", makeViewObject, fillStackView,
-     nib::AsObject | nib::AsSubview | nib::IsView | nib::MayBeEmpty, nullptr,
-     "subviews"},
+     View, nullptr, "subviews"},
     {"viewLayoutGuide", "UILayoutGuide", nib::makePlain, fillSafeAreaGuide, 0,
      "view/safeArea", nullptr},
     {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr, 0,

@@ -314,14 +314,15 @@ TEST("what was not measured about connections and named colors") {
   CHECK_EQ(compileXib(document, "17.0").status, 0);
 }
 
-TEST("zero bounds and a zero center are refused") {
-  checkRefused(makeXib(Proxies + std::string("<stackView id=\"s\">"
-                                             "<rect key=\"frame\"/>"
-                                             "</stackView>")),
-               "zero bounds or a zero center");
+TEST("a frame of zeros and a view at the top without a size are refused") {
+  checkRefused(makeXib(Proxies + std::string("<view id=\"root\">") +
+                       makeRect("0", "0", "100", "100") + "<subviews>" +
+                       "<stackView id=\"s\"><rect key=\"frame\"/>"
+                       "</stackView></subviews></view>"),
+               "without a size");
   checkRefused(makeXib(Proxies + std::string("<view id=\"v\">") +
-                       makeRect("-5", "-5", "10", "10") + "</view>"),
-               "zero bounds or a zero center");
+                       makeRect("5", "5", "0", "0") + "</view>"),
+               "without a size");
 }
 
 // Apple's order of the outlet collections changes from run to run, so the
