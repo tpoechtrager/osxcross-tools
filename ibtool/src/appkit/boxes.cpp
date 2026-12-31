@@ -18,6 +18,7 @@
 #include "appkit/colors.h"
 #include "appkit/controls.h"
 #include "appkit/fonts.h"
+#include "appkit/inspector-connectors.h"
 #include "appkit/views.h"
 #include "nib/localized-text.h"
 
@@ -59,18 +60,12 @@ void addAttributes(document::Reader &reader, resources::Object &box,
   if (reader.flag("autoresizesSubviews", true))
     return;
   resources::Graph &graph = builder.getGraph();
-  resources::Object *connector =
-      graph.make("NSIBUserDefinedRuntimeAttributesConnector",
-                 "NSIBUserDefinedRuntimeAttributesConnector");
-  connector->setObject("NSObject", &box);
   resources::Object *values = graph.list("NSArray");
   values->append(graph.boolean(false));
-  connector->setObject("NSValues", values);
   resources::Object *paths = graph.list("NSArray");
   paths->append(graph.text("NSString", "autoresizesSubviews"));
-  connector->setObject("NSKeyPaths", paths);
-  builder.getAttributeConnectors().push_back(
-      {&reader.getNode(), 0, connector});
+  addRuntimeAttributeConnector(reader.getNode(), box, *values, *paths,
+                               builder);
 }
 
 void fillSeparator(document::Reader &reader, resources::Object &object,

@@ -53,8 +53,11 @@ const document::Node *findChild(const document::Node &node,
 resources::Object *makeValue(document::Reader &entry, nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   const std::string type = entry.text("type", "");
-  if (type == "boolean")
+  if (type == "boolean") {
+    if (!entry.has("value"))
+      entry.refuseElement("without a value is not supported");
     return graph.boolean(entry.flag("value", false));
+  }
   if (type != "string") {
     entry.refuseElement("of this type is not supported for macOS");
     return nullptr;
@@ -77,10 +80,23 @@ resources::Object *makeValue(document::Reader &entry, nib::Builder &builder) {
 
 } // unnamed namespace
 
+void addRuntimeAttributeConnector(const document::Node &node,
+                                  resources::Object &object,
+                                  resources::Object &values,
+                                  resources::Object &paths,
+                                  nib::Builder &builder) {
+  resources::Object *connector = builder.getGraph().make(
+      "NSIBUserDefinedRuntimeAttributesConnector",
+      "NSIBUserDefinedRuntimeAttributesConnector");
+  connector->setObject("NSObject", &object);
+  connector->setObject("NSValues", &values);
+  connector->setObject("NSKeyPaths", &paths);
+  builder.getAttributeConnectors().push_back({&node, 0, connector});
+}
+
 void readRuntimeAttributes(nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   document::Problems &problems = builder.getPass().problems;
-  std::vector<nib::Generated> &connectors = builder.getAttributeConnectors();
 
   for (const document::Node *node : builder.getNodes()) {
     if (!isMeasured(*node))
@@ -112,13 +128,8 @@ void readRuntimeAttributes(nib::Builder &builder) {
       continue;
     }
 
-    resources::Object *connector =
-        graph.make("NSIBUserDefinedRuntimeAttributesConnector",
-                   "NSIBUserDefinedRuntimeAttributesConnector");
-    connector->setObject("NSObject", builder.getObject(*node));
-    connector->setObject("NSValues", values);
-    connector->setObject("NSKeyPaths", paths);
-    connectors.push_back({node, 0, connector});
+    addRuntimeAttributeConnector(*node, *builder.getObject(*node), *values,
+                                 *paths, builder);
   }
 }
 

@@ -53,10 +53,27 @@ bool isDesignAttribute(const std::string &element, const std::string &parent,
   return false;
 }
 
+// What the text of an <attributedString> consists of.
+bool isText(const Node &node) {
+  static const char *const Names[] = {
+      "fragment", "attributes", "string", "mutableString", "font",
+      "color",    "paragraphStyle", "tabStops", "textTab", "shadow",
+      "size",     "url"};
+  for (const Node *child : node.getChildren()) {
+    bool known = false;
+    for (const char *name : Names)
+      known = known || child->getName() == name;
+    if (!known || !child->getID().empty() || !isText(*child))
+      return false;
+  }
+  return true;
+}
+
 // Notes of the author, which a document of macOS has as a text with fonts
 // (measured: no change).
 bool isUserComment(const Node &node) {
-  if (node.getName() != "attributedString" || node.getKey() != "userComments")
+  if (node.getName() != "attributedString" || node.getKey() != "userComments" ||
+      !isText(node))
     return false;
   const Node *root = &node;
   while (root->getParent())

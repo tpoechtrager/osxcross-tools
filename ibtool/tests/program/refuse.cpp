@@ -173,6 +173,15 @@ TEST("runtime attributes and accessibility that were not measured") {
        "that no other one has"},
       {inspector, {{"identifier=\"go-button\"", "title=\"T\""}},
        "\"title\""},
+      {inspector,
+       {{"keyPath=\"flag\" value=\"YES\"", "keyPath=\"flag\""}},
+       "without a value"},
+      // Notes of the author hold text only.
+      {inspector,
+       {{"<accessibility identifier=\"go-button\"",
+         "<attributedString key=\"userComments\"><connections/>"
+         "</attributedString><accessibility identifier=\"go-button\""}},
+       "<attributedString key=\"userComments\">"},
       {"windows/prototypes.xib",
        {{"<connections><outlet property=\"textField\"",
          "<accessibility identifier=\"a\"/>"

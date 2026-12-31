@@ -23,6 +23,14 @@
 
 namespace appkit {
 
+// Adds the connector that sets the key paths of 'object', the one of 'node',
+// to the values, both NSArrays, to those of 'builder'.
+void addRuntimeAttributeConnector(const document::Node &node,
+                                  resources::Object &object,
+                                  resources::Object &values,
+                                  resources::Object &paths,
+                                  nib::Builder &builder);
+
 // Adds the connectors of the <userDefinedRuntimeAttributes> to those of
 // 'builder'.
 void readRuntimeAttributes(nib::Builder &builder);
