@@ -17,6 +17,7 @@
 #include "signals/signals.h"
 #include "support/process-times.h"
 #include "syscalls/blocking.h"
+#include "syscalls/process/process-calls.h"
 #include "syscalls/syscalls.h"
 #include <algorithm>
 #include <cerrno>
@@ -67,7 +68,7 @@ static pid_t peekChild(pid_t pid, int *status, int options) {
 // wait4(pid, status, options, usage): Darwin's options and status word; usage
 // is the 64-bit layout of macho-runtime/libc/process/process.c. With WNOWAIT
 // the options are those of waitid() and no usage is given.
-void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
+int64_t ProcessCalls::waitFor(uint64_t r0, uint64_t r1, uint64_t r2) {
   const uint64_t usage = machine.reg(Reg::ARG3);
   const int32_t pid = (int32_t)(r0 & 0xffffffff);
   r2 &= 0xffffffff;
@@ -75,10 +76,8 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   const bool peek = r2 & 0x20; // WNOWAIT, with WEXITED 4 and WSTOPPED 8
 
   // WNOHANG 1, WUNTRACED 2, WCONTINUED 0x10
-  if (r2 & ~(peek ? 0x3full : 0x13ull)) {
-    machine.setRet(-EINVAL);
-    return;
-  }
+  if (r2 & ~(peek ? 0x3full : 0x13ull))
+    return -EINVAL;
 
   const int options = (r2 & 1 ? WNOHANG : 0) | (r2 & 0x10 ? WCONTINUED : 0) |
                       (peek ? (r2 & 4 ? WEXITED : 0) | (r2 & 8 ? WSTOPPED : 0)
@@ -94,13 +93,11 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
       (pid == -1 || (pid <= 0 && getpgid(helper) == (pid ? -pid : getpgrp())));
   machine.signals().dropReaped();
 
-  if (any && !children.isStarting() && children.selectedChildren(pid).empty()) {
-    machine.setRet(-ECHILD);
-    return;
-  }
+  if (any && !children.isStarting() && children.selectedChildren(pid).empty())
+    return -ECHILD;
 
-  willNotBlock = options & WNOHANG;
-  beforeWait(); // before the changes below
+  syscalls.willNotBlock = options & WNOHANG;
+  syscalls.beforeWait(); // before the changes below
 
   // SA_NOCLDWAIT with --native, where the host does not reap (see
   // Signals::noChildWait): wait for the children that are meant, reap them
@@ -114,10 +111,8 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
 
       auto wait = [&] { return wait4(c, &st, options, nullptr); };
 
-      if (int64_t g = blockingCall(machine, true, r, wait)) {
-        machine.setRet(g);
-        return;
-      }
+      if (int64_t g = blockingCall(machine, true, r, wait))
+        return g;
 
       // the handler may have reaped it
       if (r == c || (r < 0 && errno == ECHILD)) {
@@ -130,8 +125,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
       }
     }
 
-    machine.setRet(running ? 0 : -ECHILD);
-    return;
+    return running ? 0 : -ECHILD;
   }
 
   int status = 0;
@@ -197,15 +191,11 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   if (counted)
     children.endWait();
 
-  if (interrupted) {
-    machine.setRet(interrupted);
-    return;
-  }
+  if (interrupted)
+    return interrupted;
 
-  if (got < 0) {
-    machine.setRet(-processError(error));
-    return;
-  }
+  if (got < 0)
+    return -processError(error);
 
   // SIGCHLD was ignored, or got SA_NOCLDWAIT, while the thread waited, and the
   // host gave it the child before the handler reaped it: the child is gone
@@ -218,8 +208,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
     uint64_t user = 0, system = 0;
     children.takeChildTimes(got, user, system);
     children.childReaped(got);
-    sysWait(r0, r1, r2);
-    return;
+    return waitFor(r0, r1, r2);
   }
 
   if (got && !peek && (WIFEXITED(status) || WIFSIGNALED(status))) {
@@ -240,5 +229,5 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   if (usage && got && !peek)
     writeUsage(usage, ru);
 
-  machine.setRet(got);
+  return got;
 }

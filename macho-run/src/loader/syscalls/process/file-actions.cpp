@@ -17,8 +17,9 @@
 #include "core/machine.h"
 #include "support/own-descriptors.h"
 #include "syscalls/blocking.h"
+#include "syscalls/files/descriptor-calls.h"
+#include "syscalls/process/process-calls.h"
 #include "syscalls/process/start-process.h"
-#include "syscalls/syscalls.h"
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -179,8 +180,8 @@ void ProcessStart::closeDescriptors(posix_spawn_file_actions_t &fa,
 
 // The file actions and attributes of posix_spawn with POSIX_SPAWN_SETEXEC,
 // applied to this process before the exec.
-void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
-                            const SpawnAttr *attr) {
+void ProcessCalls::applyActions(const std::vector<SpawnAction> &actions,
+                                const SpawnAttr *attr) {
   auto fail = [](int e) {
     throw std::system_error(e, std::generic_category());
   };

@@ -17,7 +17,8 @@
 #include "guest/darwin-errors.h"
 #include "support/own-descriptors.h"
 #include "support/process-times.h"
-#include "syscalls/syscalls.h"
+#include "syscalls/process/children.h"
+#include "syscalls/process/process-calls.h"
 #include <algorithm>
 #include <cerrno>
 #include <sys/resource.h>
@@ -26,7 +27,7 @@
 // struct rusage as 18 int64 values: user and system time (seconds,
 // microseconds), then the 14 counters. ru_maxrss is in bytes on Darwin and in
 // KiB on Linux.
-void Syscalls::writeUsage(uint64_t addr, const struct rusage &ru) {
+void ProcessCalls::writeUsage(uint64_t addr, const struct rusage &ru) {
   int64_t v[18] = {(int64_t)ru.ru_utime.tv_sec,
                    (int64_t)ru.ru_utime.tv_usec,
                    (int64_t)ru.ru_stime.tv_sec,
@@ -69,37 +70,33 @@ static const uint64_t DarwinRlimInfinity = (1ull << 63) - 1;
 static uint64_t programHardFds = DarwinRlimInfinity;
 
 // Process ids and resource limits. The result is the value or a negative errno.
-void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
+int64_t ProcessCalls::processInfo(uint64_t op, uint64_t a, uint64_t b) {
   Memory &m = machine.mem();
   // Integer arguments are 32 bits; arm64_32 leaves the upper half of the
   // register undefined.
   const int ia = (int32_t)a, ib = (int32_t)b;
-  auto ret = [&](long v) { machine.setRet(v < 0 ? -processError(errno) : v); };
+  auto ret = [&](long v) -> int64_t {
+    return v < 0 ? -processError(errno) : v;
+  };
 
   switch (op) {
   case 0:
-    machine.setRet(getuid());
-    return;
+    return getuid();
 
   case 1:
-    machine.setRet(geteuid());
-    return;
+    return geteuid();
 
   case 2:
-    machine.setRet(getgid());
-    return;
+    return getgid();
 
   case 3:
-    machine.setRet(getegid());
-    return;
+    return getegid();
 
   case 4: { // getgroups(a, b)
     int n = ia;
 
-    if (n < 0) {
-      machine.setRet(-EINVAL);
-      return;
-    }
+    if (n < 0)
+      return -EINVAL;
 
     std::vector<gid_t> g(n ? n : 1);
     int got = getgroups(n, g.data());
@@ -109,29 +106,23 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
       m.mustWrite(b, out.data(), got * 4);
     }
 
-    ret(got);
-    return;
+    return ret(got);
   }
 
   case 5:
-    ret(getpgid(ia));
-    return;
+    return ret(getpgid(ia));
 
   case 6:
-    if (int r = setpgid(ia, ib)) {
-      ret(r);
-      return;
-    }
+    if (int r = setpgid(ia, ib))
+      return ret(r);
 
     if (ia == 0 || ia == getpid())
       machine.cpu().setGroup(getpgrp());
 
-    machine.setRet(0);
-    return;
+    return 0;
 
   case 7:
-    ret(getsid(ia));
-    return;
+    return ret(getsid(ia));
 
   case 8: {
     const pid_t sid = setsid();
@@ -139,8 +130,7 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
     if (sid > 0)
       machine.cpu().setGroup(0);
 
-    ret(sid);
-    return;
+    return ret(sid);
   }
 
   case 9:    // getrlimit(a, uint64_t b[2])
@@ -149,16 +139,12 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
     uint64_t v[2];
     struct rlimit rl;
 
-    if (res < 0) {
-      machine.setRet(-EINVAL);
-      return;
-    }
+    if (res < 0)
+      return -EINVAL;
 
     if (op == 9) {
-      if (getrlimit(res, &rl) != 0) {
-        ret(-1);
-        return;
-      }
+      if (getrlimit(res, &rl) != 0)
+        return ret(-1);
 
       v[0] = rl.rlim_cur == RLIM_INFINITY || rl.rlim_cur > DarwinRlimInfinity
                  ? DarwinRlimInfinity
@@ -175,61 +161,46 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
         v[0] = v[1] = stackSize;
 
       m.mustWrite(b, v, 16);
-      machine.setRet(0);
-      return;
+      return 0;
     }
 
     m.mustRead(b, v, 16);
 
-    if (v[0] > v[1]) {
-      machine.setRet(-EINVAL);
-      return;
-    }
+    if (v[0] > v[1])
+      return -EINVAL;
 
-    if (res == RLIMIT_STACK) { // cannot change the stack of the running program
-      machine.setRet(v[0] == stackSize && v[1] == stackSize ? 0 : -EPERM);
-      return;
-    }
+    if (res == RLIMIT_STACK) // cannot change the stack of the running program
+      return v[0] == stackSize && v[1] == stackSize ? 0 : -EPERM;
 
     if (res == RLIMIT_NOFILE) {
       // The host keeps its hard limit, which the loader needs.
       struct rlimit host;
 
-      if (v[1] > (uint64_t)fdBase()) {
-        machine.setRet(-EPERM);
-        return;
-      }
+      if (v[1] > (uint64_t)fdBase())
+        return -EPERM;
 
-      if (getrlimit(res, &host) != 0) {
-        ret(-1);
-        return;
-      }
+      if (getrlimit(res, &host) != 0)
+        return ret(-1);
 
       host.rlim_cur = v[0];
       programHardFds = v[1];
-      ret(setrlimit(res, &host));
-      return;
+      return ret(setrlimit(res, &host));
     }
 
     rl.rlim_cur = v[0] >= DarwinRlimInfinity ? RLIM_INFINITY : v[0];
     rl.rlim_max = v[1] >= DarwinRlimInfinity ? RLIM_INFINITY : v[1];
-    ret(setrlimit(res, &rl));
-    return;
+    return ret(setrlimit(res, &rl));
   }
 
   case 11: { // getrusage(a, b): RUSAGE_SELF 0, RUSAGE_CHILDREN -1 as on Linux
     struct rusage ru;
     int who = ia;
 
-    if (who != RUSAGE_SELF && who != RUSAGE_CHILDREN) {
-      machine.setRet(-EINVAL);
-      return;
-    }
+    if (who != RUSAGE_SELF && who != RUSAGE_CHILDREN)
+      return -EINVAL;
 
-    if (getrusage(who, &ru) != 0) {
-      ret(-1);
-      return;
-    }
+    if (getrusage(who, &ru) != 0)
+      return ret(-1);
 
     // With --native the program runs in the helper: add its times to those of
     // the loader, which works for it.
@@ -244,10 +215,9 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
     }
 
     writeUsage(b, ru);
-    machine.setRet(0);
-    return;
+    return 0;
   }
   }
 
-  machine.setRet(-EINVAL);
+  return -EINVAL;
 }

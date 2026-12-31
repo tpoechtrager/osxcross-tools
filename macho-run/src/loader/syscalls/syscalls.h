@@ -26,15 +26,17 @@
 #include "syscalls/memory/address-space.h"
 #include "syscalls/memory/memory-calls.h"
 #include "syscalls/process/children.h"
-#include "syscalls/process/start-process.h"
+#include "syscalls/process/process-calls.h"
 
 class Signals;
 class Machine;
-struct rusage;
 
 class Syscalls {
 public:
-  explicit Syscalls(Machine &machine) : machine(machine) { adoptInherited(); }
+  explicit Syscalls(Machine &machine) : machine(machine) {
+    children.adoptInherited();
+    descriptors.adoptInherited();
+  }
 
   void dispatch();
 
@@ -85,33 +87,19 @@ private:
   SystemVIpc systemV{machine, space};
   Kqueues kqueues{machine, *this};
   DescriptorCalls files{machine, *this, descriptors, kqueues};
+  ProcessCalls processCalls{machine, *this,   children, descriptors,
+                            files,   kqueues, space};
 
-  void sysFork(bool share);
   bool parentRuns(uint64_t num);
   void dispatchCall();
   void serveCall(uint64_t num);
   void serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
                       uint64_t arg2);
-  // execve(path, argv, envp) and, without 'execve', execv(path, argv). Sets the
-  // result itself, and only on failure.
-  void execProgram(bool execve, uint64_t path, uint64_t argv, uint64_t envp,
-                   uint64_t signalSets);
-  void vforkCall();
   // With --trace: writes where the program called abort().
   void traceAbort();
   void dispatchTraced();
-  std::vector<std::string> pointerVector(uint64_t addr);
-  std::vector<std::string> processEnv(uint64_t addr);
-  void adoptInherited();
-  void applyActions(const std::vector<SpawnAction> &actions,
-                    const SpawnAttr *attr);
-  void sysWait(uint64_t r0, uint64_t r1, uint64_t r2);
-  void sysProcess(uint64_t op, uint64_t a, uint64_t b);
-  void writeUsage(uint64_t addr, const struct rusage &ru);
   void sysStat(uint64_t r0, uint64_t r1, uint64_t r2);
   void sysFileops(uint64_t r0);
-  void sysSpawn(uint64_t r0);
-  void sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2);
   void sysClock(uint64_t kind);
   void sysHostInfo(uint64_t what);
   void sysTerminalInfo(uint64_t fd);

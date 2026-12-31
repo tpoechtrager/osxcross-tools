@@ -18,12 +18,13 @@
 #include "core/scheduler.h"
 #include "debugger/gdb-stub.h"
 #include "guest/darwin-errors.h"
+#include "syscalls/process/process-calls.h"
 #include "syscalls/syscalls.h"
 #include <cerrno>
 
 #include "../../../macho-runtime/include/mrunipc.h"
 
-void Syscalls::sysFork(bool share) {
+int64_t ProcessCalls::forkProgram(bool share) {
   children.prepareChildTimes();
   Children::Starting call(children);
   auto hostFork = [&] { return machine.signals().fork(); };
@@ -55,7 +56,20 @@ void Syscalls::sysFork(bool share) {
     children.childStarted(pid);
   }
 
-  machine.setRet(pid < 0 ? -processError(errno) : pid);
+  return pid < 0 ? -processError(errno) : pid;
+}
+
+// vfork(), or -ENOTSUP, after which the runtime uses fork.
+int64_t ProcessCalls::vforkProgram() {
+  // The one place that decides whether vfork shares the memory. Green
+  // threads: the other threads of the parent could not run meanwhile, and the
+  // child could not wait for a lock that one of them holds.
+  if (machine.cpu().canVfork() &&
+      (machine.cpu().realThreads() || !machine.scheduler().multi())) {
+    return forkProgram(true);
+  }
+
+  return -darwin::NOT_SUPPORTED;
 }
 
 // In the child of a vfork: true when the parent has run the call NUM.

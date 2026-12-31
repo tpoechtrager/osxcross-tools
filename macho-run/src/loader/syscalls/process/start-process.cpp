@@ -26,7 +26,6 @@
 #include "syscalls/mach-session.h"
 #include "syscalls/process/exec-errors.h"
 #include "syscalls/process/start-process.h"
-#include "syscalls/syscalls.h"
 #include <cerrno>
 #include <csignal>
 #include <cstring>
@@ -39,44 +38,6 @@
 #include <unistd.h>
 
 extern char **environ;
-
-std::vector<std::string> Syscalls::pointerVector(uint64_t addr) {
-  std::vector<std::string> out;
-
-  if (!addr)
-    return out;
-
-  const size_t argMax = 1024 * 1024; // ARG_MAX of Darwin
-  size_t total = 0;
-
-  for (int i = 0; i < 131072; i++) {
-    uint64_t ptr = machine.mem().readWord(
-        addr + (uint64_t)i * machine.arch().ws, machine.arch().ws);
-    if (!ptr)
-      return out;
-
-    out.push_back(machine.mem().cstring(ptr, argMax));
-    total += out.back().size() + 1;
-
-    if (total > argMax)
-      break;
-  }
-
-  throw std::system_error(E2BIG, std::generic_category());
-}
-
-std::vector<std::string> Syscalls::processEnv(uint64_t addr) {
-  std::vector<std::string> out;
-
-  for (auto &item : pointerVector(addr)) {
-    size_t eq = item.find('=');
-
-    if (eq != std::string::npos && eq > 0)
-      out.push_back(item);
-  }
-
-  return out;
-}
 
 static void hostSigset(uint32_t darwin, sigset_t *out) {
   sigemptyset(out);
@@ -117,12 +78,6 @@ static void childSignals(const SpawnAttr *attr, bool abortIgnored,
       sigaddset(def, h);
     }
   }
-}
-
-void Syscalls::adoptInherited() {
-  children.adoptInherited();
-
-  descriptors.adoptInherited();
 }
 
 ProcessStart::ProcessStart(Machine &machine, Children &children,

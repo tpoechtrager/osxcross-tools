@@ -257,7 +257,7 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     sysFileops(arg0);
     return;
   case guest::Call::SPAWN: // posix_spawn()
-    sysSpawn(arg0);
+    machine.setRet(processCalls.spawn(arg0));
     return;
   case guest::Call::CLOCK: // the clocks of the host
     sysClock(arg0);
@@ -300,73 +300,29 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     machine.setRet(systemV.serve(arg0, arg1));
     return;
   case guest::Call::WAIT: // wait4(pid, status, options, usage)
-    sysWait(arg0, arg1, arg2);
+    machine.setRet(processCalls.waitFor(arg0, arg1, arg2));
     return;
   case guest::Call::PROCESS: // ids and resource limits
-    sysProcess(arg0, arg1, arg2);
+    machine.setRet(processCalls.processInfo(arg0, arg1, arg2));
     return;
   case guest::Call::FORK: // fork()
-    sysFork(false);
+    machine.setRet(processCalls.forkProgram(false));
     return;
   case guest::Call::VFORK: // vfork()
-    vforkCall();
+    machine.setRet(processCalls.vforkProgram());
     return;
   case guest::Call::LEGACY_SPAWN: // posix_spawn() of older runtimes
-    sysSpawnLegacy(arg0, arg1, arg2);
+    machine.setRet(processCalls.spawnLegacy(arg0, arg1, arg2));
     return;
   case guest::Call::EXECV:
   // execv(path, argv) with the environment of the loader's options, and
   // execve(path, argv, envp)
   case guest::Call::EXECVE:
-    execProgram(num == guest::Call::EXECVE, arg0, arg1, arg2,
-                machine.reg(Reg::ARG3));
+    machine.setRet(processCalls.exec(num == guest::Call::EXECVE, arg0, arg1,
+                                     arg2, machine.reg(Reg::ARG3)));
     return;
   default: // mmap() and the other calls on memory (memory/memory-calls.cpp)
     machine.setRet(memory.serve(num, arg0, arg1, arg2));
     return;
-  }
-}
-
-void Syscalls::execProgram(bool execve, uint64_t path, uint64_t argv,
-                           uint64_t envp, uint64_t signalSets) {
-  try {
-    std::vector<std::string> env;
-
-    if (!execve) {
-      for (auto &kv : machine.options().env)
-        if (kv.find('=') != std::string::npos)
-          env.push_back(kv);
-    } else {
-      env = processEnv(envp);
-    }
-
-    // execve passes the signal mask and the ignored signals of the program (two
-    // uint32_t).
-    SpawnAttr attr;
-    uint32_t sig[2];
-
-    if (execve && signalSets && machine.mem().read(signalSets, sig, 8)) {
-      attr.sigmask = sig[0];
-      attr.sigignored = sig[1];
-    }
-
-    ProcessStart(machine, children, descriptors, machine.mem().path(path),
-                 pointerVector(argv), env, nullptr, execve ? &attr : nullptr)
-        .exec();
-  } catch (std::system_error &e) {
-    machine.setRet(-processError(e.code().value()));
-  }
-}
-
-// vfork(), or -ENOTSUP, after which the runtime uses fork.
-void Syscalls::vforkCall() {
-  // The one place that decides whether vfork shares the memory. Green
-  // threads: the other threads of the parent could not run meanwhile, and the
-  // child could not wait for a lock that one of them holds.
-  if (machine.cpu().canVfork() &&
-      (machine.cpu().realThreads() || !machine.scheduler().multi())) {
-    sysFork(true);
-  } else {
-    machine.setRet(-darwin::NOT_SUPPORTED);
   }
 }
