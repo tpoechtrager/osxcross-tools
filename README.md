@@ -27,8 +27,8 @@ On macOS, it can also use Xcode's toolchain.
 | [xc-project-build](xc-project-build/README.md) | Builds Xcode projects and workspaces with OSXCross or Xcode. |
 | [codesign](codesign/README.md) | Signs programs, apps and disk images, and checks signatures. |
 | [pkgbuild](pkgbuild/README.md) | Builds installer packages from a folder. |
-| [hdiutil](hdiutil/README.md) | Makes disk images from folders. |
-| [diskutil](diskutil/README.md) | Makes and describes disk images, as `diskutil image` does. |
+| [hdiutil](hdiutil/README.md) | Makes disk images from folders, converts them and checks their checksums. |
+| [diskutil](diskutil/README.md) | Makes disk images from folders or other images, and shows their format and size. |
 | [productbuild](productbuild/README.md) | Builds installers from packages, apps and folders. |
 | [productsign](productsign/README.md) | Signs installer packages. |
 | [pkgutil](pkgutil/README.md) | Shows, unpacks and rebuilds installer packages, and checks their signatures. |
