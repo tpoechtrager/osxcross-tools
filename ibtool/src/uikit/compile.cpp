@@ -251,6 +251,18 @@ bool readXib(const document::Document &document, document::Problems &problems,
   }
   document::Reader all(*list, problems);
   objects = list->getChildren();
+  // Every XIB that was measured has one of each, though not always first.
+  size_t owners = 0, responders = 0;
+  for (const document::Node *object : objects)
+    if (object->getName() == "placeholder")
+      for (const auto &attribute : object->getAttributes())
+        if (attribute.first == "placeholderIdentifier") {
+          owners += attribute.second == "IBFilesOwner";
+          responders += attribute.second == "IBFirstResponder";
+        }
+  if (owners != 1 || responders != 1)
+    problems.add("Only documents with one File's Owner and one First "
+                 "Responder are supported.");
   return true;
 }
 

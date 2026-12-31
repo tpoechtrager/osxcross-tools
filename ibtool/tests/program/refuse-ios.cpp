@@ -177,3 +177,16 @@ TEST("sizes of labels that a float does not take") {
                        "type=\"system\" pointSize=\"1e-100\"/></label>"),
                "\"minimumFontSize\"");
 }
+
+TEST("a XIB has one File's Owner and one First Responder") {
+  const std::string owner =
+      "<placeholder placeholderIdentifier=\"IBFilesOwner\" id=\"a\"/>";
+  const std::string responder =
+      "<placeholder placeholderIdentifier=\"IBFirstResponder\" id=\"b\"/>";
+  const std::string second =
+      "<placeholder placeholderIdentifier=\"IBFilesOwner\" id=\"c\"/>";
+  for (const std::string &objects :
+       {std::string(), owner, responder, owner + responder + second})
+    checkRefused(makeXib(objects), "one File's Owner and one First Responder");
+  CHECK_EQ(compileXib(makeXib(responder + owner)).status, 0);
+}
