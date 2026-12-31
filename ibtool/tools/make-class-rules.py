@@ -143,6 +143,11 @@ MEASURED = {
         UIContentConfigurationView:r UIContentView:r UITextLabel:r
         UIDetailTextLabel:r UIImageView:r""",
     ("uikit", "UITableViewCellContentView"): VIEW_KEYS,
+    ("uikit", "UICollectionViewCell"): VIEW_KEYS + """
+        UIReuseIdentifier:r UISystemBackgroundView:r
+        UIContentConfigurationView:r UIContentView:r""",
+    ("uikit", "UICollectionReusableView"): VIEW_KEYS
+        + " UIReuseIdentifier:r",
     ("uikit", "UIRuntimeAccessibilityConfiguration"):
         "UIAccessibileObject:r UIAccessibilityHint:r "
         "UIAccessibilityIdentifier:r UIAccessibilityLabel:r "
