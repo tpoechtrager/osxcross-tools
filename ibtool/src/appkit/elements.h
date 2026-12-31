@@ -93,6 +93,12 @@ void fillSearchField(document::Reader &reader, resources::Object &object,
 void fillSearchFieldCell(document::Reader &reader, resources::Object &object,
                          nib::Builder &builder);
 
+// segments.cpp
+void fillSegmentedControl(document::Reader &reader, resources::Object &object,
+                          nib::Builder &builder);
+void fillSegmentedCell(document::Reader &reader, resources::Object &object,
+                       nib::Builder &builder);
+
 // images.cpp
 void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);

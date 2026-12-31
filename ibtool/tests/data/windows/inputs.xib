@@ -109,6 +109,32 @@
                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                         </searchFieldCell>
                     </searchField>
+                    <segmentedControl verticalHuggingPriority="750" tag="6" identifier="modes" id="g-one">
+                        <rect key="frame" x="20" y="130" width="200" height="24"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                        <segmentedCell key="cell" borderStyle="border" alignment="left" style="separated" trackingMode="selectAny" segmentDistribution="fill" id="g-one-cell" customClass="ModeCell">
+                            <font key="font" metaFont="system"/>
+                            <segments>
+                                <segment label="One" width="36" toolTip="First" selected="YES"/>
+                                <segment image="NSAddTemplate" imageScaling="none" tag="2" enabled="NO"/>
+                                <segment image="power" catalog="system" selected="YES"/>
+                                <segment>
+                                    <nil key="label"/>
+                                </segment>
+                            </segments>
+                        </segmentedCell>
+                    </segmentedControl>
+                    <segmentedControl verticalHuggingPriority="750" id="g-two">
+                        <rect key="frame" x="20" y="170" width="200" height="24"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                        <segmentedCell key="cell" trackingMode="momentary" style="texturedSquare" controlSize="small" id="g-two-cell">
+                            <font key="font" metaFont="smallSystem"/>
+                            <segments>
+                                <segment label="a"/>
+                                <segment label="b"/>
+                            </segments>
+                        </segmentedCell>
+                    </segmentedControl>
                 </subviews>
             </view>
         </window>

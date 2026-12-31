@@ -20,6 +20,7 @@ LIB_SRCS = \
   appkit/scene.cpp \
   appkit/stack-views.cpp \
   appkit/scroll-views.cpp \
+  appkit/segments.cpp \
   appkit/sliders.cpp \
   appkit/text-fields.cpp \
   appkit/text-views.cpp \

@@ -132,6 +132,17 @@ TEST("a round field draws its background from macOS 15 on") {
         compileControls(document, "15.0"));
 }
 
+TEST("a momentary segmented control keeps the selection from macOS 15 on") {
+  const std::string document = readData("windows/inputs.xib");
+  const std::string selected = change(document, "<segment label=\"b\"/>",
+                                      "<segment label=\"b\" "
+                                      "selected=\"YES\"/>");
+  CHECK(compileControls(selected, "14.0") ==
+        compileControls(document, "14.0"));
+  CHECK(compileControls(selected, "15.0") !=
+        compileControls(document, "15.0"));
+}
+
 TEST("a combo box with a font of unmeasured height is refused") {
   const std::string document = readData("windows/inputs.xib");
   const std::string::size_type combo = document.find("id=\"c-one-cell\"");
