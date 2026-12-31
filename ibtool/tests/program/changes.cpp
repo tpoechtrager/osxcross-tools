@@ -674,7 +674,7 @@ namespace {
 
 } // unnamed namespace
 
-TEST("a screen's frame and a system color's value allow one value") {
+TEST("a screen's frame allows one value, a system color's value any") {
   xml::Element root = load("launch/safearea.storyboard");
   const std::vector<std::string> original = compileAll(root);
   REQUIRE(isAccepted(original));
@@ -688,7 +688,10 @@ TEST("a screen's frame and a system color's value allow one value") {
         CHECK(compileAll(root) == original);
       } else if (attribute.first != "key") {
         attribute.second = "0.5";
-        checkRefused(root);
+        if (target.name == "color")
+          CHECK(compileAll(root) == original);
+        else
+          checkRefused(root);
       }
       attribute.second = value;
     }

@@ -35,6 +35,79 @@ struct Components {
   double alpha;
 };
 
+// The system colors with the values that Apple's ibtool 27.3 writes at 12.0 to
+// 26.0. They are not the values of the resources of the document, which do not
+// change the NIB.
+struct SystemColor {
+  const char *name;
+  bool gray;
+  double red, green, blue; // a gray only has 'red'
+  double alpha;
+  // Only measured as cocoaTouchSystemColor, or also as systemColor.
+  bool cocoaTouchOnly;
+};
+
+const SystemColor SystemColors[] = {
+    {"darkTextColor", true, 0, 0, 0, 1, false},
+    {"groupTableViewBackgroundColor", false, 0.9490196078, 0.9490196078,
+     0.968627451, 1, false},
+    {"labelColor", true, 0, 0, 0, 1, false},
+    {"lightTextColor", true, 1, 0, 0, 0.6, false},
+    {"linkColor", false, 0, 0.4784313725, 1, 1, false},
+    {"quaternarySystemFillColor", false, 0.4549019608, 0.4549019608,
+     0.5019607843, 0.08, false},
+    {"scrollViewTexturedBackgroundColor", false, 0.4352941176, 0.4431372549,
+     0.4745098039, 1, false},
+    {"secondaryLabelColor", false, 0.2352941176, 0.2352941176, 0.262745098,
+     0.6, false},
+    {"secondarySystemFillColor", false, 0.4705882353, 0.4705882353,
+     0.5019607843, 0.16, false},
+    {"secondarySystemGroupedBackgroundColor", true, 1, 0, 0, 1, false},
+    {"separatorColor", false, 0.2352941176, 0.2352941176, 0.262745098, 0.12,
+     false},
+    {"systemBackgroundColor", true, 1, 0, 0, 1, false},
+    {"systemBlueColor", false, 0, 0.5333333333, 1, 1, false},
+    {"systemBrownColor", false, 0.6745098039, 0.4980392157, 0.368627451, 1,
+     false},
+    {"systemFillColor", false, 0.4705882353, 0.4705882353, 0.5019607843, 0.2,
+     false},
+    {"systemGray2Color", false, 0.6823529412, 0.6823529412, 0.6980392157, 1,
+     false},
+    {"systemGray4Color", false, 0.8196078431, 0.8196078431, 0.8392156863, 1,
+     false},
+    {"systemGrayColor", false, 0.5568627451, 0.5568627451, 0.5764705882, 1,
+     false},
+    {"systemIndigoColor", false, 0.3803921569, 0.3333333333, 0.9607843137, 1,
+     false},
+    {"systemMintColor", false, 0, 0.7843137255, 0.7019607843, 1, false},
+    {"systemOrangeColor", false, 1, 0.5529411765, 0.1568627451, 1, false},
+    {"systemPinkColor", false, 1, 0.1764705882, 0.3333333333, 1, false},
+    {"systemRedColor", false, 1, 0.2196078431, 0.2352941176, 1, false},
+    {"systemTealColor", false, 0, 0.7647058824, 0.8156862745, 1, false},
+    {"systemYellowColor", false, 1, 0.8, 0, 1, false},
+    {"tertiarySystemBackgroundColor", true, 1, 0, 0, 1, false},
+    {"tintColor", false, 0, 0.5333333333, 1, 1, false},
+    {"viewFlipsideBackgroundColor", false, 0.1215686275, 0.1294117647,
+     0.1411764706, 1, true},
+};
+
+const SystemColor *findSystemColor(const std::string &name) {
+  for (const SystemColor &color : SystemColors)
+    if (name == color.name)
+      return &color;
+  return nullptr;
+}
+
+Components getComponents(const SystemColor &system) {
+  Components color;
+  color.gray = system.gray;
+  color.value[0] = system.red;
+  color.value[1] = system.green;
+  color.value[2] = system.blue;
+  color.alpha = system.alpha;
+  return color;
+}
+
 double roundToDigits(double value) {
   char text[32];
   std::snprintf(text, sizeof(text), "%.9e", value);
@@ -204,32 +277,42 @@ const document::Node *readResourceColor(const nib::Pass &pass,
   return color;
 }
 
-// The values of a system color come from a table of ibtool, not from the
-// document.
-bool readSystemColor(const nib::Pass &pass, document::Reader &reader,
-                     Components &color) {
-  if (reader.text("systemColor", "") != "systemBackgroundColor") {
-    reader.refuse("systemColor");
-    return false;
-  }
+// A resource of a system color is read, but none of its values counts.
+void readSystemResource(const nib::Pass &pass, const std::string &name) {
   const document::Node *resource = document::findResource(
-      pass.document, "systemColor", "systemBackgroundColor", pass.problems);
-  if (!resource) {
-    reader.refuseElement("without its resource is not supported");
-    return false;
+      pass.document, "systemColor", name, pass.problems);
+  const document::Node *color =
+      resource ? readResourceColor(pass, *resource) : nullptr;
+  if (!color)
+    return;
+  document::Reader entry(*color, pass.problems);
+  for (const char *attribute : {"colorSpace", "customColorSpace", "white",
+                                "red", "green", "blue", "alpha"})
+    entry.text(attribute, "");
+}
+
+// The values of a system color come from the table, not from the document.
+const SystemColor *readSystemColor(const nib::Pass &pass,
+                                   document::Reader &reader,
+                                   Components &color) {
+  const char *const attribute = reader.has("cocoaTouchSystemColor")
+                                    ? "cocoaTouchSystemColor"
+                                    : "systemColor";
+  const bool cocoaTouch = attribute[0] == 'c';
+  const std::string name = reader.text(attribute, "");
+  const SystemColor *system = findSystemColor(name);
+  // In documents that are not colorMatched, only the background color is
+  // measured.
+  if (!system || (system->cocoaTouchOnly && !cocoaTouch) ||
+      (name != "systemBackgroundColor" &&
+       !pass.head.colorMatched)) {
+    reader.refuse(attribute);
+    return nullptr;
   }
-  if (const document::Node *value = readResourceColor(pass, *resource)) {
-    document::Reader entry(*value, pass.problems);
-    Components listed;
-    if (entry.text("colorSpace", "") != "custom" ||
-        entry.text("customColorSpace", "") != "genericGamma22GrayColorSpace" ||
-        !readWhite(entry, /*full=*/true, listed) ||
-        listed.value[0] != 1 || listed.alpha != 1)
-      entry.refuseElement("is not the usual value of the system color");
-  }
-  color.gray = true;
-  color.value[0] = 1;
-  return true;
+  if (!cocoaTouch)
+    readSystemResource(pass, name);
+  color = getComponents(*system);
+  return system;
 }
 
 bool readNamedColor(const nib::Pass &pass, document::Reader &reader,
@@ -289,11 +372,7 @@ resources::Object *makeBlackColor(const std::string &name,
 
 resources::Object *makeSecondaryLabelColor(nib::Builder &builder) {
   const char *const name = "secondaryLabelColor";
-  Components label;
-  label.gray = false;
-  label.value[0] = label.value[1] = 0.2352941176;
-  label.value[2] = 0.262745098;
-  label.alpha = 0.6;
+  const Components label = getComponents(*findSystemColor(name));
   resources::Object *&object = builder.getNamed(getContent(label, name, ""));
   if (!object) {
     resources::Graph &graph = builder.getGraph();
@@ -309,12 +388,15 @@ Color makeColor(const document::Node &node, nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   document::Reader reader(node, pass.problems);
   Color result;
-  result.kind = reader.has("name")          ? Color::NAMED
-                : reader.has("systemColor") ? Color::SYSTEM
-                                            : Color::VALUES;
+  result.kind = reader.has("name") ? Color::NAMED
+                : reader.has("systemColor") ||
+                        reader.has("cocoaTouchSystemColor")
+                    ? Color::SYSTEM
+                    : Color::VALUES;
   const std::string name = reader.text("name", "");
 
   Components components;
+  const SystemColor *system = nullptr;
   bool ok;
   if (result.kind == Color::NAMED) {
     // Without colorMatched, Apple's ibtool converts the components.
@@ -324,7 +406,8 @@ Color makeColor(const document::Node &node, nib::Builder &builder) {
     }
     ok = readNamedColor(pass, reader, name, components);
   } else if (result.kind == Color::SYSTEM) {
-    ok = readSystemColor(pass, reader, components);
+    system = readSystemColor(pass, reader, components);
+    ok = system != nullptr;
   } else {
     ok = readValues(reader, pass.head, components);
   }
@@ -335,8 +418,7 @@ Color makeColor(const document::Node &node, nib::Builder &builder) {
                              ? getGrayName(components)
                              : nullptr;
   const std::string systemName =
-      result.kind == Color::SYSTEM ? "systemBackgroundColor"
-                                   : (grayName ? grayName : "");
+      system ? system->name : (grayName ? grayName : "");
 
   resources::Object *&object =
       builder.getNamed(getContent(components, systemName, name));

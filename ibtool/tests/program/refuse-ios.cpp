@@ -485,3 +485,23 @@ TEST("a constant and a margin that only fit a number each are refused") {
       "</constraints></view>");
   checkRefused(xib, "constant this large");
 }
+
+// Only the colors of the table are known.
+TEST("colors that are not measured") {
+  const auto make = [](const std::string &color) {
+    return makeXib(Proxies + std::string("<view id=\"v\">") +
+                   makeRect("0", "0", "10", "10") +
+                   "<color key=\"backgroundColor\" " + color + "/></view>");
+  };
+  checkRefused(make("systemColor=\"systemCyanColor\""), "\"systemColor\"");
+  checkRefused(make("systemColor=\"viewFlipsideBackgroundColor\""),
+               "\"systemColor\"");
+  checkRefused(make("cocoaTouchSystemColor=\"whiteColor\""),
+               "\"cocoaTouchSystemColor\"");
+  const std::string labelColor = make("systemColor=\"labelColor\"");
+  CHECK_EQ(compileXib(labelColor).status, 0);
+  checkRefused(
+      harness::change(labelColor, "colorMatched=\"YES\"",
+                      "colorMatched=\"NO\""),
+      "\"systemColor\"");
+}
