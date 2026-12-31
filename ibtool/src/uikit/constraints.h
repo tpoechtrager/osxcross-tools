@@ -27,11 +27,9 @@ std::vector<resources::Object *>
 makeConstraints(const document::Node &holder, nib::Builder &builder,
                 std::vector<const document::Node *> &named);
 
-// The view that 'item' of a constraint is, or whose safe area it is.
-const document::Node *getItemView(const document::Node &item);
-
-// The view around 'item', null for one at the top.
-const document::Node *getItemParent(const document::Node &item);
+// Tells 'builder' the views that a constraint of 'node' and below is about. A
+// view is filled before the constraints of the views around it are read.
+void findConstrained(const document::Node &node, nib::Builder &builder);
 
 } // namespace uikit
 

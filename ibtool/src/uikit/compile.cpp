@@ -23,6 +23,7 @@
 #include "nib/class-rules.h"
 #include "uikit/accessibility.h"
 #include "uikit/connections.h"
+#include "uikit/constraints.h"
 #include "uikit/controllers.h"
 #include "uikit/elements.h"
 #include "uikit/layout.h"
@@ -106,41 +107,6 @@ bool makeControllerNib(const nib::Pass &pass, const Scene &scene,
       data);
 }
 
-// The views that a constraint of 'node' and below is about. A view is filled
-// before the constraints of the views around it are read.
-void findConstrained(const document::Node &node, nib::Builder &builder) {
-  if (node.getName() == "constraint") {
-    std::string first, second, placeholder;
-    for (const auto &attribute : node.getAttributes())
-      if (attribute.first == "firstItem")
-        first = attribute.second;
-      else if (attribute.first == "secondItem")
-        second = attribute.second;
-      else if (attribute.first == "placeholder")
-        placeholder = attribute.second;
-    const document::Node *list = node.getParent();
-    if (placeholder != "YES" && list && list->getParent()) {
-      const document::Document &document = builder.getPass().document;
-      const document::Node *items[] = {
-          first.empty() ? list->getParent() : document.find(first),
-          second.empty() ? nullptr : document.find(second)};
-      for (const document::Node *item : items)
-        if (item)
-          builder.setConstrained(*item);
-    }
-  }
-  // A stack view constrains itself and the views that it arranges.
-  if (node.getName() == "stackView")
-    for (const document::Node *list : node.getChildren())
-      if (list->getName() == "subviews" && !list->getChildren().empty()) {
-        builder.setConstrained(node);
-        for (const document::Node *view : list->getChildren())
-          builder.setConstrained(*view);
-      }
-  for (const document::Node *child : node.getChildren())
-    findConstrained(*child, builder);
-}
-
 // A safe area that no constraint uses is not in the NIB.
 void leaveOutGuides(const document::Node &node, nib::Builder &builder) {
   if (node.getName() == "viewLayoutGuide" && builder.contains(node) &&
@@ -150,63 +116,46 @@ void leaveOutGuides(const document::Node &node, nib::Builder &builder) {
     leaveOutGuides(*child, builder);
 }
 
-bool makeViewNib(const nib::Pass &pass, const document::Node &view,
-                 util::Bytes &data) {
-  nib::Part part;
-  part.roots.push_back(&view);
-  nib::Builder builder(pass, part);
-  resources::Graph &graph = builder.getGraph();
-
-  resources::Object *owner = makeProxy(graph, "IBFilesOwner");
-  resources::Object *responder = makeProxy(graph, "IBFirstResponder");
-  resources::Object *viewObject = builder.getObject(view);
-  if (!viewObject)
-    return false;
-  resources::Object *traitStorages = graph.list("NSArray");
-  builder.getNamed(TraitStoragesName) = traitStorages;
-  findConstrained(view, builder);
-  builder.compile(view);
-  leaveOutGuides(view, builder);
-
-  resources::Object *topLevel = graph.list("NSArray");
-  resources::Object *objects = graph.list("NSArray");
-  for (resources::Object *object : {owner, responder, viewObject})
-    topLevel->append(object);
-  for (resources::Object *object :
-       listObjects({owner, responder, viewObject}, builder))
-    objects->append(object);
-
-  resources::Object *connections = graph.list("NSArray");
-  connections->append(makeOutlet(graph, "view", *owner, *viewObject));
-  return builder.finish(
-      *makeRoot(graph, *topLevel, *objects, connections,
-                traitStorages->getItems().empty() ? nullptr : traitStorages,
-                nullptr, nullptr),
-      data);
+resources::Object *unlessEmpty(resources::Object *list) {
+  return list && !list->getItems().empty() ? list : nullptr;
 }
 
-// The NIB of a XIB: all of its objects.
-bool makeXibNib(const nib::Pass &pass,
-                const std::vector<const document::Node *> &objects,
-                util::Bytes &data) {
+// The NIB of these objects: all of a XIB, or the view of a controller, whose
+// proxies and outlet are not in the document.
+bool makeViewNib(const nib::Pass &pass,
+                 const std::vector<const document::Node *> &roots,
+                 bool ofController, util::Bytes &data) {
   nib::Part part;
-  part.roots = objects;
+  part.roots = roots;
   nib::Builder builder(pass, part);
   resources::Graph &graph = builder.getGraph();
   resources::Object *traitStorages = graph.list("NSArray");
   builder.getNamed(TraitStoragesName) = traitStorages;
-  for (const document::Node *object : objects)
-    findConstrained(*object, builder);
 
   std::vector<resources::Object *> top;
-  for (const document::Node *object : objects)
-    if (resources::Object *compiled = builder.compile(*object))
+  if (ofController)
+    top = {makeProxy(graph, "IBFilesOwner"),
+           makeProxy(graph, "IBFirstResponder")};
+  for (const document::Node *root : roots)
+    findConstrained(*root, builder);
+  for (const document::Node *root : roots)
+    if (resources::Object *compiled = builder.compile(*root))
       top.push_back(compiled);
-  for (const document::Node *object : objects)
-    leaveOutGuides(*object, builder);
+    else if (ofController)
+      return false;
+  for (const document::Node *root : roots)
+    leaveOutGuides(*root, builder);
 
-  resources::Object *connections = makeConnections(builder);
-  resources::Object *accessibility = makeAccessibility(builder);
+  // What a XIB says about connections, accessibility and runtime attributes
+  // was not measured for the view of a controller.
+  resources::Object *connections = nullptr, *accessibility = nullptr;
+  if (ofController) {
+    connections = graph.list("NSArray");
+    connections->append(makeOutlet(graph, "view", *top[0], *top[2]));
+  } else {
+    connections = makeConnections(builder);
+    accessibility = makeAccessibility(builder);
+  }
   resources::Object *topLevel = graph.list("NSArray");
   for (resources::Object *object : top)
     topLevel->append(object);
@@ -214,12 +163,12 @@ bool makeXibNib(const nib::Pass &pass,
   resources::Object *listed = graph.list("NSArray");
   for (resources::Object *object : all)
     listed->append(object);
-  resources::Object *pairs = makeKeyValuePairs(all, builder);
+  resources::Object *pairs =
+      ofController ? nullptr : makeKeyValuePairs(all, builder);
   return builder.finish(
-      *makeRoot(graph, *topLevel, *listed,
-                connections->getItems().empty() ? nullptr : connections,
-                nullptr, pairs->getItems().empty() ? nullptr : pairs,
-                accessibility->getItems().empty() ? nullptr : accessibility),
+      *makeRoot(graph, *topLevel, *listed, unlessEmpty(connections),
+                unlessEmpty(traitStorages), unlessEmpty(pairs),
+                unlessEmpty(accessibility)),
       data);
 }
 
@@ -304,7 +253,7 @@ bool compile(const document::Document &document, const target::Target &target,
                             Elements,     ElementCount,
                             problems,     frames};
     util::Bytes data;
-    if (!makeXibNib(pass, objects, data))
+    if (!makeViewNib(pass, objects, false, data))
       return false;
     result.nibs.push_back(nib::Nib{std::string(), std::move(data)});
     return true;
@@ -325,7 +274,7 @@ bool compile(const document::Document &document, const target::Target &target,
   const std::string viewName =
       getViewNibName(*scene.controller, *scene.view);
   util::Bytes controller, view;
-  if (!makeViewNib(pass, *scene.view, view) || !problems.empty() ||
+  if (!makeViewNib(pass, {scene.view}, true, view) || !problems.empty() ||
       !makeControllerNib(pass, scene, controller))
     return false;
 

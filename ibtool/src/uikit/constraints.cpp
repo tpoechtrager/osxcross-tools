@@ -160,6 +160,19 @@ struct Entry {
   Key key;
 };
 
+// The view that 'item' of a constraint is, or whose safe area it is.
+const document::Node *getItemView(const document::Node &item) {
+  return item.getName() == "viewLayoutGuide" ? item.getParent() : &item;
+}
+
+// The view around 'item', null for one at the top.
+const document::Node *getItemParent(const document::Node &item) {
+  if (item.getName() == "viewLayoutGuide")
+    return item.getParent();
+  const document::Node *list = item.getParent();
+  return list && list->getName() == "subviews" ? list->getParent() : nullptr;
+}
+
 bool isInside(const document::Node &item, const document::Node &view) {
   for (const document::Node *at = &item; at; at = getItemParent(*at))
     if (at == &view)
@@ -485,15 +498,39 @@ resources::Object *makeConstraint(Entry &entry, nib::Builder &builder) {
 
 } // unnamed namespace
 
-const document::Node *getItemView(const document::Node &item) {
-  return item.getName() == "viewLayoutGuide" ? item.getParent() : &item;
-}
-
-const document::Node *getItemParent(const document::Node &item) {
-  if (item.getName() == "viewLayoutGuide")
-    return item.getParent();
-  const document::Node *list = item.getParent();
-  return list && list->getName() == "subviews" ? list->getParent() : nullptr;
+// The views that a constraint of 'node' and below is about. A view is filled
+// before the constraints of the views around it are read.
+void findConstrained(const document::Node &node, nib::Builder &builder) {
+  if (node.getName() == "constraint") {
+    std::string first, second, placeholder;
+    for (const auto &attribute : node.getAttributes())
+      if (attribute.first == "firstItem")
+        first = attribute.second;
+      else if (attribute.first == "secondItem")
+        second = attribute.second;
+      else if (attribute.first == "placeholder")
+        placeholder = attribute.second;
+    const document::Node *list = node.getParent();
+    if (placeholder != "YES" && list && list->getParent()) {
+      const document::Document &document = builder.getPass().document;
+      const document::Node *items[] = {
+          first.empty() ? list->getParent() : document.find(first),
+          second.empty() ? nullptr : document.find(second)};
+      for (const document::Node *item : items)
+        if (item)
+          builder.setConstrained(*item);
+    }
+  }
+  // A stack view constrains itself and the views that it arranges.
+  if (node.getName() == "stackView")
+    for (const document::Node *list : node.getChildren())
+      if (list->getName() == "subviews" && !list->getChildren().empty()) {
+        builder.setConstrained(node);
+        for (const document::Node *view : list->getChildren())
+          builder.setConstrained(*view);
+      }
+  for (const document::Node *child : node.getChildren())
+    findConstrained(*child, builder);
 }
 
 std::vector<resources::Object *>
