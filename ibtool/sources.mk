@@ -7,6 +7,7 @@ LIB_SRCS = \
   appkit/boxes.cpp \
   appkit/colors.cpp \
   appkit/compile.cpp \
+  appkit/constraint-order.cpp \
   appkit/constraints.cpp \
   appkit/connections.cpp \
   appkit/inspector-connectors.cpp \
