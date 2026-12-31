@@ -281,8 +281,9 @@ bool hasToFit(const std::string &document, const xml::Element &element,
 // What Apple's ibtool takes nothing from, with another value that is as valid
 // ("" if there is none): the attributes of the content view without an id of a
 // collection view cell, all of what that view drops, the size of such a cell in
-// the layout of the editor, what only the editor shows, and the origin of a
-// plain view in a content view.
+// the layout of the editor or of a designable view, what only the editor
+// shows (the name of a designable view and whether a simulated bar is
+// translucent), and the origin of a plain view in a content view.
 std::map<std::pair<const xml::Element *, std::string>, std::string>
 findUnused(xml::Element &root) {
   std::map<std::pair<const xml::Element *, std::string>, std::string> unused;
@@ -295,6 +296,17 @@ findUnused(xml::Element &root) {
         if (child.name == "rect")
           for (const char *attribute : {"x", "y"})
             unused[{&child, attribute}] = "7";
+    for (const auto &attribute : element.attributes)
+      if (attribute.first == "translucent" &&
+          element.name.compare(0, 9, "simulated") == 0)
+        unused[{&element, attribute.first}] =
+            attribute.second == "NO" ? "YES" : "NO";
+    if (element.name == "designable")
+      unused[{&element, "name"}] = "Other";
+    if (element.name == "designable")
+      for (xml::Element &child : element.children)
+        for (const char *attribute : {"width", "height"})
+          unused[{&child, attribute}] = "7";
     if (element.name != "collectionViewCell")
       return;
     for (xml::Element &child : element.children) {
@@ -639,7 +651,11 @@ void checkChangedValues(size_t part) {
         const auto other = unused.find({&element, attribute});
         if (other != unused.end()) {
           element.attributes[i].second = "x";
-          checkRefused(root);
+          // Any text is a name.
+          if (element.name != "designable" || attribute != "name")
+            checkRefused(root);
+          else
+            CHECK(compileAll(root) == original);
           if (!other->second.empty()) {
             element.attributes[i].second = other->second;
             CHECK(compileAll(root) == original);

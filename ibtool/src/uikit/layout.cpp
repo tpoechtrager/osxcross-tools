@@ -65,6 +65,45 @@ Size getViewSize(const Size &own, const document::Document &document,
   return own;
 }
 
+// The bars that the editor draws around a view change nothing: "nil" for none,
+// or a bar with the attributes that were measured. Two bars at one place were
+// not.
+void readSimulatedBars(document::Reader &reader,
+                       document::Problems &problems) {
+  for (const char *key :
+       {"simulatedStatusBarMetrics", "simulatedTopBarMetrics",
+        "simulatedBottomBarMetrics"})
+    if (const document::Node *none = reader.child("nil", key))
+      document::Reader metrics(*none, problems);
+  const struct {
+    const char *element, *key, *attribute, *value;
+  } bars[] = {
+      {"simulatedStatusBarMetrics", "simulatedStatusBarMetrics", nullptr,
+       nullptr},
+      {"simulatedNavigationBarMetrics", "simulatedTopBarMetrics", "prompted",
+       "NO"},
+      {"simulatedTabBarMetrics", "simulatedBottomBarMetrics", nullptr,
+       nullptr},
+      {"simulatedToolbarMetrics", "simulatedBottomBarMetrics", "barStyle",
+       "black"}};
+  for (const char *key : {"simulatedStatusBarMetrics",
+                          "simulatedTopBarMetrics",
+                          "simulatedBottomBarMetrics"}) {
+    int places = 0;
+    for (const document::Node *child : reader.getNode().getChildren())
+      places += child->getKey() == key;
+    if (places > 1)
+      reader.refuseElement("with two bars at one place is not supported");
+  }
+  for (const auto &bar : bars)
+    if (const document::Node *node = reader.child(bar.element, bar.key)) {
+      document::Reader metrics(*node, problems);
+      if (bar.attribute && metrics.has(bar.attribute))
+        metrics.expect(bar.attribute, bar.value);
+      metrics.flag("translucent", false);
+    }
+}
+
 } // unnamed namespace
 
 void readAdaptation(document::Reader &device, document::Problems &problems) {
@@ -108,6 +147,7 @@ void layOutTopView(const document::Document &document,
       document::Reader metrics(*node, problems);
       ownSize = true;
     }
+  readSimulatedBars(reader, problems);
   const nib::Rect *own = frames.find(view);
   if (!own || ownSize || target.deployment >= target::Version(17, 0))
     return;

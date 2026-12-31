@@ -188,6 +188,26 @@ void readFrames(const document::Node &node, document::Problems &problems,
     readFrames(*child, problems, frames);
 }
 
+// The sizes that the editor got from designable views, which change nothing.
+void readDesignables(document::Reader &root, document::Problems &problems) {
+  const document::Node *list = root.child("designables", "");
+  if (!list)
+    return;
+  document::Reader all(*list, problems);
+  for (const document::Node *node : list->getChildren()) {
+    if (node->getName() != "designable")
+      continue;
+    document::Reader designable(*node, problems);
+    designable.text("name", "");
+    if (const document::Node *size =
+            designable.child("size", "intrinsicContentSize")) {
+      document::Reader values(*size, problems);
+      values.number("width", 0);
+      values.number("height", 0);
+    }
+  }
+}
+
 // The <objects> of a XIB.
 bool readXib(const document::Document &document, document::Problems &problems,
              std::vector<const document::Node *> &objects) {
@@ -199,6 +219,7 @@ bool readXib(const document::Document &document, document::Problems &problems,
       device.text(attribute, "");
     readAdaptation(device, problems);
   }
+  readDesignables(root, problems);
   const document::Node *list = root.child("objects", "");
   if (!list) {
     problems.add("The document has no objects.");

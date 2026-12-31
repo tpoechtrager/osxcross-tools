@@ -650,3 +650,18 @@ TEST("another adaptation than full screen is refused") {
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.out, "another adaptation than full screen");
 }
+
+TEST("two simulated bars at one place are refused") {
+  const auto make = [](const std::string &bars) {
+    return makeXib(Proxies + std::string("<view id=\"v\">") +
+                   makeRect("0", "0", "414", "896") + bars + "</view>");
+  };
+  const std::string tab =
+      "<simulatedTabBarMetrics key=\"simulatedBottomBarMetrics\"/>";
+  CHECK_EQ(compileXib(make(tab)).status, 0);
+  checkRefused(make(tab + "<simulatedToolbarMetrics "
+                          "key=\"simulatedBottomBarMetrics\"/>"),
+               "two bars at one place");
+  checkRefused(make("<nil key=\"simulatedBottomBarMetrics\"/>" + tab),
+               "two bars at one place");
+}
