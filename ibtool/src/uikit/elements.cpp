@@ -16,21 +16,25 @@
 #include "uikit/controllers.h"
 #include "uikit/guides.h"
 #include "uikit/image-views.h"
+#include "uikit/proxies.h"
 #include "uikit/views.h"
 
 namespace uikit {
 
 const nib::Element Elements[] = {
-    {"view", "UIView", nib::makePlain, fillView, nib::Anywhere, nullptr,
-     nullptr},
+    {"placeholder", "UIProxyObject", makeProxyObject, fillProxyObject,
+     nib::AsObject, nullptr, nullptr},
+    {"view", "UIView", nib::makePlain, fillView,
+     nib::AsObject | nib::AsSubview | nib::IsView, "viewController/view",
+     "subviews"},
     {"imageView", "UIImageView", nib::makePlain, fillImageView,
-     nib::Anywhere, nullptr, nullptr},
-    {"viewLayoutGuide", "UILayoutGuide", nib::makePlain, fillSafeAreaGuide,
-     nib::Anywhere, nullptr, nullptr},
-    {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr,
-     nib::Anywhere, nullptr, nullptr},
+     nib::AsObject | nib::AsSubview | nib::IsView, nullptr, nullptr},
+    {"viewLayoutGuide", "UILayoutGuide", nib::makePlain, fillSafeAreaGuide, 0,
+     "view/safeArea", nullptr},
+    {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr, 0,
+     "constraints/", nullptr},
     {"viewController", "UIViewController", makeController, fillController,
-     nib::Anywhere, nullptr, nullptr},
+     nib::AsObject, nullptr, nullptr},
 };
 
 const size_t ElementCount = sizeof(Elements) / sizeof(Elements[0]);

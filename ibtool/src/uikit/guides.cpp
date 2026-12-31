@@ -16,6 +16,7 @@
 #include <string>
 
 #include "shared/constraints.h"
+#include "uikit/views.h"
 
 namespace uikit {
 
@@ -84,8 +85,9 @@ void fillSafeArea(resources::Object &guide, resources::Object &view,
 void fillSafeAreaGuide(document::Reader &reader, resources::Object &object,
                        nib::Builder &builder) {
   if (resources::Object *view =
-          builder.getObject(*reader.getNode().getParent()))
+          builder.getObject(*reader.getNode().getParent())) {
     fillSafeArea(object, *view, builder);
+  }
 }
 
 resources::Object *makeEmptyGuide(nib::Builder &builder) {

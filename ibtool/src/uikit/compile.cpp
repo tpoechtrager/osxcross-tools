@@ -15,6 +15,7 @@
 
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "common/formats/resources/nib-encoder.h"
 #include "document/head.h"
@@ -23,19 +24,14 @@
 #include "uikit/controllers.h"
 #include "uikit/elements.h"
 #include "uikit/layout.h"
+#include "uikit/proxies.h"
 #include "uikit/scene.h"
 #include "uikit/views.h"
+#include "uikit/walk.h"
 
 namespace uikit {
 
 namespace {
-
-resources::Object *makeProxy(resources::Graph &graph, const char *name) {
-  resources::Object *proxy = graph.make("UIProxyObject", "UIProxyObject");
-  proxy->setObject("UIProxiedObjectIdentifier",
-                   graph.text("NSString", name));
-  return proxy;
-}
 
 resources::Object *makeOutlet(resources::Graph &graph, const char *label,
                               resources::Object &source,
@@ -48,17 +44,19 @@ resources::Object *makeOutlet(resources::Graph &graph, const char *label,
   return outlet;
 }
 
-// The object at the top of a NIB. 'traitStorages' may be null.
+// The object at the top of a NIB. All its empty lists are one object.
+// 'connections' and 'traitStorages' may be null.
 resources::Object *makeRoot(resources::Graph &graph,
                             resources::Object &topLevel,
                             resources::Object &objects,
-                            resources::Object &connections,
+                            resources::Object *connections,
                             resources::Object *traitStorages) {
   resources::Object *root = graph.make("NSObject", "NSObject");
   resources::Object *nothing = graph.list("NSArray");
   root->setObject("UINibTopLevelObjectsKey", &topLevel);
   root->setObject("UINibObjectsKey", &objects);
-  root->setObject("UINibConnectionsKey", &connections);
+  root->setObject("UINibConnectionsKey",
+                  connections ? connections : nothing);
   root->setObject("UINibVisibleWindowsKey", nothing);
   root->setObject("UINibAccessibilityConfigurationsKey", nothing);
   root->setObject("UINibTraitStorageListsKey",
@@ -97,7 +95,43 @@ bool makeControllerNib(const nib::Pass &pass, const Scene &scene,
   connections->append(
       makeOutlet(graph, "sceneViewController", *owner, *controller));
   return builder.finish(
-      *makeRoot(graph, *topLevel, *objects, *connections, nullptr), data);
+      *makeRoot(graph, *topLevel, *objects, connections, nullptr), data);
+}
+
+// The views that a constraint of 'node' and below is about. A view is filled
+// before the constraints of the views around it are read.
+void findConstrained(const document::Node &node, nib::Builder &builder) {
+  if (node.getName() == "constraint") {
+    std::string first, second, placeholder;
+    for (const auto &attribute : node.getAttributes())
+      if (attribute.first == "firstItem")
+        first = attribute.second;
+      else if (attribute.first == "secondItem")
+        second = attribute.second;
+      else if (attribute.first == "placeholder")
+        placeholder = attribute.second;
+    const document::Node *list = node.getParent();
+    if (placeholder != "YES" && list && list->getParent()) {
+      const document::Document &document = builder.getPass().document;
+      const document::Node *items[] = {
+          first.empty() ? list->getParent() : document.find(first),
+          second.empty() ? nullptr : document.find(second)};
+      for (const document::Node *item : items)
+        if (item)
+          builder.setConstrained(*item);
+    }
+  }
+  for (const document::Node *child : node.getChildren())
+    findConstrained(*child, builder);
+}
+
+// A safe area that no constraint uses is not in the NIB.
+void leaveOutGuides(const document::Node &node, nib::Builder &builder) {
+  if (node.getName() == "viewLayoutGuide" && builder.contains(node) &&
+      !builder.findObject(node))
+    builder.leaveOut(node);
+  for (const document::Node *child : node.getChildren())
+    leaveOutGuides(*child, builder);
 }
 
 bool makeViewNib(const nib::Pass &pass, const document::Node &view,
@@ -112,23 +146,88 @@ bool makeViewNib(const nib::Pass &pass, const document::Node &view,
   resources::Object *viewObject = builder.getObject(view);
   if (!viewObject)
     return false;
-  resources::Object *topLevel = graph.list("NSArray");
-  resources::Object *objects = graph.list("NSArray");
-  for (resources::Object *object : {owner, responder, viewObject}) {
-    topLevel->append(object);
-    objects->append(object);
-  }
-  builder.getNamed(ObjectsName) = objects;
   resources::Object *traitStorages = graph.list("NSArray");
   builder.getNamed(TraitStoragesName) = traitStorages;
+  findConstrained(view, builder);
   builder.compile(view);
+  leaveOutGuides(view, builder);
+
+  resources::Object *topLevel = graph.list("NSArray");
+  resources::Object *objects = graph.list("NSArray");
+  for (resources::Object *object : {owner, responder, viewObject})
+    topLevel->append(object);
+  for (resources::Object *object :
+       listObjects({owner, responder, viewObject}, builder))
+    objects->append(object);
 
   resources::Object *connections = graph.list("NSArray");
   connections->append(makeOutlet(graph, "view", *owner, *viewObject));
   return builder.finish(
-      *makeRoot(graph, *topLevel, *objects, *connections,
+      *makeRoot(graph, *topLevel, *objects, connections,
                 traitStorages->getItems().empty() ? nullptr : traitStorages),
       data);
+}
+
+// The NIB of a XIB: all of its objects.
+bool makeXibNib(const nib::Pass &pass,
+                const std::vector<const document::Node *> &objects,
+                util::Bytes &data) {
+  nib::Part part;
+  part.roots = objects;
+  nib::Builder builder(pass, part);
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *traitStorages = graph.list("NSArray");
+  builder.getNamed(TraitStoragesName) = traitStorages;
+  for (const document::Node *object : objects)
+    findConstrained(*object, builder);
+
+  std::vector<resources::Object *> top;
+  for (const document::Node *object : objects)
+    if (resources::Object *compiled = builder.compile(*object))
+      top.push_back(compiled);
+  for (const document::Node *object : objects)
+    leaveOutGuides(*object, builder);
+
+  resources::Object *topLevel = graph.list("NSArray");
+  for (resources::Object *object : top)
+    topLevel->append(object);
+  resources::Object *listed = graph.list("NSArray");
+  for (resources::Object *object : listObjects(top, builder))
+    listed->append(object);
+  return builder.finish(
+      *makeRoot(graph, *topLevel, *listed, nullptr, nullptr),
+      data);
+}
+
+// The frames of all views, which are those of the document.
+void readFrames(const document::Node &node, document::Problems &problems,
+                nib::Frames &frames) {
+  const nib::Element *element =
+      nib::findElement(Elements, ElementCount, node.getName());
+  if (element && (element->roles & nib::IsView))
+    frames.read(node, element->roles & nib::MayBeEmpty, problems);
+  for (const document::Node *child : node.getChildren())
+    readFrames(*child, problems, frames);
+}
+
+// The <objects> of a XIB.
+bool readXib(const document::Document &document, document::Problems &problems,
+             std::vector<const document::Node *> &objects) {
+  document::Reader root(document.getRoot(), problems);
+  // The device only decides what the editor shows.
+  if (const document::Node *node = root.child("device", "")) {
+    document::Reader device(*node, problems);
+    for (const char *attribute : {"id", "orientation", "appearance"})
+      device.text(attribute, "");
+  }
+  const document::Node *list = root.child("objects", "");
+  if (!list) {
+    problems.add("The document has no objects.");
+    return false;
+  }
+  document::Reader all(*list, problems);
+  objects = list->getChildren();
+  return true;
 }
 
 } // unnamed namespace
@@ -152,8 +251,27 @@ bool compile(const document::Document &document, const target::Target &target,
     return false;
   }
   if (!head.storyboard) {
-    problems.add("XIB documents of iOS are not supported yet.");
-    return false;
+    std::vector<const document::Node *> objects;
+    if (!readXib(document, problems, objects))
+      return false;
+    nib::Frames frames;
+    for (const document::Node *object : objects) {
+      readFrames(*object, problems, frames);
+      const nib::Element *element =
+          nib::findElement(Elements, ElementCount, object->getName());
+      if (element && (element->roles & nib::IsView))
+        layOutTopView(document, target, *object, frames, problems);
+    }
+    const nib::Pass pass = {document,     head,
+                            target,       rules,
+                            resources::NIB_UIKIT,
+                            Elements,     ElementCount,
+                            problems,     frames};
+    util::Bytes data;
+    if (!makeXibNib(pass, objects, data))
+      return false;
+    result.nibs.push_back(nib::Nib{std::string(), std::move(data)});
+    return true;
   }
   Scene scene;
   if (!readScene(document, head, problems, scene))

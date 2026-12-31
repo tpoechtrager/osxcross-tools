@@ -14,129 +14,469 @@
 #include "uikit/constraints.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <string>
 #include <tuple>
 
 #include "document/reader.h"
 #include "shared/constraints.h"
+#include "uikit/walk.h"
 
 namespace uikit {
 
 namespace {
 
-const document::Choice Attributes[] = {{"centerX", shared::CENTER_X},
-                                       {"centerY", shared::CENTER_Y},
-                                       {"width", shared::WIDTH},
-                                       {"height", shared::HEIGHT},
-                                       {nullptr, 0}};
+const document::Choice Attributes[] = {
+    {"left", shared::LEFT},
+    {"right", shared::RIGHT},
+    {"top", shared::TOP},
+    {"bottom", shared::BOTTOM},
+    {"leading", shared::LEADING},
+    {"trailing", shared::TRAILING},
+    {"width", shared::WIDTH},
+    {"height", shared::HEIGHT},
+    {"centerX", shared::CENTER_X},
+    {"centerY", shared::CENTER_Y},
+    {"baseline", shared::BASELINE},
+    {"firstBaseline", shared::FIRST_BASELINE},
+    {"leftMargin", shared::LEFT_MARGIN},
+    {"rightMargin", shared::RIGHT_MARGIN},
+    {"topMargin", shared::TOP_MARGIN},
+    {"bottomMargin", shared::BOTTOM_MARGIN},
+    {"leadingMargin", shared::LEADING_MARGIN},
+    {"trailingMargin", shared::TRAILING_MARGIN},
+    {nullptr, 0}};
 
-int getRank(shared::Attribute attribute) {
-  switch (attribute) {
-  case shared::CENTER_X:
-    return 1;
-  case shared::CENTER_Y:
-    return 2;
-  case shared::WIDTH:
-    return 3;
-  case shared::HEIGHT:
-    return 4;
-  default:
-    return 0;
+// The order of the constraints of a view, as measured with Apple's ibtool
+// 27.3 and random documents. First those of the view alone. The others are in
+// groups by one of their items: the first item, or the second one if the first
+// is the view. The groups follow the places of these items. Within a group,
+// what the other item is to the one of the group decides first, then the
+// attributes, the priority and the relation.
+enum Kind {
+  DEEPER,    // one level below the view around the item of the group
+  SHALLOWER, // one level above the items in that view
+  VIEW,      // the view that owns the constraint
+  SIBLING,   // in the view around the item of the group, too
+  FAR        // further away, where only the attributes of one item are sure
+};
+
+// The order of the attributes for each kind of the other item. DEEPER and
+// SHALLOWER have the same.
+const shared::Attribute SiblingOrder[] = {
+    shared::CENTER_X,        shared::RIGHT_MARGIN,
+    shared::LEFT_MARGIN,     shared::RIGHT,
+    shared::LEFT,            shared::TRAILING_MARGIN,
+    shared::LEADING_MARGIN,  shared::TRAILING,
+    shared::LEADING,         shared::CENTER_Y,
+    shared::TOP_MARGIN,      shared::BOTTOM_MARGIN,
+    shared::BOTTOM,          shared::TOP,
+    shared::FIRST_BASELINE,  shared::BASELINE,
+    shared::WIDTH,           shared::HEIGHT};
+
+const shared::Attribute ViewOrder[] = {
+    shared::CENTER_X,        shared::CENTER_Y,
+    shared::RIGHT_MARGIN,    shared::LEFT_MARGIN,
+    shared::RIGHT,           shared::LEFT,
+    shared::TRAILING_MARGIN, shared::LEADING_MARGIN,
+    shared::TRAILING,        shared::LEADING,
+    shared::WIDTH,           shared::TOP_MARGIN,
+    shared::BOTTOM_MARGIN,   shared::BOTTOM,
+    shared::TOP,             shared::FIRST_BASELINE,
+    shared::BASELINE,        shared::HEIGHT};
+
+const shared::Attribute OtherOrder[] = {
+    shared::CENTER_X,        shared::RIGHT_MARGIN,
+    shared::LEFT_MARGIN,     shared::RIGHT,
+    shared::LEFT,            shared::TRAILING_MARGIN,
+    shared::LEADING_MARGIN,  shared::TRAILING,
+    shared::LEADING,         shared::WIDTH,
+    shared::CENTER_Y,        shared::TOP_MARGIN,
+    shared::BOTTOM_MARGIN,   shared::BOTTOM,
+    shared::TOP,             shared::FIRST_BASELINE,
+    shared::BASELINE,        shared::HEIGHT};
+
+// Twice the position, so that there is room between two.
+template <size_t Size>
+int getRank(const shared::Attribute (&order)[Size],
+            shared::Attribute attribute) {
+  return static_cast<int>(2 * (std::find(order, order + Size, attribute) -
+                               order));
+}
+
+typedef std::tuple<int, int, int, int, int, int> Key;
+
+// The key of a constraint of the view alone.
+Key makeOwnKey(const shared::Constraint &constraint, int relationRank) {
+  return Key(constraint.firstAttribute, constraint.secondAttribute,
+             constraint.priority, relationRank, 0, 0);
+}
+
+// The key within a group.
+Key makeKey(Kind kind, const shared::Constraint &constraint,
+            int relationRank) {
+  const shared::Attribute first = constraint.firstAttribute;
+  const shared::Attribute second = constraint.secondAttribute;
+  int rank, secondRank = 0, thirdRank = 0;
+  if (kind == VIEW) {
+    const bool center = second == shared::CENTER_X ||
+                        second == shared::CENTER_Y;
+    rank = getRank(ViewOrder, center ? second : first);
+    secondRank = getRank(SiblingOrder, first);
+    thirdRank = getRank(SiblingOrder, second);
+  } else {
+    rank = kind == SIBLING ? getRank(SiblingOrder, first)
+                           : getRank(OtherOrder, first);
+    secondRank = getRank(SiblingOrder, second);
+    if (kind == SIBLING) {
+      // Two different dimensions of siblings have places of their own.
+      if (first == shared::WIDTH && second == shared::HEIGHT)
+        rank = getRank(SiblingOrder, shared::LEADING) + 1;
+      if (first == shared::HEIGHT && second == shared::WIDTH)
+        rank = getRank(SiblingOrder, shared::WIDTH) - 1;
+      if (second == shared::HEIGHT)
+        secondRank = -2;
+      else if (second == shared::WIDTH)
+        secondRank = -1;
+    } else if (second == shared::WIDTH || second == shared::HEIGHT) {
+      secondRank = second - shared::WIDTH;
+    }
   }
+  return Key(kind, rank, secondRank, thirdRank, constraint.priority,
+             relationRank);
 }
 
 // A constraint of the document, with what decides its place.
 struct Entry {
   const document::Node *node;
   const document::Node *first, *second;
+  // The item of the group and the other one; null for a constraint of the
+  // view alone.
+  const document::Node *group, *other;
   shared::Constraint constraint;
-  // The order of Apple's ibtool: the constraints that begin with the safe
-  // area, those between views, those that end with it; then the attributes,
-  // the priority, and at most, at least, equal.
-  std::tuple<int, int, int, int, int> order;
+  bool symbolic;
+  bool far;
+  Key key;
 };
 
-// The same constraint twice.
-bool isSame(const Entry &a, const Entry &b) {
-  return a.first == b.first && a.second == b.second &&
-         a.constraint.multiplier == b.constraint.multiplier &&
-         a.constraint.constant == b.constraint.constant &&
-         a.order == b.order;
+bool isInside(const document::Node &item, const document::Node &view) {
+  for (const document::Node *at = &item; at; at = getItemParent(*at))
+    if (at == &view)
+      return true;
+  return false;
 }
 
-// Which items and attributes are measured.
-bool isMeasured(const Entry &entry, const document::Node &holder,
-                const std::vector<const document::Node *> &subviews,
-                const document::Node *guide) {
-  const auto isSubview = [&](const document::Node *node) {
-    return std::find(subviews.begin(), subviews.end(), node) != subviews.end();
-  };
-  const shared::Constraint &constraint = entry.constraint;
-  const bool size = constraint.firstAttribute == shared::WIDTH ||
-                    constraint.firstAttribute == shared::HEIGHT;
-  const bool secondSize = constraint.secondAttribute == shared::WIDTH ||
-                          constraint.secondAttribute == shared::HEIGHT;
-  // Of the subview itself: its width and height.
-  if (entry.first == &holder && holder.getName() == "imageView") {
-    if (!size)
+// The lowest view that both items are in, or are.
+const document::Node *findCommonView(const document::Node &first,
+                                     const document::Node &second) {
+  for (const document::Node *at = getItemView(first); at;
+       at = getItemParent(*at))
+    if (isInside(*getItemView(second), *at))
+      return at;
+  return nullptr;
+}
+
+// The order of ids: numbers by value and before other ids.
+bool isIdBefore(const std::string &a, const std::string &b) {
+  const bool numberA = a.find_first_not_of("0123456789") == std::string::npos;
+  const bool numberB = b.find_first_not_of("0123456789") == std::string::npos;
+  if (numberA != numberB)
+    return numberA;
+  if (numberA && a.size() != b.size())
+    return a.size() < b.size();
+  return a < b;
+}
+
+// The place of 'item' as seen from 'view' around it. False without the frames.
+bool getPlace(const document::Node &item, const document::Node &view,
+              const nib::Builder &builder, double &x, double &y) {
+  x = y = 0;
+  for (const document::Node *at = getItemView(item); at && at != &view;
+       at = getItemParent(*at)) {
+    const nib::Rect *frame = builder.getPass().frames.find(*at);
+    if (!frame)
       return false;
-    if (!entry.second)
-      return constraint.relation >= -1 && constraint.multiplier == 1;
-    return entry.second == &holder && secondSize &&
-           constraint.secondAttribute != constraint.firstAttribute;
+    x += frame->x;
+    y += frame->y;
   }
-  // Between a subview and the view or its safe area.
-  if (!entry.second || entry.first == entry.second)
-    return false;
-  const bool firstIsSubview = isSubview(entry.first);
-  if (!firstIsSubview && !isSubview(entry.second))
-    return false;
-  const document::Node *other = firstIsSubview ? entry.second : entry.first;
-  if (other != &holder && other != guide)
-    return false;
-  return size ? secondSize
-              : constraint.firstAttribute == constraint.secondAttribute;
+  return true;
 }
 
+// Whether the group of 'a' comes before that of 'b': the one nearer to the
+// origin of the view that both are in, then the one further left. False for
+// 'known' if that is not sure.
+bool isGroupBefore(const document::Node &a, const document::Node &b,
+                   const nib::Builder &builder, bool &known) {
+  const document::Node *view = findCommonView(a, b);
+  double ax = 0, ay = 0, bx = 0, by = 0;
+  if (!view || !getPlace(a, *view, builder, ax, ay) ||
+      !getPlace(b, *view, builder, bx, by)) {
+    known = false;
+    return false;
+  }
+  const double first = ax * ax + ay * ay, second = bx * bx + by * by;
+  if (first != second) {
+    // How Apple rounds the distance is not measured.
+    if (std::fabs(first - second) < 1e-6 * std::max(first, second))
+      known = false;
+    return first < second;
+  }
+  if (ax != bx)
+    return ax < bx;
+  return isIdBefore(a.getID(), b.getID());
+}
+
+// The margin that the constant of the legacy form counts in.
+bool getMargin(const document::Node &item, shared::Attribute attribute,
+               nib::Builder &builder, double &margin) {
+  margin = 0;
+  if (attribute < shared::LEFT_MARGIN)
+    return true;
+  if (item.getName() == "viewLayoutGuide" || builder.getPass().head.storyboard)
+    return false;
+  const Note &note = getNote(item, builder);
+  if (!note.hasMargins)
+    return false;
+  switch (attribute) {
+  case shared::LEFT_MARGIN:
+  case shared::LEADING_MARGIN:
+    margin = note.left;
+    break;
+  case shared::RIGHT_MARGIN:
+  case shared::TRAILING_MARGIN:
+    margin = -note.right;
+    break;
+  case shared::TOP_MARGIN:
+    margin = note.top;
+    break;
+  default:
+    margin = -note.bottom;
+  }
+  return true;
+}
+
+bool isItem(const document::Node &item, const nib::Builder &builder) {
+  if (!builder.contains(item))
+    return false;
+  if (item.getName() == "viewLayoutGuide")
+    return item.getKey() == "safeArea" && item.getParent();
+  const nib::Element *element = nib::findElement(
+      builder.getPass().elements, builder.getPass().elementCount,
+      item.getName());
+  return element && (element->roles & nib::IsView);
+}
+
+// Apple's ibtool changes an attribute if a constraint has both an absolute and
+// a directional one.
+bool isMixed(shared::Attribute a, shared::Attribute b) {
+  const auto isAbsolute = [](shared::Attribute attribute) {
+    return attribute == shared::LEFT || attribute == shared::RIGHT ||
+           attribute == shared::LEFT_MARGIN ||
+           attribute == shared::RIGHT_MARGIN;
+  };
+  const auto isDirectional = [](shared::Attribute attribute) {
+    return attribute == shared::LEADING || attribute == shared::TRAILING ||
+           attribute == shared::LEADING_MARGIN ||
+           attribute == shared::TRAILING_MARGIN;
+  };
+  return (isAbsolute(a) && isDirectional(b)) ||
+         (isDirectional(a) && isAbsolute(b));
+}
+
+// A safe area is one level below its view.
+Kind getKind(const document::Node &group, const document::Node &other,
+             const document::Node &holder) {
+  if (&other == &holder)
+    return VIEW;
+  const document::Node *around = getItemParent(group);
+  const document::Node *parent = getItemParent(other);
+  if (parent == around)
+    return SIBLING;
+  if (parent && getItemParent(*parent) == around)
+    return DEEPER;
+  if (around && parent == getItemParent(*around))
+    return SHALLOWER;
+  return FAR;
+}
+
+// False if the constraint is refused or left out.
 bool readEntry(const document::Node &node, const document::Node &holder,
-               const std::vector<const document::Node *> &subviews,
-               const document::Node *guide, document::Problems &problems,
-               Entry &entry) {
-  document::Reader reader(node, problems);
+               nib::Builder &builder, Entry &entry) {
+  document::Reader reader(node, builder.getPass().problems);
+  // A constraint that only the editor has.
+  const bool placeholder = reader.yes("placeholder");
   entry.node = &node;
   shared::Constraint &constraint = entry.constraint;
-
   entry.first = reader.has("firstItem") ? reader.reference("firstItem")
                                         : &holder;
   entry.second = reader.reference("secondItem");
   const bool supported = shared::readConstraint(reader, Attributes, constraint);
+  entry.symbolic = reader.yes("symbolic");
 
-  if (!supported || !entry.first ||
+  if (!supported || !entry.first || !isItem(*entry.first, builder) ||
+      (entry.second && !isItem(*entry.second, builder)) ||
       (entry.second == nullptr) !=
           (constraint.secondAttribute == shared::NONE) ||
-      !isMeasured(entry, holder, subviews, guide)) {
+      (entry.symbolic && reader.has("constant")) ||
+      isMixed(constraint.firstAttribute, constraint.secondAttribute)) {
     reader.refuseElement("is not of a supported kind");
     return false;
   }
+  if (findCommonView(*entry.first,
+                     entry.second ? *entry.second : *entry.first) != &holder) {
+    reader.refuseElement("belongs to another view than the one of its items");
+    return false;
+  }
 
-  const int group = guide && entry.first == guide    ? 0
-                    : guide && entry.second == guide ? 2
-                                                     : 1;
+  if (placeholder) {
+    builder.leaveOut(node);
+    return false;
+  }
+
   const int relationRank = constraint.relation == -1  ? 0
                            : constraint.relation == 1 ? 1
                                                       : 2;
-  entry.order = std::make_tuple(group, getRank(constraint.firstAttribute),
-                                getRank(constraint.secondAttribute),
-                                constraint.priority, relationRank);
+  if (entry.first == &holder &&
+      (!entry.second || entry.second == &holder)) {
+    entry.group = entry.other = nullptr;
+    entry.key = makeOwnKey(constraint, relationRank);
+    return true;
+  }
+  if (!entry.second) {
+    reader.refuseElement("is not of a supported kind");
+    return false;
+  }
+  entry.group = entry.first != &holder ? entry.first : entry.second;
+  entry.other = entry.group == entry.first ? entry.second : entry.first;
+  const Kind kind = getKind(*entry.group, *entry.other, holder);
+  entry.far = kind == FAR;
+  // Far items have the order of the attributes of the levels next to them.
+  entry.key = makeKey(entry.far ? DEEPER : kind, constraint, relationRank);
   return true;
+}
+
+// Whether the order of two constraints with one key is known: the same items,
+// by the ids.
+bool isOrderKnown(const Entry &a, const Entry &b) {
+  if (a.first != b.first || a.second != b.second)
+    return false;
+  // Without a constant of its own, a constraint of a position was seen first
+  // whatever its id.
+  return (a.symbolic == b.symbolic) &&
+         ((a.constraint.constant == 0) == (b.constraint.constant == 0));
+}
+
+// Sorts the constraints of one view.
+void sortEntries(std::vector<Entry> &entries, const nib::Builder &builder) {
+  document::Problems &problems = builder.getPass().problems;
+  std::stable_sort(entries.begin(), entries.end(),
+                   [](const Entry &a, const Entry &b) {
+                     return isIdBefore(a.node->getID(), b.node->getID());
+                   });
+  std::vector<const document::Node *> groups;
+  for (const Entry &entry : entries)
+    if (entry.group && std::find(groups.begin(), groups.end(),
+                                 entry.group) == groups.end())
+      groups.push_back(entry.group);
+
+  bool known = true;
+  std::stable_sort(groups.begin(), groups.end(),
+                   [&](const document::Node *a, const document::Node *b) {
+                     return isGroupBefore(*a, *b, builder, known);
+                   });
+  // The comparison of groups can go round in circles.
+  for (size_t i = 0; i < groups.size(); ++i)
+    for (size_t j = i + 1; j < groups.size(); ++j)
+      if (isGroupBefore(*groups[j], *groups[i], builder, known))
+        known = false;
+  if (!known && !entries.empty())
+    problems.add(*entries.front().node,
+                 "The order of the constraints of these places is not known.");
+
+  const auto rank = [&](const Entry &entry) {
+    return entry.group ? std::find(groups.begin(), groups.end(), entry.group) -
+                             groups.begin() + 1
+                       : 0;
+  };
+  std::stable_sort(entries.begin(), entries.end(),
+                   [&](const Entry &a, const Entry &b) {
+                     return std::make_pair(rank(a), a.key) <
+                            std::make_pair(rank(b), b.key);
+                   });
+  for (size_t i = 1; i < entries.size(); ++i)
+    if (entries[i].group == entries[i - 1].group && entries[i].group &&
+        (entries[i].far || entries[i - 1].far) &&
+        entries[i].other != entries[i - 1].other)
+      problems.add(*entries[i].node,
+                   "The order of constraints to items this far apart is not "
+                   "known.");
+    else if (entries[i].group == entries[i - 1].group &&
+        entries[i].key == entries[i - 1].key &&
+        !isOrderKnown(entries[i - 1], entries[i]))
+      problems.add(*entries[i].node,
+                   "The order of two constraints of one kind is not known.");
+}
+
+resources::Object *makeConstraint(Entry &entry, nib::Builder &builder) {
+  document::Problems &problems = builder.getPass().problems;
+  shared::Constraint &constraint = entry.constraint;
+  const shared::Attribute first = constraint.firstAttribute;
+  const shared::Attribute second = constraint.secondAttribute;
+  double firstMargin = 0, secondMargin = 0;
+  if (!getMargin(*entry.first, first, builder, firstMargin) ||
+      (entry.second &&
+       !getMargin(*entry.second, second, builder, secondMargin))) {
+    problems.add(*entry.node, "A constraint to these margins is not "
+                              "supported.");
+    return nullptr;
+  }
+  // The safe area is made when a constraint needs it.
+  constraint.first = builder.compile(*entry.first);
+  constraint.second = entry.second ? builder.compile(*entry.second) : nullptr;
+  resources::Object *object =
+      constraint.first && (!entry.second || constraint.second)
+          ? builder.compile(*entry.node)
+          : nullptr;
+  if (!object)
+    return nullptr;
+
+  // The margins have attributes of their own, and the older ones name the
+  // edge and count the margin in the constant.
+  const auto getEdge = [](shared::Attribute attribute) {
+    return attribute < shared::LEFT_MARGIN
+               ? attribute
+               : static_cast<shared::Attribute>(
+                     attribute - shared::LEFT_MARGIN + shared::LEFT);
+  };
+  if (entry.symbolic)
+    constraint.symbol = builder.getGraph().text("NSString", "NSSpace");
+  const double constant = entry.symbolic ? 0 : constraint.constant;
+  const shared::Legacy legacy = {getEdge(first), getEdge(second),
+                                 constant + secondMargin - firstMargin};
+  shared::setConstraint(*object, constraint, true, &legacy);
+  Note &note = getNote(*entry.node, builder);
+  note.references.push_back(constraint.first);
+  if (constraint.second)
+    note.references.push_back(constraint.second);
+  return object;
 }
 
 } // unnamed namespace
 
+const document::Node *getItemView(const document::Node &item) {
+  return item.getName() == "viewLayoutGuide" ? item.getParent() : &item;
+}
+
+const document::Node *getItemParent(const document::Node &item) {
+  if (item.getName() == "viewLayoutGuide")
+    return item.getParent();
+  const document::Node *list = item.getParent();
+  return list && list->getName() == "subviews" ? list->getParent() : nullptr;
+}
+
 std::vector<resources::Object *>
-makeConstraints(const document::Node &holder,
-                const std::vector<const document::Node *> &subviews,
-                const document::Node *guide, nib::Builder &builder,
+makeConstraints(const document::Node &holder, nib::Builder &builder,
                 std::vector<const document::Node *> &named) {
   std::vector<resources::Object *> objects;
   document::Reader reader(holder, builder.getPass().problems);
@@ -150,38 +490,17 @@ makeConstraints(const document::Node &holder,
     if (node->getName() != "constraint")
       continue;
     Entry entry = Entry();
-    if (readEntry(*node, holder, subviews, guide,
-                  builder.getPass().problems, entry))
+    if (readEntry(*node, holder, builder, entry))
       entries.push_back(entry);
   }
-  std::stable_sort(
-      entries.begin(), entries.end(),
-      [](const Entry &a, const Entry &b) { return a.order < b.order; });
+  sortEntries(entries, builder);
 
-  for (size_t i = 0; i < entries.size(); ++i) {
-    Entry &entry = entries[i];
-    if (i && entry.order == entries[i - 1].order &&
-        !isSame(entry, entries[i - 1]))
-      builder.getPass().problems.add(
-          *entry.node, "The order of two constraints of one kind is not "
-                       "known.");
+  for (Entry &entry : entries) {
     named.push_back(entry.first);
     if (entry.second)
       named.push_back(entry.second);
-    // The safe area is made when a constraint needs it.
-    entry.constraint.first = builder.getObject(*entry.first);
-    entry.constraint.second =
-        entry.second ? builder.getObject(*entry.second) : nullptr;
-    if (!entry.constraint.first ||
-        (entry.second && !entry.constraint.second)) {
-      builder.getPass().problems.add(
-          *entry.node, "A constraint with this item is not supported.");
-      continue;
-    }
-    if (resources::Object *object = builder.compile(*entry.node)) {
-      shared::setConstraint(*object, entry.constraint, true);
+    if (resources::Object *object = makeConstraint(entry, builder))
       objects.push_back(object);
-    }
   }
   return objects;
 }

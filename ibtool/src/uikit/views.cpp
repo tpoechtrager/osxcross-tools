@@ -21,10 +21,10 @@
 #include "uikit/colors.h"
 #include "uikit/constraints.h"
 #include "uikit/guides.h"
+#include "uikit/walk.h"
 
 namespace uikit {
 
-const char *const ObjectsName = "objects";
 const char *const TraitStoragesName = "traitStorages";
 
 namespace {
@@ -51,15 +51,6 @@ void setGeometry(document::Reader &reader, resources::Object &view,
   view.setData("UICenter", packDoubles({x, y}));
 }
 
-// What all views of a document have.
-void setCommon(resources::Object &view) {
-  view.setBoolean("UIDeepDrawRect", true);
-  view.setBoolean("UIOpaque", true);
-  view.setBoolean("UIAutoresizeSubviews", true);
-  view.setInteger("UIViewSemanticContentAttribute", 0);
-  view.setObject("UIViewLargeContentStoredProperties", nullptr);
-}
-
 // A named color of a view, as iOS before 13.0 finds it.
 void addTraitStorage(resources::Object &view, resources::Object &color,
                      nib::Builder &builder) {
@@ -82,65 +73,228 @@ void addTraitStorage(resources::Object &view, resources::Object &color,
   builder.getNamed(TraitStoragesName)->append(entry);
 }
 
-// The subviews of the view of a controller. Of more than one the order in the
-// archive is not measured.
-std::vector<const document::Node *> findSubviews(document::Reader &reader,
-                                                 nib::Builder &builder) {
-  std::vector<const document::Node *> subviews;
-  const document::Node *list = reader.child("subviews", "");
-  if (!list)
-    return subviews;
-  document::Reader all(*list, builder.getPass().problems);
-  if (list->getChildren().size() > 1) {
-    all.refuseElement("with more than one view is not supported");
-    return subviews;
-  }
-  for (const document::Node *child : list->getChildren()) {
-    if (child->getName() == "imageView") {
-      subviews.push_back(child);
-      continue;
-    }
-    document::Reader other(*child, builder.getPass().problems);
-    other.refuseElement("is not supported as a subview");
-  }
-  return subviews;
+const document::Choice ContentModes[] = {
+    {"scaleToFill", 0},     {"scaleAspectFit", 1},
+    {"scaleAspectFill", 2}, {"redraw", 3},
+    {"center", 4},          {"top", 5},
+    {"left", 7},            {"right", 8},
+    {"TopLeft", 9},         {nullptr, 0}};
+
+const document::Choice Semantics[] = {
+    {"unspecified", 0},      {"playback", 1},
+    {"spatial", 2},          {"forceLeftToRight", 3},
+    {"forceRightToLeft", 4}, {nullptr, 0}};
+
+const struct {
+  const char *name;
+  unsigned bit;
+} Masks[] = {{"flexibleMinX", 1},  {"widthSizable", 2},
+             {"flexibleMaxX", 4},  {"flexibleMinY", 8},
+             {"heightSizable", 16}, {"flexibleMaxY", 32}};
+
+bool isAtTop(const document::Node &view) {
+  return view.getParent() && view.getParent()->getName() == "objects";
 }
 
-// The safe area of 'view', or null.
-const document::Node *findSafeArea(document::Reader &reader,
-                                   nib::Builder &builder) {
-  const document::Node *guide = reader.child("viewLayoutGuide", "safeArea");
-  if (builder.getPass().head.safeAreas != (guide != nullptr))
-    reader.refuseElement("needs a safe area if and only if the document uses "
-                         "safe areas");
-  if (guide)
-    document::Reader(*guide, builder.getPass().problems).requireID();
-  return guide;
+// Without the element, the right and the bottom margin are flexible. A view
+// at the top that does not translate its mask gets those whatever it says.
+void setAutoresizingMask(document::Reader &reader, resources::Object &view,
+                         nib::Builder &builder, bool translates) {
+  unsigned bits = 36;
+  if (const document::Node *mask =
+          reader.child("autoresizingMask", "autoresizingMask")) {
+    document::Reader flags(*mask, builder.getPass().problems);
+    bits = 0;
+    for (const auto &flag : Masks)
+      if (flags.yes(flag.name))
+        bits |= flag.bit;
+  }
+  if (!translates && isAtTop(reader.getNode()))
+    bits = 36;
+  if (bits)
+    view.setInteger("UIAutoresizingMask", bits);
 }
 
-void fillBackground(document::Reader &reader, resources::Object &view,
-                    nib::Builder &builder) {
+// A view at the top that does not translate its mask always says so. Below
+// that, only one that a constraint is about does: without one, Apple's ibtool
+// leaves the key out for a fixed frame and for a view in a plain view.
+void setTranslation(document::Reader &reader, resources::Object &view,
+                    nib::Builder &builder, bool translates) {
+  if (!translates &&
+      (isAtTop(reader.getNode()) || builder.isConstrained(reader.getNode())))
+    view.setBoolean("UIViewDoesNotTranslateAutoresizingMaskIntoConstraints",
+                    true);
+}
+
+void setPriorities(document::Reader &reader, resources::Object &view,
+                   nib::Builder &builder, const char *horizontal,
+                   const char *vertical, int64_t usual, const char *key) {
+  const int64_t h = reader.integer(horizontal, usual);
+  const int64_t v = reader.integer(vertical, usual);
+  if (h < 1 || h > 1000)
+    reader.refuse(horizontal);
+  if (v < 1 || v > 1000)
+    reader.refuse(vertical);
+  if (h != usual || v != usual)
+    view.setObject(key, builder.getGraph().text(
+                            "NSString", "{" + std::to_string(h) + ", " +
+                                            std::to_string(v) + "}"));
+}
+
+// <edgeInsets key="layoutMargins"> or its directional form, and the margins
+// that constraints count with.
+void setMargins(document::Reader &reader, resources::Object &view,
+                nib::Builder &builder) {
+  Note &note = getNote(reader.getNode(), builder);
+  const bool preserves = reader.yes("preservesSuperviewLayoutMargins");
+  if (preserves) {
+    view.setBoolean("UIViewPreservesSuperviewMargins", true);
+    view.setInteger("UIViewPreservesSpecificSuperviewMargins", 15);
+  }
+  const bool readable = reader.yes("layoutMarginsFollowReadableWidth");
+  if (readable)
+    view.setBoolean("UIViewLayoutMarginsFollowReadableWidth", true);
+  if (!reader.flag("insetsLayoutMarginsFromSafeArea", true))
+    view.setInteger("UIViewInsetsLayoutMarginsFromSafeArea", 0);
+
+  const document::Node *plain = reader.child("edgeInsets", "layoutMargins");
+  const document::Node *directional = reader.child(
+      "directionalEdgeInsets", "directionalLayoutMargins");
+  if (plain && directional)
+    reader.refuseElement("with both kinds of layout margins is not "
+                         "supported");
+  // What the margins of a view are without its own was only measured for a
+  // plain view that takes none from its superview.
+  note.hasMargins = reader.getNode().getName() == "view" && !preserves &&
+                    !readable && !directional;
+  note.top = note.left = note.bottom = note.right = 8;
+  const document::Node *insets = plain ? plain : directional;
+  if (!insets)
+    return;
+  document::Reader values(*insets, builder.getPass().problems);
+  note.top = values.number("top", 0);
+  note.left = values.number(plain ? "left" : "leading", 0);
+  note.bottom = values.number("bottom", 0);
+  note.right = values.number(plain ? "right" : "trailing", 0);
+  view.setData("UIViewLayoutMargins",
+               packDoubles({note.top, note.left, note.bottom, note.right}));
+  if (directional)
+    view.setBoolean("UIViewLayoutMarginsAreDirectional", true);
+}
+
+void setFlags(document::Reader &reader, resources::Object &view) {
+  view.setBoolean("UIDeepDrawRect", true);
+  if (reader.flag("opaque", true))
+    view.setBoolean("UIOpaque", true);
+  if (reader.flag("autoresizesSubviews", true))
+    view.setBoolean("UIAutoresizeSubviews", true);
+  if (reader.flag("hidden", false))
+    view.setBoolean("UIHidden", true);
+  if (reader.flag("clipsSubviews", false))
+    view.setBoolean("UIClipsToBounds", true);
+  if (!reader.flag("userInteractionEnabled", true))
+    view.setBoolean("UIUserInteractionDisabled", true);
+  if (reader.flag("multipleTouchEnabled", false))
+    view.setBoolean("UIMultipleTouchEnabled", true);
+  if (!reader.flag("clearsContextBeforeDrawing", true))
+    view.setBoolean("UIClearsContextBeforeDrawing", false);
+
+  const double alpha = reader.number("alpha", 1);
+  if (!(alpha >= 0 && alpha <= 1))
+    reader.refuse("alpha");
+  else if (alpha != 1)
+    view.setNumber("UIAlpha", static_cast<float>(alpha));
+  if (const int64_t tag = reader.integer("tag", 0))
+    view.setInteger("UITag", tag);
+  if (const int64_t mode = reader.choice("contentMode", ContentModes, 0))
+    view.setInteger("UIContentMode", mode);
+  view.setInteger("UIViewSemanticContentAttribute",
+                  reader.choice("semanticContentAttribute", Semantics, 0));
+  view.setObject("UIViewLargeContentStoredProperties", nullptr);
+}
+
+void setColors(document::Reader &reader, resources::Object &view,
+               nib::Builder &builder) {
+  if (const document::Node *node = reader.child("color", "tintColor"))
+    view.setObject("UITintColor", makeColor(*node, builder).object);
   const document::Node *node = reader.child("color", "backgroundColor");
   if (!node)
     return;
   const Color color = makeColor(*node, builder);
   view.setObject("UIBackgroundColor", color.object);
-  if (color.object && color.kind == Color::NAMED &&
-      builder.getPass().target.runtime < target::Version(13, 0))
+  if (!color.object || color.kind != Color::NAMED ||
+      builder.getPass().target.runtime >= target::Version(13, 0))
+    return;
+  const document::Node *parent = reader.getNode().getParent();
+  if (parent && parent->getName() == "viewController")
     addTraitStorage(view, *color.object, builder);
+  else
+    builder.getPass().problems.add(
+        *node, "A named color before iOS 13.0 is only supported in the view "
+               "of a controller.");
+}
+
+std::vector<resources::Object *> compileSubviews(document::Reader &reader,
+                                                nib::Builder &builder) {
+  std::vector<resources::Object *> children;
+  const document::Node *list = reader.child("subviews", "");
+  if (!list)
+    return children;
+  document::Reader all(*list, builder.getPass().problems);
+  // The frames of the view of a controller change with the screen. What that
+  // does to the views in it is only measured for one image view.
+  if (builder.getPass().head.storyboard) {
+    if (list->getChildren().size() > 1) {
+      all.refuseElement("with more than one view is not supported");
+      return children;
+    }
+    for (const document::Node *child : list->getChildren()) {
+      document::Reader subview(*child, builder.getPass().problems);
+      if (child->getName() != "imageView" ||
+          subview.flag("translatesAutoresizingMaskIntoConstraints", true))
+        subview.refuseElement("is not supported as a subview");
+    }
+  }
+  for (const document::Node *child : list->getChildren())
+    if (resources::Object *object = builder.compile(*child))
+      children.push_back(object);
+  return children;
 }
 
 } // unnamed namespace
 
 bool setViewValues(document::Reader &reader, resources::Object &view,
-                   nib::Builder &builder) {
+                   nib::Builder &builder, const Usual &usual) {
   const nib::Rect *rect = builder.getPass().frames.find(reader.getNode());
   if (!rect) {
     reader.refuseElement("without a frame is not supported");
     return false;
   }
   setGeometry(reader, view, *rect);
-  setCommon(view);
+  setFlags(reader, view);
+  reader.yes("fixedFrame");
+  const bool translates =
+      reader.flag("translatesAutoresizingMaskIntoConstraints", true);
+  setAutoresizingMask(reader, view, builder, translates);
+  setTranslation(reader, view, builder, translates);
+  setMargins(reader, view, builder);
+  setPriorities(reader, view, builder, "horizontalHuggingPriority",
+                "verticalHuggingPriority", usual.hugging,
+                "UIViewContentHuggingPriority");
+  setPriorities(reader, view, builder,
+                "horizontalCompressionResistancePriority",
+                "verticalCompressionResistancePriority", 750,
+                "UIViewContentCompressionResistancePriority");
+  const std::string identifier = reader.text("restorationIdentifier", "");
+  // Apple's ibtool refuses the same identifier twice in a hierarchy.
+  if (!identifier.empty() &&
+      builder.getNamed("restorationIdentifier " + identifier))
+    reader.refuse("restorationIdentifier");
+  else if (!identifier.empty())
+    view.setObject("UIRestorationIdentifier",
+                   builder.getNamed("restorationIdentifier " + identifier) =
+                       builder.getGraph().text("NSString", identifier));
+  setColors(reader, view, builder);
   return true;
 }
 
@@ -155,73 +309,80 @@ resources::Object *makeList(nib::Builder &builder,
 void fillView(document::Reader &reader, resources::Object &object,
               nib::Builder &builder) {
   const document::Node &node = reader.getNode();
-  reader.expect("contentMode", "scaleToFill");
+  const document::Node *parent = node.getParent();
+  const bool storyboard = builder.getPass().head.storyboard;
+  const bool controllerView =
+      parent && parent->getName() == "viewController";
 
-  if (!setViewValues(reader, object, builder))
+  // The view of a controller was only measured with this mask.
+  if (controllerView) {
+    const document::Node *mask =
+        reader.child("autoresizingMask", "autoresizingMask");
+    if (mask) {
+      document::Reader flags(*mask, builder.getPass().problems);
+      flags.expect("widthSizable", "YES");
+      flags.expect("heightSizable", "YES");
+    } else {
+      reader.refuseElement("without an autoresizing mask is not supported");
+    }
+  }
+  if (!setViewValues(reader, object, builder, Usual()))
     return;
 
-  if (const document::Node *mask =
-          reader.child("autoresizingMask", "autoresizingMask")) {
-    document::Reader flags(*mask, builder.getPass().problems);
-    flags.expect("widthSizable", "YES");
-    flags.expect("heightSizable", "YES");
-  } else {
-    reader.refuseElement("without an autoresizing mask is not supported");
-  }
-  object.setInteger("UIAutoresizingMask", 18);
-  fillBackground(reader, object, builder);
+  const document::Node *guide = reader.child("viewLayoutGuide", "safeArea");
+  if (guide)
+    document::Reader(*guide, builder.getPass().problems).requireID();
+  if ((guide && !builder.getPass().head.safeAreas) ||
+      (controllerView && builder.getPass().head.safeAreas && !guide))
+    reader.refuseElement("needs a safe area if and only if the document uses "
+                         "safe areas");
 
-  resources::Graph &graph = builder.getGraph();
-  const std::vector<const document::Node *> subviews =
-      findSubviews(reader, builder);
-  const document::Node *guide = findSafeArea(reader, builder);
-  // The frames of the subviews stay as in the document, whatever the screen.
-  std::vector<resources::Object *> children;
-  for (const document::Node *subview : subviews)
-    if (resources::Object *child = builder.compile(*subview))
-      children.push_back(child);
-
+  const std::vector<resources::Object *> children =
+      compileSubviews(reader, builder);
   std::vector<const document::Node *> named;
   const std::vector<resources::Object *> constraints =
-      makeConstraints(node, subviews, guide, builder, named);
-  // Its constraints name a view that does not translate its mask.
-  for (const document::Node *subview : subviews)
-    if (std::find(named.begin(), named.end(), subview) == named.end())
-      reader.refuseElement("with a subview that no constraint of the view "
-                           "names is not supported");
+      makeConstraints(node, builder, named);
+  // In a storyboard, its constraints name a view that does not translate its
+  // mask.
+  if (storyboard)
+    for (const document::Node *list : node.getChildren())
+      if (list->getName() == "subviews")
+        for (const document::Node *subview : list->getChildren())
+          if (std::find(named.begin(), named.end(), subview) == named.end())
+            reader.refuseElement("with a subview that no constraint of the "
+                                 "view names is not supported");
 
-  resources::Object &objects = *builder.getNamed(ObjectsName);
-  if (guide)
-    objects.append(makeEmptyGuide(builder));
-  resources::Object *all = graph.list("NSMutableArray");
-  std::vector<resources::Object *> supports;
-  if (!builder.getPass().head.safeAreas)
-    supports = makeSupportGuides(object, *all, builder);
-  for (resources::Object *constraint : constraints) {
-    all->append(constraint);
-    objects.append(constraint);
+  // A view lists its safe area only if one of its own constraints uses it.
+  if (guide && std::find(named.begin(), named.end(), guide) != named.end())
+    if (resources::Object *area = builder.findObject(*guide))
+      object.setObject("UIViewLayoutGuides", makeList(builder, {area}));
+
+  Note &note = getNote(node, builder);
+  if (guide) {
+    resources::Object *empty = makeEmptyGuide(builder);
+    getNote(*guide, builder).listedAs = empty;
+    note.references.push_back(empty);
   }
+  note.references.insert(note.references.end(), constraints.begin(),
+                         constraints.end());
+
+  resources::Object *all = builder.getGraph().list("NSMutableArray");
+  std::vector<resources::Object *> supports;
+  if (controllerView && !builder.getPass().head.safeAreas)
+    supports = makeSupportGuides(object, *all, builder);
+  for (resources::Object *constraint : constraints)
+    all->append(constraint);
   if (!all->getItems().empty())
     object.setObject("UIViewAutolayoutConstraints", all);
+  note.references.insert(note.references.end(), supports.begin(),
+                         supports.end());
+  note.references.insert(note.references.end(), children.begin(),
+                         children.end());
 
   std::vector<resources::Object *> views = children;
   views.insert(views.end(), supports.begin(), supports.end());
   if (!views.empty())
     object.setObject("UISubviews", makeList(builder, views));
-  for (resources::Object *support : supports)
-    objects.append(support);
-  for (const document::Node *subview : subviews) {
-    resources::Object *child = builder.findObject(*subview);
-    if (!child)
-      continue;
-    objects.append(child);
-    for (resources::Object *constraint : builder.getConstraints(*subview))
-      objects.append(constraint);
-  }
-
-  if (guide && std::find(named.begin(), named.end(), guide) != named.end())
-    object.setObject("UIViewLayoutGuides",
-                     makeList(builder, {builder.compile(*guide)}));
 }
 
 } // namespace uikit

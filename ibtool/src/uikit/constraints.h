@@ -21,14 +21,17 @@
 namespace uikit {
 
 // The <constraints> of 'holder' as objects, in the order of the archive.
-// 'subviews' are those of 'holder'; 'guide' its safe area, or null. The
-// names of the constraints are only checked, and 'named' gets the nodes of
-// the items.
+// Their items have to have their notes already. 'named' gets the nodes of the
+// items.
 std::vector<resources::Object *>
-makeConstraints(const document::Node &holder,
-                const std::vector<const document::Node *> &subviews,
-                const document::Node *guide, nib::Builder &builder,
+makeConstraints(const document::Node &holder, nib::Builder &builder,
                 std::vector<const document::Node *> &named);
+
+// The view that 'item' of a constraint is, or whose safe area it is.
+const document::Node *getItemView(const document::Node &item);
+
+// The view around 'item', null for one at the top.
+const document::Node *getItemParent(const document::Node &item);
 
 } // namespace uikit
 

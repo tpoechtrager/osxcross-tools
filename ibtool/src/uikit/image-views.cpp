@@ -16,40 +16,17 @@
 #include <string>
 
 #include "document/resources.h"
-#include "uikit/colors.h"
 #include "uikit/constraints.h"
 #include "uikit/views.h"
+#include "uikit/walk.h"
 
 namespace uikit {
 
 void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
   const document::Node &node = reader.getNode();
-  if (!setViewValues(reader, object, builder))
+  if (!setViewValues(reader, object, builder, Usual()))
     return;
-
-  // Only views that the constraints lay out are measured.
-  reader.expect("translatesAutoresizingMaskIntoConstraints", "NO");
-  object.setBoolean("UIViewDoesNotTranslateAutoresizingMaskIntoConstraints",
-                    true);
-  // Right and bottom are flexible.
-  object.setInteger("UIAutoresizingMask", 36);
-
-  reader.expect("userInteractionEnabled", "NO");
-  object.setBoolean("UIUserInteractionDisabled", true);
-  const document::Choice modes[] = {
-      {"scaleToFill", 0}, {"scaleAspectFit", 1}, {nullptr, 0}};
-  if (const int64_t mode = reader.choice("contentMode", modes, 0))
-    object.setInteger("UIContentMode", mode);
-  if (reader.flag("clipsSubviews", false))
-    object.setBoolean("UIClipsToBounds", true);
-  if (reader.has("horizontalHuggingPriority") ||
-      reader.has("verticalHuggingPriority")) {
-    reader.expect("horizontalHuggingPriority", "251");
-    reader.expect("verticalHuggingPriority", "251");
-    object.setObject("UIViewContentHuggingPriority",
-                     builder.getGraph().text("NSString", "{251, 251}"));
-  }
 
   const std::string name = reader.text("image", "");
   if (name.empty())
@@ -69,21 +46,15 @@ void fillImageView(document::Reader &reader, resources::Object &object,
   image->setObject("UIResourceCatalogName", nullptr);
   object.setObject("UIImage", image);
 
-  if (const document::Node *color = reader.child("color", "backgroundColor")) {
-    const Color background = makeColor(*color, builder);
-    if (background.kind == Color::NAMED)
-      builder.getPass().problems.add(
-          *color, "A named color is only supported in the view of a "
-                  "controller.");
-    object.setObject("UIBackgroundColor", background.object);
-  }
-
   std::vector<const document::Node *> named;
-  std::vector<resources::Object *> &constraints = builder.getConstraints(node);
-  constraints = makeConstraints(node, {}, nullptr, builder, named);
+  const std::vector<resources::Object *> constraints =
+      makeConstraints(node, builder, named);
   if (!constraints.empty())
     object.setObject("UIViewAutolayoutConstraints",
                      makeList(builder, constraints));
+  Note &note = getNote(node, builder);
+  note.references.insert(note.references.end(), constraints.begin(),
+                         constraints.end());
 }
 
 } // namespace uikit

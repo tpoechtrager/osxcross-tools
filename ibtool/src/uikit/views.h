@@ -20,16 +20,19 @@
 
 namespace uikit {
 
-// What the view of a controller puts into its NIB besides itself, by the names
-// for nib::Builder::getNamed(). Both lists are made before the view is
-// compiled.
-extern const char *const ObjectsName;       // UINibObjectsKey
-extern const char *const TraitStoragesName; // UINibTraitStorageListsKey
+// The name for nib::Builder::getNamed() of UINibTraitStorageListsKey, which is
+// made before the views are compiled.
+extern const char *const TraitStoragesName;
 
-// Gives 'view' its place, as the table of frames has it, and the values that
-// every view of a document has. False, with a problem, without a frame.
+// What a class of view has as its usual value.
+struct Usual {
+  int64_t hugging = 250;
+};
+
+// Gives 'view' its place, as the table of frames has it, and what every view
+// has. False, with a problem, without a frame.
 bool setViewValues(document::Reader &reader, resources::Object &view,
-                   nib::Builder &builder);
+                   nib::Builder &builder, const Usual &usual);
 
 resources::Object *makeList(nib::Builder &builder,
                             const std::vector<resources::Object *> &items);

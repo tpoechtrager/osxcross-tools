@@ -173,11 +173,14 @@ bool isFixedPlaceholder(const xml::Element &element) {
 // The rows of the controls are those of macOS: they stand in front of the rows
 // of iOS with the same names.
 const Attribute *findAttribute(const std::string &element,
-                               const std::string &attribute, bool ios) {
+                               const std::string &attribute, bool ios,
+                               bool iosXib) {
   std::vector<const std::vector<Attribute> *> groups = {
       &DocumentAttributes, &MenuAttributes, &ViewAttributes,
       &ConstraintAttributes, &StackViewAttributes};
   groups.insert(ios ? groups.end() : groups.begin(), &ControlAttributes);
+  if (iosXib)
+    groups.insert(groups.begin(), &IosXibAttributes);
   for (const std::vector<Attribute> *group : groups)
     for (const Attribute &entry : *group)
       if (element == entry.element && attribute == entry.attribute)
@@ -232,6 +235,9 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
                 fixed.insert(&part);
       }
     }
+    // A constraint that only the editor has has its own test.
+    if (element.name == "constraint" && has(element, "placeholder", "YES"))
+      fixed.insert(&element);
     if (element.name != "view" && element.name != "systemColor" &&
         element.name != "window" && element.name != "scrollView" &&
         element.name != "clipView" && element.name != "textView" &&
@@ -369,7 +375,8 @@ void checkChangedValues(size_t part) {
           continue;
         }
         const Attribute *entry =
-            findAttribute(element.name, attribute, isIos(root));
+            findAttribute(element.name, attribute, isIos(root),
+                          isIos(root) && !document.storyboard);
         CHECK(entry);
         if (!entry)
           continue;
@@ -669,6 +676,24 @@ TEST("an outlet and an action to another object change the output") {
     });
     CHECK(count > 0);
   }
+}
+
+TEST("a constraint that only the editor has is not in the NIB") {
+  xml::Element root = load("ios/constraints.xib");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  xml::Element &constraint = *findID(root, "constraint", "p01-co-001");
+  constraint.attributes.emplace_back("priority", "1001");
+  checkRefused(root);
+  constraint.attributes.pop_back();
+  for (auto &attribute : constraint.attributes)
+    if (attribute.first == "constant")
+      attribute.second = "51";
+  CHECK(compileAll(root) == original);
+  for (size_t i = 0; i < constraint.attributes.size(); ++i)
+    if (constraint.attributes[i].first == "placeholder")
+      constraint.attributes.erase(constraint.attributes.begin() + i--);
+  checkChanged(root, original);
 }
 
 TEST("unknown attributes and elements are refused, part 1") {

@@ -27,6 +27,14 @@ void layOut(const document::Document &document, const target::Target &target,
             const document::Node &view, document::Problems &problems,
             nib::Frames &frames);
 
+// A view at the top of a XIB keeps its own size from iOS 17.0 on. Before that
+// it gets the size of the screen, unless the document gives it a size of its
+// own, and what that does to the views in it is not measured. So then it is a
+// problem if the two sizes differ.
+void layOutTopView(const document::Document &document,
+                   const target::Target &target, const document::Node &view,
+                   const nib::Frames &frames, document::Problems &problems);
+
 } // namespace uikit
 
 #endif // OSXCROSS_IBTOOL_UIKIT_LAYOUT_H

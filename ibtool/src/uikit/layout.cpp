@@ -87,4 +87,26 @@ void layOut(const document::Document &document, const target::Target &target,
   frames.set(view, nib::Rect{0, 0, size.width, size.height});
 }
 
+void layOutTopView(const document::Document &document,
+                   const target::Target &target, const document::Node &view,
+                   const nib::Frames &frames, document::Problems &problems) {
+  document::Reader reader(view, problems);
+  // Both only say that the editor does not give the view the size.
+  bool ownSize = false;
+  for (const char *element : {"freeformSimulatedSizeMetrics", "nil"})
+    if (const document::Node *node =
+            reader.child(element, "simulatedDestinationMetrics")) {
+      document::Reader metrics(*node, problems);
+      ownSize = true;
+    }
+  const nib::Rect *own = frames.find(view);
+  if (!own || ownSize || target.deployment >= target::Version(17, 0))
+    return;
+  const Size size = getViewSize(Size{own->width, own->height}, document,
+                                target, problems);
+  if (size.width != own->width || size.height != own->height)
+    reader.refuseElement("of another size than the screen is not supported "
+                         "before iOS 17.0");
+}
+
 } // namespace uikit

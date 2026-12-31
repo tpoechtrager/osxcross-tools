@@ -1,0 +1,56 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#include "uikit/walk.h"
+
+#include <map>
+#include <memory>
+#include <set>
+
+namespace uikit {
+
+Note &getNote(const document::Node &node, nib::Builder &builder) {
+  if (!builder.findNote(node))
+    builder.setNote(node, std::unique_ptr<nib::Note>(new Note()));
+  return const_cast<Note &>(static_cast<const Note &>(*builder.findNote(node)));
+}
+
+std::vector<resources::Object *>
+listObjects(const std::vector<resources::Object *> &topLevel,
+            const nib::Builder &builder) {
+  std::map<const resources::Object *, const Note *> notes;
+  for (const document::Node *node : builder.getNodes())
+    if (const nib::Note *note = builder.findNote(*node))
+      notes[builder.findObject(*node)] = static_cast<const Note *>(note);
+
+  std::vector<resources::Object *> queue;
+  std::set<const resources::Object *> seen;
+  const auto add = [&](resources::Object *object) {
+    const auto at = notes.find(object);
+    if (at != notes.end() && at->second->listedAs)
+      object = at->second->listedAs;
+    if (seen.insert(object).second)
+      queue.push_back(object);
+  };
+  for (resources::Object *object : topLevel)
+    add(object);
+  for (size_t i = 0; i < queue.size(); ++i) {
+    const auto at = notes.find(queue[i]);
+    if (at != notes.end())
+      for (resources::Object *reference : at->second->references)
+        add(reference);
+  }
+  return queue;
+}
+
+} // namespace uikit

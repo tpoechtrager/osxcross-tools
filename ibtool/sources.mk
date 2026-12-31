@@ -67,5 +67,7 @@ LIB_SRCS = \
   uikit/guides.cpp \
   uikit/image-views.cpp \
   uikit/layout.cpp \
+  uikit/proxies.cpp \
   uikit/scene.cpp \
-  uikit/views.cpp
+  uikit/views.cpp \
+  uikit/walk.cpp
