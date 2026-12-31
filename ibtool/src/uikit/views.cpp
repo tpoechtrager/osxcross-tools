@@ -76,7 +76,6 @@ const document::Choice Semantics[] = {
     {"spatial", 2},          {"forceLeftToRight", 3},
     {"forceRightToLeft", 4}, {nullptr, 0}};
 
-
 // A view at the top that does not translate its mask always says so. Below
 // that, only one that a constraint is about does: without one, Apple's ibtool
 // leaves the key out for a fixed frame and for a view in a plain view.
@@ -265,7 +264,6 @@ void setClosing(resources::Object &view) {
   view.setInteger("UIViewSemanticContentAttribute", 0);
   view.setObject("UIViewLargeContentStoredProperties", nullptr);
 }
-
 
 // UIBounds and UICenter: a byte for the type of the numbers, then doubles.
 util::Bytes packDoubles(std::initializer_list<double> values) {

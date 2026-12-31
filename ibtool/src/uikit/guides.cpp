@@ -77,7 +77,7 @@ void fillScrollGuide(resources::Object &guide, resources::Object &view,
   for (size_t i = 0; i < (frame ? 4u : 2u); ++i) {
     resources::Object *constraint =
         makeConstraintObject(makeEqual(guide, &view, sides[i].attribute), false,
-             "NSLayoutConstraint", builder);
+                             "NSLayoutConstraint", builder);
     constraint->setObject("NSLayoutIdentifier",
                           graph.text("NSString", name + sides[i].name));
     constraints->append(constraint);
@@ -86,7 +86,6 @@ void fillScrollGuide(resources::Object &guide, resources::Object &view,
 }
 
 } // unnamed namespace
-
 
 void fillSafeArea(resources::Object &guide, resources::Object &view,
                   nib::Builder &builder) {
@@ -106,7 +105,7 @@ void fillSafeArea(resources::Object &guide, resources::Object &view,
     resources::Object &second = side.guideFirst ? view : guide;
     resources::Object *constraint =
         makeConstraintObject(makeEqual(first, &second, side.attribute), false,
-             "NSLayoutConstraint", builder);
+                             "NSLayoutConstraint", builder);
     constraint->setObject(
         "NSLayoutIdentifier",
         graph.text("NSString", std::string(SafeAreaName) + side.name));
