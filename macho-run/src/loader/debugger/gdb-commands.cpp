@@ -58,278 +58,308 @@ bool GdbStub::resumeAction(char action, int sig, uint64_t thread, uint64_t addr,
   return true;
 }
 
-// Handles one packet. False: not supported (the reply is empty). RESUME: the
-// program runs on.
-bool GdbStub::handle(const std::string &p, bool &resume) {
-  if (p.empty())
+// Hg, Hc: the thread of the register packets; Hc is taken from vCont, c and s
+void GdbStub::setThread(const std::string &p) {
+  if (p.size() >= 2 && p[1] == 'g') {
+    uint64_t t = threadArg(p.substr(2));
+    std::vector<uint64_t> ids = m.scheduler().threadIds();
+
+    if (t && std::find(ids.begin(), ids.end(), t) == ids.end()) {
+      connection.send("E01");
+      return;
+    }
+
+    regThread = t;
+  }
+
+  connection.send("OK");
+}
+
+// T: is the thread alive
+void GdbStub::threadAlive(const std::string &arg) {
+  std::vector<uint64_t> ids = m.scheduler().threadIds();
+  connection.send(std::find(ids.begin(), ids.end(), threadArg(arg)) != ids.end()
+                      ? "OK"
+                      : "E01");
+}
+
+void GdbStub::readRegister(const std::string &arg) {
+  size_t pos = 0;
+  uint64_t n = 0;
+  std::vector<uint8_t> v;
+
+  if (!hexNum(arg, pos, n) || n >= regs.size()) {
+    connection.send("E01");
+    return;
+  }
+
+  uint64_t t = regThread;
+
+  if (arg.compare(pos, 8, ";thread:") == 0)
+    t = threadArg(arg.substr(pos + 8, arg.find(';', pos + 8) - pos - 8));
+
+  regIO(t, (size_t)n, v, false);
+  connection.send(toHex(v.data(), v.size()));
+}
+
+void GdbStub::writeRegister(const std::string &arg) {
+  size_t pos = 0, eq = arg.find('=');
+  uint64_t n = 0;
+  std::vector<uint8_t> v;
+
+  if (eq == std::string::npos || !hexNum(arg, pos, n) || n >= regs.size() ||
+      !fromHex(arg.substr(eq + 1, arg.find(';', eq) - eq - 1), v) ||
+      v.size() != (size_t)regs[n].bits / 8) {
+    connection.send("E01");
+    return;
+  }
+
+  connection.send(regIO(regThread, (size_t)n, v, true) ? "OK" : "E01");
+}
+
+void GdbStub::readMemory(const std::string &arg) {
+  size_t pos = 0;
+  uint64_t addr = 0, len = 0;
+
+  if (!hexNum(arg, pos, addr) || pos >= arg.size() || arg[pos++] != ',' ||
+      !hexNum(arg, pos, len)) {
+    connection.send("E01");
+    return;
+  }
+
+  len = std::min<uint64_t>(len, 0x10000);
+  std::vector<uint8_t> buf((size_t)len);
+  size_t got = 0;
+
+  // A read that crosses into an unmapped page returns what it could read.
+  while (got < len) {
+    size_t n =
+        (size_t)std::min<uint64_t>(len - got, 0x1000 - ((addr + got) & 0xfff));
+
+    if (!m.mem().read(addr + got, buf.data() + got, n))
+      break;
+
+    got += n;
+  }
+
+  connection.send(got || !len ? toHex(buf.data(), got) : "E14");
+}
+
+void GdbStub::writeMemory(const std::string &arg) {
+  size_t pos = 0, colon = arg.find(':');
+  uint64_t addr = 0, len = 0;
+  std::vector<uint8_t> v;
+
+  if (colon == std::string::npos || !hexNum(arg, pos, addr) ||
+      arg[pos++] != ',' || !hexNum(arg, pos, len) ||
+      !fromHex(arg.substr(colon + 1), v) || v.size() != len) {
+    connection.send("E01");
+    return;
+  }
+
+  connection.send(m.mem().write(addr, v.data(), v.size()) ? "OK" : "E14");
+}
+
+// Z and z. False: not supported.
+bool GdbStub::changeBreakpoint(const std::string &p) {
+  // Software (0) and hardware (1) breakpoints are both code hooks of the CPU,
+  // watchpoints (2 write, 3 read, 4 access) memory hooks.
+  const ArchInfo &ai = m.arch();
+
+  if (p.size() < 3 || p[1] < '0' || p[1] > '4' || p[2] != ',')
     return false;
 
+  size_t pos = 3;
+  uint64_t addr = 0, len = 0;
+
+  if (!hexNum(p, pos, addr)) {
+    connection.send("E01");
+    return true;
+  }
+
+  if (p[1] >= '2') {
+    if (pos >= p.size() || p[pos++] != ',' || !hexNum(p, pos, len)) {
+      connection.send("E01");
+      return true;
+    }
+
+    int type = p[1] == '2' ? 1 : p[1] == '3' ? 2 : 3;
+    bool ok = m.cpu().setWatchpoint(addr, len, type, p[0] == 'Z');
+
+    if (ok) {
+      auto w = std::make_tuple(addr, len, type);
+      auto it = std::find(watchpoints.begin(), watchpoints.end(), w);
+
+      if (p[0] == 'Z' && it == watchpoints.end())
+        watchpoints.push_back(w);
+      else if (p[0] == 'z' && it != watchpoints.end())
+        watchpoints.erase(it);
+    }
+
+    connection.send(ok ? "OK" : "E01");
+    return true;
+  }
+
+  connection.send(
+      setBreakpoint(addr & (ai.kind == ARCH_ARM32 ? ~1ull : ~0ull), p[0] == 'Z')
+          ? "OK"
+          : "E01");
+  return true;
+}
+
+// c, s, C and S. True when the program resumes.
+bool GdbStub::continuePacket(char action, const std::string &arg) {
+  size_t pos = 0;
+  uint64_t sig = 0, addr = 0;
+  bool hasAddr = false;
+
+  if (action == 'C' || action == 'S') {
+    hexNum(arg, pos, sig);
+
+    if (pos < arg.size() && arg[pos] == ';')
+      pos++;
+  }
+
+  hasAddr = hexNum(arg, pos, addr);
+  bool resume = resumeAction(action, (int)sig, 0, addr, hasAddr);
+
+  if (!resume)
+    connection.send("E01");
+
+  return resume;
+}
+
+// k
+void GdbStub::killProgram() {
+  connection.send("X09");
+  connection.closeSockets();
+  throw Fail(137, "killed by the debugger");
+}
+
+// D
+void GdbStub::detach() {
+  for (uint64_t a : breakpoints)
+    m.cpu().setBreakpoint(a, false);
+
+  breakpoints.clear();
+  dropWatchpoints();
+  connection.send("OK");
+  connection.closeSockets();
+  resumeSig = 0;
+  stepping = false;
+}
+
+// vCont;. True when the program resumes.
+bool GdbStub::resumeThreads(const std::string &p) {
+  // All-stop on one CPU: the first action that steps decides; otherwise the
+  // program continues. A signal goes with the action of the stopped thread.
+  char act = 'c';
+  int sig = 0;
+  uint64_t thread = 0;
+  size_t pos = 6;
+
+  while (pos < p.size()) {
+    size_t end = p.find(';', pos);
+    std::string a =
+        p.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+    pos = end == std::string::npos ? p.size() : end + 1;
+
+    if (a.empty())
+      continue;
+
+    uint64_t t = 0, s = 0;
+    size_t colon = a.find(':'), q = 1;
+
+    if (colon != std::string::npos)
+      t = threadArg(a.substr(colon + 1));
+
+    if (a[0] == 'C' || a[0] == 'S')
+      hexNum(a, q, s);
+
+    if (a[0] == 's' || a[0] == 'S') {
+      act = a[0];
+      thread = t;
+      sig = (int)s;
+      break;
+    }
+
+    if ((a[0] == 'C') && (t == 0 || t == stopThread)) {
+      act = 'C';
+      sig = (int)s;
+    }
+  }
+
+  bool resume = resumeAction(act, sig, thread, 0, false);
+
+  if (!resume)
+    connection.send("E01");
+
+  return resume;
+}
+
+// qHostInfo and qProcessInfo (PROCESS)
+void GdbStub::sendHostInfo(bool proc) {
   const ArchInfo &ai = m.arch();
-  std::string arg = p.substr(1);
+  lldb = true;
+  const char *os = ai.x86 ? "macosx"
+                   : ai.kind == ARCH_ARM64_32 ||
+                           (m.programInfo().cpuSubtype & 0xffffff) == ARM_V7K
+                       ? "watchos"
+                       : "ios";
+  std::string r =
+      proc ? fmt("pid:%x;parent-pid:%x;real-uid:%x;real-gid:%x;cputype:%x;"
+                 "cpusubtype:%x;",
+                 getpid(), getppid(), getuid(), getgid(),
+                 m.programInfo().cpuType, m.programInfo().cpuSubtype)
+           : fmt("cputype:%u;cpusubtype:%u;", m.programInfo().cpuType,
+                 m.programInfo().cpuSubtype);
 
-  switch (p[0]) {
-  case '?':
-    connection.send(stopReply(stopThread));
-    return true;
+  if (m.arm64e()) // LLDB ignores the signature in the bits above
+    r += "addressing_bits:47;";
 
-  // Hg, Hc: the thread of the register packets; Hc is taken from vCont, c and s
-  case 'H':
-    if (p.size() >= 2 && p[1] == 'g') {
-      uint64_t t = threadArg(p.substr(2));
-      std::vector<uint64_t> ids = m.scheduler().threadIds();
+  r += fmt("ostype:%s;vendor:apple;endian:little;ptrsize:%d;", os, ai.ws);
 
-      if (t && std::find(ids.begin(), ids.end(), t) == ids.end()) {
-        connection.send("E01");
-        return true;
-      }
+  // An OS version selects LLDB's dynamic loader that asks the stub for the
+  // images (jGetLoadedDynamicLibrariesInfos) instead of looking for the data
+  // of dyld in memory, which macho-run does not have.
+  if (!proc) {
+    r += "os_version:26.0;";
+    // The stub stops after the access: LLDB must not step over the
+    // instruction again.
+    r += "watchpoint_exceptions_received:after;";
+  }
 
-      regThread = t;
-    }
+  connection.send(r);
+}
 
+// jGetLoadedDynamicLibrariesInfos: with the JSON A
+void GdbStub::sendLibraryInfos(const std::string &a) {
+  if (a.empty()) { // does the stub have it
     connection.send("OK");
-    return true;
-
-  case 'T': { // is the thread alive
-    std::vector<uint64_t> ids = m.scheduler().threadIds();
-    connection.send(
-        std::find(ids.begin(), ids.end(), threadArg(arg)) != ids.end() ? "OK"
-                                                                       : "E01");
-    return true;
+    return;
   }
 
-  case 'g':
-    connection.send(readRegs(regThread));
-    return true;
+  // {"solib_addresses":[A,B,...]} asks for some images, anything else for
+  // all.
+  std::vector<uint64_t> only;
+  size_t at = a.find("\"solib_addresses\"");
 
-  case 'G':
-    connection.send(writeRegs(regThread, arg) ? "OK" : "E01");
-    return true;
+  if (at != std::string::npos) {
+    size_t pos = a.find('[', at), end = a.find(']', at);
 
-  case 'p': {
-    size_t pos = 0;
-    uint64_t n = 0;
-    std::vector<uint8_t> v;
-
-    if (!hexNum(arg, pos, n) || n >= regs.size()) {
-      connection.send("E01");
-      return true;
+    while (pos != std::string::npos && pos < end) {
+      pos++;
+      only.push_back(strtoull(a.c_str() + pos, nullptr, 10));
+      pos = a.find(',', pos);
     }
-
-    uint64_t t = regThread;
-
-    if (arg.compare(pos, 8, ";thread:") == 0)
-      t = threadArg(arg.substr(pos + 8, arg.find(';', pos + 8) - pos - 8));
-
-    regIO(t, (size_t)n, v, false);
-    connection.send(toHex(v.data(), v.size()));
-    return true;
   }
 
-  case 'P': {
-    size_t pos = 0, eq = arg.find('=');
-    uint64_t n = 0;
-    std::vector<uint8_t> v;
+  connection.send(imagesJson(only));
+}
 
-    if (eq == std::string::npos || !hexNum(arg, pos, n) || n >= regs.size() ||
-        !fromHex(arg.substr(eq + 1, arg.find(';', eq) - eq - 1), v) ||
-        v.size() != (size_t)regs[n].bits / 8) {
-      connection.send("E01");
-      return true;
-    }
-
-    connection.send(regIO(regThread, (size_t)n, v, true) ? "OK" : "E01");
-    return true;
-  }
-
-  case 'm': {
-    size_t pos = 0;
-    uint64_t addr = 0, len = 0;
-
-    if (!hexNum(arg, pos, addr) || pos >= arg.size() || arg[pos++] != ',' ||
-        !hexNum(arg, pos, len)) {
-      connection.send("E01");
-      return true;
-    }
-
-    len = std::min<uint64_t>(len, 0x10000);
-    std::vector<uint8_t> buf((size_t)len);
-    size_t got = 0;
-
-    // A read that crosses into an unmapped page returns what it could read.
-    while (got < len) {
-      size_t n = (size_t)std::min<uint64_t>(len - got,
-                                            0x1000 - ((addr + got) & 0xfff));
-
-      if (!m.mem().read(addr + got, buf.data() + got, n))
-        break;
-
-      got += n;
-    }
-
-    connection.send(got || !len ? toHex(buf.data(), got) : "E14");
-    return true;
-  }
-
-  case 'M': {
-    size_t pos = 0, colon = arg.find(':');
-    uint64_t addr = 0, len = 0;
-    std::vector<uint8_t> v;
-
-    if (colon == std::string::npos || !hexNum(arg, pos, addr) ||
-        arg[pos++] != ',' || !hexNum(arg, pos, len) ||
-        !fromHex(arg.substr(colon + 1), v) || v.size() != len) {
-      connection.send("E01");
-      return true;
-    }
-
-    connection.send(m.mem().write(addr, v.data(), v.size()) ? "OK" : "E14");
-    return true;
-  }
-
-  case 'Z':
-  case 'z': {
-    // Software (0) and hardware (1) breakpoints are both code hooks of the CPU,
-    // watchpoints (2 write, 3 read, 4 access) memory hooks.
-    if (p.size() < 3 || p[1] < '0' || p[1] > '4' || p[2] != ',')
-      return false;
-
-    size_t pos = 3;
-    uint64_t addr = 0, len = 0;
-
-    if (!hexNum(p, pos, addr)) {
-      connection.send("E01");
-      return true;
-    }
-
-    if (p[1] >= '2') {
-      if (pos >= p.size() || p[pos++] != ',' || !hexNum(p, pos, len)) {
-        connection.send("E01");
-        return true;
-      }
-
-      int type = p[1] == '2' ? 1 : p[1] == '3' ? 2 : 3;
-      bool ok = m.cpu().setWatchpoint(addr, len, type, p[0] == 'Z');
-
-      if (ok) {
-        auto w = std::make_tuple(addr, len, type);
-        auto it = std::find(watchpoints.begin(), watchpoints.end(), w);
-
-        if (p[0] == 'Z' && it == watchpoints.end())
-          watchpoints.push_back(w);
-        else if (p[0] == 'z' && it != watchpoints.end())
-          watchpoints.erase(it);
-      }
-
-      connection.send(ok ? "OK" : "E01");
-      return true;
-    }
-
-    connection.send(
-        setBreakpoint(addr & (ai.kind == ARCH_ARM32 ? ~1ull : ~0ull),
-                      p[0] == 'Z')
-            ? "OK"
-            : "E01");
-    return true;
-  }
-
-  case 'c':
-  case 's':
-  case 'C':
-  case 'S': {
-    size_t pos = 0;
-    uint64_t sig = 0, addr = 0;
-    bool hasAddr = false;
-
-    if (p[0] == 'C' || p[0] == 'S') {
-      hexNum(arg, pos, sig);
-
-      if (pos < arg.size() && arg[pos] == ';')
-        pos++;
-    }
-
-    hasAddr = hexNum(arg, pos, addr);
-    resume = resumeAction(p[0], (int)sig, 0, addr, hasAddr);
-
-    if (!resume)
-      connection.send("E01");
-
-    return true;
-  }
-
-  case 'k':
-    connection.send("X09");
-    connection.closeSockets();
-    throw Fail(137, "killed by the debugger");
-
-  case 'D':
-    for (uint64_t a : breakpoints)
-      m.cpu().setBreakpoint(a, false);
-
-    breakpoints.clear();
-    dropWatchpoints();
-    connection.send("OK");
-    connection.closeSockets();
-    resumeSig = 0;
-    stepping = false;
-    resume = true;
-    return true;
-
-  default:
-    break;
-  }
-
-  if (p == "vCont?") {
-    connection.send("vCont;c;C;s;S");
-    return true;
-  }
-
-  if (startsWith(p, "vCont;")) {
-    // All-stop on one CPU: the first action that steps decides; otherwise the
-    // program continues. A signal goes with the action of the stopped thread.
-    char act = 'c';
-    int sig = 0;
-    uint64_t thread = 0;
-    size_t pos = 6;
-
-    while (pos < p.size()) {
-      size_t end = p.find(';', pos);
-      std::string a = p.substr(pos, end == std::string::npos ? std::string::npos
-                                                             : end - pos);
-      pos = end == std::string::npos ? p.size() : end + 1;
-
-      if (a.empty())
-        continue;
-
-      uint64_t t = 0, s = 0;
-      size_t colon = a.find(':'), q = 1;
-
-      if (colon != std::string::npos)
-        t = threadArg(a.substr(colon + 1));
-
-      if (a[0] == 'C' || a[0] == 'S')
-        hexNum(a, q, s);
-
-      if (a[0] == 's' || a[0] == 'S') {
-        act = a[0];
-        thread = t;
-        sig = (int)s;
-        break;
-      }
-
-      if ((a[0] == 'C') && (t == 0 || t == stopThread)) {
-        act = 'C';
-        sig = (int)s;
-      }
-    }
-
-    resume = resumeAction(act, sig, thread, 0, false);
-
-    if (!resume)
-      connection.send("E01");
-
-    return true;
-  }
-
+// The q and Q packets and jGetLoadedDynamicLibrariesInfos. False: not
+// supported.
+bool GdbStub::query(const std::string &p) {
   if (startsWith(p, "qSupported")) {
     swbreak = p.find("swbreak+") != std::string::npos;
     connection.send(
@@ -352,64 +382,12 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
   }
 
   if (p == "qHostInfo" || p == "qProcessInfo") {
-    lldb = true;
-    const char *os = ai.x86 ? "macosx"
-                     : ai.kind == ARCH_ARM64_32 ||
-                             (m.programInfo().cpuSubtype & 0xffffff) == ARM_V7K
-                         ? "watchos"
-                         : "ios";
-    bool proc = p == "qProcessInfo";
-    std::string r =
-        proc ? fmt("pid:%x;parent-pid:%x;real-uid:%x;real-gid:%x;cputype:%x;"
-                   "cpusubtype:%x;",
-                   getpid(), getppid(), getuid(), getgid(),
-                   m.programInfo().cpuType, m.programInfo().cpuSubtype)
-             : fmt("cputype:%u;cpusubtype:%u;", m.programInfo().cpuType,
-                   m.programInfo().cpuSubtype);
-
-    if (m.arm64e()) // LLDB ignores the signature in the bits above
-      r += "addressing_bits:47;";
-
-    r += fmt("ostype:%s;vendor:apple;endian:little;ptrsize:%d;", os, ai.ws);
-
-    // An OS version selects LLDB's dynamic loader that asks the stub for the
-    // images (jGetLoadedDynamicLibrariesInfos) instead of looking for the data
-    // of dyld in memory, which macho-run does not have.
-    if (!proc) {
-      r += "os_version:26.0;";
-      // The stub stops after the access: LLDB must not step over the
-      // instruction again.
-      r += "watchpoint_exceptions_received:after;";
-    }
-
-    connection.send(r);
+    sendHostInfo(p == "qProcessInfo");
     return true;
   }
 
   if (startsWith(p, "jGetLoadedDynamicLibrariesInfos:")) {
-    std::string a = p.substr(strlen("jGetLoadedDynamicLibrariesInfos:"));
-
-    if (a.empty()) { // does the stub have it
-      connection.send("OK");
-      return true;
-    }
-
-    // {"solib_addresses":[A,B,...]} asks for some images, anything else for
-    // all.
-    std::vector<uint64_t> only;
-    size_t at = a.find("\"solib_addresses\"");
-
-    if (at != std::string::npos) {
-      size_t pos = a.find('[', at), end = a.find(']', at);
-
-      while (pos != std::string::npos && pos < end) {
-        pos++;
-        only.push_back(strtoull(a.c_str() + pos, nullptr, 10));
-        pos = a.find(',', pos);
-      }
-    }
-
-    connection.send(imagesJson(only));
+    sendLibraryInfos(p.substr(strlen("jGetLoadedDynamicLibrariesInfos:")));
     return true;
   }
 
@@ -463,4 +441,85 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
   }
 
   return false;
+}
+
+// Handles one packet. False: not supported (the reply is empty). RESUME: the
+// program runs on.
+bool GdbStub::handle(const std::string &p, bool &resume) {
+  if (p.empty())
+    return false;
+
+  std::string arg = p.substr(1);
+
+  switch (p[0]) {
+  case '?':
+    connection.send(stopReply(stopThread));
+    return true;
+
+  case 'H':
+    setThread(p);
+    return true;
+
+  case 'T':
+    threadAlive(arg);
+    return true;
+
+  case 'g':
+    connection.send(readRegs(regThread));
+    return true;
+
+  case 'G':
+    connection.send(writeRegs(regThread, arg) ? "OK" : "E01");
+    return true;
+
+  case 'p':
+    readRegister(arg);
+    return true;
+
+  case 'P':
+    writeRegister(arg);
+    return true;
+
+  case 'm':
+    readMemory(arg);
+    return true;
+
+  case 'M':
+    writeMemory(arg);
+    return true;
+
+  case 'Z':
+  case 'z':
+    return changeBreakpoint(p);
+
+  case 'c':
+  case 's':
+  case 'C':
+  case 'S':
+    resume = continuePacket(p[0], arg);
+    return true;
+
+  case 'k':
+    killProgram();
+
+  case 'D':
+    detach();
+    resume = true;
+    return true;
+
+  default:
+    break;
+  }
+
+  if (p == "vCont?") {
+    connection.send("vCont;c;C;s;S");
+    return true;
+  }
+
+  if (startsWith(p, "vCont;")) {
+    resume = resumeThreads(p);
+    return true;
+  }
+
+  return query(p);
 }

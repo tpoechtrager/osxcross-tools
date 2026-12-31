@@ -134,6 +134,20 @@ private:
   void serve();
   std::string stopReply(uint64_t thread);
   bool handle(const std::string &p, bool &resume);
+  void setThread(const std::string &p);
+  void threadAlive(const std::string &arg);
+  void readRegister(const std::string &arg);
+  void writeRegister(const std::string &arg);
+  void readMemory(const std::string &arg);
+  void writeMemory(const std::string &arg);
+  bool changeBreakpoint(const std::string &p);
+  bool continuePacket(char action, const std::string &arg);
+  [[noreturn]] void killProgram();
+  void detach();
+  bool resumeThreads(const std::string &p);
+  void sendHostInfo(bool proc);
+  void sendLibraryInfos(const std::string &a);
+  bool query(const std::string &p);
   bool resumeAction(char action, int sig, uint64_t thread, uint64_t addr,
                     bool hasAddr);
   std::string readRegs(uint64_t thread);
