@@ -20,7 +20,8 @@
 
 int main(int argc, char **argv) {
   std::string text;
-  if (argc != 2 || !harness::writeProductsText(argv[1], text)) {
+  if (argc != 2 || !harness::writeProductsText(argv[1], text,
+                                              /*reference=*/true)) {
     std::cerr << "usage: nib-text <file or folder>\n";
     return 2;
   }

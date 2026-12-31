@@ -252,9 +252,8 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
   }
 
   // Apple's color profiles are not ours to write.
-  Tree profiles;
   bool icc = false;
-  if (loadTree(ours, profiles, error) && !removeColorProfiles(profiles)) {
+  if (!hasColorProfile(b)) {
     icc = removeColorProfiles(a);
     removeColorProfiles(x);
   }
@@ -389,7 +388,7 @@ void compareTrees(const std::string &reference, const std::string &ours,
 }
 
 bool writeProduct(const std::string &path, const std::string &name,
-                  bool inStoryboard,
+                  bool inStoryboard, bool reference,
                   std::map<std::string, std::string> &uuids,
                   std::string &text) {
   const bool storyboard = isStoryboard(path, inStoryboard);
@@ -401,7 +400,7 @@ bool writeProduct(const std::string &path, const std::string &name,
     for (const std::string &entry : entries)
       if (!writeProduct(util::joinPath(path, entry),
                         name.empty() ? entry : name + "/" + entry, storyboard,
-                        uuids, text))
+                        reference, uuids, text))
         return false;
     return true;
   }
@@ -418,7 +417,10 @@ bool writeProduct(const std::string &path, const std::string &name,
     // Before anything is sorted, which would hide wrong numbers.
     if (!loadTree(data, tree, error) || !checkRebuild(tree, path, error))
       return false;
-    removeColorProfiles(tree);
+    if (reference)
+      removeColorProfiles(tree);
+    else if (hasColorProfile(tree))
+      return false;
     sortConnections(tree, storyboard, sorting);
     if (!sorting.distinct || !sorting.keysFollow)
       return false;
@@ -442,10 +444,12 @@ bool writeProduct(const std::string &path, const std::string &name,
 
 } // unnamed namespace
 
-bool writeProductsText(const std::string &path, std::string &text) {
+bool writeProductsText(const std::string &path, std::string &text,
+                       bool reference) {
   std::map<std::string, std::string> uuids;
   text.clear();
-  return writeProduct(path, "", /*inStoryboard=*/false, uuids, text);
+  return writeProduct(path, "", /*inStoryboard=*/false, reference, uuids,
+                      text);
 }
 
 void compareProducts(const std::string &reference, const std::string &ours,

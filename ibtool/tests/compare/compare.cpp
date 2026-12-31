@@ -596,11 +596,11 @@ TEST("the text of a reference needs an archive with its numbers") {
   const std::string path = ut::tmpDir() + "/a.nib";
   std::string text;
   write(path, makeArchive());
-  CHECK(harness::writeProductsText(path, text));
+  CHECK(harness::writeProductsText(path, text, /*reference=*/true));
   NibArchive archive = makeArchive();
   exchangeViews(archive);
   write(path, archive);
-  CHECK(!harness::writeProductsText(path, text));
+  CHECK(!harness::writeProductsText(path, text, /*reference=*/true));
 }
 
 TEST("files of a tree") {
@@ -837,9 +837,93 @@ TEST("a color space of ours may lack the profile of the reference") {
   makeColorSpace(b, "", 1);
   CHECK(!compare(a, b).same());
 
+  // The text of a reference leaves the profile out; ours must not have one.
   std::string text, without;
-  REQUIRE(harness::writeProductsText(a, text));
+  REQUIRE(harness::writeProductsText(a, text, /*reference=*/true));
   makeColorSpace(b, "", 0);
-  REQUIRE(harness::writeProductsText(b, without));
+  REQUIRE(harness::writeProductsText(b, without, /*reference=*/false));
   CHECK(text.substr(text.find('\n')) == without.substr(without.find('\n')));
+  CHECK(!harness::writeProductsText(a, text, /*reference=*/false));
+}
+
+// Only Apple's form of a profile goes: everything else stays and counts.
+TEST("what is not a color profile stays") {
+  const std::string a = ut::tmpDir() + "/a.nib", b = ut::tmpDir() + "/b.nib";
+  makeColorSpace(b, "", 0);
+  const auto differs = [&](const resources::NibArchive &archive) {
+    util::Bytes bytes;
+    std::string error;
+    REQUIRE(resources::writeNibArchive(archive, bytes, error));
+    REQUIRE(ut::writeFile(a, util::toString(bytes)));
+    return !compare(a, b).same();
+  };
+  makeColorSpace(a, "profile", 0);
+  std::string written;
+  REQUIRE(ut::readFile(a, written));
+  resources::NibArchive good;
+  std::string error;
+  REQUIRE(resources::parseNibArchive(util::toBytes(written), good, error));
+  CHECK(!differs(good));
+
+  // Indices of the color space, the data object and the key "NSICC".
+  size_t space = 0, data = 0, key = 0;
+  for (size_t i = 0; i < good.objects.size(); ++i) {
+    const std::string &name = good.classes[good.objects[i].classIndex].name;
+    if (name == "NSColorSpace")
+      space = i;
+    if (name == "NSData")
+      data = i;
+  }
+  for (size_t i = 0; i < good.keys.size(); ++i)
+    if (good.keys[i] == "NSICC")
+      key = i;
+  REQUIRE(space);
+  REQUIRE(data);
+
+  resources::NibArchive archive = good;
+  archive.classes[archive.objects[data].classIndex].name = "NSString";
+  {
+    ut::Context context("a string as the profile");
+    CHECK(differs(archive));
+  }
+
+  archive = good;
+  for (resources::NibArchive::Value &value : archive.objects[space].values)
+    if (value.key == key)
+      value.integer = static_cast<int64_t>(space);
+  {
+    ut::Context context("a color space that is its own profile");
+    CHECK(differs(archive));
+  }
+
+  archive = good;
+  resources::NibArchive::Value other = archive.objects[0].values[0];
+  other.integer = static_cast<int64_t>(data);
+  archive.objects[0].values.push_back(other);
+  {
+    ut::Context context("a profile that something else uses");
+    CHECK(differs(archive));
+  }
+
+  archive = good;
+  archive.keys.push_back("NSUnused");
+  {
+    ut::Context context("an unused entry of a table");
+    CHECK(differs(archive));
+  }
+
+  // Changed components differ with or without a profile.
+  archive = good;
+  for (resources::NibArchive::Value &value : archive.objects[space].values)
+    if (value.key != key) {
+      value.integer += 1;
+      break;
+    }
+  {
+    ut::Context context("another value of the color space");
+    CHECK(differs(archive));
+  }
+
+  // A profile of ours is compared as everything else.
+  CHECK(!compare(b, a).same());
 }

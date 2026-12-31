@@ -50,7 +50,8 @@ void compare(const TestDocument &row) {
          row.storyboard ? output : output + "/menu.nib", input});
     CHECK_EQ(result.status, 0);
     std::string text;
-    REQUIRE(harness::writeProductsText(output, text));
+    REQUIRE(harness::writeProductsText(output, text,
+                                      /*reference=*/false));
     CHECK_EQ(text, harness::readData(reference));
   }
 }
