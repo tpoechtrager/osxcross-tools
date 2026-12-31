@@ -61,6 +61,7 @@ enum Role {
   OwnsConstraints = 128, // it can have a <constraints> list
   OwnSubviews = 256,     // its fill() adds its subviews
   MayBeEmpty = 512,      // its frame can have no width or height
+  MayLackID = 1024,      // its fill() decides whether it needs an id
 };
 
 // What all NIBs of one pass share.

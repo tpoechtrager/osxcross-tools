@@ -118,7 +118,7 @@ Builder::Entry *Builder::getEntry(const document::Node &node) {
   Entry &entry = entries[node.getIndex()];
   entry = Entry{&node, element, nullptr, false};
   document::Reader reader(node, pass.problems);
-  if (!reader.requireID())
+  if (!(element->roles & MayLackID) && !reader.requireID())
     return &entry;
   if (!fits(node, *element)) {
     reader.refuseElement("is not supported here");
