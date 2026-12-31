@@ -132,6 +132,17 @@ MEASURED = {
         UIStackViewSpacing:d UIStackViewBaselineRelative:b
         UIStackViewLayoutMarginsRelative:b""",
     ("uikit", "UIView"): VIEW_KEYS,
+    ("uikit", "UITableViewCell"): VIEW_KEYS.replace(
+        "UIBackgroundColor:r",
+        "UIBackgroundColor:r UIDidEncodeCompatibilityBackgroundColor:b") + """
+        UIReuseIdentifier:r UIShowsReorderControl:b UITableViewCellStyle:i
+        UIIndentationLevel:i UISelectionStyle:i UIAccessoryType:i
+        UIEditingAccessoryType:i UIIndentationWidth:f
+        UITableCellBackgroundColorSet:b UISeparatorInset:D UIFocusStyle:i
+        UISystemBackgroundView:r UIContentConfigurationIdentifier:r
+        UIContentConfigurationView:r UIContentView:r UITextLabel:r
+        UIDetailTextLabel:r UIImageView:r""",
+    ("uikit", "UITableViewCellContentView"): VIEW_KEYS,
     ("uikit", "UIRuntimeAccessibilityConfiguration"):
         "UIAccessibileObject:r UIAccessibilityHint:r "
         "UIAccessibilityIdentifier:r UIAccessibilityLabel:r "
