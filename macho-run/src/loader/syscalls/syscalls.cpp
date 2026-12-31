@@ -12,6 +12,9 @@
  ***********************************************************************/
 
 #include "syscalls/syscalls.h"
+#include "syscalls/system/clock.h"
+#include "syscalls/system/dyld.h"
+#include "syscalls/system/mach-session.h"
 #include "core/call-workers.h"
 #include "core/machine.h"
 #include "core/scheduler.h"
@@ -293,11 +296,21 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
   case guest::Call::SPAWN: // posix_spawn()
     machine.setRet(processCalls.spawn(arg0));
     return;
-  case guest::Call::CLOCK: // the clocks of the host
-    sysClock(arg0);
+  case guest::Call::CLOCK: { // the clocks of the host
+    uint64_t ns = 0;
+
+    // A 32-bit program gets the high word in the second argument register, as
+    // lseek does.
+    if (hostClock(machine, arg0, ns) && !machine.arch().reg64) {
+      machine.cpu().setReg(Reg::ARG1, ns >> 32);
+      ns &= 0xffffffffull;
+    }
+
+    machine.setRet((int64_t)ns);
     return;
+  }
   case guest::Call::HOST_INFO: // the CPUs of the host, --fixed-clock
-    sysHostInfo(arg0);
+    machine.setRet(hostInformation(machine, arg0));
     return;
   case guest::Call::TERMINAL_INFO: // the size of a terminal
     machine.setRet(terminals.windowSize(arg0));
@@ -322,13 +335,13 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     machine.setRet(sysExtras(arg0, arg1));
     return;
   case guest::Call::DYLD: // dlopen() and friends
-    sysDyld(arg0);
+    machine.setRet(dyldCall(machine, arg0));
     return;
   case guest::Call::RENAME_FLAGS: // renameatx_np()
     machine.setRet(fileCalls.renameFlags(arg0));
     return;
   case guest::Call::MACH_SESSION: // the directory for Mach IPC
-    sysMachSession(arg0, arg1);
+    machine.setRet(machSessionPath(machine, arg0, arg1));
     return;
   case guest::Call::SYSV_IPC: // System V semaphores, memory and queues
     machine.setRet(systemV.serve(arg0, arg1));

@@ -15,7 +15,7 @@
 // done by the DynLoader of the program (macho/dlfcn.cpp).
 #include "core/machine.h"
 #include "debugger/gdb-stub.h"
-#include "syscalls/syscalls.h"
+#include "syscalls/system/dyld.h"
 
 namespace {
 // The request is an array of words of the guest's pointer size: 0 the
@@ -44,32 +44,43 @@ enum Op : uint64_t {
   ADDR = 5,
   PREFLIGHT = 6
 };
-} // namespace
 
-// Returns 0, -1 when the operation failed (the error message is in the buffer)
-// or -2 when the program has no dyld (a static program).
-void Syscalls::sysDyld(uint64_t req) {
-  Memory &m = machine.mem();
-  DynLoader *dl = machine.dynLoader();
-  const int w = machine.arch().ws;
-  auto word = [&](Word i) {
-    uint64_t v = m.readWord(req + (uint64_t)w * i, w);
+// The array of words of the program.
+class Request {
+  Memory &m;
+  const uint64_t at;
+
+public:
+  const int w; // bytes of a word of the program
+
+  Request(Machine &machine, uint64_t at)
+      : m(machine.mem()), at(at), w(machine.arch().ws) {}
+
+  uint64_t word(Word i) {
+    uint64_t v = m.readWord(at + (uint64_t)w * i, w);
     // RTLD_DEFAULT and the like are negative
     return w == 4 ? (uint64_t)(int64_t)(int32_t)v : v;
-  };
-  auto set = [&](Word i, uint64_t v) {
-    m.writeWord(req + (uint64_t)w * i, v, w);
-  };
-
-  if (!dl) {
-    machine.setRet(-2);
-    return;
   }
 
+  void set(Word i, uint64_t v) { m.writeWord(at + (uint64_t)w * i, v, w); }
+};
+
+struct Answer {
   std::string err;
   std::vector<std::array<uint64_t, 5>> entries;
   uint64_t result = 0;
   bool ok = true, code = false;
+};
+
+// False for an unknown operation.
+bool perform(Machine &machine, DynLoader &dl, Request &request,
+             Answer &answer) {
+  Memory &m = machine.mem();
+  auto word = [&](Word i) { return request.word(i); };
+  std::string &err = answer.err;
+  auto &entries = answer.entries;
+  uint64_t &result = answer.result;
+  bool &ok = answer.ok, &code = answer.code;
 
   // the images are the parent's
   const bool sharedMemory = machine.cpu().isVforkChild();
@@ -85,19 +96,19 @@ void Syscalls::sysDyld(uint64_t req) {
     }
 
     result =
-        dl->dlopen(m.path(word(ARG1)), word(ARG2), word(ARG3), entries, err);
+        dl.dlopen(m.path(word(ARG1)), word(ARG2), word(ARG3), entries, err);
     ok = result != 0;
     break;
 
   case PREFLIGHT:
-    ok = dl->dlopen(m.path(word(ARG1)), word(ARG2), word(ARG3), entries, err,
-                    true) != 0;
+    ok = dl.dlopen(m.path(word(ARG1)), word(ARG2), word(ARG3), entries, err,
+                   true) != 0;
     break;
 
   case SYM:
-    result = dl->dlsym(word(ARG1), m.cstring(word(ARG2)), word(ARG3), err);
+    result = dl.dlsym(word(ARG1), m.cstring(word(ARG2)), word(ARG3), err);
     ok = err.empty();
-    code = ok && machine.arm64e() && dl->isCode(result);
+    code = ok && machine.arm64e() && dl.isCode(result);
     break;
 
   case CLOSE:
@@ -107,18 +118,18 @@ void Syscalls::sysDyld(uint64_t req) {
       break;
     }
 
-    ok = dl->dlclose(word(ARG1), entries, err);
+    ok = dl.dlclose(word(ARG1), entries, err);
     break;
 
   case UNLOAD:
     if (!sharedMemory)
-      dl->unloadPending();
+      dl.unloadPending();
 
     break;
 
   case ADDR: {
     uint64_t out[4];
-    ok = dl->dladdr(m.stripPointer(word(ARG1)), out);
+    ok = dl.dladdr(m.stripPointer(word(ARG1)), out);
 
     if (ok)
       entries.push_back({{out[0], out[1], out[2], out[3], 0}});
@@ -127,9 +138,21 @@ void Syscalls::sysDyld(uint64_t req) {
   }
 
   default:
-    machine.setRet(-2);
-    return;
+    return false;
   }
+
+  return true;
+}
+
+void storeAnswer(Machine &machine, Request &request, const Answer &answer) {
+  Memory &m = machine.mem();
+  const int w = request.w;
+  auto word = [&](Word i) { return request.word(i); };
+  auto set = [&](Word i, uint64_t v) { request.set(i, v); };
+  const std::string &err = answer.err;
+  const auto &entries = answer.entries;
+  const uint64_t result = answer.result;
+  const bool code = answer.code;
 
   set(RESULT, result);
   uint64_t cap = word(ENTRY_CAP), buf = word(ENTRIES);
@@ -144,9 +167,28 @@ void Syscalls::sysDyld(uint64_t req) {
     std::string e = err.substr(0, word(ERR_SIZE) - 1);
     m.mustWrite(word(ERR_BUF), e.c_str(), e.size() + 1);
   }
+}
 
-  machine.setRet(ok ? 0 : -1);
+} // namespace
 
-  if (machine.gdb && (word(OP) == OPEN || word(OP) == UNLOAD))
+// Returns 0, -1 when the operation failed (the error message is in the buffer)
+// or -2 when the program has no dyld (a static program).
+int64_t dyldCall(Machine &machine, uint64_t req) {
+  DynLoader *dl = machine.dynLoader();
+
+  if (!dl)
+    return -2;
+
+  Request request(machine, req);
+  Answer answer;
+
+  if (!perform(machine, *dl, request, answer))
+    return -2;
+
+  storeAnswer(machine, request, answer);
+
+  if (machine.gdb && (request.word(OP) == OPEN || request.word(OP) == UNLOAD))
     machine.gdb->imagesChanged();
+
+  return answer.ok ? 0 : -1;
 }

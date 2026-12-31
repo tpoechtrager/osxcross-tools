@@ -35,18 +35,11 @@
 #include <sys/mount.h>
 #endif
 
-int hostStat(int dirfd, const char *path, bool nofollow, int64_t *v) {
-  if (path && isClosedFdPath(path))
-    return EBADF;
+namespace {
 
-  bool slash = false;
-
-  if (isSystemVersionPath(path, &slash)) {
-    int fd = systemVersionDescriptor();
-    return slash ? ENOTDIR : fd < 0 ? -fd : hostStat(fd, nullptr, false, v);
-  }
-
+// The 20 words of the answer from the file of the host.
 #ifdef __linux__
+int statWords(int dirfd, const char *path, bool nofollow, int64_t *r) {
   struct statx sx;
   int f = nofollow ? AT_SYMLINK_NOFOLLOW : 0;
 
@@ -69,7 +62,7 @@ int hostStat(int dirfd, const char *path, bool nofollow, int64_t *v) {
 
   bool birth = sx.stx_mask & STATX_BTIME;
   const struct statx_timestamp &b = birth ? sx.stx_btime : sx.stx_mtime;
-  int64_t r[20] = {
+  const int64_t words[20] = {
       darwinDevice(makedev(sx.stx_dev_major, sx.stx_dev_minor)),
       (int64_t)sx.stx_ino,
       (int64_t)sx.stx_mode,
@@ -90,7 +83,11 @@ int hostStat(int dirfd, const char *path, bool nofollow, int64_t *v) {
       (int64_t)sx.stx_blocks,
       0,
       0};
+  memcpy(r, words, sizeof words);
+  return 0;
+}
 #else
+int statWords(int dirfd, const char *path, bool nofollow, int64_t *r) {
   struct stat st;
   int rc = path ? fstatat(dirfd, path, &st, nofollow ? AT_SYMLINK_NOFOLLOW : 0)
                 : fstat(dirfd, &st);
@@ -116,27 +113,50 @@ int hostStat(int dirfd, const char *path, bool nofollow, int64_t *v) {
   int64_t fl = 0, gen = 0;
 #endif
 #endif
-  int64_t r[20] = {darwinDevice(st.st_dev),
-                   (int64_t)st.st_ino,
-                   (int64_t)st.st_mode,
-                   (int64_t)st.st_nlink,
-                   (int64_t)st.st_uid,
-                   (int64_t)st.st_gid,
-                   darwinRdev(st.st_rdev, st.st_mode),
-                   (int64_t)st.st_size,
-                   at.tv_sec,
-                   at.tv_nsec,
-                   mt.tv_sec,
-                   mt.tv_nsec,
-                   ct.tv_sec,
-                   ct.tv_nsec,
-                   bt.tv_sec,
-                   bt.tv_nsec,
-                   (int64_t)st.st_blksize,
-                   (int64_t)st.st_blocks,
-                   fl,
-                   gen};
+  const int64_t words[20] = {darwinDevice(st.st_dev),
+                             (int64_t)st.st_ino,
+                             (int64_t)st.st_mode,
+                             (int64_t)st.st_nlink,
+                             (int64_t)st.st_uid,
+                             (int64_t)st.st_gid,
+                             darwinRdev(st.st_rdev, st.st_mode),
+                             (int64_t)st.st_size,
+                             at.tv_sec,
+                             at.tv_nsec,
+                             mt.tv_sec,
+                             mt.tv_nsec,
+                             ct.tv_sec,
+                             ct.tv_nsec,
+                             bt.tv_sec,
+                             bt.tv_nsec,
+                             (int64_t)st.st_blksize,
+                             (int64_t)st.st_blocks,
+                             fl,
+                             gen};
+  memcpy(r, words, sizeof words);
+  return 0;
+}
 #endif
+
+} // namespace
+
+int hostStat(int dirfd, const char *path, bool nofollow, int64_t *v) {
+  if (path && isClosedFdPath(path))
+    return EBADF;
+
+  bool slash = false;
+
+  if (isSystemVersionPath(path, &slash)) {
+    int fd = systemVersionDescriptor();
+    return slash ? ENOTDIR : fd < 0 ? -fd : hostStat(fd, nullptr, false, v);
+  }
+
+  int64_t r[20];
+  int e = statWords(dirfd, path, nofollow, r);
+
+  if (e)
+    return e;
+
   ownSystemVersion(r);
   memcpy(v, r, sizeof r);
   return 0;

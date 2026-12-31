@@ -14,15 +14,21 @@
 #ifndef OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_MACH_SESSION_H
 #define OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_MACH_SESSION_H
 
+#include <cstdint>
 #include <string>
 
+class Machine;
+
 // The directory for Mach IPC between the processes of a run
-// (syscalls/mach.cpp).
+// (mach-session.cpp).
 const std::string &machSessionDir();
 // Removes the directory if this process picked it. Called when macho-run ends.
 void machSessionCleanup();
 // Whether this process has picked the directory: it is the first one of the
 // run.
 bool ownsMachSession();
+// Call::MACH_SESSION(buf, size): the path of the directory, without a
+// terminating 0. Returns its length or -errno.
+int64_t machSessionPath(Machine &machine, uint64_t buf, uint64_t size);
 
 #endif // OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_MACH_SESSION_H

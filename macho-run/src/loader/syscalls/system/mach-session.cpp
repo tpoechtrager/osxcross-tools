@@ -21,7 +21,6 @@
 #include "core/machine.h"
 #include "support/own-descriptors.h"
 #include "syscalls/system/mach-session.h"
-#include "syscalls/syscalls.h"
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
@@ -83,15 +82,12 @@ void machSessionCleanup() {
 
 // Call::MACH_SESSION(buf, size): the path of the directory, without a
 // terminating 0. Returns its length or -errno.
-void Syscalls::sysMachSession(uint64_t buf, uint64_t size) {
+int64_t machSessionPath(Machine &machine, uint64_t buf, uint64_t size) {
   const std::string &dir = machSessionDir();
 
-  if (dir.size() > size) {
-    machine.setRet(-ERANGE);
-    return;
-  }
+  if (dir.size() > size)
+    return -ERANGE;
 
-  machine.setRet(machine.mem().store(buf, dir.data(), dir.size())
-                     ? (int64_t)dir.size()
-                     : -EFAULT);
+  return machine.mem().store(buf, dir.data(), dir.size()) ? (int64_t)dir.size()
+                                                          : -EFAULT;
 }

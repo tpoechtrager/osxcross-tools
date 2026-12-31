@@ -106,14 +106,10 @@ private:
   // With --trace: writes where the program called abort().
   void traceAbort();
   void dispatchTraced();
-  void sysClock(uint64_t kind);
-  void sysHostInfo(uint64_t what);
   // Call::Extras: a negative result is -errno of Darwin.
   int64_t sysExtras(uint64_t op, uint64_t block);
   void sysNet(uint64_t op, uint64_t block);
-  void sysDyld(uint64_t req);
   void sysSysInfo(uint64_t what, uint64_t buf, uint64_t size);
-  void sysMachSession(uint64_t buf, uint64_t size);
 };
 
 #endif // OSXCROSS_MACHO_RUN_SYSCALLS_SYSCALLS_H

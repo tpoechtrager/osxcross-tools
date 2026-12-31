@@ -15,7 +15,7 @@
 // Call::HOST_INFO.
 #include "core/machine.h"
 #include "core/scheduler.h"
-#include "syscalls/syscalls.h"
+#include "syscalls/system/clock.h"
 #include <ctime>
 #ifdef __linux__
 #include <sched.h>
@@ -25,9 +25,8 @@
 // real time, 1 for the monotonic clock, 2 for the CPU time of the process and 3
 // for that of the thread (the numbers of Linux). The real time and the
 // monotonic clock include the time that the scheduler skipped when all green
-// threads waited for a timeout. A 32-bit guest gets the high word in the second
-// argument register, as lseek does.
-void Syscalls::sysClock(uint64_t kind) {
+// threads waited for a timeout.
+bool hostClock(Machine &machine, uint64_t kind, uint64_t &ns) {
   clockid_t id;
   bool skewed = false;
 
@@ -50,12 +49,10 @@ void Syscalls::sysClock(uint64_t kind) {
 
   timespec ts;
 
-  if (clock_gettime(id, &ts) != 0) {
-    machine.setRet(0);
-    return;
-  }
+  if (clock_gettime(id, &ts) != 0)
+    return false;
 
-  uint64_t ns = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+  ns = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 
   if (skewed)
     ns += (uint64_t)(machine.scheduler().virtualSkew() * 1e9);
@@ -72,22 +69,15 @@ void Syscalls::sysClock(uint64_t kind) {
   }
 #endif
 
-  if (machine.arch().reg64) {
-    machine.setRet((int64_t)ns);
-  } else {
-    machine.setRet((int64_t)(ns & 0xffffffffull));
-    machine.cpu().setReg(Reg::ARG1, ns >> 32);
-  }
+  return true;
 }
 
 // Call::HOST_INFO(what): 0 the number of CPUs, 1 whether --fixed-clock is set.
 // The number of CPUs is that of the host threads that the program may run on:
 // the CPUs of the loader (its affinity) with real threads, else 1.
-void Syscalls::sysHostInfo(uint64_t what) {
-  if (what == 1) {
-    machine.setRet(machine.options().fixedClock ? 1 : 0);
-    return;
-  }
+int64_t hostInformation(Machine &machine, uint64_t what) {
+  if (what == 1)
+    return machine.options().fixedClock ? 1 : 0;
 
   int cpus = 1;
 #ifdef __linux__
@@ -98,5 +88,5 @@ void Syscalls::sysHostInfo(uint64_t what) {
     cpus = CPU_COUNT(&set);
   }
 #endif
-  machine.setRet(cpus);
+  return cpus;
 }
