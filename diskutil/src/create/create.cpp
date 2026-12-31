@@ -19,6 +19,7 @@
 
 #include "common/base/platform/platform.h"
 #include "common/base/plist/plist.h"
+#include "common/base/util/text.h"
 #include "common/base/util/file.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/compress/lzfse.h"
@@ -344,32 +345,15 @@ bool parseFormat(const std::string &name, diskimage::OutputFormat &format) {
 }
 
 bool parseSize(const std::string &text, uint64_t &bytes) {
-  size_t at = 0;
-  uint64_t whole = 0;
-  std::string fraction; // the digits behind the point
-  bool large = false;
+  const size_t end = text.find_first_not_of("0123456789.");
+  const std::string number = text.substr(0, end);
 
-  for (; at < text.size() && text[at] >= '0' && text[at] <= '9'; ++at) {
-    const unsigned digit = static_cast<unsigned>(text[at] - '0');
-
-    if (whole > (UINT64_MAX - digit) / 10)
-      large = true;
-    else
-      whole = whole * 10 + digit;
-  }
-
-  if (at == 0)
+  // Apple's tool wants digits on both sides of a point.
+  if (number.empty() || number.front() == '.' || number.back() == '.')
     return false;
 
-  if (at < text.size() && text[at] == '.') {
-    for (++at; at < text.size() && text[at] >= '0' && text[at] <= '9'; ++at)
-      fraction += text[at];
-
-    if (fraction.empty())
-      return false;
-  }
-
-  std::string unit = toLower(text.substr(at));
+  std::string unit =
+      toLower(end == std::string::npos ? std::string() : text.substr(end));
   uint64_t factor = 1;
 
   if (unit == "s") {
@@ -388,19 +372,7 @@ bool parseSize(const std::string &text, uint64_t &bytes) {
       factor *= base;
   }
 
-  // The fraction of the unit rounded down, from its last digit on. No step
-  // passes 10 times the largest factor, which fits.
-  uint64_t part = 0;
-
-  for (size_t i = fraction.size(); i-- > 0;)
-    part = (static_cast<uint64_t>(fraction[i] - '0') * factor + part) / 10;
-
-  if (large || whole > (UINT64_MAX - factor) / factor)
-    bytes = UINT64_MAX;
-  else
-    bytes = whole * factor + part;
-
-  return true;
+  return util::scaleDecimal(number, factor, bytes);
 }
 
 bool from(const FromRequest &request, std::ostream &out, std::ostream &err,
