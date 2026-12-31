@@ -90,6 +90,12 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
     return false;
   }
 
+  if (udif::getVersion(koly) != 4 ||
+      util::readBE32(koly + udif::HeaderSizeField) != udif::TrailerSize) {
+    error = "unsupported UDIF trailer";
+    return false;
+  }
+
   const uint64_t dataOffset = udif::getDataForkOffset(koly);
   const uint64_t dataLength = udif::getDataForkLength(koly);
   const uint64_t xmlOffset = udif::getXmlOffset(koly);
@@ -116,7 +122,9 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
 
   plist::Value root;
 
-  if (!plist::parse(xml, root) || !root.isDict()) {
+  // Only XML: a binary property list can expand to far more than its size.
+  if (xml.compare(0, 6, "bplist") == 0 || !plist::parse(xml, root) ||
+      !root.isDict()) {
     error = "invalid UDIF property list";
     return false;
   }

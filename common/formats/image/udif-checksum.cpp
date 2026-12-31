@@ -89,11 +89,15 @@ private:
 };
 
 bool isSupported(const udif::Checksum &checksum, std::string &error) {
-  if (checksum.type == 0 || checksum.type == udif::ChecksumCRC32)
+  if (checksum.type == 0 ||
+      (checksum.type == udif::ChecksumCRC32 && checksum.bits == 32))
     return true;
 
-  error = "the checksum type " + std::to_string(checksum.type) +
-          " is not supported";
+  error = checksum.type != udif::ChecksumCRC32
+              ? "the checksum type " + std::to_string(checksum.type) +
+                    " is not supported"
+              : "a CRC-32 of " + std::to_string(checksum.bits) +
+                    " bits is not supported";
   return false;
 }
 
