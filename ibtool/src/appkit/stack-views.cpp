@@ -14,11 +14,13 @@
 // NSStackView. Views with spacings or visibility priorities of their own are
 // not implemented. Measured on macOS 27.3.
 
+#include <cmath>
 #include <string>
 #include <vector>
 
 #include "appkit/elements.h"
 #include "appkit/views.h"
+#include "shared/constraints.h"
 
 namespace appkit {
 
@@ -173,6 +175,145 @@ bool isAnchored(const document::Node &node, const nib::Builder &builder) {
   return isBoundBelow(node, builder);
 }
 
+// An attribute of an element of the document, or nullptr.
+const std::string *findAttribute(const document::Node &node,
+                                 const std::string &name) {
+  for (const auto &attribute : node.getAttributes())
+    if (attribute.first == name)
+      return &attribute.second;
+  return nullptr;
+}
+
+// Whether Apple's ibtool takes a size of its own for the view, or keeps the
+// one of the document where the view has none.
+bool hasMeasuredSize(const document::Node &view) {
+  const std::string &name = view.getName();
+  if (name == "imageView") {
+    const document::Node *cell =
+        document::findChild(view, "imageCell", "cell");
+    return cell && findAttribute(*cell, "image");
+  }
+  if (name == "stackView")
+    return findAttribute(view, "distribution") && !getViewsBelow(view).empty();
+  return name == "button" || name == "popUpButton" || name == "textField" ||
+         name == "segmentedControl" || name == "slider" ||
+         name == "progressIndicator";
+}
+
+// What the frame of the view has besides the size that a constraint gives:
+// text fields have 2 points left and right, separators 2 points on both sides
+// of their line. False for a separator that is as wide as high, which was not
+// measured.
+bool readInsets(const document::Node &view, const nib::Rect &frame,
+                double &width, double &height) {
+  width = view.getName() == "textField" ? 4 : 0;
+  height = 0;
+  const std::string *type = findAttribute(view, "boxType");
+  if (view.getName() != "box" || !type || *type != "separator")
+    return true;
+  (frame.width > frame.height ? height : width) = 4;
+  return frame.width != frame.height;
+}
+
+// The constraints of a view about its own size.
+struct OwnSize {
+  bool given = false;  // a required constraint has it
+  bool fitting = true; // the frame has the size that the constraints say
+};
+
+// Every constraint of the view is looked at, whatever their order. Beside a
+// required one, Apple's ibtool was seen to ignore one of a lower priority and
+// inequalities about the same attribute.
+OwnSize readOwnSize(const document::Node &view, shared::Attribute attribute,
+                    const nib::Rect &frame) {
+  static const document::Choice Sizes[] = {
+      {"width", shared::WIDTH}, {"height", shared::HEIGHT}, {nullptr, 0}};
+  OwnSize size;
+  double insetWidth, insetHeight;
+  const bool measured = readInsets(view, frame, insetWidth, insetHeight);
+  const double length = attribute == shared::WIDTH
+                            ? frame.width - insetWidth
+                            : frame.height - insetHeight;
+  const document::Node *list = document::findChild(view, "constraints", "");
+  if (!list)
+    return size;
+  const std::string *id = findAttribute(view, "id");
+  bool decisive = false, decisiveFit = true, otherFit = true, strictFits = true;
+  for (const document::Node *entry : list->getChildren()) {
+    const std::string *first = findAttribute(*entry, "firstItem");
+    const std::string *second = findAttribute(*entry, "secondItem");
+    if ((first && (!id || *first != *id)) ||
+        (second && (!id || *second != *id)))
+      continue;
+    // What is wrong with a constraint is reported where they are compiled.
+    document::Problems ignored;
+    document::Reader reader(*entry, ignored);
+    shared::Constraint constraint;
+    if (!shared::readConstraint(reader, Sizes, constraint) ||
+        constraint.firstAttribute != attribute)
+      continue;
+    const bool placeholder = reader.flag("placeholder", false);
+    if (second) {
+      // The aspect ratio, which was not seen to give way.
+      const double other = constraint.secondAttribute == shared::WIDTH
+                               ? frame.width - insetWidth
+                               : frame.height - insetHeight;
+      strictFits = strictFits &&
+                   std::fabs(constraint.multiplier * other +
+                             constraint.constant - length) < 1e-3;
+      continue;
+    }
+    const bool fits =
+        measured && (constraint.relation < 0   ? length <= constraint.constant
+                     : constraint.relation > 0 ? length >= constraint.constant
+                                               : length == constraint.constant);
+    const bool required = !placeholder && !constraint.relation &&
+                          constraint.priority >= 999;
+    size.given = size.given || required;
+    if (placeholder) {
+      strictFits = strictFits && fits;
+    } else if (required) {
+      decisive = true;
+      decisiveFit = decisiveFit && fits;
+    } else {
+      otherFit = otherFit && fits;
+    }
+  }
+  size.fitting = strictFits && (decisive ? decisiveFit : otherFit);
+  return size;
+}
+
+// Apple's ibtool lays out the views of a stack view with a distribution and
+// gives a view without a size of its own another one. A size that the
+// constraints of a view say takes the place of the one of its frame, in the
+// view or, without a distribution, in the size of the stack view.
+void checkSizes(document::Reader &reader,
+                const std::vector<const document::Node *> &views, bool areas,
+                const nib::Builder &builder) {
+  for (const document::Node *view : views) {
+    // With its autoresizing mask as constraints a view keeps its frame.
+    const std::string *translates =
+        findAttribute(*view, "translatesAutoresizingMaskIntoConstraints");
+    const nib::Rect *frame = builder.getPass().frames.find(*view);
+    if (!translates || *translates != "NO" || !frame)
+      continue;
+    const OwnSize width = readOwnSize(*view, shared::WIDTH, *frame);
+    const OwnSize height = readOwnSize(*view, shared::HEIGHT, *frame);
+    // Without a distribution only an image view without an image needs a
+    // size: it has no width in the size of the stack view.
+    if (!hasMeasuredSize(*view) &&
+        (!areas || view->getName() == "imageView") &&
+        !(width.given && height.given))
+      reader.refuseElement("with " + document::describe(*view) +
+                           " without a width and height constraint of its "
+                           "own is not supported");
+    else if (!width.fitting || !height.fitting)
+      reader.refuseElement("with " + document::describe(*view) +
+                           " of another size than its constraints is not "
+                           "supported");
+  }
+}
+
 } // unnamed namespace
 
 void fillStackView(document::Reader &reader, resources::Object &object,
@@ -210,6 +351,7 @@ void fillStackView(document::Reader &reader, resources::Object &object,
   if (!stacked.empty() && !isAnchored(node, builder))
     reader.refuseElement("with views and no constraints about it, them or a "
                          "view above it is not supported");
+  checkSizes(reader, stacked, areas, builder);
   const document::Choice orientations[] = {
       {"horizontal", 0}, {"vertical", 1}, {nullptr, 0}};
   const int64_t orientation = reader.choice("orientation", orientations, 0);
