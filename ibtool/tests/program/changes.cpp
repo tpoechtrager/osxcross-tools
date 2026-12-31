@@ -257,7 +257,7 @@ findReplaced(xml::Element &root) {
 // frames of a split view and the views in it, those of a tab view and the views
 // of its items, the frame of the view of a
 // controller, which the screen replaces, the value of a system color, which
-// comes from a table, and the two sizes of a window's content, which have to
+// comes from a table, a converted color, and the two sizes of a window's content, which have to
 // be equal. They have their own test.
 std::set<const xml::Element *> findFixed(xml::Element &root) {
   std::set<const xml::Element *> fixed;
@@ -287,6 +287,12 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
                 fixed.insert(&part);
       }
     }
+    // Black and white are the only converted colors.
+    if (!isIos(root) && element.name == "color" &&
+        has(element, "colorSpace", "custom") &&
+        (has(element, "customColorSpace", "sRGB") ||
+         has(element, "customColorSpace", "genericGamma22GrayColorSpace")))
+      fixed.insert(&element);
     // A constraint that only the editor has has its own test.
     if (element.name == "constraint" && has(element, "placeholder", "YES"))
       fixed.insert(&element);

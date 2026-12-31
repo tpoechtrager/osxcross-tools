@@ -29,8 +29,8 @@ namespace {
 // The components that Apple's ibtool wrote, on macOS 27.3 in the four runs of
 // the reference. NSWhite and NSRGB end in a NUL byte, NSComponents do not.
 struct Components {
-  const char *plain;      // NSWhite or NSRGB
-  const char *components; // NSComponents
+  std::string plain;      // NSWhite or NSRGB
+  std::string components; // NSComponents
   bool gray;
 };
 
@@ -70,6 +70,14 @@ const struct {
     {"systemRedColor", Red},
 };
 
+// These have another color of the catalog beside them instead.
+const struct {
+  const char *name, *fallback;
+} SystemAliases[] = {
+    {"separatorColor", "gridColor"},
+    {"_sourceListBackgroundColor", "controlBackgroundColor"},
+};
+
 util::Bytes toBytes(const std::string &text, bool terminated) {
   util::Bytes bytes(text.begin(), text.end());
   if (terminated)
@@ -89,7 +97,7 @@ resources::Object *getColorSpace(bool gray, nib::Builder &builder) {
   return space;
 }
 
-// One object for all names with the same components.
+// One object for all colors with the same components.
 resources::Object *getPlainColor(const Components &color,
                                  nib::Builder &builder) {
   resources::Object *&object =
@@ -195,6 +203,17 @@ std::string formatExact(const std::vector<double> &components, double alpha) {
   return text;
 }
 
+// A component between 0 and 1, which the color needs.
+double readComponent(document::Reader &color, const char *name) {
+  if (!color.has(name))
+    color.refuseElement(std::string("without ") + name + " is not supported");
+  const double value = color.number(name, 0);
+  // Apple's ibtool cuts others off.
+  if (value < 0 || value > 1)
+    color.refuse(name);
+  return value;
+}
+
 // A color of a space without a profile: the components and an alpha other
 // than 1. 'custom' is the calibrated gray that the document calls "custom".
 resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
@@ -208,14 +227,7 @@ resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
   double alpha = 1;
   for (size_t i = 0; i <= names.size(); ++i) {
     const bool last = i == names.size();
-    const char *name = last ? "alpha" : names[i];
-    if (!color.has(name))
-      color.refuseElement(std::string("without ") + name +
-                          " is not supported");
-    const double value = color.number(name, last ? 1 : 0);
-    // Apple's ibtool cuts others off.
-    if (value < 0 || value > 1)
-      color.refuse(name);
+    const double value = readComponent(color, last ? "alpha" : names[i]);
     if (!last) {
       text += (i ? " " : "") + formatComponent(value);
       components.push_back(value);
@@ -251,6 +263,31 @@ resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
   return object;
 }
 
+// A color of the spaces sRGB and genericGamma22Gray. Apple's ibtool writes it
+// as a plain color of the generic space, with converted components. Only
+// black and white, which the conversion keeps, are supported.
+resources::Object *makeConvertedColor(document::Reader &color, bool gray,
+                                      nib::Builder &builder) {
+  const std::vector<const char *> names =
+      gray ? std::vector<const char *>{"white"}
+           : std::vector<const char *>{"red", "green", "blue"};
+  const double value = readComponent(color, names[0]);
+  for (const char *name : names)
+    if (readComponent(color, name) != value || (value != 0 && value != 1))
+      color.refuse(name);
+  const double alpha = readComponent(color, "alpha");
+  if (!isExactMultiple(alpha, 1000))
+    color.refuse("alpha");
+
+  std::string plain;
+  for (size_t i = 0; i < names.size(); ++i)
+    plain += (i ? " " : "") + formatComponent(value);
+  std::string components = plain + " " + formatComponent(alpha);
+  if (alpha != 1)
+    plain = components;
+  return getPlainColor({plain, components, gray}, builder);
+}
+
 } // unnamed namespace
 
 resources::Object *readColor(document::Reader &reader, const char *key,
@@ -280,14 +317,14 @@ resources::Object *readColor(document::Reader &reader, const char *key,
   for (const auto &entry : spaces)
     if (space == entry.name)
       return makeDeviceColor(color, entry.space, entry.gray, false, builder);
-  // The other custom spaces need the profile that Apple's ibtool writes into
-  // the NIB, or convert the components with it.
   if (space == "custom") {
-    if (color.text("customColorSpace", "") != "calibratedWhite") {
-      color.refuse("customColorSpace");
-      return nullptr;
-    }
-    return makeDeviceColor(color, 3, true, true, builder);
+    const std::string custom = color.text("customColorSpace", "");
+    if (custom == "calibratedWhite")
+      return makeDeviceColor(color, 3, true, true, builder);
+    if (custom == "sRGB" || custom == "genericGamma22GrayColorSpace")
+      return makeConvertedColor(color, custom != "sRGB", builder);
+    color.refuse("customColorSpace");
+    return nullptr;
   }
   color.refuse("colorSpace");
   return nullptr;
@@ -313,17 +350,22 @@ resources::Object *makeSystemColor(document::Reader &reader,
   resources::Object *&object = builder.getNamed("systemcolor:" + name);
   if (object)
     return object;
-  for (const auto &color : SystemColors) {
-    if (name != color.name)
-      continue;
-    resources::Graph &graph = builder.getGraph();
-    resources::Object *plain = getPlainColor(color.components, builder);
+  resources::Graph &graph = builder.getGraph();
+  const auto make = [&](resources::Object *plain) {
     object = graph.make("NSColor", "NSColor");
     object->setInteger("NSColorSpace", 6);
     object->setObject("NSCatalogName", graph.text("NSString", "System"));
     object->setObject("NSColorName", graph.text("NSString", name));
     object->setObject("NSColor", plain);
     return object;
+  };
+  for (const auto &alias : SystemAliases)
+    if (name == alias.name)
+      return make(makeSystemColor(reader, alias.fallback, builder));
+  for (const auto &color : SystemColors) {
+    if (name != color.name)
+      continue;
+    return make(getPlainColor(color.components, builder));
   }
   reader.refuseElement("uses the system color \"" + name +
                        "\", which is not supported");

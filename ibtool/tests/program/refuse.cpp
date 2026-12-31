@@ -100,6 +100,25 @@ TEST("numbers that are not what they seem") {
   });
 }
 
+TEST("colors that Apple's ibtool converts, other than black and white") {
+  const char *const spaces = "windows/colorspaces.xib";
+  const char *const white = "red=\"1\" green=\"1\" blue=\"1\" alpha=\"0.85\"";
+  const auto with = [&](const std::string &color) {
+    return std::make_pair(std::string(white), color);
+  };
+  check({
+      {spaces, {with("red=\"1\" green=\"0\" blue=\"0\" alpha=\"1\"")},
+       "\"green\""},
+      {spaces, {with("red=\"0.5\" green=\"0.5\" blue=\"0.5\" alpha=\"1\"")},
+       "\"red\""},
+      {spaces, {with("red=\"1\" green=\"1\" blue=\"1\" alpha=\"0.1234\"")},
+       "\"alpha\""},
+      {spaces, {with("red=\"1\" green=\"1\" blue=\"1\"")}, "without alpha"},
+      {spaces, {{"white=\"1\" alpha=\"0.85\"", "white=\"0.5\" alpha=\"1\""}},
+       "\"white\""},
+  });
+}
+
 TEST("names and kinds of resources") {
   check({
       {Named,
