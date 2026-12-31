@@ -56,6 +56,30 @@ void readDependencies(const Node &node, Problems &problems, bool ios) {
   }
 }
 
+// Numbers with dots between them, as "23504" or "14490.70".
+void readToolsVersion(Reader &reader, Head &head) {
+  const std::string version = reader.text("toolsVersion", "");
+  size_t at = 0, parts = 0;
+  for (;;) {
+    const size_t dot = version.find('.', at);
+    const std::string part = version.substr(at, dot - at);
+    int64_t number = 0;
+    if (part.empty() || part.size() > 9 ||
+        part.find_first_not_of("0123456789") != std::string::npos ||
+        !parseInteger(part, number) || ++parts > 3) {
+      reader.refuse("toolsVersion");
+      return;
+    }
+    if (parts == 1)
+      head.toolsVersion = number;
+    if (dot == std::string::npos)
+      break;
+    at = dot + 1;
+  }
+  head.hasToolsVersion = true;
+  head.toolsMinorVersion = parts > 1;
+}
+
 void readIos(Reader &reader, Problems &problems, Head &head) {
   reader.expect("version", "3.0");
   reader.expect("targetRuntime", "iOS.CocoaTouch");
@@ -99,9 +123,8 @@ bool readHead(const Document &document, Problems &problems, Head &head) {
   reader.expect("targetRuntime", "MacOSX.Cocoa");
   if (reader.has("useAutolayout"))
     reader.expect("useAutolayout", "YES");
-  const std::string tools = reader.text("toolsVersion", "");
-  if (!parseInteger(tools.substr(0, tools.find('.')), head.toolsVersion))
-    head.toolsVersion = 0;
+  if (reader.has("toolsVersion"))
+    readToolsVersion(reader, head);
   // Both give the same output (sweep: no change).
   const Choice access[] = {{"none", 0}, {"localizable", 1}, {nullptr, 0}};
   reader.choice("propertyAccessControl", access, 0);

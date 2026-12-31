@@ -48,10 +48,10 @@ const target::Version EmptySubviews(15, 0);
 
 std::string readTextColor(document::Reader &reader, nib::Builder &builder) {
   std::string name = readColorName(reader, "textColor", builder);
-  const int64_t tools = builder.getPass().head.toolsVersion;
-  if (name != "textColor" || tools >= FirstTextColorVersion)
+  const document::Head &head = builder.getPass().head;
+  if (name != "textColor" || head.toolsVersion >= FirstTextColorVersion)
     return name;
-  if (tools > LastControlTextVersion)
+  if (!head.hasToolsVersion || head.isNewerThan(LastControlTextVersion))
     reader.refuseElement("with this color and version of Xcode is not "
                          "supported");
   return "controlTextColor";
@@ -60,10 +60,13 @@ std::string readTextColor(document::Reader &reader, nib::Builder &builder) {
 // Whether the editor has set the character picker, which versions of Xcode
 // around 9 did on their own.
 bool hasCharacterPicker(document::Reader &reader, nib::Builder &builder) {
-  const int64_t tools = builder.getPass().head.toolsVersion;
   if (reader.flag("allowsCharacterPickerTouchBarItem", false))
     return true;
-  if ((tools > 11700 && tools < 11761) || (tools > 12100 && tools < 12117))
+  const document::Head &head = builder.getPass().head;
+  const int64_t tools = head.toolsVersion;
+  // Where the two ranges begin and end is only known to these versions.
+  if (!head.hasToolsVersion || (head.isNewerThan(11700) && tools < 11761) ||
+      (head.isNewerThan(12100) && tools < 12117))
     reader.refuseElement("of this version of Xcode is not supported");
   return tools >= 11761 && tools <= 12100;
 }

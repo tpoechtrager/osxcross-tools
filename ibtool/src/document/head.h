@@ -24,7 +24,8 @@ namespace document {
 struct Head {
   Head()
       : storyboard(false), ios(false), direct(false), safeAreas(false),
-        colorMatched(false), toolsVersion(0) {}
+        colorMatched(false), hasToolsVersion(false), toolsVersion(0),
+        toolsMinorVersion(false) {}
 
   bool storyboard;
   bool ios;
@@ -32,8 +33,16 @@ struct Head {
   bool direct;
   bool safeAreas;    // of iOS: useSafeAreas="YES"
   bool colorMatched; // of iOS
-  // The version of Xcode's Interface Builder, without what follows a ".".
+  // The version of Xcode's Interface Builder of a macOS document: its first
+  // number, and whether others follow it.
+  bool hasToolsVersion;
   int64_t toolsVersion;
+  bool toolsMinorVersion;
+  // Whether the version is above 'version'; false without one.
+  bool isNewerThan(int64_t version) const {
+    return toolsVersion > version ||
+           (toolsVersion == version && toolsMinorVersion);
+  }
 };
 
 // False if this is not an interface document. What else is not supported goes

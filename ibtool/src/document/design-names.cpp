@@ -29,7 +29,8 @@ struct DesignAttribute {
 // documents in the reference of 2026-12-30.
 const DesignAttribute DesignAttributes[] = {
     {"*", "userLabel", nullptr},               // sweep: no change
-    {"document", "toolsVersion", nullptr},     // sweep: no change
+    // sweep: no change. Text fields of macOS depend on it.
+    {"document", "toolsVersion", ""},
     {"document", "systemVersion", nullptr},    // sweep: no change
     {"plugIn", "version", nullptr},            // sweep: no change
     {"scene", "sceneID", nullptr},             // sweep: no change

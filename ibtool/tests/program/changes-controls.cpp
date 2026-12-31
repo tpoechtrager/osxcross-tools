@@ -136,4 +136,5 @@ const std::vector<Attribute> ControlAttributes = {
     {"size", "key", "x", NoOther},
     {"size", "width", nullptr, NoOther},
     {"size", "height", nullptr, NoOther},
+    {"document", "toolsVersion", "garbage", NoOther},
 };

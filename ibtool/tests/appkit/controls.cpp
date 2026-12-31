@@ -73,3 +73,68 @@ TEST("a pop-up item with a submenu is refused") {
                       "</menu></menuItem>"),
                "cannot have a submenu");
 }
+
+// The versions on both sides of each border that text fields have.
+TEST("the version of the tool and the color of a text") {
+  std::string document = readData("windows/first.xib");
+  const auto with = [&](const std::string &text, const char *version) {
+    return change(text, "toolsVersion=\"23504\"",
+                  std::string("toolsVersion=\"") + version + "\"");
+  };
+  const std::string control = change(document, "name=\"textColor\"",
+                                     "name=\"controlTextColor\"");
+  const std::string newest = compileControls(document);
+  CHECK(compileControls(with(document, "14200")) ==
+        compileControls(control));
+  CHECK(compileControls(with(document, "14300")) == newest);
+  CHECK(compileControls(with(document, "14300.1")) == newest);
+  for (const char *version : {"14200.1", "14201", "14299"}) {
+    ut::Context context(version);
+    checkRefused(with(document, version), "this color and version");
+  }
+  checkRefused(change(document, " toolsVersion=\"23504\"", ""),
+               "version of Xcode");
+  for (const char *version :
+       {"garbage", "11762.invalid", "-1", "", "1.", ".1", "23504 "}) {
+    ut::Context context(version);
+    checkRefused(with(document, version), "toolsVersion");
+  }
+}
+
+TEST("the version of the tool and the character picker") {
+  const std::string document = readData("windows/first.xib");
+  const auto with = [&](const char *version) {
+    return change(document, "toolsVersion=\"23504\"",
+                  std::string("toolsVersion=\"") + version + "\"");
+  };
+  // Without "textColor", nothing else depends on the version.
+  const std::string off = compileControls(document);
+  const std::string on = compileControls(
+      change(document, "<textFieldCell ",
+             "<textFieldCell allowsCharacterPickerTouchBarItem=\"YES\" "));
+  CHECK(on != off);
+  const struct {
+    const char *version;
+    const std::string *expected; // null: refused
+  } rows[] = {{"11700", &off}, {"11700.1", nullptr}, {"11760", nullptr},
+              {"11761", &on},  {"12100", &on},       {"12100.1", nullptr},
+              {"12116", nullptr}, {"12117", &off}};
+  for (const auto &row : rows) {
+    ut::Context context(row.version);
+    std::string text = with(row.version);
+    text = change(text, "name=\"textColor\"", "name=\"labelColor\"");
+    const std::string reference = change(
+        document, "name=\"textColor\"", "name=\"labelColor\"");
+    if (!row.expected) {
+      checkRefused(text, "version of Xcode");
+      continue;
+    }
+    const std::string expected = compileControls(
+        row.expected == &on
+            ? change(reference, "<textFieldCell ",
+                     "<textFieldCell "
+                     "allowsCharacterPickerTouchBarItem=\"YES\" ")
+            : reference);
+    CHECK(compileControls(text) == expected);
+  }
+}
