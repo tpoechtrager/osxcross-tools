@@ -1,40 +1,12 @@
 # ibtool
 
-`ibtool` compiles XIB and storyboard files on Linux, \*BSD and macOS, with the command line of  
-Apple's tool. **It is work in progress:** many documents of real apps are still refused.
+`ibtool` compiles XIB and storyboard files on Linux, \*BSD, macOS and Windows, with the command  
+line of Apple's tool. **It is work in progress:** many documents of real apps are still refused.
 
 A document is compiled completely or not at all. For anything that `ibtool` does not support, it  
 names the object, the element or attribute and the value, writes nothing and exits with 1.
 
-## Status
-
-| Documents | Status |
-|---|---|
-| XIBs for macOS | ⚠️ with the elements below, from macOS 10.13 |
-| Storyboards for macOS | ⚠️ only with the application as their only scene |
-| Storyboards for iOS | ⚠️ one view controller with a background color and an image, such as launch screens, from iOS 12.0 |
-| XIBs for iOS, Mac Catalyst, tvOS, watchOS | ❌ |
-
-For macOS, these elements are supported, each with the attributes that were compared with Apple's tool:
-
-- menus, windows, views, boxes, stack views and visual effect views
-- Auto Layout constraints
-- buttons, pop-up buttons, text fields, secure text fields, search fields, combo boxes, token fields  
-  without tokens, sliders, steppers, segmented controls, matrices of radio buttons, image views and  
-  progress indicators
-- simple scroll views with a text view
-- outlets, actions, bindings and own user defaults controllers
-
-Not supported yet: tables and outlines, split views, tab views, grid views, toolbars, array and tree  
-controllers, formatters.
-
-The output is compared with that of Apple's ibtool 27.3: the same classes, keys, values and object  
-numbers. Connections can have another order where Apple's tool changes it from run to run.
-
-Apple's tool lays out some views with constraints again, `ibtool` writes the frames of the document.  
-In rare cases a view then has another size after loading. The NIBs were only loaded on macOS 27,  
-none for iOS was. Documents in which equality constraints make a button as wide as its window or  
-top-level view are refused.
+See the [status page](docs/status.md) for what is supported.
 
 ## Compiling
 

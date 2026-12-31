@@ -1,0 +1,65 @@
+# Status
+
+✅ works · ⚠️ works partly · ❌ does not work · ℹ️ by design · ❔ still to be checked
+
+`ibtool` is work in progress. It compiles a document completely or refuses it. "Works partly" means  
+that documents with other attributes or combinations than the supported ones are refused, with a  
+message that names the object and the attribute.
+
+## Documents
+
+| Document | | Notes |
+|---|---|---|
+| XIBs for macOS | ⚠️ | With the elements below, from macOS 10.13. |
+| Storyboards for macOS | ⚠️ | Only with the application as their only scene. |
+| Storyboards for iOS | ⚠️ | One view controller with a background color and an image, such as launch screens, from iOS 12.0. |
+| XIBs for iOS | ❌ | |
+| Mac Catalyst, tvOS, watchOS | ❌ | |
+
+## Elements for macOS
+
+| Element | | Notes |
+|---|---|---|
+| Menus and menu items | ⚠️ | |
+| Windows and panels | ⚠️ | |
+| Views, custom views, boxes, visual effect views | ⚠️ | |
+| Stack views | ⚠️ | |
+| Buttons, check boxes, radio buttons, pop-up buttons | ⚠️ | |
+| Text fields, secure text fields, search fields, combo boxes | ⚠️ | Without formatters. |
+| Token fields | ⚠️ | Without tokens. |
+| Sliders, steppers, segmented controls | ⚠️ | No circular sliders. |
+| Matrices | ⚠️ | Of radio buttons. |
+| Image views, progress indicators | ⚠️ | |
+| Scroll views and text views | ⚠️ | Simple scroll views with a text view. |
+| Auto Layout constraints | ⚠️ | A button must not be tied to both sides of its window or top-level view, also not inside another view. |
+| Outlets and actions | ⚠️ | |
+| Bindings | ⚠️ | Also to user defaults controllers. |
+| Tables and outlines | ❌ | |
+| Split views, tab views, grid views, collection views | ❌ | |
+| Toolbars, popovers | ❌ | |
+| Array, tree and object controllers | ❌ | |
+| Number and date formatters | ❌ | |
+
+## Output
+
+| Feature | | Notes |
+|---|---|---|
+| Same NIB as Apple's `ibtool` 27.3 | ⚠️ | Same classes, keys, values and object numbers. Connections can have another order where Apple's tool changes it from run to run. |
+| Frames of views with constraints | ⚠️ | Apple's tool lays out some views again, `ibtool` writes the frames of the document. In rare cases a view has another size after loading. |
+| Strings of other languages (`--companion-strings-file`) | ✅ | |
+| Linking storyboards (`--link`) | ✅ | |
+| Messages (`--output-format`) | ✅ | As XML, binary property list or text. The wording differs from Apple's. |
+| Loading the NIBs on macOS | ⚠️ | Only checked on macOS 27. |
+| Loading the NIBs on iOS | ❔ | |
+
+The [README](../README.md#options) lists the supported options. Any other option is an error.
+
+## Hosts
+
+| Host | | Notes |
+|---|---|---|
+| Linux | ✅ | |
+| macOS | ✅ | |
+| FreeBSD | ❔ | |
+| OpenBSD | ❔ | |
+| Windows | ✅ | |
