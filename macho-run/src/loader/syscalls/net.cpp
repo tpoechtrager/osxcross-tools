@@ -26,13 +26,13 @@
 // IPV6_RECVPKTINFO and IPV6_PKTINFO with struct in6_pktinfo on a macOS host.
 #define __APPLE_USE_RFC_3542
 #include "core/machine.h"
+#include "guest/darwin-errors.h"
 #include "host.h"
 #include "iov.h"
 #include "net-interfaces.h"
 #include "support/fds.h"
 #include "support/own-files-thread.h"
 #include "support/path.h"
-#include "support/darwin-errors.h"
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstring>

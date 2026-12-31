@@ -12,13 +12,13 @@
  ***********************************************************************/
 
 // Signals of the guest, see syscalls/signals.h.
-#include "support/fds.h"
 #include "syscalls/signals.h"
-#include "syscalls/host-terminal.h"
-#include "syscalls/mach-session.h"
 #include "core/machine.h"
+#include "guest/darwin-errors.h"
+#include "support/fds.h"
+#include "syscalls/host-terminal.h"
 #include "syscalls/host.h"
-#include "support/darwin-errors.h"
+#include "syscalls/mach-session.h"
 #include <sys/stat.h>
 #include <algorithm>
 #include <cerrno>

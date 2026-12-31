@@ -41,14 +41,14 @@
 #include <memory>
 #include <system_error>
 #include <thread>
-#include "syscalls/host-terminal.h"
-#include "support/fds.h"
-#include "support/interface.h"
 #include "../../../macho-runtime/include/mrun-interface.h"
-#include "support/process-times.h"
 #include "core/cpu-features.h"
 #include "cpu/cpu.h"
 #include "macho/macho.h"
+#include "support/fds.h"
+#include "support/interface.h"
+#include "support/process-times.h"
+#include "syscalls/host-terminal.h"
 
 #include "native.h"
 
@@ -1693,8 +1693,8 @@ std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch,
 // driver/options.cpp rejects --native.
 
 #include "cpu/cpu.h"
+#include "guest/darwin-errors.h"
 #include "support/bytes.h"
-#include "support/darwin-errors.h"
 
 uint64_t hostLowestAddress() { return 0; }
 

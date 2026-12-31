@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SUPPORT_DARWIN_ERRORS_H
-#define OSXCROSS_MACHO_RUN_SUPPORT_DARWIN_ERRORS_H
+#ifndef OSXCROSS_MACHO_RUN_GUEST_DARWIN_ERRORS_H
+#define OSXCROSS_MACHO_RUN_GUEST_DARWIN_ERRORS_H
 
 // What the loader reports to a program as Darwin numbers it: errno values and
 // the results of Mach kernel calls.
@@ -103,4 +103,4 @@ enum KernelResult {
 };
 } // namespace darwin
 
-#endif // OSXCROSS_MACHO_RUN_SUPPORT_DARWIN_ERRORS_H
+#endif // OSXCROSS_MACHO_RUN_GUEST_DARWIN_ERRORS_H

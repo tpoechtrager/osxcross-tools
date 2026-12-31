@@ -23,8 +23,8 @@
 // the runtime then calls again (-SEM_RETRY, the value of -MRUN_NET_RETRY). A
 // signal of the guest ends a wait with EINTR.
 #include "core/machine.h"
+#include "guest/darwin-errors.h"
 #include "host.h"
-#include "support/darwin-errors.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>

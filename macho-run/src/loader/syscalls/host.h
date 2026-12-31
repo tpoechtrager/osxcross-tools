@@ -22,7 +22,7 @@
 #ifdef __linux__
 #include <sys/sysmacros.h>
 #endif
-#include "support/darwin-errors.h"
+#include "guest/darwin-errors.h"
 
 // File operations preserve zero. Process calls need an errno even if
 // the host did not set one, and translate two additional Linux errors.

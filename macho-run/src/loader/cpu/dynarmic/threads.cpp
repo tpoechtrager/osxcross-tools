@@ -17,7 +17,7 @@
 // loader. The rules are those of the native mode (cpu/native/native.cpp).
 #include "dynarmic.h"
 #include "guest/call-numbers.h"
-#include "support/darwin-errors.h"
+#include "guest/darwin-errors.h"
 #include "support/fds.h"
 #include <algorithm>
 #include <chrono>

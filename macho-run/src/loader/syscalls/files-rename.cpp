@@ -14,8 +14,8 @@
 // Call::RENAME_FLAGS: renameatx_np. The block is {fromfd, from, tofd, to,
 // flags}; a negative result is -errno of Darwin.
 #include "core/machine.h"
+#include "guest/darwin-errors.h"
 #include "host.h"
-#include "support/darwin-errors.h"
 #include <cerrno>
 #include <cstdio>
 #include <fcntl.h>

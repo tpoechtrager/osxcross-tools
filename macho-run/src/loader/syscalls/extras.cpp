@@ -14,14 +14,14 @@
 // Call::Extras: extended attributes and pseudo terminals of the host for the C
 // library (macho-runtime/include/mrun-extras.h). A negative result is -errno of
 // Darwin.
-#include "syscalls/host-terminal.h"
+#include "../../macho-runtime/include/mrun-extras.h"
 #include "core/machine.h"
 #include "host.h"
-#include "../../macho-runtime/include/mrun-extras.h"
+#include "syscalls/host-terminal.h"
 #include <cstdlib>
 #include <cstring>
 #include "driver/options.h"
-#include "support/darwin-errors.h"
+#include "guest/darwin-errors.h"
 #include <string>
 #include <vector>
 #include <sys/types.h>

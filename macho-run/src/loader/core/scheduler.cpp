@@ -20,8 +20,8 @@
 #include <time.h>
 #include "core/scheduler.h"
 #include "core/machine.h"
+#include "guest/darwin-errors.h"
 #include "macho/macho.h"
-#include "support/darwin-errors.h"
 
 Scheduler::~Scheduler() {
   // The CPU (a member of Machine declared before the scheduler) is still alive

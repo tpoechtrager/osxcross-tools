@@ -28,7 +28,7 @@
 #include <vector>
 
 #include "../../macho-runtime/include/mrunipc.h"
-#include "support/darwin-errors.h"
+#include "guest/darwin-errors.h"
 
 namespace {
 // <sys/ipc.h>, <sys/sem.h> and <sys/shm.h> of Darwin. IPC_CREAT, IPC_EXCL,

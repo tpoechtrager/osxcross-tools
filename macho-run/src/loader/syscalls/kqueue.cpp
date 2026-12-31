@@ -34,11 +34,11 @@
 // The runtime converts struct kevent and struct kevent_qos_s to kevent64_s
 // (KEvent) and back. A signal that the thread takes ends a wait with EINTR
 // (Machine::blockingCall).
-#include "support/fds.h"
 #include "syscalls/kqueue.h"
 #include "core/machine.h"
+#include "guest/darwin-errors.h"
 #include "host.h"
-#include "support/darwin-errors.h"
+#include "support/fds.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>

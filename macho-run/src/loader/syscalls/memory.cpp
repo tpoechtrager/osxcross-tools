@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 #include "core/machine.h"
-#include "support/darwin-errors.h"
+#include "guest/darwin-errors.h"
 #include <algorithm>
 #include <fcntl.h>
 #include <sys/mman.h>

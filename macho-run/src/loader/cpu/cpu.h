@@ -23,7 +23,7 @@
 #include <vector>
 #include "cpu/memory.h"
 #include "guest/arch.h"
-#include "support/darwin-errors.h"
+#include "guest/darwin-errors.h"
 
 // Registers by role; each runner maps them to its own register numbers per
 // architecture.
