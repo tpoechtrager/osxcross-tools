@@ -203,9 +203,13 @@ static void dumpValues(id object, NSMutableString *out) {
   for (size_t i = 0; i < sizeof(table) / sizeof(*table); ++i) {
     if (![object isKindOfClass:table[i].type])
       continue;
-    for (NSString *key in [table[i].keys componentsSeparatedByString:@" "])
+    for (NSString *key in [table[i].keys componentsSeparatedByString:@" "]) {
+      // AppKit gives a hidden scroller 0 in one run and 1 in another.
+      if ([key isEqual:@"doubleValue"] && [object isHidden])
+        continue;
       [out appendFormat:@" %@=%@", key,
                         describeValue([object valueForKey:key])];
+    }
   }
   if ([object isKindOfClass:[NSControl class]] ||
       [object isKindOfClass:[NSMenuItem class]]) {
@@ -220,6 +224,56 @@ static void dumpValues(id object, NSMutableString *out) {
 // the objects, which changes between runs of Apple's ibtool.
 static NSString *describeIdentifier(NSString *identifier) {
   return [identifier hasPrefix:@"_NS:"] ? @"_NS" : identifier;
+}
+
+static void dump(id object, int depth, NSMutableString *out);
+
+// The columns of a table, and a view made from each of its prototypes with
+// the outlets that the NIB of the prototype connects.
+static void dumpTable(NSTableView *table, int depth, NSMutableString *out) {
+  [out appendFormat:@"%*s rowHeight=%g spacing=%@ style=%ld rowSizeStyle=%ld\n",
+                    depth * 2, "", table.rowHeight,
+                    NSStringFromSize(table.intercellSpacing),
+                    (long)table.style, (long)table.rowSizeStyle];
+  for (NSTableColumn *column in table.tableColumns)
+    [out appendFormat:@"%*s column %@ %g %g %g %@ '%@'\n", depth * 2, "",
+                      column.identifier, column.width, column.minWidth,
+                      column.maxWidth, describe(column.dataCell), column.title];
+  if ([table isKindOfClass:[NSOutlineView class]]) {
+    NSOutlineView *outline = (NSOutlineView *)table;
+    [out appendFormat:@"%*s outline column %@ indentation %g follows %d "
+                      @"resizes %d\n",
+                      depth * 2, "", outline.outlineTableColumn.identifier,
+                      outline.indentationPerLevel,
+                      outline.indentationMarkerFollowsCell,
+                      outline.autoresizesOutlineColumn];
+  }
+  NSArray *identifiers = [table.registeredNibsByIdentifier.allKeys
+      sortedArrayUsingSelector:@selector(compare:)];
+  for (NSString *identifier in identifiers) {
+    NSMutableArray *before = connected;
+    connected = [NSMutableArray array];
+    NSView *view = [table makeViewWithIdentifier:identifier owner:nil];
+    [view layoutSubtreeIfNeeded];
+    [out appendFormat:@"%*s prototype %@ reuse %@\n", depth * 2, "",
+                      identifier, view.identifier];
+    dump(view, depth + 1, out);
+    if ([view isKindOfClass:[NSTableCellView class]]) {
+      NSTableCellView *cell = (NSTableCellView *)view;
+      [out appendFormat:@"%*s textField %@ imageView %@\n", depth * 2, "",
+                        describe(cell.textField), describe(cell.imageView)];
+    }
+    NSMutableArray *lines = [NSMutableArray array];
+    for (NSArray *connection in connected)
+      [lines addObject:[NSString stringWithFormat:@"connection %@.%@ = %@",
+                                                  describe(connection[0]),
+                                                  connection[1],
+                                                  describe(connection[2])]];
+    [lines sortUsingSelector:@selector(compare:)];
+    for (NSString *line in lines)
+      [out appendFormat:@"%*s %@\n", depth * 2, "", line];
+    connected = before;
+  }
 }
 
 static void dump(id object, int depth, NSMutableString *out) {
@@ -251,6 +305,8 @@ static void dump(id object, int depth, NSMutableString *out) {
     dumpValues(object, out);
   }
   [out appendFormat:@"%@\n", frames];
+  if ([object isKindOfClass:[NSTableView class]])
+    dumpTable(object, depth, out);
   for (id child in getChildren(object))
     dump(child, depth + 1, out);
 }
