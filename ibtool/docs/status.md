@@ -34,7 +34,7 @@ message that names the object and the attribute.
 | Table and outline views | ⚠️ | In a scroll view, with columns that fit or that Apple's tool only narrows. Text field, combo box and image cells. View based with prototypes of labels, push buttons and image views, without constraints. |
 | Split views | ⚠️ | The views in it have to fill it. |
 | Tab views | ⚠️ | The first and the selected tab have to be empty. |
-| Auto Layout constraints | ⚠️ | A button must not be tied to both sides of its window or top-level view, also not inside another view. |
+| Auto Layout constraints | ⚠️ | Refused if the order in which Apple's tool writes them is not known. A button must not be tied to both sides of its window or top-level view, also not inside another view. |
 | Outlets and actions | ⚠️ | |
 | User defined runtime attributes, accessibility | ⚠️ | Boolean and string attributes. No accessibility title. Not in storyboards or prototype views. |
 | Colors | ⚠️ | Colors of sRGB only black and white. |
