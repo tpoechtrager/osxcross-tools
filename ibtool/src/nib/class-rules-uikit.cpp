@@ -582,12 +582,16 @@ const char *const UIKitClassRules[] = {
     "UITableViewSection\t-\t-\tUITableSectionHeaderTitle:r "
     "UITableSectionFooterTitle:r UITableSectionRows:r UIClassName:r "
     "UIOriginalClassName:r",
-    "UITapGestureRecognizer\t-\t-\tUIGestureRecognizer.delaysTouchesBegan:b "
+    "UITapGestureRecognizer\t-\t-\tUIGestureRecognizer.disabled:b "
+    "UIGestureRecognizer.cancelsTouchesInView:b "
+    "UIGestureRecognizer.delaysTouchesBegan:b "
+    "UIGestureRecognizer.delaysTouchesEnded:b "
     "UIGestureRecognizer.allowedTouchTypes:i "
     "UIGestureRecognizer.requiresExclusiveTouchType:b "
     "UITapGestureRecognizer._imp:r UIClassName:r UIOriginalClassName:r",
     "UITapRecognizer\t-\t-\tUITapRecognizer.numberOfTapsRequired:i "
-    "UIClassName:r UIOriginalClassName:r",
+    "UITapRecognizer.numberOfTouchesRequired:i UIClassName:r "
+    "UIOriginalClassName:r",
     "UITextField\t-\t-\tUIBounds:D UICenter:D UIBackgroundColor:r "
     "UIDeepDrawRect:b UIHidden:b UITag:i UIAutoresizeSubviews:b "
     "UIAutoresizingMask:i UIClipsToBounds:b "

@@ -86,6 +86,17 @@ MEASURED = {
         "UIAccessibileObject:r UIAccessibilityHint:r "
         "UIAccessibilityIdentifier:r UIAccessibilityLabel:r "
         "UIAccessibilityTraits:r UIIsAccessibilityElement:r",
+    ("uikit", "UITapGestureRecognizer"):
+        "UIGestureRecognizer.disabled:b "
+        "UIGestureRecognizer.cancelsTouchesInView:b "
+        "UIGestureRecognizer.delaysTouchesBegan:b "
+        "UIGestureRecognizer.delaysTouchesEnded:b "
+        "UIGestureRecognizer.allowedTouchTypes:i "
+        "UIGestureRecognizer.requiresExclusiveTouchType:b "
+        "UITapGestureRecognizer._imp:r",
+    ("uikit", "UITapRecognizer"):
+        "UITapRecognizer.numberOfTapsRequired:i "
+        "UITapRecognizer.numberOfTouchesRequired:i",
 }
 
 # The keys with the class names of a class swapper come first in AppKit and last
