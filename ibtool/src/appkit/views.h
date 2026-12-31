@@ -64,6 +64,10 @@ uint32_t readFocusRing(document::Reader &reader);
 void fillViewKeys(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder);
 
+// The width and height of 'size', a <size> or <value type="size">; 0 for a
+// missing one. False unless it has both.
+bool readDimensions(document::Reader &size, double &width, double &height);
+
 // Whether Apple's tool keeps the numbers of 'rect': it cuts a width or height
 // down to 10000, and a far position to another one.
 bool isKeptRect(const nib::Rect &rect);

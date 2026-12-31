@@ -125,8 +125,7 @@ bool readSize(document::Reader &reader, const char *key, double &width,
   if (!node)
     return false;
   document::Reader size(*node, builder.getPass().problems);
-  width = size.number("width", 0);
-  height = size.number("height", 0);
+  readDimensions(size, width, height);
   return true;
 }
 

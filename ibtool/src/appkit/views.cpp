@@ -375,6 +375,13 @@ const document::Node *getViewAbove(const document::Node &node) {
   return nullptr;
 }
 
+bool readDimensions(document::Reader &size, double &width, double &height) {
+  const bool complete = size.has("width") && size.has("height");
+  width = size.number("width", 0);
+  height = size.number("height", 0);
+  return complete;
+}
+
 bool isTranslated(const document::Node &view) {
   for (const auto &attribute : view.getAttributes())
     if (attribute.first == "translatesAutoresizingMaskIntoConstraints")

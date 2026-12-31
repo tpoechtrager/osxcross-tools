@@ -37,8 +37,7 @@ resources::Object *readSize(document::Reader &reader, const char *key,
   double width = 0, height = 0;
   if (const document::Node *node = reader.child("size", key)) {
     document::Reader size(*node, builder.getPass().problems);
-    width = size.number("width", 0);
-    height = size.number("height", 0);
+    readDimensions(size, width, height);
     // Others are not measured.
     if (width < 0 || height < 0 || width != std::floor(width) ||
         height != std::floor(height))

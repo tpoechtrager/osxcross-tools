@@ -166,8 +166,7 @@ bool readSize(document::Reader &reader, const char *key,
     return false;
   document::Reader value(*node, builder.getPass().problems);
   value.expect("type", "size");
-  width = value.number("width", 0);
-  height = value.number("height", 0);
+  readDimensions(value, width, height);
   // Measured from 1 up to the largest size that Apple's tool writes itself.
   const double largest = 10000000000000;
   if (width < 1 || height < 1 || width > largest || height > largest)
