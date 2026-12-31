@@ -22,7 +22,7 @@
 #include "syscalls/files/descriptor-calls.h"
 #include "syscalls/files/descriptors.h"
 #include "syscalls/ipc/system-v.h"
-#include "syscalls/kqueue.h"
+#include "syscalls/events/kqueue.h"
 #include "syscalls/memory/address-space.h"
 #include "syscalls/memory/memory-calls.h"
 #include "syscalls/process/children.h"

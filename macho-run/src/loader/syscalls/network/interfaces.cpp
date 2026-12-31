@@ -12,9 +12,9 @@
  ***********************************************************************/
 
 #include "cpu/memory.h"
-#include "net-interfaces.h"
+#include "syscalls/network/interfaces.h"
 #include "support/own-descriptors.h"
-#include "syscalls/socket-errors.h"
+#include "syscalls/network/errors.h"
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>

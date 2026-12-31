@@ -29,14 +29,14 @@
 #include "core/machine.h"
 #include "core/scheduler.h"
 #include "guest/darwin-errors.h"
-#include "iov.h"
-#include "net-interfaces.h"
+#include "syscalls/iov.h"
+#include "syscalls/network/interfaces.h"
 #include "signals/signals.h"
 #include "support/own-descriptors.h"
 #include "support/own-files-thread.h"
 #include "support/path.h"
 #include "syscalls/blocking.h"
-#include "syscalls/socket-errors.h"
+#include "syscalls/network/errors.h"
 #include "syscalls/syscalls.h"
 #include <arpa/inet.h>
 #include <cerrno>

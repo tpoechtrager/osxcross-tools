@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_SOCKET_ERRORS_H
-#define OSXCROSS_MACHO_RUN_SYSCALLS_SOCKET_ERRORS_H
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_NETWORK_ERRORS_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_NETWORK_ERRORS_H
 
 // The errors of socket calls of the host that do not translate by their number
 // alone. Defined in net.cpp.
@@ -36,4 +36,4 @@ bool sendsNoWait(int fd);
 // Darwin, not with EPIPE.
 bool neverConnected(int fd);
 
-#endif // OSXCROSS_MACHO_RUN_SYSCALLS_SOCKET_ERRORS_H
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_NETWORK_ERRORS_H

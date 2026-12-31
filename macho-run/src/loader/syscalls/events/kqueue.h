@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_KQUEUE_H
-#define OSXCROSS_MACHO_RUN_SYSCALLS_KQUEUE_H
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_KQUEUE_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_KQUEUE_H
 
 // kqueue and kevent of Darwin: Call::Kqueue (kqueue.cpp).
 
@@ -86,4 +86,4 @@ private:
   double real() const;
 };
 
-#endif // OSXCROSS_MACHO_RUN_SYSCALLS_KQUEUE_H
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_KQUEUE_H

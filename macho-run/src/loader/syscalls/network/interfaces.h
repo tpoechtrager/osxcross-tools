@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_NET_INTERFACES_H
-#define OSXCROSS_MACHO_RUN_SYSCALLS_NET_INTERFACES_H
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_NETWORK_INTERFACES_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_NETWORK_INTERFACES_H
 
 #include <cstdint>
 
@@ -24,4 +24,4 @@ class Memory;
 // enough, and returns the size they need, or -errno of Darwin.
 int64_t hostInterfaces(Memory &mem, uint64_t buf, uint64_t size);
 
-#endif // OSXCROSS_MACHO_RUN_SYSCALLS_NET_INTERFACES_H
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_NETWORK_INTERFACES_H

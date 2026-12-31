@@ -21,7 +21,7 @@
 #include "support/path.h"
 #include "syscalls/blocking.h"
 #include "syscalls/iov.h"
-#include "syscalls/socket-errors.h"
+#include "syscalls/network/errors.h"
 #include "syscalls/syscalls.h"
 #include "syscalls/system-version.h"
 #include <cerrno>

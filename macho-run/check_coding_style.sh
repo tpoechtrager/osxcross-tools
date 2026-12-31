@@ -57,10 +57,10 @@ src/loader/macho/loader.cpp
 src/loader/macho/macho.cpp
 src/loader/signals/signals.cpp
 src/loader/support/terminal-settings.cpp
+src/loader/syscalls/events/kqueue.cpp
 src/loader/syscalls/extras.cpp
 src/loader/syscalls/files.cpp
-src/loader/syscalls/kqueue.cpp
-src/loader/syscalls/net.cpp
+src/loader/syscalls/network/network-call.cpp
 src/loader/syscalls/sysinfo.cpp
 src/loader/syscalls/trace.cpp
 END
@@ -94,21 +94,21 @@ src/loader/macho/relocations.cpp relocationFixups
 src/loader/signals/signals.cpp deliver
 src/loader/signals/signals.cpp syscall
 src/loader/syscalls/dyld.cpp sysDyld
+src/loader/syscalls/events/kqueue.cpp attach
+src/loader/syscalls/events/kqueue.cpp kevent
+src/loader/syscalls/events/kqueue.cpp ready
 src/loader/syscalls/extras.cpp sysExtras
 src/loader/syscalls/files-at.cpp hostStat
 src/loader/syscalls/files.cpp sysFileops
 src/loader/syscalls/files.cpp sysStat
-src/loader/syscalls/kqueue.cpp attach
-src/loader/syscalls/kqueue.cpp kevent
-src/loader/syscalls/kqueue.cpp ready
-src/loader/syscalls/net.cpp doGetAddrInfo
-src/loader/syscalls/net.cpp doGetOpt
-src/loader/syscalls/net.cpp doPoll
-src/loader/syscalls/net.cpp doRecvMsg
-src/loader/syscalls/net.cpp doSendMsg
-src/loader/syscalls/net.cpp doSetOpt
-src/loader/syscalls/net.cpp mapOption
-src/loader/syscalls/net.cpp run
+src/loader/syscalls/network/network-call.cpp doGetAddrInfo
+src/loader/syscalls/network/network-call.cpp doGetOpt
+src/loader/syscalls/network/network-call.cpp doPoll
+src/loader/syscalls/network/network-call.cpp doRecvMsg
+src/loader/syscalls/network/network-call.cpp doSendMsg
+src/loader/syscalls/network/network-call.cpp doSetOpt
+src/loader/syscalls/network/network-call.cpp mapOption
+src/loader/syscalls/network/network-call.cpp run
 src/loader/syscalls/sysinfo.cpp sysSysInfo
 src/loader/syscalls/trace.cpp dispatchTraced
 END
