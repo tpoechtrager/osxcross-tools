@@ -68,7 +68,6 @@ make install PREFIX="$HOME/.local"
 The programs are now in `~/.local/bin`. Without `PREFIX`, they go into `/usr/local/bin`.  
 On macOS, that directory usually comes before `/usr/bin` in `PATH`. The shell then runs these programs  
 instead of Apple's `codesign`, `hdiutil`, `pkgutil`, `plutil` and others with the same name.  
-Our `diskutil` passes the commands that it does not have to `/usr/sbin/diskutil`.  
 `ditto` is the exception: `make install` in the root leaves it out on macOS.
 
 To build a single tool, run the same commands in its directory:

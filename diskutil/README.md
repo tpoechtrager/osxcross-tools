@@ -14,7 +14,6 @@ See the [status page](docs/status.md) for what is supported.
 - [Format](#format)
 - [Converting an image](#converting-an-image)
 - [Showing an image](#showing-an-image)
-- [On macOS](#on-macos)
 - [License](#license)
 
 ## Making an image
@@ -64,12 +63,6 @@ as with [`hdiutil`](../hdiutil/README.md#reproducible-images).
 ```
 
 The output is that of Apple's tool: format, sizes, compression, checksum and partitions.
-
-## On macOS
-
-`image attach`, `image resize`, `image chpass` and every command other than `image` are passed on  
-to `/usr/sbin/diskutil` with the arguments unchanged. Options of `image create` and `image info`  
-that are not supported are refused, not passed on. On other systems these commands fail.
 
 ## License
 

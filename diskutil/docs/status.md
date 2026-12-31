@@ -18,7 +18,7 @@ Images and output were compared with Apple's `diskutil` of macOS 27.3.1.
 | Devices as the source | ❌ | |
 | `--fs ExFAT`, `MS-DOS` | ❌ | |
 | `image info` | ✅ | UDIF images and raw disks; not encrypted, segmented or sparse images |
-| `image attach`, `resize`, `chpass`, other commands | ℹ️ | Passed on to Apple's tool on macOS |
+| `image attach`, `resize`, `chpass`, other commands | ❌ | |
 
 ## Differences to Apple's diskutil
 

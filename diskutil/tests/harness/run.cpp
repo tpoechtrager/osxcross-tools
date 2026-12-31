@@ -22,7 +22,7 @@ namespace harness {
 Result runTool(const std::vector<std::string> &args) {
   Result result;
   std::ostringstream out, err;
-  result.status = program::run(args, "", out, err);
+  result.status = program::run(args, out, err);
   result.out = out.str();
   result.err = err.str();
   return result;

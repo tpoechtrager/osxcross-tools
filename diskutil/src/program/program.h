@@ -21,10 +21,8 @@
 namespace program {
 
 // Runs diskutil with the arguments after the program name; the exit status.
-// 'systemTool' is Apple's diskutil, which gets the commands that are not
-// ours; "" where there is none.
-int run(const std::vector<std::string> &args, const std::string &systemTool,
-        std::ostream &out, std::ostream &err);
+int run(const std::vector<std::string> &args, std::ostream &out,
+        std::ostream &err);
 
 } // namespace program
 

@@ -21,13 +21,8 @@
 
 int main(int argc, char **argv) {
   platform::initialize(argc, argv);
-#ifdef __APPLE__
-  const char *const systemTool = "/usr/sbin/diskutil";
-#else
-  const char *const systemTool = "";
-#endif
   return util::finishStandardOutput(
       "diskutil",
-      program::run(std::vector<std::string>(argv + 1, argv + argc), systemTool,
+      program::run(std::vector<std::string>(argv + 1, argv + argc),
                    std::cout, std::cerr));
 }

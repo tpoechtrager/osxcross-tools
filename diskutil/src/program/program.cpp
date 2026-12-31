@@ -23,7 +23,6 @@
 #include "info/collect.h"
 #include "info/print.h"
 #include "program/options.h"
-#include "forward/forward.h"
 
 namespace program {
 
@@ -99,9 +98,9 @@ std::string toLower(std::string text) {
 
 class Command {
 public:
-  Command(const std::vector<std::string> &args, const std::string &systemTool,
-          std::ostream &out, std::ostream &err)
-      : args(args), systemTool(systemTool), out(out), err(err) {}
+  Command(const std::vector<std::string> &args, std::ostream &out,
+          std::ostream &err)
+      : args(args), out(out), err(err) {}
 
   int run() {
     if (args.empty()) {
@@ -120,7 +119,7 @@ public:
     }
 
     if (args[0] != "image")
-      return passOn("'" + args[0] + "' is not supported; only 'image' is");
+      return fail("'" + args[0] + "' is not supported; only 'image' is");
 
     return image();
   }
@@ -140,22 +139,6 @@ private:
     return 1;
   }
 
-  // What Apple's diskutil does and ours does not.
-  int refuse(const std::string &message) {
-    return fail(message + (systemTool.empty()
-                               ? ""
-                               : " (" + systemTool + " can do it)"));
-  }
-
-  int passOn(const std::string &refusal) {
-    if (systemTool.empty())
-      return fail(refusal);
-
-    std::string error;
-    forward::passOn(systemTool, args, error);
-    return fail(error);
-  }
-
   int help() {
     out << Help;
     return 0;
@@ -167,20 +150,8 @@ private:
     std::string message;
 
     if (!parseArguments(args, 1, {Plist, Verbose, Passphrase, HelpFlag}, 1,
-                        /*firstPositionalEnds=*/true, parsed, next, message)) {
-      // The options of "attach" are not ours to judge. The first name of a
-      // command decides, so that a command of ours is never passed on, also
-      // when one of its operands is called "attach".
-      for (size_t i = 1; i < args.size(); ++i) {
-        if (args[i] == "create" || args[i] == "info")
-          break;
-
-        if (isSystemCommand(args[i]))
-          return passOnImage(args[i]);
-      }
-
+                        /*firstPositionalEnds=*/true, parsed, next, message))
       return usageError(message, ImageUsage);
-    }
 
     if (parsed.positionals.empty() || parsed.has("--help"))
       return help();
@@ -193,8 +164,8 @@ private:
     if (command == "info")
       return imageInfo(next, parsed);
 
-    if (isSystemCommand(command))
-      return passOnImage(command);
+    if (command == "attach" || command == "resize" || command == "chpass")
+      return fail("'image " + command + "' is not supported");
 
     return usageError("Unexpected argument '" + command + "'", ImageUsage);
   }
@@ -242,14 +213,6 @@ private:
     return 0;
   }
 
-  static bool isSystemCommand(const std::string &command) {
-    return command == "attach" || command == "resize" || command == "chpass";
-  }
-
-  int passOnImage(const std::string &command) {
-    return passOn("'image " + command + "' is not supported");
-  }
-
   int create(size_t start, const Arguments &before) {
     Arguments parsed = before;
     parsed.positionals.clear();
@@ -278,7 +241,7 @@ private:
   // Refuses what no command of create takes; 0 if there is nothing.
   int checkEncryption(const Arguments &parsed) {
     if (parsed.has("--encrypt") || parsed.has("--stdinpassphrase"))
-      return refuse("encryption is not supported");
+      return fail("encryption is not supported");
 
     return 0;
   }
@@ -305,8 +268,8 @@ private:
       const std::string format = toLower(parsed.get("--format"));
 
       if (format == "asif" || format == "udsb")
-        return refuse("--format " + parsed.get("--format") +
-                      " is not supported");
+        return fail("--format " + parsed.get("--format") +
+                    " is not supported");
 
       if (!create::parseFormat(format, request.format))
         return usageError("Invalid format '" + parsed.get("--format") +
@@ -403,14 +366,14 @@ private:
     const std::string fs = toLower(parsed.get("--fs"));
 
     if (fs == "exfat" || fs == "ms-dos")
-      return refuse("--fs " + parsed.get("--fs") + " is not supported");
+      return fail("--fs " + parsed.get("--fs") + " is not supported");
 
     if (parsed.has("--format")) {
       const std::string format = toLower(parsed.get("--format"));
 
       if (format == "asif" || format == "udsb")
-        return refuse("--format " + parsed.get("--format") +
-                      " is not supported");
+        return fail("--format " + parsed.get("--format") +
+                    " is not supported");
 
       if (format != "raw")
         return fail("Unknown disk image format: " + parsed.get("--format"));
@@ -429,10 +392,7 @@ private:
     if (done)
       return 0;
 
-    if (failure.unsupported)
-      return refuse(failure.message);
-
-    if (!failure.creating)
+    if (failure.unsupported || !failure.creating)
       return fail(failure.message);
 
     out << std::endl;
@@ -440,16 +400,15 @@ private:
   }
 
   const std::vector<std::string> &args;
-  const std::string &systemTool;
   std::ostream &out;
   std::ostream &err;
 };
 
 } // unnamed namespace
 
-int run(const std::vector<std::string> &args, const std::string &systemTool,
-        std::ostream &out, std::ostream &err) {
-  return Command(args, systemTool, out, err).run();
+int run(const std::vector<std::string> &args, std::ostream &out,
+        std::ostream &err) {
+  return Command(args, out, err).run();
 }
 
 } // namespace program
