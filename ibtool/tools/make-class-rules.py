@@ -101,6 +101,24 @@ MEASURED = {
         UIBouncesZoom:b UIAlwaysBounceVertical:b UIAlwaysBounceHorizontal:b
         UIDirectionalLockEnabled:b UIMinimumZoomScale:f UIMaximumZoomScale:f
         UIKeyboardDismissMode:i UIScrollViewContentInsetAdjustmentBehavior:i""",
+    # Its only tint color is the one of the newer styles, after the own keys.
+    ("uikit", "UIActivityIndicatorView"):
+        VIEW_KEYS.replace(" UITintColor:r", "") + """
+        UIActivityIndicatorViewStyle-Modern:i UIActivityIndicatorViewStyle:i
+        UIHidesWhenStopped:b UIAnimating:b UIColor:r UITintColor:r""",
+    ("uikit", "UISwitch"): VIEW_KEYS + """ UIDisabled:b
+        UIContentVerticalAlignment:i UIContentVerticalAlignment2:i
+        UIContentHorizontalAlignment:i UISwitchEnabled:b UISwitchOn:b
+        UISwitchOnTintColor:r UISwitchTintColor:r UISwitchThumbTintColor:r""",
+    ("uikit", "UIProgressView"): VIEW_KEYS + """ UIProgress:f
+        UIProgressProgressTintColor:r UIProgressViewStyle:i
+        UIProgressTrackTintColor:r""",
+    ("uikit", "UISlider"): VIEW_KEYS + """ UIDisabled:b
+        UIContentVerticalAlignment:i UIContentVerticalAlignment2:i
+        UIContentHorizontalAlignment:i UIValue:f UIMinValue:f UIMaxValue:f
+        UIContinuous:b UIMinimumValueImage:r UIMaximumValueImage:r
+        UIMinimumTintColor:r UIMaximumTintColor:r UIThumbTintColor:r
+        UIBehavioralStyle:i""",
     ("uikit", "UIImageView"): VIEW_KEYS + " UIImage:r",
     ("uikit", "UILabel"): VIEW_KEYS + """ UIText:r
         UIAdjustsFontForContentSizeCategory:b UIFont:r UITextColor:r
