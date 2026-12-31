@@ -16,10 +16,15 @@
 
 #include "document/document.h"
 #include "document/problems.h"
+#include "document/reader.h"
 #include "nib/frames.h"
 #include "target/target.h"
 
 namespace uikit {
+
+// The <adaptation> of a <device>, which only the editor uses. "fullscreen" is
+// the one that was measured.
+void readAdaptation(document::Reader &device, document::Problems &problems);
 
 // Fills 'frames' for the view of a controller and its subviews. The view gets
 // the size of the screen; the subviews stay as in the document.

@@ -56,6 +56,7 @@ Size getViewSize(const Size &own, const document::Document &document,
       {"light", 0}, {"dark", 1}, {nullptr, 0}};
   // The appearance in the editor.
   device.choice("appearance", appearances, 0);
+  readAdaptation(device, problems);
   const std::string id = device.text("id", "");
   for (const auto &known : Devices)
     if (id == known.id)
@@ -65,6 +66,14 @@ Size getViewSize(const Size &own, const document::Document &document,
 }
 
 } // unnamed namespace
+
+void readAdaptation(document::Reader &device, document::Problems &problems) {
+  const document::Node *node = device.child("adaptation", "");
+  if (node &&
+      document::Reader(*node, problems).text("id", "") != "fullscreen")
+    device.refuseElement("with another adaptation than full screen is not "
+                         "supported");
+}
 
 void layOut(const document::Document &document, const target::Target &target,
             const document::Node &view, document::Problems &problems,

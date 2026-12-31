@@ -37,6 +37,7 @@ const std::vector<Attribute> DocumentAttributes = {
     {"document", "colorMatched", "x", NoOther},
     {"document", "initialViewController", "x", NoOther},
     {"document", "launchScreen", "x", NoOther}, // no effect: measured
+    {"adaptation", "id", "x", NoOther},
     {"device", "orientation", "landscape", NoOther},
     {"device", "appearance", "x", NoOther}, // no effect: Apple's outputs
     {"viewController", "sceneMemberID", "x", NoOther},

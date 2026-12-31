@@ -197,6 +197,7 @@ bool readXib(const document::Document &document, document::Problems &problems,
     document::Reader device(*node, problems);
     for (const char *attribute : {"id", "orientation", "appearance"})
       device.text(attribute, "");
+    readAdaptation(device, problems);
   }
   const document::Node *list = root.child("objects", "");
   if (!list) {

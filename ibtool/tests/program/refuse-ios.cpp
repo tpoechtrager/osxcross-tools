@@ -625,3 +625,28 @@ TEST("what was not measured about collection view cells") {
   // Apple's ibtool writes two NIBs there.
   checkRefused(make(view("", ""), constrain("c")), "iOS 12.3 to 12.x", "12.4");
 }
+
+TEST("another adaptation than full screen is refused") {
+  const std::string xib = harness::change(
+      makeXib(Proxies + std::string("<view id=\"v\">") +
+              makeRect("0", "0", "414", "896") + "</view>"),
+      "<objects>",
+      "<device id=\"retina6_1\"><adaptation id=\"fullscreen\"/></device>"
+      "<objects>");
+  CHECK_EQ(compileXib(xib).status, 0);
+  checkRefused(harness::change(xib, "\"fullscreen\"", "\"other\""),
+               "another adaptation than full screen");
+
+  const std::string storyboard =
+      harness::readData("launch/safearea.storyboard");
+  const auto compileStoryboard = [](const std::string &document) {
+    return harness::compile("x.storyboard", document,
+                            {"--target-device", "iphone",
+                             "--minimum-deployment-target", "17.0"});
+  };
+  CHECK_EQ(compileStoryboard(storyboard).status, 0);
+  const harness::Result result = compileStoryboard(
+      harness::change(storyboard, "\"fullscreen\"", "\"other\""));
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "another adaptation than full screen");
+}

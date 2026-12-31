@@ -34,9 +34,10 @@
 namespace {
 
 // Ids are names: references and localized texts show them, and these changes
-// would only break references.
+// would only break references. Two elements have an id that means something.
 bool isIdentity(const std::string &element, const std::string &attribute) {
-  return attribute == "id" && element != "application";
+  return attribute == "id" && element != "application" &&
+         element != "adaptation";
 }
 
 std::string escape(const std::string &text) {
