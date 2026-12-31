@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "document/design-names.h"
+#include "document/reader.h"
 
 namespace document {
 
@@ -52,7 +53,21 @@ bool isDesignAttribute(const std::string &element, const std::string &parent,
   return false;
 }
 
+// Notes of the author, which a document of macOS has as a text with fonts
+// (measured: no change).
+bool isUserComment(const Node &node) {
+  if (node.getName() != "attributedString" || node.getKey() != "userComments")
+    return false;
+  const Node *root = &node;
+  while (root->getParent())
+    root = root->getParent();
+  const std::string *runtime = findValue(*root, "targetRuntime");
+  return runtime && *runtime == "MacOSX.Cocoa";
+}
+
 bool isDesignElement(const Node &node) {
+  if (isUserComment(node))
+    return true;
   // The place of an object on the canvas of the editor (sweep: no change).
   // It was only seen in a scene and in a menu, window or view of the
   // document itself.
