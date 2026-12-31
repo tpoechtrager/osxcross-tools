@@ -20,10 +20,10 @@
 #include <string>
 #include <vector>
 #include <cstdint>
-#include "syscalls/ranges.h"
-#include "syscalls/kqueue.h"
-#include "syscalls/files/descriptors.h"
 #include "syscalls/files/descriptor-calls.h"
+#include "syscalls/files/descriptors.h"
+#include "syscalls/kqueue.h"
+#include "syscalls/memory/address-ranges.h"
 
 class Signals;
 class Machine;

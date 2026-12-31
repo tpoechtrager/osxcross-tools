@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_RANGES_H
-#define OSXCROSS_MACHO_RUN_SYSCALLS_RANGES_H
+#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_MEMORY_ADDRESS_RANGES_H
+#define OSXCROSS_MACHO_RUN_SYSCALLS_MEMORY_ADDRESS_RANGES_H
 
 // The address ranges of mmap: a first-fit allocator over [lo, hi) with a list
 // of the free ranges that merges neighbours, and the list of the blocks in use
@@ -261,4 +261,4 @@ private:
   std::map<uint64_t, Used> usedRanges;     // start -> end of the blocks in use
 };
 
-#endif // OSXCROSS_MACHO_RUN_SYSCALLS_RANGES_H
+#endif // OSXCROSS_MACHO_RUN_SYSCALLS_MEMORY_ADDRESS_RANGES_H
