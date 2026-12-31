@@ -270,10 +270,22 @@ TEST("common attributes of views are no internal error on any view") {
     const std::string name = element.name;
     const auto compileView = [&](const std::string &attribute,
                                  const std::string &child) {
-      return compileXib(makeXib(Proxies + ("<" + name + " id=\"v\" " +
-                                           attribute + ">") +
-                                makeRect("0", "0", "10", "10") + child + "</" +
-                                name + ">"));
+      std::string view = "<" + name + " id=\"v\" " + attribute + ">" +
+                         makeRect("0", "0", "10", "10") + child;
+      // A cell has a content view.
+      if (name == "tableViewCell")
+        view += "<tableViewCellContentView key=\"contentView\" id=\"i\">" +
+                makeRect("0", "0", "10", "10") + "</tableViewCellContentView>";
+      view += "</" + name + ">";
+      // A content view stands in its cell.
+      if (!(element.roles & nib::AsObject)) {
+        const std::string cell = name.substr(0, name.find("ContentView"));
+        view.insert(name.size() + 1, " key=\"contentView\" " + cell +
+                                         "=\"c\"");
+        view = "<" + cell + " id=\"c\">" +
+               makeRect("0", "0", "10", "10") + view + "</" + cell + ">";
+      }
+      return compileXib(makeXib(Proxies + view));
     };
     CHECK_EQ(compileView("", "").status, 0);
     const auto check = [&](const std::string &attribute,
@@ -511,4 +523,34 @@ TEST("colors that are not measured") {
       harness::change(labelColor, "colorMatched=\"YES\"",
                       "colorMatched=\"NO\""),
       "\"systemColor\"");
+}
+
+TEST("what was not measured about table view cells") {
+  const auto make = [](const std::string &attributes,
+                       const std::string &content, const std::string &after) {
+    return makeXib(Proxies + std::string("<tableViewCell id=\"c\" ") +
+                   attributes + ">" + makeRect("0", "0", "100", "44") +
+                   "<tableViewCellContentView key=\"contentView\" id=\"v\">" +
+                   makeRect("0", "0", "100", "43") + content +
+                   "</tableViewCellContentView>" + after + "</tableViewCell>");
+  };
+  CHECK_EQ(compileXib(make("", "", "")).status, 0);
+  checkRefused(make("textLabel=\"v\"", "", ""), "\"textLabel\"");
+  checkRefused(make("style=\"IBUITableViewCellStyleSubtitle\"", "", ""),
+               "\"style\"");
+  checkRefused(
+      make("",
+           "<accessibility key=\"accessibilityConfiguration\" label=\"x\"/>",
+           ""),
+      "with accessibility values");
+  checkRefused(
+      make("", "",
+           "<viewLayoutGuide key=\"safeArea\" id=\"g\"/><constraints>" +
+               makeConstraint("s", "firstItem=\"v\" firstAttribute=\"top\" "
+                                   "secondItem=\"g\" secondAttribute=\"top\"") +
+               "</constraints>"),
+      "constraint to a guide");
+  checkRefused(makeXib(Proxies + std::string("<tableViewCell id=\"c\">") +
+                       makeRect("0", "0", "100", "44") + "</tableViewCell>"),
+               "without a content view");
 }

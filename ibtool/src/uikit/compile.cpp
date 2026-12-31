@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
+#include "uikit/cells.h"
 #include "uikit/compile.h"
 
 #include <string>
@@ -180,6 +181,9 @@ void readFrames(const document::Node &node, document::Problems &problems,
       nib::findElement(Elements, ElementCount, node.getName());
   if (element && (element->roles & nib::IsView))
     frames.read(node, element->roles & nib::MayBeEmpty, problems);
+  // Without a frame, Apple's ibtool makes a content view 1000 by 1000.
+  if (isContentView(node) && !frames.find(node))
+    frames.set(node, nib::Rect{0, 0, 1000, 1000});
   for (const document::Node *child : node.getChildren())
     readFrames(*child, problems, frames);
 }
@@ -245,7 +249,9 @@ bool compile(const document::Document &document, const target::Target &target,
       readFrames(*object, problems, frames);
       const nib::Element *element =
           nib::findElement(Elements, ElementCount, object->getName());
-      if (element && (element->roles & nib::IsView))
+      // A cell has its size at every target.
+      if (element && (element->roles & nib::IsView) &&
+          object->getName() != "tableViewCell")
         layOutTopView(document, target, *object, frames, problems);
     }
     const nib::Pass pass = {document,     head,

@@ -377,16 +377,18 @@ std::string getContent(const Components &color, const std::string &systemName,
 
 } // unnamed namespace
 
-resources::Object *makeBlackColor(const std::string &name,
-                                  nib::Builder &builder) {
-  Components black;
-  black.gray = true;
-  resources::Object *&object = builder.getNamed(getContent(black, name, ""));
+resources::Object *makeGrayColor(const std::string &name, double white,
+                                 double alpha, nib::Builder &builder) {
+  Components gray;
+  gray.gray = true;
+  gray.value[0] = white;
+  gray.alpha = alpha;
+  resources::Object *&object = builder.getNamed(getContent(gray, name, ""));
   if (!object) {
     resources::Graph &graph = builder.getGraph();
     object = graph.make("UIColor", "UIColor");
     object->setObject("UISystemColorName", graph.text("NSString", name));
-    setColor(*object, black);
+    setColor(*object, gray);
   }
   return object;
 }

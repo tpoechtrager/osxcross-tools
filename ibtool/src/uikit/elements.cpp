@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
+#include "uikit/cells.h"
 #include "uikit/elements.h"
 
 #include "uikit/buttons.h"
@@ -63,6 +64,11 @@ const nib::Element Elements[] = {
      nullptr},
     {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr, 0,
      "constraints/", nullptr},
+    {"tableViewCell", "UITableViewCell", makeViewObject, fillTableViewCell,
+     nib::AsObject | nib::IsView, nullptr, nullptr},
+    {"tableViewCellContentView", "UITableViewCellContentView", makeViewObject,
+     fillContentView, nib::IsView | nib::MayBeEmpty,
+     "tableViewCell/contentView", "subviews"},
     {"viewController", "UIViewController", makeController, fillController,
      nib::AsObject, nullptr, nullptr},
 };

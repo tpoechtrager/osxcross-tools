@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
+#include "uikit/cells.h"
 #include "uikit/views.h"
 
 #include <algorithm>
@@ -167,8 +168,9 @@ void setMargins(document::Reader &reader, resources::Object &view,
                          "supported");
   // What the margins of a view are without its own was only measured for a
   // plain view that takes none from its superview.
-  note.hasMargins = reader.getNode().getName() == "view" && !preserves &&
-                    !readable && !directional;
+  note.hasMargins = (reader.getNode().getName() == "view" ||
+                     isContentView(reader.getNode())) &&
+                    !preserves && !readable && !directional;
   note.top = note.left = note.bottom = note.right = 8;
   const document::Node *insets = plain ? plain : directional;
   if (!insets)
@@ -282,7 +284,10 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
   }
   setGeometry(reader, view, placed);
   setFlags(reader, view, usual.writesHidden);
+  // What only the editor shows.
   reader.yes("fixedFrame");
+  reader.yes("ambiguous");
+  reader.yes("misplaced");
   const bool translates =
       reader.flag("translatesAutoresizingMaskIntoConstraints", true);
   setAutoresizingMask(reader, view, builder, translates);

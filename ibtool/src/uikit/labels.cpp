@@ -112,14 +112,14 @@ void setColors(document::Reader &reader, resources::Object &label,
   resources::Object *color =
       usual ? nullptr : readColor(reader, "textColor", builder);
   label.setObject("UITextColor",
-                  color ? color : makeBlackColor("labelColor", builder));
+                  color ? color : makeGrayColor("labelColor", 0, 1, builder));
   label.setBoolean("UIDisableUpdateTextColorOnTraitCollectionChange", !usual);
 
   if (isNil(reader, "highlightedColor", builder))
     return;
   color = readColor(reader, "highlightedColor", builder);
   label.setObject("UIHighlightedColor",
-                  color ? color : makeBlackColor("blackColor", builder));
+                  color ? color : makeGrayColor("blackColor", 0, 1, builder));
 }
 
 } // unnamed namespace

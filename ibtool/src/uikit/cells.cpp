@@ -1,0 +1,258 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+
+#include "uikit/cells.h"
+
+#include <string>
+
+#include "document/reader.h"
+#include "uikit/colors.h"
+#include "uikit/constraints.h"
+#include "uikit/guides.h"
+#include "uikit/views.h"
+#include "uikit/walk.h"
+
+namespace uikit {
+
+namespace {
+
+const document::Choice SelectionStyles[] = {
+    {"none", 0}, {"blue", 1}, {"gray", 2}, {"default", 3}, {nullptr, 0}};
+
+const document::Choice AccessoryTypes[] = {{"disclosureIndicator", 1},
+                                           {"detailDisclosureButton", 2},
+                                           {"checkmark", 3},
+                                           {"detailButton", 4},
+                                           {nullptr, 0}};
+
+const document::Choice FocusStyles[] = {{"custom", 1}, {nullptr, 0}};
+
+resources::Object *makeBox(nib::Builder &builder, const char *className,
+                           double x, double y, double width, double height) {
+  resources::Object *view =
+      builder.getGraph().make(className, className);
+  view->setData("UIBounds", packDoubles({0, 0, width, height}));
+  view->setData("UICenter", packDoubles({x, y}));
+  view->setBoolean("UIDeepDrawRect", true);
+  view->setBoolean("UIOpaque", true);
+  view->setBoolean("UIAutoresizeSubviews", true);
+  view->setInteger("UIViewSemanticContentAttribute", 0);
+  view->setObject("UIViewLargeContentStoredProperties", nullptr);
+  return view;
+}
+
+// The view behind a cell that has a selection style of before iOS 14 and no
+// background color, with its UIBackgroundConfiguration.
+resources::Object *makeBackgroundView(nib::Builder &builder,
+                                      resources::Object &color, double width,
+                                      double height) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *view = makeBox(builder, "_UISystemBackgroundView",
+                                    width / 2, height / 2, width, height);
+  resources::Object *settings =
+      graph.make("UIBackgroundConfiguration", "UIBackgroundConfiguration");
+  const auto setDefault = [settings](const std::string &key) {
+    settings->setBoolean("hasCustomized-" + key, false);
+  };
+  settings->setObject("customView", nullptr);
+  setDefault("customView");
+  settings->setNumber("cornerRadius", 0.0);
+  setDefault("cornerRadius");
+  settings->setInteger("maskedCorners", 15);
+  setDefault("maskedCorners");
+  settings->setObject("backgroundColor", &color);
+  setDefault("backgroundColor");
+  settings->setInteger("backgroundColorTransformerIdentifier", 0);
+  setDefault("backgroundColorTransformerIdentifier");
+  settings->setObject("visualEffect", nullptr);
+  setDefault("visualEffect");
+  settings->setObject("visualEffectGroupName", nullptr);
+  setDefault("visualEffectGroupName");
+  settings->setInteger("visualEffectblurClippingMode", 0);
+  settings->setObject("image", nullptr);
+  setDefault("image");
+  settings->setInteger("imageContentMode", 0);
+  setDefault("imageContentMode");
+  settings->setObject("backgroundInsets",
+                      graph.text("NSString", "{0, 0, 0, 0}"));
+  setDefault("backgroundInsets");
+  settings->setInteger("edgesAddingLayoutMarginsToBackgroundInsets", 0);
+  setDefault("edgesAddingLayoutMarginsToBackgroundInsets");
+  settings->setObject("strokeColor",
+                      makeGrayColor("clearColor", 0, 0, builder));
+  setDefault("strokeColor");
+  settings->setInteger("strokeColorTransformerIdentifier", 0);
+  setDefault("strokeColorTransformerIdentifier");
+  settings->setNumber("strokeWidth", 0.0);
+  setDefault("strokeWidth");
+  settings->setNumber("strokeOutset", 0.0);
+  setDefault("strokeOutset");
+  settings->setInteger("strokeLocation", 0);
+  settings->setInteger("defaultStyle", 1);
+  settings->setInteger("defaultStyle_v2", 11);
+  view->setObject("configurationAPI", settings);
+  return view;
+}
+
+// <inset key="separatorInset">: the NIB stores it, and the separator begins 8
+// and its left side after the left edge. The right side does not move it.
+double setSeparatorInset(document::Reader &reader, resources::Object &cell,
+                         nib::Builder &builder) {
+  const document::Node *node = reader.child("inset", "separatorInset");
+  if (!node)
+    return 0;
+  document::Reader inset(*node, builder.getPass().problems);
+  const double left = inset.number("minX", 0), top = inset.number("minY", 0);
+  const double right = inset.number("maxX", 0),
+               bottom = inset.number("maxY", 0);
+  cell.setData("UISeparatorInset", packDoubles({top, left, bottom, right}));
+  return left;
+}
+
+void setCellAttributes(document::Reader &reader, resources::Object &cell,
+                       nib::Builder &builder) {
+  if (reader.has("reuseIdentifier"))
+    cell.setObject("UIReuseIdentifier",
+                   builder.getGraph().text(
+                       "NSString", reader.text("reuseIdentifier", "")));
+  if (reader.yes("showsReorderControl"))
+    cell.setBoolean("UIShowsReorderControl", true);
+  if (const int64_t level = reader.integer("indentationLevel", 0))
+    cell.setInteger("UIIndentationLevel", level);
+  if (const int64_t type =
+          reader.choice("accessoryType", AccessoryTypes, 0))
+    cell.setInteger("UIAccessoryType", type);
+  if (const int64_t type =
+          reader.choice("editingAccessoryType", AccessoryTypes, 0))
+    cell.setInteger("UIEditingAccessoryType", type);
+  cell.setNumber("UIIndentationWidth", static_cast<float>(reader.number(
+                                           "indentationWidth", 10)));
+  if (const int64_t style = reader.choice("focusStyle", FocusStyles, 0))
+    cell.setInteger("UIFocusStyle", style);
+  // None of these changes the NIB.
+  reader.flag("shouldIndentWhileEditing", true);
+  reader.flag("hidesAccessoryWhenEditing", true);
+  reader.number("rowHeight", 0);
+  if (reader.has("style"))
+    reader.expect("style", "IBUITableViewCellStyleDefault");
+}
+
+} // unnamed namespace
+
+bool isContentView(const document::Node &node) {
+  const std::string &name = node.getName();
+  return name == "tableViewCellContentView";
+}
+
+void fillTableViewCell(document::Reader &reader, resources::Object &object,
+                       nib::Builder &builder) {
+  const document::Node &node = reader.getNode();
+  const int64_t selection =
+      reader.choice("selectionStyle", SelectionStyles, 1);
+  if (!setViewValues(reader, object, builder, Usual()))
+    return;
+  setCellAttributes(reader, object, builder);
+  if (selection != 3)
+    object.setInteger("UISelectionStyle", selection);
+  const double inset = setSeparatorInset(reader, object, builder);
+  const nib::Rect &frame = *builder.getPass().frames.find(node);
+
+  resources::Object *background = nullptr;
+  const document::Node *color = nullptr;
+  for (const document::Node *child : node.getChildren())
+    if (child->getName() == "color" && child->getKey() == "backgroundColor")
+      color = child;
+  if (color) {
+    object.setBoolean("UITableCellBackgroundColorSet", true);
+  } else if (selection != 3) {
+    resources::Object *white = makeGrayColor("tableCellPlainBackgroundColor",
+                                             1, 1, builder);
+    object.setObject("UIBackgroundColor", white);
+    object.setBoolean("UIDidEncodeCompatibilityBackgroundColor", true);
+    background =
+        makeBackgroundView(builder, *white, frame.width, frame.height);
+  }
+  object.setObject("UISystemBackgroundView", background);
+  object.setObject("UIContentConfigurationView", nullptr);
+
+  const document::Node *content =
+      reader.child("tableViewCellContentView", "contentView");
+  resources::Object *view = content ? builder.compile(*content) : nullptr;
+  if (!view) {
+    reader.refuseElement("without a content view is not supported");
+    return;
+  }
+  // The separator of a cell that is narrower than 'left' has a negative width.
+  const double left = 8 + inset;
+  Note &note = getNote(node, builder);
+  note.references.push_back(view);
+  // A safe area of the cell is listed as a guide without a view. Constraints to
+  // it were not measured; Apple's ibtool drops one of the content view.
+  if (const document::Node *guide =
+          reader.child("viewLayoutGuide", "safeArea")) {
+    document::Reader(*guide, builder.getPass().problems).requireID();
+    note.references.push_back(makeEmptyGuide(builder));
+    getNote(*guide, builder).listedAs = note.references.back();
+  }
+  // The walk takes the subviews of the content view and then the constraints of
+  // the cell, both before the constraints of the content view.
+  const Note &inside = getNote(*content, builder);
+  note.references.insert(note.references.end(), inside.children.begin(),
+                         inside.children.end());
+  std::vector<const document::Node *> named;
+  const std::vector<resources::Object *> constraints =
+      makeConstraints(node, builder, named);
+  note.references.insert(note.references.end(), constraints.begin(),
+                         constraints.end());
+  for (const document::Node *item : named)
+    if (item->getName() == "viewLayoutGuide")
+      reader.refuseElement("with a constraint to a guide is not supported");
+  if (!constraints.empty())
+    object.setObject("UIViewAutolayoutConstraints",
+                     makeList(builder, constraints));
+
+  object.setObject("UIContentView", view);
+  object.setObject("UITextLabel", nullptr);
+  object.setObject("UIDetailTextLabel", nullptr);
+  object.setObject("UIImageView", nullptr);
+  object.setObject(
+      "UISubviews",
+      makeList(builder,
+               {view, makeBox(builder, "_UITableViewCellSeparatorView",
+                              (frame.width + left) / 2, frame.height - 0.5,
+                              frame.width - left, 1)}));
+}
+
+void fillContentView(document::Reader &reader, resources::Object &object,
+                     nib::Builder &builder) {
+  const document::Node &node = reader.getNode();
+  // The id of the cell, which is the element around it.
+  const document::Node *cell = reader.reference("tableViewCell");
+  if (cell && cell != node.getParent())
+    reader.refuse("tableViewCell");
+  // Not measured for a content view.
+  if (reader.has("translatesAutoresizingMaskIntoConstraints"))
+    reader.refuse("translatesAutoresizingMaskIntoConstraints");
+  // Apple's ibtool writes its texts in another way.
+  for (const document::Node *child : node.getChildren())
+    if (child->getName() == "accessibility")
+      reader.refuseElement("with accessibility values is not supported");
+  if (!setViewValues(reader, object, builder, Usual()))
+    return;
+  const Content content = compileContent(reader, builder);
+  setContent(node, object, content, Additions(), builder);
+  getNote(node, builder).children = content.children;
+}
+
+} // namespace uikit

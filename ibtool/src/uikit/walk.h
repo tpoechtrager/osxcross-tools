@@ -28,6 +28,8 @@ namespace uikit {
 struct Note : nib::Note {
   // What the walk goes on with, in this order. Of a constraint its items.
   std::vector<resources::Object *> references;
+  // Of a content view its subviews, which its cell lists first.
+  std::vector<resources::Object *> children;
   // What the walk takes in the place of the object. A safe area that the
   // constraints use is not listed; the list has a guide without a view, where
   // the walk first gets to either.

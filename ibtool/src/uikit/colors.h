@@ -31,10 +31,10 @@ struct Color {
 // of the document.
 Color makeColor(const document::Node &color, nib::Builder &builder);
 
-// The color of UIKit of this name, which is black: what a label has without
+// The gray of UIKit of this name, such as the color that a label has without
 // one of the document.
-resources::Object *makeBlackColor(const std::string &name,
-                                  nib::Builder &builder);
+resources::Object *makeGrayColor(const std::string &name, double white,
+                                 double alpha, nib::Builder &builder);
 
 // The object of a <color> whose use before iOS 13.0 was not measured: a named
 // one is refused there, as it may need what the view of a controller does for

@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
+#include "uikit/cells.h"
 #include "uikit/constraints.h"
 
 #include <algorithm>
@@ -167,7 +168,7 @@ const document::Node *getItemView(const document::Node &item) {
 
 // The view around 'item', null for one at the top.
 const document::Node *getItemParent(const document::Node &item) {
-  if (item.getName() == "viewLayoutGuide")
+  if (item.getName() == "viewLayoutGuide" || isContentView(item))
     return item.getParent();
   const document::Node *list = item.getParent();
   return list && list->getName() == "subviews" ? list->getParent() : nullptr;
