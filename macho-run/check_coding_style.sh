@@ -51,7 +51,6 @@ src/loader/cpu/dynarmic/threads.cpp
 src/loader/cpu/native/memory.cpp
 src/loader/cpu/native/native.cpp
 src/loader/cpu/unicorn/unicorn.cpp
-src/loader/debugger/gdb-stub.cpp
 src/loader/macho/binding.cpp
 src/loader/macho/loader.cpp
 src/loader/macho/macho.cpp
@@ -75,8 +74,8 @@ src/loader/cpu/native/fork.cpp copyProcess
 src/loader/cpu/native/native.cpp sendBlock
 src/loader/cpu/unicorn/unicorn.cpp run
 src/loader/cpu/unicorn/unicorn.cpp ucReg
-src/loader/debugger/gdb-stub.cpp handle
-src/loader/debugger/gdb-stub.cpp setupRegs
+src/loader/debugger/gdb-commands.cpp handle
+src/loader/debugger/gdb-registers.cpp setupRegs
 src/loader/driver/options.cpp parseOptions
 src/loader/guest/darwin-errors.h fileError
 src/loader/macho/binding.cpp chainedFixups
