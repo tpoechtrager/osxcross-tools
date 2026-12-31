@@ -430,7 +430,7 @@ int64_t FileAt::makeFifo(int64_t fd, uint64_t path, uint64_t mode) {
 int64_t FileAt::changeDirectory(int64_t fd) {
   int descriptor = (int)fd;
 
-  if (descriptor < 0 || descriptors.belongsToLoader(descriptor))
+  if (!descriptors.mayBeUsed(descriptor))
     return darwin::BAD_DESCRIPTOR;
 
   return check(fchdir(descriptor) == 0);

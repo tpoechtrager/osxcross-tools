@@ -408,7 +408,7 @@ int64_t FcntlCall::preallocate(uint64_t store) {
 int64_t FileAt::lockFile(int64_t fd, int64_t operation) {
   int descriptor = (int)fd;
 
-  if (descriptor < 0 || descriptors.belongsToLoader(descriptor))
+  if (!descriptors.mayBeUsed(descriptor))
     return darwin::BAD_DESCRIPTOR;
 
   // Darwin tests LOCK_UN first, then LOCK_EX, then LOCK_SH; an operation with
@@ -441,7 +441,7 @@ int64_t FileAt::lockFile(int64_t fd, int64_t operation) {
 int64_t FileAt::syncFile(int64_t fd, int64_t kind) {
   int descriptor = (int)fd;
 
-  if (descriptor < 0 || descriptors.belongsToLoader(descriptor))
+  if (!descriptors.mayBeUsed(descriptor))
     return darwin::BAD_DESCRIPTOR;
 
   bool ok = true;
