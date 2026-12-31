@@ -14,8 +14,10 @@
 // NSTableView, its header and corner view.
 
 #include "appkit/tables.h"
+#include "appkit/prototypes.h"
 
 #include <cmath>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -46,13 +48,6 @@ const uint32_t ColumnReordering = 0x80000000;
 const int64_t VerticalGrid = 1;
 const int64_t HorizontalGrid = 2;
 const int64_t DashedGrid = 8;
-
-// NSTableViewStyle, 0 for none in the document.
-const int64_t AutomaticStyle = 0;
-const int64_t FullWidthStyle = 1;
-const int64_t InsetStyle = 2;
-const int64_t SourceListStyle = 3;
-const int64_t PlainStyle = 4;
 
 // NSColumnAutoresizingStyle.
 const int64_t UniformStyle = 1;
@@ -98,8 +93,8 @@ uint32_t readColumnFit(document::Reader &reader,
     sum += column.width;
   // The room that the style takes.
   const double room = style == PlainStyle       ? spacing
-                      : style == FullWidthStyle ? 12
-                                                : 32;
+                      : style == FullWidthStyle ? StyleRoom
+                                                : StyleRoom + 2 * StyleInset;
   const double needed = sum + (columns.size() - 1) * spacing + room;
   // Without a style in the document, a full table keeps its columns only with
   // the highlight of a source list.
@@ -163,6 +158,38 @@ resources::Object *makeCornerView(nib::Builder &builder) {
   fillPlainView(*view, nullptr,
                 graph.text("NSString", formatSize(17, 28)), "NSFrameSize");
   return view;
+}
+
+// The height that most prototype views have, the larger one of two that are
+// as frequent: Apple's ibtool gives it to the rows of automatic size.
+double getCommonHeight(const std::vector<ReusableView> &prototypes) {
+  std::map<double, size_t> counts;
+  for (const ReusableView &prototype : prototypes)
+    ++counts[prototype.frames.back().second.height];
+  std::pair<double, size_t> common(0, 0);
+  for (const auto &height : counts)
+    if (height.second >= common.second)
+      common = height;
+  return common.first;
+}
+
+// Apple's ibtool can make a table higher than its scroll view for the prototype
+// views of a column. Refused: a column with more rows than fit, and one after
+// the first whose views with their spacing are higher than the table. The views
+// of the first column alone made no table grow.
+void checkPrototypeRows(document::Reader &reader,
+                        const std::vector<ReusableView> &prototypes,
+                        double rowHeight, double spacing, double height) {
+  std::map<const document::Node *, std::pair<double, double>> columns;
+  for (const ReusableView &prototype : prototypes) {
+    std::pair<double, double> &rows = columns[prototype.holder];
+    rows.first += rowHeight + spacing;
+    rows.second += prototype.frames.back().second.height + spacing;
+    const bool later =
+        prototype.holder != prototype.holder->getParent()->getChildren()[0];
+    if (rows.first > height || (later && rows.second > height))
+      reader.refuseElement("with this many prototype views is not supported");
+  }
 }
 
 } // unnamed namespace
@@ -310,6 +337,13 @@ void fillTableView(document::Reader &reader, resources::Object &object,
   const uint32_t fit =
       readColumnFit(reader, sizes, frame ? frame->width : 0, spacingWidth,
                     style, highlight, columnStyle, resizing);
+  // As the columns will be, for the views in them.
+  ColumnLayout layout{sizes, spacingWidth, spacingHeight, style};
+  // The prototype views of a source list are further in, whatever says so.
+  if (highlight == SourceListHighlight)
+    layout.style = SourceListStyle;
+  const std::vector<ReusableView> prototypes =
+      placePrototypes(node, layout, builder);
   resources::Object *columns = graph.list("NSMutableArray");
   object.setObject("NSTableColumns", columns);
   if (given) {
@@ -331,11 +365,10 @@ void fillTableView(document::Reader &reader, resources::Object &object,
     object.setObject("NSBackgroundColor", color);
   if (resources::Object *color = readColor(reader, "gridColor", builder))
     object.setObject("NSGridColor", color);
-  const double row = readWhole(reader, "rowHeight", 17);
+  double rowHeight = readWhole(reader, "rowHeight", 17);
   // Apple's ibtool writes 24 for rows without a height.
-  if (row == 0)
+  if (rowHeight == 0)
     reader.refuse("rowHeight");
-  object.setNumber("NSRowHeight", row);
 
   const int64_t grid = readGrid(reader, builder);
   Flags flags(TableAlways);
@@ -365,19 +398,39 @@ void fillTableView(document::Reader &reader, resources::Object &object,
       reader.refuse("autosaveName");
     object.setObject("NSAutosaveName", graph.text("NSString", name));
   }
-  // Automatic row sizes are an error of Apple's ibtool for some tables.
-  const document::Choice rows[] = {{"systemDefault", -1},
+  // Automatic row sizes follow the prototype views; without them, they are an
+  // error of Apple's ibtool for some tables.
+  const int64_t automaticRows = 99;
+  const document::Choice rows[] = {{"automatic", automaticRows},
+                                   {"systemDefault", -1},
                                    {"small", 1},
                                    {"medium", 2},
                                    {"large", 3},
                                    {nullptr, 0}};
-  if (const int64_t size = reader.choice("rowSizeStyle", rows, 0)) {
+  const int64_t size = reader.choice("rowSizeStyle", rows, 0);
+  if (size == automaticRows) {
+    if (prototypes.empty())
+      reader.refuse("rowSizeStyle");
+    else
+      rowHeight = getCommonHeight(prototypes);
+  } else if (size) {
     object.setInteger("NSTableViewRowSizeStyle", size);
     // Apple's ibtool gives such rows the height of the size, which is known
-    // to be the written one for the plain style, and 24 for the others.
-    if (style != PlainStyle && reader.number("rowHeight", 17) != 24)
+    // to be the written one for the plain style, 24 for the others, and 17
+    // with prototype views.
+    if (!prototypes.empty()) {
+      if (style != PlainStyle)
+        reader.refuse("rowSizeStyle");
+      rowHeight = 17;
+    } else if (style != PlainStyle && reader.number("rowHeight", 17) != 24) {
       reader.refuse("rowHeight");
+    }
   }
+  checkPrototypeRows(reader, prototypes, rowHeight, spacingHeight,
+                     frame ? frame->height : 0);
+  object.setNumber("NSRowHeight", rowHeight);
+  builder.setNote(
+      node, std::unique_ptr<nib::Note>(new RowNote(rowHeight + spacingHeight)));
   if (highlight != RegularHighlight)
     object.setInteger("NSTableViewSelectionHighlightStyle", highlight);
   if (highlight == SourceListHighlight && style != AutomaticStyle)
@@ -393,7 +446,13 @@ void fillTableView(document::Reader &reader, resources::Object &object,
   if (reader.flag("usesAutomaticRowHeights", false))
     object.setBoolean("NSTableViewUseARH", true);
   // Without prototype views, it changes nothing.
-  reader.flag("viewBased", false);
+  if (!reader.flag("viewBased", false) && !prototypes.empty())
+    reader.refuseElement("with prototype views needs to be view based");
+  if (!prototypes.empty()) {
+    object.setObject("NSSubviews", graph.list("NSMutableArray"));
+    object.setObject("NSTableViewArchivedReusableViewsKey",
+                     makeReusableViewNibs(prototypes, builder));
+  }
 }
 
 } // namespace appkit

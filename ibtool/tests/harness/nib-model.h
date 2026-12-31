@@ -48,6 +48,10 @@ util::Bytes writeTree(const Tree &tree);
 bool canRebuild(const Tree &tree, const std::string &runtime,
                 std::string &error);
 
+// Puts the class and key tables of the embedded archives in one order, which
+// the comparison ignores, so that their bytes can be compared as text.
+void sortEmbeddedTables(Tree &tree);
+
 // What sortConnections() found.
 struct Sorting {
   bool distinct = true;  // false: two connections cannot be told apart

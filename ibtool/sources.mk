@@ -19,6 +19,8 @@ LIB_SRCS = \
   appkit/objects.cpp \
   appkit/pop-up-buttons.cpp \
   appkit/progress-indicators.cpp \
+  appkit/prototypes.cpp \
+  appkit/reusable-views.cpp \
   appkit/scene.cpp \
   appkit/spanning-buttons.cpp \
   appkit/stack-views.cpp \

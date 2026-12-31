@@ -34,7 +34,8 @@ void compare(const TestDocument &row) {
   // 11.0.
   if (std::string(row.path) == "windows/guides.xib" ||
       std::string(row.path) == "windows/tablestyles.xib" ||
-      std::string(row.path) == "windows/tablewidths.xib")
+      std::string(row.path) == "windows/tablewidths.xib" ||
+      std::string(row.path) == "windows/prototypestyles.xib")
     targets.erase(targets.begin());
   const char *const device = row.ios ? "iphone" : "mac";
   for (const char *target : targets) {

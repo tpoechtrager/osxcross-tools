@@ -588,6 +588,11 @@ bool canRebuild(const Tree &tree, const std::string &runtime,
   return writeTree(ours) == writeTree(again);
 }
 
+void sortEmbeddedTables(Tree &tree) {
+  for (auto &entry : tree.embedded)
+    sortTables(*entry.second);
+}
+
 void sortConnections(Tree &tree, bool storyboard, Sorting &sorting) {
   for (auto &entry : tree.embedded)
     sortConnections(*entry.second, storyboard, sorting);

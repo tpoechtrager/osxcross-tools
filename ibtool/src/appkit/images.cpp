@@ -232,7 +232,12 @@ void fillImageCell(document::Reader &reader, resources::Object &object,
   const document::Choice frames[] = {{"photo", 1}, {nullptr, 0}};
   object.setInteger("NSStyle",
                     reader.choice("imageFrameStyle", frames, 0));
-  object.setBoolean("NSAnimates", reader.flag("animates", false));
+  // In the NIB of a prototype view, Apple's ibtool has it animate, even if
+  // the cell says that it does not.
+  const bool animates = reader.flag("animates", builder.isPrototype());
+  if (builder.isPrototype() && !animates)
+    reader.refuse("animates");
+  object.setBoolean("NSAnimates", animates);
   object.setInteger("NSImageAnimation", -1);
 }
 

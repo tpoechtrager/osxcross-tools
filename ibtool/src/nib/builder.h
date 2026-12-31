@@ -119,11 +119,13 @@ struct Generated {
 
 class Builder {
 public:
-  Builder(const Pass &pass, const Part &part);
+  // 'prototype': the NIB of a prototype view, inside of another one.
+  Builder(const Pass &pass, const Part &part, bool prototype = false);
 
   const Pass &getPass() const { return pass; }
   resources::Graph &getGraph() { return graph; }
   bool contains(const document::Node &node) const;
+  bool isPrototype() const { return prototype; }
   // The object of a node of this NIB, null for others. Calls 'create' on
   // first use, so the order of uses does not matter.
   resources::Object *getObject(const document::Node &node);
@@ -249,6 +251,7 @@ private:
 
   const Pass &pass;
   const Part &part;
+  const bool prototype;
   resources::Graph graph;
   std::map<size_t, Entry> entries; // by the position in the document
   std::map<std::string, resources::Object *> named;

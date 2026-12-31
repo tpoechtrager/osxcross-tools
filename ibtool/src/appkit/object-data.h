@@ -16,6 +16,7 @@
 
 // The root object of a NIB of macOS with its NSIBObjectData.
 
+#include <functional>
 #include <vector>
 
 #include "nib/builder.h"
@@ -38,6 +39,21 @@ struct ObjectData {
 };
 
 resources::Object *makeRoot(resources::Graph &graph, const ObjectData &data);
+
+// Appends the object of 'node' and its parent.
+void addObject(const document::Node &node, nib::Builder &builder,
+               ObjectData &data);
+
+// An object that stands for one outside of the NIB.
+resources::Object *makeStandIn(nib::Builder &builder, const char *className);
+
+// Writes the NIB of 'builder', whose objects are compiled: connects them, lets
+// 'collect' give the owner and the objects in the order of the archive, and
+// encodes it. 'firstResponder' is as for makeConnectors(). False with a
+// problem or without an owner.
+bool writeNib(nib::Builder &builder, const document::Node *firstResponder,
+              const std::function<void(ObjectData &)> &collect,
+              util::Bytes &bytes);
 
 } // namespace appkit
 

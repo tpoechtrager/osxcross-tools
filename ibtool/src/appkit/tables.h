@@ -24,6 +24,18 @@
 
 namespace appkit {
 
+// NSTableViewStyle, 0 for none in the document.
+const int64_t AutomaticStyle = 0;
+const int64_t FullWidthStyle = 1;
+const int64_t InsetStyle = 2;
+const int64_t SourceListStyle = 3;
+const int64_t PlainStyle = 4;
+
+// The room of the other styles than the plain one, beside the columns and
+// their spacing. The styles with insets have the inset on both sides too.
+const double StyleRoom = 12;
+const double StyleInset = 10;
+
 // Bits of NSResizingMask.
 const uint32_t FollowsTable = 1;
 const uint32_t UserResizable = 2;
@@ -43,6 +55,12 @@ struct ColumnNote : nib::Note {
 // Reads and checks the column at 'position' of its table.
 ColumnNote readColumn(const document::Node &column, size_t position,
                       nib::Builder &builder);
+
+// What a table says to its scroll view: the height of a row and its spacing.
+struct RowNote : nib::Note {
+  explicit RowNote(double line) : line(line) {}
+  double line;
+};
 
 // The table in the <subviews> of a clip view, null without one.
 const document::Node *findTable(const document::Node &clipView);

@@ -417,6 +417,59 @@ TEST("a table with usual scroll amounts") {
   FAIL("no scroll view");
 }
 
+TEST("prototype views that were not measured are refused") {
+  const char *const views = "windows/prototypes.xib";
+  check({
+      // A second object with a connection of one kind.
+      {views,
+       {{"id=\"lbl-1-c\"><font key=\"font\" metaFont=\"system\"/>",
+         "id=\"lbl-1-c\"><connections><outlet property=\"other\" "
+         "destination=\"img-1\" id=\"con-9\"/></connections>"
+         "<font key=\"font\" metaFont=\"system\"/>"}},
+       "starts at another object"},
+      {views,
+       {{"destination=\"lbl-1\" id=\"con-1\"",
+         "destination=\"-2\" id=\"con-1\""}},
+       "leaves a prototype view"},
+      {views, {{"type=\"push\"", "type=\"check\""}}, "of this type"},
+      {views,
+       {{"title=\"Cell\" id=\"lbl-1-c\"",
+         "title=\"Cell\" editable=\"YES\" id=\"lbl-1-c\""}},
+       "only supported as a label"},
+      {views,
+       {{"identifier=\"Third\"", "identifier=\"Name\""}},
+       "identifier of another prototype"},
+      // The view gets another width, so its subviews need both.
+      {views,
+       {{"fixedFrame=\"YES\" translatesAutoresizingMaskIntoConstraints="
+         "\"NO\" id=\"lbl-2\"",
+         "translatesAutoresizingMaskIntoConstraints=\"NO\" "
+         "id=\"lbl-2\""}},
+       "needs a fixed frame"},
+      {views, {{"viewBased=\"YES\" ", ""}}, "needs to be view based"},
+      // The views of the second column are higher than the table.
+      {views,
+       {{"width=\"80\" height=\"30\"", "width=\"80\" height=\"400\""}},
+       "with this many prototype views"},
+      // The NIB of a prototype view has the image view animate.
+      {views,
+       {{"image=\"NSActionTemplate\" id=\"img-1-c\"",
+         "image=\"NSActionTemplate\" animates=\"NO\" id=\"img-1-c\""}},
+       "\"animates\""},
+      {views,
+       {{"id=\"img-1\">", "id=\"img-1\" animates=\"YES\">"}},
+       "\"animates\""},
+      // A table in a prototype view; its own prototypes are not compiled.
+      {views,
+       {{"id=\"lbl-1-c\"><font key=\"font\" metaFont=\"system\"/>",
+         "id=\"lbl-1-c\"><font key=\"font\" metaFont=\"system\"/>"
+         "<tableView id=\"nst\"><tableColumns><tableColumn id=\"nsc\">"
+         "<prototypeCellViews><tableCellView id=\"nsv\"/>"
+         "</prototypeCellViews></tableColumn></tableColumns></tableView>"}},
+       "in a prototype view is not supported"},
+  });
+}
+
 // Below macOS 11.0, Apple's ibtool writes a second NIB for other styles.
 TEST("table styles are refused below macOS 11.0") {
   const harness::Result result = harness::compile(

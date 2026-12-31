@@ -47,6 +47,8 @@ const std::vector<Attribute> TableAttributes = {
     {"tableColumn", "identifier", nullptr, "other"},
     {"tableColumn", "headerToolTip", nullptr, "Other"},
     {"tableColumn", "editable", "x", Removed},
+    {"tableCellView", "identifier", nullptr, "Other"},
+    {"tableCellView", "customClass", nullptr, "Other"},
     {"tableColumnResizingMask", "key", "x", NoOther},
     {"tableColumnResizingMask", "resizeWithTable", "x", Removed},
     {"tableColumnResizingMask", "userResizable", "x", Removed},

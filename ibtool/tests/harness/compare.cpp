@@ -443,6 +443,7 @@ bool writeProduct(const std::string &path, const std::string &name,
       renumber(tree);
     if (storyboard && tree.archive.trailer.empty())
       replaceUUIDs(tree, uuids);
+    sortEmbeddedTables(tree);
     std::string nib;
     if (!writeText(writeTree(tree), nib))
       return false;

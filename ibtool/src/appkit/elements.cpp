@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "appkit/elements.h"
+#include "appkit/reusable-views.h"
 
 #include "nib/custom-class.h"
 
@@ -112,6 +113,8 @@ const nib::Element Elements[] = {
      "tableView/tableColumns", nullptr},
     {"tableHeaderView", "NSTableHeaderView", nib::makeSwappable,
      fillTableHeaderView, nib::IsView, "scrollView/headerView", nullptr},
+    {"tableCellView", "NSTableCellView", nib::makeSwappable, fillTableCellView,
+     Container | Constrained, "tableColumn/prototypeCellViews", "subviews"},
     {"tableView", "NSTableView", nib::makeSwappable, fillTableView,
      nib::IsView | nib::SendsActions | nib::HasToolTip, "clipView/subviews",
      nullptr},

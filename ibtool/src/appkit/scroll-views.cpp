@@ -309,17 +309,10 @@ void fillScrollView(document::Reader &reader, resources::Object &object,
             reader.flag("usesPredominantAxisScrolling", true));
   object.setInteger("NSsFlags", flags.value());
   double line = 0;
-  if (table) {
-    // The table reads and checks both.
-    double height = 17, spacing = 0;
-    if (const std::string *value = document::findValue(*table, "rowHeight"))
-      document::parseNumber(*value, height);
-    if (const document::Node *size =
-            document::findChild(*table, "size", "intercellSpacing"))
-      if (const std::string *value = document::findValue(*size, "height"))
-        document::parseNumber(*value, spacing);
-    line = height + spacing;
-  }
+  if (table)
+    if (const auto *note =
+            static_cast<const RowNote *>(builder.findNote(*table)))
+      line = note->line;
   setScrollAmounts(reader, table ? &line : nullptr, object);
   object.setNumber("NSMinMagnification", 0.25);
   object.setNumber("NSMaxMagnification", 4);

@@ -13,6 +13,8 @@
 
 #include "appkit/object-data.h"
 
+#include "appkit/connections.h"
+
 namespace appkit {
 
 namespace {
@@ -71,6 +73,33 @@ resources::Object *makeRoot(resources::Graph &graph, const ObjectData &data) {
   root->setObject("IB.objectdata", objectData);
   root->setInteger("IB.systemFontUpdateVersion", 1);
   return root;
+}
+
+void addObject(const document::Node &node, nib::Builder &builder,
+               ObjectData &data) {
+  data.objects.push_back(builder.findObject(node));
+  data.parents.push_back(builder.getParent(node));
+}
+
+resources::Object *makeStandIn(nib::Builder &builder, const char *className) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *object = graph.make("NSCustomObject", "NSCustomObject");
+  object->setObject("NSClassName", graph.text("NSString", className));
+  return object;
+}
+
+bool writeNib(nib::Builder &builder, const document::Node *firstResponder,
+              const std::function<void(ObjectData &)> &collect,
+              util::Bytes &bytes) {
+  ObjectData data;
+  data.visibleWindows = builder.getVisibleWindows();
+  data.emptyArray = builder.getNamed("emptyArray");
+  data.early = makeEarlyConnectors(builder);
+  data.connectors = makeConnectors(builder, firstResponder);
+  collect(data);
+  if (!builder.getPass().problems.empty() || !data.owner)
+    return false;
+  return builder.finish(*makeRoot(builder.getGraph(), data), bytes);
 }
 
 } // namespace appkit

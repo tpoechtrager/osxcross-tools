@@ -35,8 +35,8 @@ const Element *findElement(const Element *elements, size_t count,
   return nullptr;
 }
 
-Builder::Builder(const Pass &pass, const Part &part)
-    : pass(pass), part(part), graph(pass.rules) {}
+Builder::Builder(const Pass &pass, const Part &part, bool prototype)
+    : pass(pass), part(part), prototype(prototype), graph(pass.rules) {}
 
 bool Builder::contains(const document::Node &node) const {
   const auto has = [](const std::vector<const document::Node *> &nodes,
@@ -87,7 +87,8 @@ bool Builder::fits(const document::Node &node, const Element &element) const {
       return false;
     } else if (parent->getName() == "items" ||
                parent->getName() == "tableColumns" ||
-               parent->getName() == "tabViewItems") {
+               parent->getName() == "tabViewItems" ||
+               parent->getName() == "prototypeCellViews") {
       // Lists of parts, which only one kind of element has.
       place = owner->getName() + "/" + parent->getName();
     }

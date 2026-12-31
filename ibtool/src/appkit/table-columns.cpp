@@ -163,6 +163,7 @@ void fillTableColumn(document::Reader &reader, resources::Object &object,
   const document::Node &node = reader.getNode();
   resources::Graph &graph = builder.getGraph();
   resources::Object *table = builder.getParent(node);
+
   const auto *note = static_cast<const ColumnNote *>(builder.findNote(node));
   if (!note) {
     reader.refuseElement("outside of a table is not supported");
@@ -186,6 +187,15 @@ void fillTableColumn(document::Reader &reader, resources::Object &object,
       object.setObject("NSDataCell", data);
   } else {
     reader.refuseElement("without a text field cell is not supported");
+  }
+
+  // The table has placed them.
+  if (const document::Node *views = reader.child("prototypeCellViews", "")) {
+    document::Reader all(*views, builder.getPass().problems);
+    for (const document::Node *view : views->getChildren()) {
+      builder.setParent(*view, &object);
+      builder.compile(*view);
+    }
   }
 
   if (note->resizing) {

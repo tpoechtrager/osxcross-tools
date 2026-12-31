@@ -17,7 +17,6 @@
 #include <utility>
 #include <vector>
 
-#include "appkit/connections.h"
 #include "appkit/constraints.h"
 #include "appkit/elements.h"
 #include "appkit/views.h"
@@ -96,19 +95,6 @@ void addTree(const document::Node &node, bool reverse, nib::Builder &builder,
   for (size_t i = 0; i < children.size(); ++i)
     addTree(*children[reverse ? children.size() - 1 - i : i], reverse,
             builder, nodes);
-}
-
-void addObject(const document::Node &node, nib::Builder &builder,
-               ObjectData &data) {
-  data.objects.push_back(builder.findObject(node));
-  data.parents.push_back(builder.getParent(node));
-}
-
-resources::Object *makeStandIn(nib::Builder &builder, const char *className) {
-  resources::Graph &graph = builder.getGraph();
-  resources::Object *object = graph.make("NSCustomObject", "NSCustomObject");
-  object->setObject("NSClassName", graph.text("NSString", className));
-  return object;
 }
 
 // The objects of 'node' and below in the order of the document. The
@@ -208,20 +194,14 @@ bool compile(const document::Document &document, const target::Target &target,
   ViewConstraints archived;
   makeConstraints(constraints, builder, archived);
 
-  ObjectData data;
-  data.visibleWindows = builder.getVisibleWindows();
-  data.emptyArray = builder.getNamed("emptyArray");
-  data.early = makeEarlyConnectors(builder);
-  data.connectors = makeConnectors(builder, contents.firstResponder);
-  if (head.storyboard)
-    collectScene(contents, builder, data);
-  else
-    addXibTree(document.getRoot(), archived, builder, data);
-  if (!problems.empty() || !data.owner)
-    return false;
-
+  const auto objects = [&](ObjectData &data) {
+    if (head.storyboard)
+      collectScene(contents, builder, data);
+    else
+      addXibTree(document.getRoot(), archived, builder, data);
+  };
   util::Bytes bytes;
-  if (!builder.finish(*makeRoot(builder.getGraph(), data), bytes))
+  if (!writeNib(builder, contents.firstResponder, objects, bytes))
     return false;
 
   if (head.storyboard) {
