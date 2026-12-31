@@ -314,6 +314,14 @@ TEST("previous bindings that are not a chain of one object are refused") {
                "two bindings of one name");
 }
 
+TEST("a segment with a label and a nil label is refused") {
+  const std::string document = readData("windows/inputs.xib");
+  checkRefused(change(document, "<nil key=\"label\"/>",
+                      "<nil key=\"label\"/></segment><segment label=\"A\">"
+                      "<nil key=\"label\"/>"),
+               "attribute \"label\"");
+}
+
 // Each chain is followed once: the order of 10,000 followers of a chain of
 // 10,000 took gigabytes and many seconds when each one walked the chain.
 TEST("many bindings after one are refused quickly") {

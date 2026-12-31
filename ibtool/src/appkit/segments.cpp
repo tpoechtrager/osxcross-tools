@@ -76,8 +76,11 @@ Segment makeSegment(document::Reader &segment, const document::Node &cell,
   // <nil key="label"/> gives no label, unless another segment has a text:
   // then an empty one.
   const document::Node *none = segment.child("nil", "label");
-  if (none)
+  if (none) {
     document::Reader(*none, builder.getPass().problems);
+    if (segment.has("label"))
+      segment.refuse("label");
+  }
   if (!none || labels)
     object->setObject("NSSegmentItemLabel",
                       makeSegmentText(cell, "ibShadowedLabels", position,
