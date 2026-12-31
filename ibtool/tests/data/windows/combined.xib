@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="23504" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+<dependencies><deployment identifier="macosx" /><plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="23504" /></dependencies>
+<objects>
+<customObject id="-2" userLabel="File's Owner" customClass="Controller" />
+<customObject id="-1" userLabel="First Responder" customClass="FirstResponder" />
+<customObject id="-3" userLabel="Application" customClass="NSObject" />
+<window title="W" releasedWhenClosed="NO" animationBehavior="default" id="w">
+<windowStyleMask key="styleMask" titled="YES" resizable="YES" />
+<windowPositionMask key="initialPositionMask" leftStrut="YES" bottomStrut="YES" />
+<rect key="contentRect" x="196" y="240" width="1300" height="1100" />
+<rect key="screenRect" x="0.0" y="0.0" width="2560" height="1415" />
+<view key="contentView" id="cv"><rect key="frame" x="0.0" y="0.0" width="1300" height="1100" /><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+<subviews>
+<customView id="htable" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="10" y="430" width="300" height="120" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<scrollView fixedFrame="YES" autohidesScrollers="YES" translatesAutoresizingMaskIntoConstraints="NO" id="scr-9" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" clipsToBounds="YES">
+<rect key="frame" x="0" y="0" width="202" height="102" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+<clipView key="contentView" id="clp-9"><rect key="frame" x="1" y="24" width="200" height="77" /><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" /><subviews>
+<tableView tableStyle="plain" viewBased="YES" rowHeight="17" headerView="hdr-9" id="tbl-9" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES"><rect key="frame" x="0" y="0" width="200" height="77" /><autoresizingMask key="autoresizingMask" /><size key="intercellSpacing" width="0.0" height="0.0" /><color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog" /><color key="gridColor" name="gridColor" catalog="System" colorSpace="catalog" /><tableColumns><tableColumn width="60" minWidth="40" maxWidth="1000" id="col-91"><tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border"><font key="font" metaFont="smallSystem" /><color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog" /><color key="backgroundColor" name="headerColor" catalog="System" colorSpace="catalog" /></tableHeaderCell><textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" title="Text Cell" id="dc91"><font key="font" metaFont="system" /><color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" /><color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog" /></textFieldCell><tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES" /><prototypeCellViews><tableCellView id="origin-cell"><rect key="frame" x="0.0" y="0.0" width="60" height="17" /><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" /></tableCellView></prototypeCellViews></tableColumn><tableColumn width="80" minWidth="40" maxWidth="1000" id="col-92"><tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border"><font key="font" metaFont="smallSystem" /><color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog" /><color key="backgroundColor" name="headerColor" catalog="System" colorSpace="catalog" /></tableHeaderCell><textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" title="Text Cell" id="dc92"><font key="font" metaFont="system" /><color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" /><color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog" /></textFieldCell><tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES" /></tableColumn></tableColumns></tableView>
+</subviews></clipView>
+<scroller key="horizontalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="YES" id="hsc-9"><rect key="frame" x="-100" y="-100" width="223" height="15" /><autoresizingMask key="autoresizingMask" /></scroller>
+<scroller key="verticalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="NO" id="vsc-9"><rect key="frame" x="185" y="24" width="16" height="77" /><autoresizingMask key="autoresizingMask" /></scroller>
+<tableHeaderView key="headerView" wantsLayer="YES" id="hdr-9"><rect key="frame" x="0" y="0" width="200" height="23" /><autoresizingMask key="autoresizingMask" /></tableHeaderView></scrollView>
+<scrollView fixedFrame="YES" autohidesScrollers="YES" translatesAutoresizingMaskIntoConstraints="NO" id="scr-8" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" clipsToBounds="NO">
+<rect key="frame" x="0" y="0" width="202" height="102" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+<clipView key="contentView" id="clp-8"><rect key="frame" x="1" y="24" width="200" height="77" /><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" /><subviews>
+<outlineView outlineTableColumn="ocol-91" tableStyle="plain" viewBased="YES" rowHeight="17" headerView="hdr-8" id="tbl-8" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES"><rect key="frame" x="0" y="0" width="200" height="77" /><autoresizingMask key="autoresizingMask" /><size key="intercellSpacing" width="0.0" height="0.0" /><color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog" /><color key="gridColor" name="gridColor" catalog="System" colorSpace="catalog" /><tableColumns><tableColumn width="60" minWidth="40" maxWidth="1000" id="ocol-91"><tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border"><font key="font" metaFont="smallSystem" /><color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog" /><color key="backgroundColor" name="headerColor" catalog="System" colorSpace="catalog" /></tableHeaderCell><textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" title="Text Cell" id="odc91"><font key="font" metaFont="system" /><color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" /><color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog" /></textFieldCell><tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES" /><prototypeCellViews><tableCellView id="origin-cell-2"><rect key="frame" x="0.0" y="0.0" width="60" height="17" /><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" /></tableCellView></prototypeCellViews></tableColumn><tableColumn width="80" minWidth="40" maxWidth="1000" id="ocol-92"><tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border"><font key="font" metaFont="smallSystem" /><color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog" /><color key="backgroundColor" name="headerColor" catalog="System" colorSpace="catalog" /></tableHeaderCell><textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" title="Text Cell" id="odc92"><font key="font" metaFont="system" /><color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" /><color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog" /></textFieldCell><tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES" /></tableColumn></tableColumns></outlineView>
+</subviews></clipView>
+<scroller key="horizontalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="YES" id="hsc-8"><rect key="frame" x="-100" y="-100" width="223" height="15" /><autoresizingMask key="autoresizingMask" /></scroller>
+<scroller key="verticalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="NO" id="vsc-8"><rect key="frame" x="185" y="24" width="16" height="77" /><autoresizingMask key="autoresizingMask" /></scroller>
+<tableHeaderView key="headerView" wantsLayer="YES" id="hdr-8"><rect key="frame" x="0" y="0" width="200" height="23" /><autoresizingMask key="autoresizingMask" /></tableHeaderView></scrollView>
+</subviews></customView>
+<customView id="h0" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="10" y="10" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<box autoresizesSubviews="NO" verticalHuggingPriority="252" boxType="separator" id="o0-s1" identifier="Example" horizontalHuggingPriority="251" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="0" y="0" width="200" height="5" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /></box>
+</subviews></customView>
+<customView id="h1" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="320" y="10" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<button verticalHuggingPriority="252" id="o1-b-recessed" identifier="Example" horizontalHuggingPriority="251" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+                        <rect key="frame" x="0" y="0" width="120" height="25" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <buttonCell key="cell" type="recessed" title="Recessed" bezelStyle="recessed" alignment="center" borderStyle="border" inset="2" id="o1-b-recessed-cell">
+                            <font key="font" metaFont="system" />
+                        </buttonCell>
+                    </button>
+</subviews></customView>
+<customView id="h2" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="630" y="10" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<customView id="o2-d" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES">
+                            <rect key="frame" x="0" y="0" width="340" height="180" />
+                        </customView>
+</subviews></customView>
+<customView id="h3" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="940" y="10" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<imageView horizontalHuggingPriority="251" verticalHuggingPriority="252" id="o3-img-1" identifier="Example" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+                        <rect key="frame" x="0" y="0" width="90" height="32" />
+                        <autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMaxY="YES" />
+                        <imageCell key="cell" refusesFirstResponder="YES" alignment="left" image="NSGoLeftTemplate" id="o3-cim-1" />
+                    </imageView>
+</subviews></customView>
+<customView id="h4" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="10" y="220" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<matrix verticalHuggingPriority="252" allowsEmptySelection="NO" id="o4-g" identifier="Example" horizontalHuggingPriority="251" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES"><rect key="frame" x="0" y="0" width="204" height="18" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><color key="backgroundColor" white="0.5" alpha="1" colorSpace="custom" customColorSpace="calibratedWhite" />
+<buttonCell key="prototype" type="radio" title="Radio" imagePosition="left" alignment="left" inset="2" id="o4-gp"><behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES" /><font key="font" metaFont="system" /></buttonCell>
+<cells><column>
+<buttonCell type="radio" title="" imagePosition="left" alignment="left" inset="2" id="o4-g1"><behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES" /><font key="font" metaFont="system" /></buttonCell></column></cells></matrix>
+</subviews></customView>
+<customView id="h5" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="320" y="220" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<popUpButton verticalHuggingPriority="252" id="o5-pp-1" identifier="Example" horizontalHuggingPriority="251" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+                        <rect key="frame" x="0" y="0" width="100" height="25" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <popUpButtonCell key="cell" type="recessed" bezelStyle="recessed" alignment="left" lineBreakMode="truncatingTail" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" controlSize="small" id="o5-pp-1-cell">
+                            <font key="font" metaFont="system" />
+                            <menu key="menu" id="o5-pp-1-menu">
+                                <items>
+                                    <menuItem title="One" id="o5-pp-1-item" />
+                                </items>
+                            </menu>
+                        </popUpButtonCell>
+                    </popUpButton>
+</subviews></customView>
+<customView id="h6" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="630" y="220" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<progressIndicator maxValue="50" bezeled="NO" controlSize="small" style="bar" id="o6-g1" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES">
+                        <rect key="frame" x="0" y="0" width="20" height="20" />
+                    </progressIndicator>
+</subviews></customView>
+<customView id="h7" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="940" y="220" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<scrollView fixedFrame="YES" horizontalLineScroll="10" horizontalPageScroll="10" verticalLineScroll="10" verticalPageScroll="10" hasHorizontalScroller="NO" usesPredominantAxisScrolling="NO" id="o7-scr-1" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES">
+                        <rect key="frame" x="0" y="0" width="302" height="62" />
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" flexibleMinY="YES" />
+                        <clipView key="contentView" drawsBackground="NO" id="o7-clp-1">
+                            <rect key="frame" x="1" y="1" width="300" height="60" />
+                            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                            <subviews>
+                                <textView editable="NO" importsGraphics="NO" verticallyResizable="YES" findStyle="panel" allowsNonContiguousLayout="YES" id="o7-txv-1">
+                                    <rect key="frame" x="0.0" y="0.0" width="300" height="60" />
+                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                    <color key="textColor" name="textColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                    <size key="minSize" width="300" height="60" />
+                                    <size key="maxSize" width="500" height="10000" />
+                                    <color key="insertionPointColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                </textView>
+                            </subviews>
+                        </clipView>
+                        <scroller key="horizontalScroller" hidden="YES" wantsLayer="YES" doubleValue="1" verticalHuggingPriority="750" horizontal="YES" id="o7-hsc-1">
+                            <rect key="frame" x="0" y="0" width="87" height="18" />
+                            <autoresizingMask key="autoresizingMask" />
+                        </scroller>
+                        <scroller key="verticalScroller" wantsLayer="YES" verticalHuggingPriority="750" horizontal="NO" id="o7-vsc-1">
+                            <rect key="frame" x="284" y="1" width="17" height="60" />
+                            <autoresizingMask key="autoresizingMask" />
+                        </scroller>
+                    </scrollView>
+</subviews></customView>
+<customView id="h8" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="10" y="430" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<secureTextField verticalHuggingPriority="252" allowsCharacterPickerTouchBarItem="YES" id="o8-p-two" identifier="Example" horizontalHuggingPriority="251" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+                        <rect key="frame" x="0" y="0" width="100" height="21" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <secureTextFieldCell key="cell" lineBreakMode="clipping" title="x" echosBullets="NO" controlSize="large" id="o8-p-two-cell">
+                            <font key="font" metaFont="system" />
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                        </secureTextFieldCell>
+                    </secureTextField>
+</subviews></customView>
+<customView id="h9" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="320" y="430" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<comboBox verticalHuggingPriority="252" id="o9-c-two" identifier="Example" horizontalHuggingPriority="251" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+                        <rect key="frame" x="0" y="0" width="120" height="26" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <comboBoxCell key="cell" lineBreakMode="clipping" selectable="YES" borderStyle="bezel" buttonBordered="NO" usesDataSource="YES" controlSize="small" id="o9-c-two-cell">
+                            <font key="font" metaFont="system" />
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                        </comboBoxCell>
+                    </comboBox>
+</subviews></customView>
+<customView id="h10" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="630" y="430" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<searchField verticalHuggingPriority="252" tag="4" identifier="Example" textCompletion="NO" id="o10-f-one" horizontalHuggingPriority="251" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+                        <rect key="frame" x="0" y="0" width="120" height="22" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <searchFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" borderStyle="bezel" placeholderString="Find" bezelStyle="round" continuous="YES" sendsSearchStringImmediately="YES" sendsWholeSearchString="YES" recentsAutosaveName="Recent" maximumRecents="10" id="o10-f-one-cell" customClass="FindCell">
+                            <font key="font" metaFont="system" />
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                        </searchFieldCell>
+                    </searchField>
+</subviews></customView>
+<customView id="h11" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="940" y="430" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<segmentedControl verticalHuggingPriority="252" id="o11-g-two" identifier="Example" horizontalHuggingPriority="251" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+                        <rect key="frame" x="0" y="0" width="200" height="24" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <segmentedCell key="cell" trackingMode="momentary" style="texturedSquare" controlSize="small" id="o11-g-two-cell">
+                            <font key="font" metaFont="smallSystem" />
+                            <segments>
+                                <segment label="a" />
+                                <segment label="b" />
+                            </segments>
+                        </segmentedCell>
+                    </segmentedControl>
+</subviews></customView>
+<customView id="h12" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="10" y="640" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<tokenField verticalHuggingPriority="252" tag="7" identifier="Example" id="o12-k-one" horizontalHuggingPriority="251" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+                        <rect key="frame" x="0" y="0" width="200" height="21" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <tokenFieldCell key="cell" selectable="YES" editable="YES" borderStyle="bezel" alignment="left" placeholderString="Labels" drawsBackground="YES" allowsEditingTextAttributes="YES" tokenStyle="rounded" id="o12-k-one-cell">
+                            <font key="font" metaFont="system" />
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                        </tokenFieldCell>
+                    </tokenField>
+</subviews></customView>
+<customView id="h13" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="320" y="640" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<slider verticalHuggingPriority="252" id="o13-l-one" identifier="Example" horizontalHuggingPriority="251" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+                        <rect key="frame" x="0" y="0" width="100" height="26" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <sliderCell key="cell" continuous="YES" state="on" alignment="left" minValue="1" maxValue="9" doubleValue="5" tickMarkPosition="above" numberOfTickMarks="5" allowsTickMarkValuesOnly="YES" sliderType="linear" id="o13-l-one-cell" customClass="LevelCell" />
+                    </slider>
+</subviews></customView>
+<customView id="h14" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="630" y="640" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<stackView distribution="fill" orientation="horizontal" alignment="bottom" spacing="19" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" detachesHiddenViews="YES" id="o14-s1" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES">
+                        <rect key="frame" x="0" y="0" width="0.0" height="24" />
+                    </stackView>
+</subviews></customView>
+<customView id="h15" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="940" y="640" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<stepper horizontalHuggingPriority="251" verticalHuggingPriority="252" id="o15-s-two" identifier="Example" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+                        <rect key="frame" x="0" y="0" width="19" height="28" />
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                        <stepperCell key="cell" alignment="left" maxValue="100" autorepeat="NO" enabled="NO" focusRingType="none" id="o15-s-two-cell" />
+                    </stepper>
+</subviews></customView>
+<customView id="h16" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="10" y="850" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<textField verticalHuggingPriority="252" id="o16-lk-17" identifier="Example" horizontalHuggingPriority="251" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES" allowsExpansionToolTips="YES">
+  <rect key="frame" x="0" y="0" width="200" height="30" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+  <textFieldCell key="cell" lineBreakMode="clipping" title="o16-lk-17" id="o16-lk-17-c">
+    <font key="font" metaFont="system" />
+    </textFieldCell>
+</textField>
+</subviews></customView>
+<customView id="h18" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="630" y="850" width="300" height="200" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews>
+<visualEffectView blendingMode="withinWindow" material="titlebar" state="active" emphasized="YES" hidden="YES" customClass="Effect" id="o18-e2" identifier="Example" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES">
+<rect key="frame" x="0" y="0" width="40" height="40" />
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+</visualEffectView>
+</subviews></customView>
+<splitView vertical="YES" id="sp-0" identifier="Example" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="0" y="0" width="209" height="40" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><subviews><customView id="sp-1" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="0" y="0" width="100" height="40" /><autoresizingMask key="autoresizingMask" /></customView><customView id="sp-2" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="109" y="0" width="100" height="40" /><autoresizingMask key="autoresizingMask" /></customView></subviews><holdingPriorities><real value="250" /><real value="250" /></holdingPriorities></splitView>
+<tabView type="noTabsNoBorder" id="tb-0" identifier="Example" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="0" y="0" width="120" height="40" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><tabViewItems><tabViewItem id="tb-1"><view key="view" id="tb-2" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="YES"><rect key="frame" x="0" y="0" width="120" height="40" /><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" /></view></tabViewItem></tabViewItems></tabView>
+<box title="B" id="bx" identifier="Example" horizontalHuggingPriority="251" verticalHuggingPriority="252" horizontalCompressionResistancePriority="701" translatesAutoresizingMaskIntoConstraints="NO" clipsToBounds="NO"><rect key="frame" x="10" y="900" width="100" height="60" /><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" /><view key="contentView" id="bxv"><rect key="frame" x="0" y="0" width="92" height="44" /><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" /></view></box>
+</subviews></view></window>
+</objects>
+<resources>
+<image name="NSGoLeftTemplate" width="9" height="12" />
+</resources>
+</document>

@@ -393,10 +393,10 @@ void rename(xml::Element &sample) {
 // the time. Each one is split, so that its parts run at the same time.
 const size_t Parts = 8;
 
-// origin.xib is left out: its views are those of the other documents. So are
-// the copies with the attributes of attributes.xib and systemimages.xib, whose
-// views differ only by the image, and tablewidths.xib, whose columns only fit
-// with its values.
+// origin.xib is left out: its views are those of the other documents, and those
+// of combined.xib are its own. So are the copies with the attributes of
+// attributes.xib, systemimages.xib, whose views differ only by the image, and
+// tablewidths.xib, whose columns only fit with its values.
 std::vector<TestDocument> documentsOfPart(size_t part) {
   std::vector<TestDocument> documents;
   for (size_t i = part; i < TestDocuments.size(); i += Parts) {
@@ -404,7 +404,7 @@ std::vector<TestDocument> documentsOfPart(size_t part) {
     if (path != "windows/origin.xib" && path != "windows/tablewidths.xib" &&
         path != "windows/attributes-tables.xib" &&
         path != "windows/attributes-splits.xib" &&
-        path != "windows/systemimages.xib")
+        path != "windows/systemimages.xib" && path != "windows/combined.xib")
       documents.push_back(TestDocuments[i]);
   }
   return documents;

@@ -166,7 +166,6 @@ void fillGuides(document::Reader &reader, resources::Object &object,
   }
 }
 
-// The keys without the subviews.
 // Whether "identifier" and "clipsToBounds" were measured on such a view. A
 // table cell view reads its identifier itself, with that of its column.
 bool takesNames(const std::string &element) {
@@ -181,6 +180,7 @@ bool takesNames(const std::string &element) {
          std::end(names);
 }
 
+// The keys without the subviews.
 void fillViewBase(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder) {
   const document::Node &node = reader.getNode();

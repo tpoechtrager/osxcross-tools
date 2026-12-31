@@ -51,6 +51,7 @@ const std::vector<TestDocument> TestDocuments = {
     {"windows/systemimages.xib",
      "windows/systemimages-xib", false, false},
     {"windows/inspector.xib", "windows/inspector-xib", false, false},
+    {"windows/combined.xib", "windows/combined-xib", false, false},
     {"windows/aligned.xib",
      "windows/aligned-xib", false, false},
     {"windows/boxes.xib",
