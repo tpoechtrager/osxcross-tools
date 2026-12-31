@@ -123,22 +123,42 @@ bool isOneOf(double value, std::initializer_list<double> values) {
   return std::find(values.begin(), values.end(), value) != values.end();
 }
 
-// Whether the value is a multiple of 1/scale, as the document writes it.
-bool isMultiple(double value, double scale) {
-  return std::fabs(value * scale - std::nearbyint(value * scale)) < 1e-9;
+// Whether the value is exactly a multiple of 1/scale.
+bool isExactMultiple(double value, double scale) {
+  return std::nearbyint(value * scale) / scale == value;
+}
+
+// One of the 256 values of a byte, to every digit of a double.
+bool isByte(double value) { return isExactMultiple(value, 255); }
+
+// Of values with more than three decimals.
+Sharing getLongSharing(const std::vector<double> &components, double alpha) {
+  if (std::all_of(components.begin(), components.end(), isByte)) {
+    if (alpha == 0 || alpha == 1 || alpha == 128.0 / 255)
+      return Sharing::SHARED;
+    if (alpha == 0.5)
+      return Sharing::SEPARATE;
+  }
+  // Shorter binary fractions and 16 bit values are shared in some cases.
+  std::vector<double> all = components;
+  all.push_back(alpha);
+  for (const double one : all)
+    if (!isExactMultiple(one, 1000) &&
+        (isExactMultiple(one, 4096) || isExactMultiple(one, 65535)))
+      return Sharing::UNKNOWN;
+  return Sharing::SEPARATE;
 }
 
 Sharing getSharing(const std::vector<double> &components, double alpha) {
   std::vector<double> all = components;
   all.push_back(alpha);
-  // More than three decimals.
   if (!std::all_of(all.begin(), all.end(),
-                   [](double one) { return isMultiple(one, 1000); }))
-    return Sharing::SEPARATE;
+                   [](double one) { return isExactMultiple(one, 1000); }))
+    return getLongSharing(components, alpha);
   if (components.size() == 1)
     return std::all_of(all.begin(), all.end(),
                        [](double one) {
-                         return isMultiple(one, 100) || one == 0.125;
+                         return isExactMultiple(one, 100) || one == 0.125;
                        })
                ? Sharing::SHARED
                : Sharing::UNKNOWN;
@@ -160,6 +180,19 @@ Sharing getSharing(const std::vector<double> &components, double alpha) {
       return Sharing::SEPARATE;
   }
   return Sharing::UNKNOWN;
+}
+
+// Equal colors, and only those, have the same text.
+std::string formatExact(const std::vector<double> &components, double alpha) {
+  std::string text;
+  std::vector<double> all = components;
+  all.push_back(alpha);
+  for (const double one : all) {
+    char value[32];
+    std::snprintf(value, sizeof(value), " %.17g", one == 0 ? 0.0 : one);
+    text += value;
+  }
+  return text;
 }
 
 // A color of a space without a profile: the components and an alpha other
@@ -195,7 +228,8 @@ resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
 
   const Sharing sharing = getSharing(components, alpha);
   resources::Object *&shared = builder.getNamed(
-      "color:" + std::to_string(space) + (custom ? "c:" : ":") + text);
+      "color:" + std::to_string(space) + (custom ? "c:" : ":") +
+      formatExact(components, alpha));
   if (shared && sharing == Sharing::SHARED)
     return shared;
   if (shared && sharing == Sharing::UNKNOWN)
