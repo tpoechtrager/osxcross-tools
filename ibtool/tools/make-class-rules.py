@@ -65,6 +65,25 @@ OLD = {"NSOutlineView", "NSTableView"}
 
 SWAPPERS = {"NSClassSwapper", "UIClassSwapper"}
 
+# Orders that were measured with own documents, for keys that the outputs of
+# the reference do not have together: what all views of iOS can have.
+VIEW_KEYS = """UIBounds:D UICenter:D UISubviews:r UIBackgroundColor:r
+    UIDeepDrawRect:b UIOpaque:b UIHidden:b UITag:i UIUserInteractionDisabled:b
+    UIMultipleTouchEnabled:b UIAutoresizeSubviews:b UIAutoresizingMask:i
+    UIAlpha:f UIClearsContextBeforeDrawing:b UIContentMode:i UIClipsToBounds:b
+    UITintColor:r UIViewDoesNotTranslateAutoresizingMaskIntoConstraints:b
+    UIViewAutolayoutConstraints:r UIViewLayoutGuides:r
+    UIViewContentHuggingPriority:r UIViewContentCompressionResistancePriority:r
+    UIViewLayoutMargins:D UIViewLayoutMarginsFollowReadableWidth:b
+    UIViewPreservesSuperviewMargins:b UIViewPreservesSpecificSuperviewMargins:i
+    UIViewLayoutMarginsAreDirectional:b UIViewInsetsLayoutMarginsFromSafeArea:i
+    UIRestorationIdentifier:r UIViewSemanticContentAttribute:i
+    UIViewLargeContentStoredProperties:r"""
+MEASURED = {
+    ("uikit", "UIImageView"): VIEW_KEYS + " UIImage:r",
+    ("uikit", "UIView"): VIEW_KEYS,
+}
+
 # The keys with the class names of a class swapper come first in AppKit and last
 # in UIKit. Every rule gets them, since a swapper follows the rule of the class
 # that it stands for.
@@ -244,6 +263,16 @@ def collect(top):
                 types[rule, key].add(TYPES[kind])
             for previous, following in zip(items, items[1:]):
                 order[rule][following[0]].add(previous[0])
+
+    for rule, words in MEASURED.items():
+        previous = None
+        for word in words.split():
+            key, kind = word.split(":")
+            order[rule][key]
+            types[rule, key].add(kind)
+            if previous:
+                order[rule][key].add(previous)
+            previous = key
 
     return order, types, fallbacks, count
 
