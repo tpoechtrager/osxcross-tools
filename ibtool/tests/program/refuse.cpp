@@ -392,6 +392,14 @@ TEST("views in scroll views that were not measured are refused") {
             white},
            {"</subviews>", std::string("</subviews>") + white}},
           "both have a white background"}});
+  // The same white, spelled another way.
+  check({{"windows/scrolls.xib",
+          {{"<color key=\"backgroundColor\" name=\"textBackgroundColor\" "
+            "catalog=\"System\" colorSpace=\"catalog\"/>",
+            "<color key=\"backgroundColor\" white=\"1.0\" alpha=\"1.0\" "
+            "colorSpace=\"calibratedWhite\"/>"},
+           {"</subviews>", std::string("</subviews>") + white}},
+          "both have a white background"}});
   const char *const views = "windows/scrollviews.xib";
   check({
       // One that is larger than its content view, one in a scroll view with

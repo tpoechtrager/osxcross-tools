@@ -36,6 +36,9 @@ resources::Object *makeSystemColor(document::Reader &reader,
                                    const std::string &name,
                                    nib::Builder &builder);
 
+// Whether the <color> 'node' is the calibrated white 1, without transparency.
+bool isCalibratedWhite(const document::Node &node, nib::Builder &builder);
+
 // The color of the <color> with this key: one of the catalog "System", a
 // calibrated or device color, or black or white of sRGB or generic gray.
 // Equal ones are one object or several, as Apple's

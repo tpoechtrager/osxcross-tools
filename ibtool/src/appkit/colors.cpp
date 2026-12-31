@@ -296,6 +296,15 @@ resources::Object *makeRgbSpace(nib::Builder &builder) {
   return space;
 }
 
+bool isCalibratedWhite(const document::Node &node, nib::Builder &builder) {
+  document::Reader color(node, builder.getPass().problems);
+  const std::string space = color.text("colorSpace", "");
+  return (space == "calibratedWhite" ||
+          (space == "custom" &&
+           color.text("customColorSpace", "") == "calibratedWhite")) &&
+         color.number("white", 0) == 1 && color.number("alpha", 1) == 1;
+}
+
 resources::Object *readColor(document::Reader &reader, const char *key,
                              nib::Builder &builder) {
   const document::Node *node = reader.child("color", key);

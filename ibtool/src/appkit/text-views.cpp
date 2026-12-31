@@ -199,22 +199,10 @@ bool hasSystemColors(document::Reader &reader, nib::Builder &builder) {
   return false;
 }
 
-// Calibrated white 1, without transparency.
-bool hasWhiteBackground(document::Reader &reader, nib::Builder &builder) {
-  const document::Node *node = reader.child("color", "backgroundColor");
-  if (!node)
-    return false;
-  document::Reader color(*node, builder.getPass().problems);
-  const std::string space = color.text("colorSpace", "");
-  return (space == "calibratedWhite" ||
-          (space == "custom" &&
-           color.text("customColorSpace", "") == "calibratedWhite")) &&
-         color.number("white", 0) == 1 && color.number("alpha", 1) == 1;
-}
-
 resources::Object *makeBackgroundColor(document::Reader &reader,
                                        nib::Builder &builder) {
-  const bool white = hasWhiteBackground(reader, builder);
+  const document::Node *node = reader.child("color", "backgroundColor");
+  const bool white = node && isCalibratedWhite(*node, builder);
   // readColor() reads the attributes of the element in any case.
   resources::Object *color = readColor(reader, "backgroundColor", builder);
   if (white && hasSystemColors(reader, builder))
