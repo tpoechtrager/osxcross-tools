@@ -62,9 +62,13 @@ std::string formatNumber(double value) {
 uint32_t readResizingMask(document::Reader &reader, nib::Builder &builder) {
   const document::Node *node =
       reader.child("autoresizingMask", "autoresizingMask");
-  // Without the element, a view stays at the top left.
-  if (!node)
+  // Without the element, a view of Auto Layout stays at the top left. Apple's
+  // ibtool writes another mask without Auto Layout.
+  if (!node) {
+    if (!builder.getPass().head.autolayout)
+      reader.refuseElement("without an autoresizing mask needs Auto Layout");
     return FlexibleMaxX | FlexibleMinY;
+  }
   document::Reader mask(*node, builder.getPass().problems);
   uint32_t result = 0;
   for (const Mask &entry : ResizingMasks)

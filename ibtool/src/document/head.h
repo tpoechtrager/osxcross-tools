@@ -23,14 +23,15 @@ namespace document {
 
 struct Head {
   Head()
-      : storyboard(false), ios(false), direct(false), safeAreas(false),
-        colorMatched(false), hasToolsVersion(false), toolsVersion(0),
-        toolsMinorVersion(false) {}
+      : storyboard(false), ios(false), direct(false), autolayout(false),
+        safeAreas(false), colorMatched(false), hasToolsVersion(false),
+        toolsVersion(0), toolsMinorVersion(false) {}
 
   bool storyboard;
   bool ios;
   // customObjectInstantitationMethod="direct"
   bool direct;
+  bool autolayout; // of macOS: useAutolayout="YES"
   bool safeAreas;    // of iOS: useSafeAreas="YES"
   bool colorMatched; // of iOS
   // The version of Xcode's Interface Builder of a macOS document: its first

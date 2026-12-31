@@ -121,7 +121,8 @@ bool readHead(const Document &document, Problems &problems, Head &head) {
 
   reader.expect("version", "3.0");
   reader.expect("targetRuntime", "MacOSX.Cocoa");
-  if (reader.has("useAutolayout"))
+  head.autolayout = reader.has("useAutolayout");
+  if (head.autolayout)
     reader.expect("useAutolayout", "YES");
   if (reader.has("toolsVersion"))
     readToolsVersion(reader, head);

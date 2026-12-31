@@ -155,3 +155,9 @@ TEST("a check box with an image or a recessed bezel is refused") {
                       "bezelStyle=\"recessed\""),
                "of the attribute \"bezelStyle\"");
 }
+
+TEST("a view without an autoresizing mask needs Auto Layout") {
+  checkRefused(change(readData("windows/controls.xib"),
+                      "<autoresizingMask key=\"autoresizingMask\"/>", ""),
+               "needs Auto Layout");
+}
