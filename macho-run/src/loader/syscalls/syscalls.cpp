@@ -22,7 +22,7 @@
 
 void Syscalls::brokenPipe(int fd) {
   if (!descriptors.hasNoSigpipe(fd))
-    machine.sigs.sigpipe();
+    machine.signals().sigpipe();
 }
 
 // With --trace the same call runs inside dispatchTraced (syscalls/trace.cpp).
@@ -37,11 +37,11 @@ void Syscalls::dispatch() {
     else
       dispatchCall();
   } catch (const Deferred &) {
-    machine.sched.deferCall();
+    machine.scheduler().deferCall();
     return;
   }
 
-  machine.sigs.afterCall();
+  machine.signals().afterCall();
 }
 
 // The calls that take pointers of the program straight to the kernel on Darwin.
@@ -148,13 +148,13 @@ void Syscalls::serveCall(uint64_t num) {
 
   // the calls of green threads and of signals
   if (Scheduler::isThreadCall(num)) {
-    machine.sigs.threadCall(num, arg0);
-    machine.sched.syscall(num, arg0, arg1);
+    machine.signals().threadCall(num, arg0);
+    machine.scheduler().syscall(num, arg0, arg1);
     return;
   }
 
   if (Signals::isCall(num)) {
-    machine.sigs.syscall(num);
+    machine.signals().syscall(num);
     return;
   }
 
@@ -243,7 +243,7 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
   case guest::Call::ABORT: // abort()
     traceAbort();
     // ends the loader by SIGABRT, as Darwin's abort()
-    machine.sigs.abortProgram();
+    machine.signals().abortProgram();
     return;
   case guest::Call::FILE_INFO: // stat(), access(), realpath() and others
     sysStat(arg0, arg1, arg2);
@@ -277,7 +277,7 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     return;
   // mrun_thread_ctl(op, thread, buffer, size): see Scheduler::control
   case guest::Call::THREAD_CONTROL:
-    machine.sched.control(arg0, arg1, arg2, machine.reg(Reg::ARG3));
+    machine.scheduler().control(arg0, arg1, arg2, machine.reg(Reg::ARG3));
     return;
   case guest::Call::EXTRAS: // extended attributes, pseudo terminals
     sysExtras(arg0, arg1);
@@ -357,7 +357,7 @@ void Syscalls::vforkCall() {
   // threads: the other threads of the parent could not run meanwhile, and the
   // child could not wait for a lock that one of them holds.
   if (machine.cpu().canVfork() &&
-      (machine.cpu().realThreads() || !machine.sched.multi())) {
+      (machine.cpu().realThreads() || !machine.scheduler().multi())) {
     sysFork(true);
   } else {
     machine.setRet(-darwin::NOT_SUPPORTED);

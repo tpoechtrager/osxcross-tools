@@ -38,7 +38,7 @@ void Syscalls::shareMemory(int more) {
 void Syscalls::sysFork(bool share) {
   prepareChildTimes();
   Starting call(*this);
-  auto hostFork = [&] { return machine.sigs.fork(); };
+  auto hostFork = [&] { return machine.signals().fork(); };
   pid_t pid;
 
   if (share) {
@@ -56,7 +56,7 @@ void Syscalls::sysFork(bool share) {
 
   if (pid == 0) {
     shareMemory(-sharing);
-    machine.sched.forkChild();
+    machine.scheduler().forkChild();
     machine.armWatchdog();
     children.clear();
     earlyReaped.clear();

@@ -457,11 +457,11 @@ void Kqueues::notify() {
 }
 
 double Kqueues::mono() const {
-  return clockOf(CLOCK_MONOTONIC) + m.sched.virtualSkew();
+  return clockOf(CLOCK_MONOTONIC) + m.scheduler().virtualSkew();
 }
 
 double Kqueues::real() const {
-  return clockOf(CLOCK_REALTIME) + m.sched.virtualSkew();
+  return clockOf(CLOCK_REALTIME) + m.scheduler().virtualSkew();
 }
 
 Kqueues::Queue *Kqueues::find(int fd) const {
@@ -749,7 +749,7 @@ int Kqueues::attach(Queue &q, Knote &k) {
       return darwin::INVALID_ARGUMENT;
 
     k.sigSeen = sigCount[e.ident].load();
-    m.sigs.watchSignal((int)e.ident);
+    m.signals().watchSignal((int)e.ident);
     return 0;
 
   case F_TIMER: {
@@ -1354,7 +1354,7 @@ int64_t Kqueues::kevent(const uint64_t *a) {
 
       // A signal that the kqueue counts also runs its handler, before the call
       // returns (the event is not lost).
-      m.sigs.takesSignal(m.sched.currentId());
+      m.signals().takesSignal(m.scheduler().currentId());
       return (int64_t)out.size();
     }
 

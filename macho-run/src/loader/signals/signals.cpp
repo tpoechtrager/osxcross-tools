@@ -322,8 +322,8 @@ Signals::~Signals() {
 
   for (auto &kv : threads) {
     for (Frame &f : kv.second.frames)
-      if (m.backend)
-        m.backend->contextFree(f.ctx);
+      if (m.hasCpu())
+        m.cpu().contextFree(f.ctx);
   }
 
   for (int fd : wakeFd)
@@ -366,7 +366,7 @@ Signals::Signals(Machine &m) : m(m) {
   }
 }
 
-uint64_t Signals::curId() { return m.sched.currentId(); }
+uint64_t Signals::curId() { return m.scheduler().currentId(); }
 
 Signals::Thread &Signals::cur() {
   Thread &t = threads[curId()];
@@ -447,10 +447,10 @@ double Signals::cpuNow(bool userOnly) {
 double Signals::now() {
   timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
-  return ts.tv_sec + ts.tv_nsec / 1e9 + m.sched.virtualSkew();
+  return ts.tv_sec + ts.tv_nsec / 1e9 + m.scheduler().virtualSkew();
 }
 
-bool Signals::inLibc(uint64_t pc) { return m.sched.inLibc(pc); }
+bool Signals::inLibc(uint64_t pc) { return m.scheduler().inLibc(pc); }
 
 // Whether PC is where a system call returns in its stub; NUM is then the number
 // of the call.
@@ -577,7 +577,7 @@ bool Signals::forkChild() {
   const uint64_t id = curId();
 
   m.cpu().forkedChild();
-  m.args.guestChild = true;
+  m.markGuestChild();
   allowPoll();
   terminal::forked();
 
@@ -854,7 +854,7 @@ void Signals::setHostAction(int sig) {
 
     // A thread that already waits for any child has to learn that the last one
     // is gone.
-    if (m.calls.waitingForChildren())
+    if (m.syscalls().waitingForChildren())
       startWatcher();
   } else if (sig == D_PIPE) {
     // main(): a write to a closed pipe fails with EPIPE; sigpipe() sends the
@@ -927,7 +927,7 @@ void Signals::watchSignal(int sig) {
 
 void Signals::dropReaped() {
   if (reaped.exchange(false))
-    m.calls.forgetReaped();
+    m.syscalls().forgetReaped();
 }
 
 void Signals::collectHost() {
@@ -1047,7 +1047,7 @@ void Signals::defaultAction(int sig) {
   // core file of the loader.
   fflush(nullptr);
   m.shutdown();
-  m.calls.reportTimes();
+  m.syscalls().reportTimes();
   machSessionCleanup();
   terminal::restore();
   int hs = toHost(sig);
@@ -1523,14 +1523,14 @@ void Signals::sysSigsuspend(Thread &t, uint32_t mask) {
 
   // The loader waits here for a signal from outside or from another thread.
   if (!ready()) {
-    if (m.calls.cooperative()) {
+    if (m.syscalls().cooperative()) {
       t.mask = t.savedMask;
       t.hasSaved = false;
       masksChanged();
-      m.calls.defer();
+      m.syscalls().defer();
     }
 
-    if (!m.cpu().realThreads() && !m.sched.multi() && timerAt <= 0 &&
+    if (!m.cpu().realThreads() && !m.scheduler().multi() && timerAt <= 0 &&
         !watcher.joinable() && !canArrive(~t.mask)) {
       t.mask = t.savedMask;
       t.hasSaved = false;

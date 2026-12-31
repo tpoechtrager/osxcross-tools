@@ -2396,13 +2396,13 @@ void Syscalls::beforeTransfer(int fd, bool forWrite, size_t n, bool all) {
 }
 
 void Syscalls::waitMaskBegin(uint32_t mask) {
-  machine.sigs.waitMaskBegin(mask);
+  machine.signals().waitMaskBegin(mask);
 }
 
-void Syscalls::waitMaskEnd() { machine.sigs.waitMaskEnd(); }
+void Syscalls::waitMaskEnd() { machine.signals().waitMaskEnd(); }
 
 bool Syscalls::cooperative() const {
-  return !machine.cpu().realThreads() && machine.sched.multi() &&
+  return !machine.cpu().realThreads() && machine.scheduler().multi() &&
          !CallWorkers::onWorker();
 }
 

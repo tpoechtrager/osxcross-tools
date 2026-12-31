@@ -102,6 +102,21 @@ public:
 
   CallWorkers &callWorkers() { return workers; }
 
+  Scheduler &scheduler() { return sched; }
+
+  // The loader of a dyld-linked program, or null.
+  DynLoader *dynLoader() { return dyld.get(); }
+
+  uint64_t reg(Reg r) { return backend->reg(r); }
+
+  bool hasCpu() const { return backend != nullptr; }
+
+  // This process is a child that the program has forked.
+  void markGuestChild() { args.guestChild = true; }
+
+  // Arms the host timer of --time-limit.
+  void armWatchdog();
+
   int exitStatus = -1; // set by exit/abort
 
   // The trace log (--trace), or null: stderr or the file of --trace=FILE. The
@@ -113,13 +128,6 @@ public:
   std::unique_ptr<GdbStub> gdb;
 
 private:
-  friend class Syscalls;
-  friend class DescriptorCalls;
-  friend class Scheduler;
-  friend class Signals;
-  friend class Kqueues;
-  friend class GdbStub;
-  friend class CallWorkers;
   Options args;
   const ArchInfo *ai = nullptr;
   std::unique_ptr<Cpu> backend;
@@ -137,12 +145,9 @@ private:
   uint64_t prepareProgram(const Bytes &image, const CpuModel &model);
   int execute(uint64_t entry);
   int threadsResult(int r);
-  void armWatchdog();
   ArchKind selectArchitecture(const Bytes &image, const CpuModel &model);
   void checkHostCpu(const Bytes &image);
   void setupArch(ArchKind k);
-
-  uint64_t reg(Reg r) { return backend->reg(r); }
 
   void installProcessStubs(const SymMap &syms);
   uint64_t buildStack(const std::vector<std::string> &argv,

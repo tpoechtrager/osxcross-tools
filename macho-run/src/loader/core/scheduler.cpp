@@ -53,7 +53,7 @@ void Scheduler::setup(const Bytes &libImg) {
 
   // The native runner needs no clrex page: it interrupts the program with a
   // signal, and the return from it clears the exclusive monitor.
-  if (!ai.x86 && !m.args.native) {
+  if (!ai.x86 && !m.options().native) {
     static const uint8_t ClrexA64[4] = {0x5f, 0x30, 0x03, 0xd5};
     static const uint8_t ClrexArm[4] = {0x1f, 0xf0, 0x7f, 0xf5};
     m.mem().mmapOrDie(ClrexStub, 0x4000, MEM_R | MEM_X);
@@ -184,7 +184,7 @@ Scheduler::Thread *Scheduler::pick() {
       if (th->state == BLOCKED && th->sigWait) {
         sigWaits = true;
 
-        if (!interrupted && m.sigs.takesSignal(th->id)) {
+        if (!interrupted && m.signals().takesSignal(th->id)) {
           interrupted = true;
           th->state = READY;
           th->hasRet = true;
@@ -241,7 +241,7 @@ Scheduler::Thread *Scheduler::pick() {
 
     // The clock does not jump over the timer of setitimer: its signal may end a
     // wait.
-    double timer = m.sigs.nextTimer();
+    double timer = m.signals().nextTimer();
 
     // It does not jump at all while a child process runs: the program may wait
     // for it, by polling or for SIGCHLD. The same while a thread waits for a
@@ -253,18 +253,18 @@ Scheduler::Thread *Scheduler::pick() {
                         : dl            ? earliest
                                         : timer;
 
-    const bool polls = next - t <= 0.101 && m.calls.otherProcesses();
+    const bool polls = next - t <= 0.101 && m.syscalls().otherProcesses();
 
     if (sharedWaits || hostWaits
             ? next <= 0 || next > t
-            : next > t && (polls || m.calls.childRunning())) {
+            : next > t && (polls || m.syscalls().childRunning())) {
       double left = sharedWaits ? 0.0005 : 0.05;
 
       if (next > 0)
         left = std::min(left, next - t);
 
       if (sigWaits || hostWaits) {
-        m.sigs.waitHost(left, sigWaits, [&] {
+        m.signals().waitHost(left, sigWaits, [&] {
           return std::any_of(order.begin(), order.end(), [](const ThreadP &th) {
             return th->state == IN_HOST && !th->suspended &&
                    CallWorkers::answered(th->worker);
@@ -278,7 +278,7 @@ Scheduler::Thread *Scheduler::pick() {
     }
 
     // for example the SIGCHLD of a child that has just ended
-    if (sigWaits && m.sigs.hostSignalArrived())
+    if (sigWaits && m.signals().hostSignalArrived())
       continue;
 
     if (timer > 0 && (dl ? timer < earliest : !fired)) {
@@ -286,13 +286,13 @@ Scheduler::Thread *Scheduler::pick() {
         skew += timer - t;
 
       fired = !dl;
-      m.sigs.fireTimer();
+      m.signals().fireTimer();
       continue;
     }
 
-    if (!dl && sigWaits && m.sigs.hostSignalsPossible()) {
+    if (!dl && sigWaits && m.signals().hostSignalsPossible()) {
       // a signal from the host can end a wait
-      m.sigs.waitHost(0.05, true, [] { return false; });
+      m.signals().waitHost(0.05, true, [] { return false; });
       continue;
     }
 
@@ -311,7 +311,7 @@ Scheduler::Thread *Scheduler::pick() {
 void Scheduler::clearMonitor() {
   const ArchInfo &ai = m.arch();
 
-  if (ai.x86 || m.args.native) {
+  if (ai.x86 || m.options().native) {
     // x86: no exclusive monitor; native: the return from the signal clears it
     return;
   }
@@ -414,7 +414,7 @@ void Scheduler::switchTo(Thread *nxt) {
 
     // not before: the loader still asks for the signals of the current thread
     if (ended)
-      m.sigs.threadGone(ended);
+      m.signals().threadGone(ended);
   }
 
   if (nxt->hasRet) {
@@ -458,7 +458,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
       int error = m.cpu().spawnThread(b[0], sp, b[1], b[2], b[5]);
 
       if (error)
-        m.sigs.threadGone(b[5]);
+        m.signals().threadGone(b[5]);
 
       m.setRet(error);
       break;
@@ -494,7 +494,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
   case guest::Call::THREAD_WAIT_SIGNAL: {
     // the helper waited, and a host signal ended the wait: 4 waits again
     if (m.cpu().realThreads()) {
-      m.setRet(m.sigs.interruptCall(false) ? 3 : 4);
+      m.setRet(m.signals().interruptCall(false) ? 3 : 4);
       break;
     }
 
@@ -503,7 +503,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
       break;
     }
 
-    if (m.sigs.takesSignal(currentId())) {
+    if (m.signals().takesSignal(currentId())) {
       m.setRet(3);
       break;
     }
@@ -714,7 +714,7 @@ bool Scheduler::afterRun(uint64_t pc, uint64_t &start, bool &extend) {
     // calls all the time is nearly always seen where a stub returns: a call of
     // the program itself is safe to switch at.
     if (!switchAsked && inLibc(start) &&
-        !(m.args.native && m.sigs.atUserCall(start))) {
+        !(m.options().native && m.signals().atUserCall(start))) {
       extend = true;
       return true;
     }

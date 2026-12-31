@@ -262,7 +262,7 @@ void Syscalls::dispatchTraced() {
   const uint64_t r1 = machine.reg(Reg::ARG1);
   const uint64_t r2 = machine.reg(Reg::ARG2);
   FILE *out = machine.traceOut;
-  const uint64_t tid = machine.sched.currentId();
+  const uint64_t tid = machine.scheduler().currentId();
   const CallInfo *info = findCall(num);
   const uint64_t wmask = ai.ws == 4 ? 0xffffffffull : ~0ull;
   auto sint = [&](uint64_t v) {

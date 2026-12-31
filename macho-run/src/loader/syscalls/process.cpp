@@ -602,7 +602,7 @@ int Syscalls::startProcess(bool exec, std::string path,
 
   ev.push_back(nullptr);
   sigset_t mask, def;
-  childSignals(attr, machine.sigs.hostIgnoresAbort(), &mask, &def);
+  childSignals(attr, machine.signals().hostIgnoresAbort(), &mask, &def);
 
 #ifdef __linux__
   native::RunnerAffinity::ForSpawn affinity;
@@ -642,7 +642,7 @@ int Syscalls::startProcess(bool exec, std::string path,
 
     // execve resets a handler of SIGABRT itself; a sigaction could wait for a
     // posix_spawn of another thread.
-    if (!machine.sigs.hostIgnoresAbort())
+    if (!machine.signals().hostIgnoresAbort())
       sigdelset(&def, SIGABRT);
 
     for (int s = 1; s < 32; s++)
@@ -1187,7 +1187,7 @@ void Syscalls::childStarted(int pid) {
   }
 
   // It may have ended and been reaped before this.
-  if (machine.sigs.noChildWait() && machine.options().native)
+  if (machine.signals().noChildWait() && machine.options().native)
     forgetReaped();
 }
 
@@ -1221,11 +1221,11 @@ void Syscalls::waitsChanged() {
 
   if (end != childless) {
     childless = end;
-    machine.sigs.interruptWaits(end);
+    machine.signals().interruptWaits(end);
   }
 }
 
-Signals &Syscalls::signals() { return machine.sigs; }
+Signals &Syscalls::signals() { return machine.signals(); }
 
 bool Syscalls::otherProcesses() const {
   return machine.options().guestChild || startedChild || !children.empty();
@@ -1392,7 +1392,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   const bool any =
       helper > 0 &&
       (pid == -1 || (pid <= 0 && getpgid(helper) == (pid ? -pid : getpgrp())));
-  machine.sigs.dropReaped();
+  machine.signals().dropReaped();
 
   if (any && !starting && selectedChildren(pid).empty()) {
     machine.setRet(-ECHILD);
@@ -1405,7 +1405,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   // SA_NOCLDWAIT with --native, where the host does not reap (see
   // Signals::noChildWait): wait for the children that are meant, reap them
   // without a status, and fail with ECHILD as xnu does.
-  if (machine.options().native && machine.sigs.noChildWait()) {
+  if (machine.options().native && machine.signals().noChildWait()) {
     bool running = false;
 
     for (int c : selectedChildren(pid)) {
@@ -1514,7 +1514,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   // SIGCHLD was ignored, or got SA_NOCLDWAIT, while the thread waited, and the
   // host gave it the child before the handler reaped it: the child is gone
   // without a status, and the wait goes on.
-  if (got > 0 && machine.options().native && machine.sigs.noChildWait() &&
+  if (got > 0 && machine.options().native && machine.signals().noChildWait() &&
       (WIFEXITED(status) || WIFSIGNALED(status))) {
     if (peek)
       waitpid(got, nullptr, WNOHANG);

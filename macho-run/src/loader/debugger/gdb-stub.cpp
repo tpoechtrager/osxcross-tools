@@ -295,7 +295,7 @@ std::string GdbStub::targetXml() {
 // that of the mach header.
 std::string GdbStub::librariesXml() {
   std::string x = "<library-list>\n";
-  std::string prog = absolute(m.args.program);
+  std::string prog = absolute(m.options().program);
 
   for (auto &l : imageList()) {
     if (absolute(l.first) == prog) // GDB has the program already
@@ -418,8 +418,8 @@ std::string GdbStub::imagesJson(const std::vector<uint64_t> &only) {
 std::vector<std::pair<std::string, uint64_t>> GdbStub::imageList() {
   std::vector<std::pair<std::string, uint64_t>> list;
 
-  if (m.dyld) {
-    for (Image *img : m.dyld->imageList())
+  if (m.dynLoader()) {
+    for (Image *img : m.dynLoader()->imageList())
       if (img->loaded)
         list.push_back({img->path, img->base + img->slide});
   }
@@ -500,8 +500,8 @@ uint64_t GdbStub::firstSection(uint64_t header) {
 uint64_t GdbStub::imagesSignature() {
   uint64_t s = 1;
 
-  if (m.dyld)
-    for (Image *img : m.dyld->imageList())
+  if (m.dynLoader())
+    for (Image *img : m.dynLoader()->imageList())
       s = s * 1000003 + (img->loaded ? img->base + img->slide : 0);
 
   return s;
@@ -554,7 +554,7 @@ void GdbStub::waitForDebugger() {
   // The program stops before its first instruction.
   stopSig = 5;
   stopReason = nullptr;
-  stopThread = m.sched.currentId();
+  stopThread = m.scheduler().currentId();
   stopPending = true;
 }
 
@@ -706,7 +706,7 @@ std::string GdbStub::stopReply(uint64_t thread) {
     s += "threads:";
     bool first = true;
 
-    for (uint64_t id : m.sched.threadIds()) {
+    for (uint64_t id : m.scheduler().threadIds()) {
       s += fmt(first ? "%llx" : ",%llx", (unsigned long long)id);
       first = false;
     }
@@ -778,7 +778,7 @@ void GdbStub::beforeRun(uint64_t &start, uint64_t &count, uint64_t &timeoutUs) {
   if (stopPending) {
     m.cpu().setReg(Reg::PC,
                    start); // before the first run, the CPU has no pc yet
-    stopThread = m.sched.currentId();
+    stopThread = m.scheduler().currentId();
     serve();
     start = m.reg(Reg::PC);
 
@@ -791,8 +791,8 @@ void GdbStub::beforeRun(uint64_t &start, uint64_t &count, uint64_t &timeoutUs) {
       hasLaterFault = false;
 
       if (resumeSig) {
-        m.sigs.faultLater(laterFault);
-        m.sigs.runLoopPoint(true);
+        m.signals().faultLater(laterFault);
+        m.signals().runLoopPoint(true);
         start = m.reg(Reg::PC);
       }
     }
@@ -822,7 +822,7 @@ bool GdbStub::afterRun() {
   // A system call that blocked the thread or created one goes through the
   // scheduler first; a breakpoint that was not executed is hit again when the
   // thread runs.
-  if (m.sched.pendingSwitch()) {
+  if (m.scheduler().pendingSwitch()) {
     if (stepping) {
       stepping = false;
       stopSig = 5;
@@ -861,7 +861,7 @@ bool GdbStub::afterRun() {
 
   if (stop) {
     stepping = interrupted = imagesStop = false;
-    stopThread = m.sched.currentId();
+    stopThread = m.scheduler().currentId();
     stopPending = true;
   }
 
@@ -875,7 +875,7 @@ bool GdbStub::fault(const Fault &f) {
   stepping = interrupted = false;
   stopSig = f.sig;
   stopReason = nullptr; // the debugger names the signal
-  stopThread = m.sched.currentId();
+  stopThread = m.scheduler().currentId();
   stopPending = true;
   serve();
   return fd >= 0 && resumeSig == 0;
@@ -934,7 +934,7 @@ bool GdbStub::regIO(uint64_t thread, size_t n, std::vector<uint8_t> &v,
   if (!write)
     std::fill(v.begin(), v.end(), 0);
 
-  bool found = m.sched.withThread(thread ? thread : stopThread, [&] {
+  bool found = m.scheduler().withThread(thread ? thread : stopThread, [&] {
     ok = m.cpu().debugReg(r.name, v.data(), v.size(), write);
   });
 
@@ -1015,7 +1015,8 @@ bool GdbStub::setBreakpoint(uint64_t addr, bool on) {
 // when the program resumes.
 bool GdbStub::resumeAction(char action, int sig, uint64_t thread, uint64_t addr,
                            bool hasAddr) {
-  if (thread && thread != m.sched.currentId() && !m.sched.selectThread(thread))
+  if (thread && thread != m.scheduler().currentId() &&
+      !m.scheduler().selectThread(thread))
     return false;
 
   if (hasAddr)
@@ -1046,7 +1047,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
   case 'H':
     if (p.size() >= 2 && p[1] == 'g') {
       uint64_t t = threadArg(p.substr(2));
-      std::vector<uint64_t> ids = m.sched.threadIds();
+      std::vector<uint64_t> ids = m.scheduler().threadIds();
 
       if (t && std::find(ids.begin(), ids.end(), t) == ids.end()) {
         send("E01");
@@ -1060,7 +1061,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
     return true;
 
   case 'T': { // is the thread alive
-    std::vector<uint64_t> ids = m.sched.threadIds();
+    std::vector<uint64_t> ids = m.scheduler().threadIds();
     send(std::find(ids.begin(), ids.end(), threadArg(arg)) != ids.end()
              ? "OK"
              : "E01");
@@ -1389,7 +1390,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
   if (p == "qfThreadInfo") {
     std::string r = "m";
 
-    for (uint64_t id : m.sched.threadIds())
+    for (uint64_t id : m.scheduler().threadIds())
       r += fmt(r.size() > 1 ? ",%llx" : "%llx", (unsigned long long)id);
 
     send(r);

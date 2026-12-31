@@ -56,7 +56,7 @@ void Syscalls::sysClock(uint64_t kind) {
   uint64_t ns = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 
   if (skewed)
-    ns += (uint64_t)(machine.sched.virtualSkew() * 1e9);
+    ns += (uint64_t)(machine.scheduler().virtualSkew() * 1e9);
 
 #ifdef __linux__
   // With green threads, --native runs the program on one thread of the helper:

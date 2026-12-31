@@ -47,9 +47,9 @@ void Signals::sysSigwait(Thread &t, uint32_t set) {
   int sig = take();
 
   if (!sig) {
-    m.calls.beforeWait();
+    m.syscalls().beforeWait();
 
-    if (!m.cpu().realThreads() && !m.sched.multi() && timerAt <= 0 &&
+    if (!m.cpu().realThreads() && !m.scheduler().multi() && timerAt <= 0 &&
         !watcher.joinable() && !canArrive(set)) {
       throw Fail(EXIT_DEADLOCK,
                  "sigwait waits for a signal that nothing can send, " +

@@ -215,7 +215,7 @@ int64_t DescriptorCalls::close(int fd) {
   if (descriptors.isOpen(fd)) {
     // On Darwin, a close ends the waits of other threads for the descriptor, a
     // kqueue ends and the events of the descriptor go away.
-    machine.sigs.closing(fd);
+    machine.signals().closing(fd);
     kqueues.closed(fd);
     descriptors.closed(fd);
 
@@ -253,7 +253,7 @@ int64_t DescriptorCalls::read(int fd, uint64_t buffer, uint64_t count,
 
   auto readIt = [&] { return readv(fd, iov.data(), iov.count()); };
   // Another thread of the program can close 'fd' while this one waits.
-  Signals::FdWait closable(machine.sigs, fd);
+  Signals::FdWait closable(machine.signals(), fd);
 
   if (iov.count() && regularFile(fd)) {
     promptCall(machine, n, readIt);
@@ -324,7 +324,7 @@ int64_t DescriptorCalls::write(int fd, uint64_t buffer, uint64_t count,
                        : ::write(fd, "", 0);
   };
 
-  Signals::FdWait closable(machine.sigs, fd);
+  Signals::FdWait closable(machine.signals(), fd);
 
   // A write to a full pipe blocks.
   if (regularFile(fd))
@@ -404,7 +404,7 @@ int64_t DescriptorCalls::dup2(int from, int to) {
   // What 'to' was ends as with close(): waits for it and a kqueue. The kqueues
   // are told before the call, and again if it fails.
   if (from != to) {
-    machine.sigs.closing(to);
+    machine.signals().closing(to);
     kqueues.replacing(to);
   }
 

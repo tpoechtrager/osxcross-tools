@@ -52,10 +52,10 @@ void CallWorkers::work(Worker &w) {
 
   for (;;) {
     w.await(true);
-    m.sigs.workerBegins();
+    m.signals().workerBegins();
 
     try {
-      m.calls.dispatch();
+      m.syscalls().dispatch();
     } catch (...) {
       w.error = std::current_exception();
     }
@@ -114,7 +114,7 @@ void CallWorkers::waitBegins() {
 }
 
 void CallWorkers::waitEnds() {
-  m.sigs.wakeWaitHost([] { self->answered = true; });
+  m.signals().wakeWaitHost([] { self->answered = true; });
   self->await(true);
 }
 

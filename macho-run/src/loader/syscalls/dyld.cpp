@@ -48,7 +48,7 @@ enum Op : uint64_t {
 // or -2 when the program has no dyld (a static program).
 void Syscalls::sysDyld(uint64_t req) {
   Memory &m = machine.mem();
-  DynLoader *dl = machine.dyld.get();
+  DynLoader *dl = machine.dynLoader();
   const int w = machine.arch().ws;
   auto word = [&](Word i) {
     uint64_t v = m.readWord(req + (uint64_t)w * i, w);
