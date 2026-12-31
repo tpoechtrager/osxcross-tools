@@ -257,6 +257,11 @@ TEST("from an image converts it, also in place where Apple's tool does") {
   const std::string raw = read("r.dmg");
   CHECK_CONTAINS(failure({"from", "r.dmg", "hard.dmg"}), "is the input");
   CHECK(read("r.dmg") == raw);
+  platform::FileInfo other;
+  REQUIRE(platform::getFileInfo("r.dmg", false, info));
+  REQUIRE(platform::getFileInfo("hard.dmg", false, other));
+  CHECK_EQ(info.file, other.file);
+  CHECK_EQ(info.linkCount, 2u);
   REQUIRE(unlink("hard.dmg") == 0);
   succeed({"from", "r.dmg", "r.dmg", "--format", "UDZO"});
   harness::listImage("r.dmg");
