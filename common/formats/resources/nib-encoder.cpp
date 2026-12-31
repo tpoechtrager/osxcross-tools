@@ -14,6 +14,7 @@
 #include "common/formats/resources/nib-encoder.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <set>
 #include <unordered_map>
@@ -189,7 +190,17 @@ private:
                        const std::vector<Entry> &entries) const {
     std::string text;
     appendText(text, object.getClassName());
-    for (const Entry &entry : entries) {
+    for (Entry entry : entries) {
+      // Numbers are equal by their value, as NSNumber's are: 13.0 is the
+      // same object as 13.
+      if (entry.key == "NS.dblval" && entry.number >= -9007199254740992.0 &&
+          entry.number <= 9007199254740992.0 && entry.number == std::floor(entry.number) &&
+          !std::signbit(entry.number)) {
+        entry.key = "NS.intval";
+        entry.integer = static_cast<int64_t>(entry.number);
+        entry.type = getIntegerType(entry.integer);
+        entry.number = 0;
+      }
       appendText(text, entry.key);
       appendRaw(text, entry.type);
       appendRaw(text, entry.integer);

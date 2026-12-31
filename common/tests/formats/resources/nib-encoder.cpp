@@ -243,18 +243,23 @@ TEST("integer(1) is not boolean(true), and equal numbers are one object") {
   array->append(graph.real(1));
   array->append(graph.integer(1));
   array->append(graph.boolean(true));
-  array->append(graph.real(1));
+  array->append(graph.real(13));
+  array->append(graph.integer(13));
+  array->append(graph.real(0.5));
   array->append(graph.real(0.0));
   array->append(graph.real(-0.0));
 
+  // A number with the value of an earlier one is that one, also a double for
+  // an integer.
   CHECK_EQ(dump(encode(graph, *array)),
-           "0 NSArray: NSInlinedValue=true -=@1 -=@2 -=@3 -=@1 -=@2 -=@3 "
-           "-=@4 -=@5\n"
+           "0 NSArray: NSInlinedValue=true -=@1 -=@2 -=@1 -=@1 -=@2 -=@3 "
+           "-=@3 -=@4 -=@5 -=@6\n"
            "1 NSNumber: NS.intval=i8:1\n"
            "2 NSNumber: NS.boolval=true\n"
-           "3 NSNumber: NS.dblval=d:1.000000\n"
-           "4 NSNumber: NS.dblval=d:0.000000\n"
-           "5 NSNumber: NS.dblval=d:-0.000000\n");
+           "3 NSNumber: NS.dblval=d:13.000000\n"
+           "4 NSNumber: NS.dblval=d:0.500000\n"
+           "5 NSNumber: NS.dblval=d:0.000000\n"
+           "6 NSNumber: NS.dblval=d:-0.000000\n");
 }
 
 TEST("equal objects with different pointers are one only for shared classes") {
