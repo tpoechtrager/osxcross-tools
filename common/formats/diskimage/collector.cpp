@@ -38,11 +38,13 @@ public:
   Collector(const CollectOptions &options, Collection &collection,
             std::string &error)
       : options(options), entries(collection.entries),
-        emptyFiles(collection.emptyFiles), error(error),
+        emptyFiles(collection.emptyFiles), leftOut(collection.leftOut),
+        error(error),
         folder(0), metadata(0), cache(std::make_shared<AttributeCache>()) {}
 
   bool run() {
     entries.clear();
+    leftOut.clear();
     emptyFiles.clear();
     image::VolumeInputEntry root;
     root.type = image::VOLUME_FOLDER;
@@ -98,8 +100,10 @@ public:
       return SKIP;
 
     if (isImage(source)) {
-      if (source.linkCount == 1 && !options.rules.refuseImage)
+      if (source.linkCount == 1 && !options.rules.refuseImage) {
+        leftOut = full;
         return SKIP;
+      }
 
       return fail(full + ": the image is also a source");
     }
@@ -360,6 +364,7 @@ private:
   const CollectOptions &options;
   std::vector<image::VolumeInputEntry> &entries;
   std::vector<std::shared_ptr<const CollectedFile> > &emptyFiles;
+  std::string &leftOut;
   std::string &error;
   // Of the walk: the entry of the folder, its path and the entries of the
   // folders below it.

@@ -79,6 +79,8 @@ struct Collection {
   std::vector<image::VolumeInputEntry> entries;
   // The empty files. They have no data that a writer would read.
   std::vector<std::shared_ptr<const CollectedFile> > emptyFiles;
+  // The path of the file of CollectOptions that was left out, if it was found.
+  std::string leftOut;
 };
 
 bool collect(const CollectOptions &options, Collection &collection,

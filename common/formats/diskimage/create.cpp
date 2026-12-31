@@ -117,6 +117,8 @@ public:
     return checkImage() && collectSources() && buildVolume() && writeImage();
   }
 
+  const std::string &leftOut() const { return collection.leftOut; }
+
 private:
   bool checkImage() {
     bool exists = false;
@@ -271,8 +273,17 @@ private:
 
 } // unnamed namespace
 
-bool create(const CreateRequest &request, std::string &error) {
-  return Creation(request, error).run();
+bool create(const CreateRequest &request, std::string &error,
+            std::string *leftOut) {
+  Creation creation(request, error);
+
+  if (!creation.run())
+    return false;
+
+  if (leftOut)
+    *leftOut = creation.leftOut();
+
+  return true;
 }
 
 } // namespace diskimage

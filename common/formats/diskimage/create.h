@@ -55,8 +55,10 @@ struct CreateRequest {
 };
 
 // Writes the image. With SOURCE_DATE_EPOCH it depends neither on the time of
-// the run nor on random numbers.
-bool create(const CreateRequest &request, std::string &error);
+// the run nor on random numbers. 'leftOut' gets the path of a file of a
+// source folder that is not in the volume because the image replaces it.
+bool create(const CreateRequest &request, std::string &error,
+            std::string *leftOut = nullptr);
 
 } // namespace diskimage
 
