@@ -103,7 +103,8 @@ list() {
   rm -f "$work/unread"
   list_entries "$1" >"$work/list" &&
     [ ! -e "$work/unread" ] &&
-    iconv -f UTF-8-MAC -t UTF-8 <"$work/list" >"$work/composed" &&
+    perl -CSD -MUnicode::Normalize -ne 'print NFC($_)' \
+      <"$work/list" >"$work/composed" &&
     LC_ALL=C sort <"$work/composed" >"$2"
 }
 
