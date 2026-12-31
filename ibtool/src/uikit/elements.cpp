@@ -15,6 +15,7 @@
 
 #include "uikit/buttons.h"
 #include "uikit/controllers.h"
+#include "uikit/controls.h"
 #include "uikit/gestures.h"
 #include "uikit/guides.h"
 #include "uikit/image-views.h"
@@ -51,6 +52,12 @@ const nib::Element Elements[] = {
     {"button", "UIButton", makeViewObject, fillButton, View, nullptr, nullptr},
     {"scrollView", "UIScrollView", makeViewObject, fillScrollView, View,
      nullptr, "subviews"},
+    {"activityIndicatorView", "UIActivityIndicatorView", makeViewObject,
+     fillActivityIndicator, View, nullptr, nullptr},
+    {"switch", "UISwitch", makeViewObject, fillSwitch, View, nullptr, nullptr},
+    {"progressView", "UIProgressView", makeViewObject, fillProgressView, View,
+     nullptr, nullptr},
+    {"slider", "UISlider", makeViewObject, fillSlider, View, nullptr, nullptr},
     {"viewLayoutGuide", "UILayoutGuide", makeGuideObject, fillLayoutGuide, 0,
      "view/safeArea scrollView/contentLayoutGuide scrollView/frameLayoutGuide",
      nullptr},

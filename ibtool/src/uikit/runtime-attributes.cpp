@@ -24,7 +24,13 @@ namespace uikit {
 
 namespace {
 
-// "{1.5, -2}" of the two attributes of 'reader', which have to be there.
+// "{1.5, -2}".
+std::string formatPair(double a, double b) {
+  return "{" + shared::formatNumber(a) + ", " + shared::formatNumber(b) +
+         "}";
+}
+
+// formatPair() of the two attributes of 'reader', which have to be there.
 std::string readPair(document::Reader &reader, const char *first,
                      const char *second) {
   if (!reader.has(first) || !reader.has(second))
@@ -32,25 +38,49 @@ std::string readPair(document::Reader &reader, const char *first,
                          second + "\"");
   const double a = reader.number(first, 0);
   const double b = reader.number(second, 0);
-  return "{" + shared::formatNumber(a) + ", " + shared::formatNumber(b) +
-         "}";
+  return formatPair(a, b);
+}
+
+// The NSValue of a point (1), a size (2) or a rectangle (3).
+resources::Object *makeValue(int special, const std::string &text,
+                             nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  const char *key = special == 1   ? "NS.pointval"
+                    : special == 2 ? "NS.sizeval"
+                                   : "NS.rectval";
+  resources::Object *value = graph.make("NSValue", "NSValue");
+  value->setInteger("NS.special", special);
+  value->setObject(key, graph.text("NSString", text));
+  return value;
 }
 
 // The NSValue of <point>, <size> or <rect>; 'special' says which.
 resources::Object *makeGeometry(document::Reader &reader, int special,
                                 nib::Builder &builder) {
-  resources::Graph &graph = builder.getGraph();
-  const char *key = special == 1   ? "NS.pointval"
-                    : special == 2 ? "NS.sizeval"
-                                   : "NS.rectval";
   std::string text = special == 2 ? readPair(reader, "width", "height")
                                   : readPair(reader, "x", "y");
   if (special == 3)
     text = "{" + text + ", " + readPair(reader, "width", "height") + "}";
-  resources::Object *value = graph.make("NSValue", "NSValue");
-  value->setInteger("NS.special", special);
-  value->setObject(key, graph.text("NSString", text));
-  return value;
+  return makeValue(special, text, builder);
+}
+
+// Apple's ibtool gives every switch its frame as a runtime attribute.
+resources::Object *makeFramePair(const document::Node &view,
+                                 nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  const nib::Rect *frame = builder.getPass().frames.find(view);
+  if (!frame)
+    return nullptr;
+  resources::Object *pair =
+      graph.make("UINibKeyValuePair", "UINibKeyValuePair");
+  pair->setObject("UIObject", builder.getObject(view));
+  pair->setObject("UIValue",
+                  makeValue(3,
+                            "{" + formatPair(frame->x, frame->y) + ", " +
+                                formatPair(frame->width, frame->height) + "}",
+                            builder));
+  pair->setObject("UIKeyPath", graph.text("NSString", "frame"));
+  return pair;
 }
 
 // The object for UIValue. False, with a problem, without one; "nil" is null.
@@ -128,6 +158,10 @@ makeKeyValuePairs(const std::vector<resources::Object *> &listed,
 
   resources::Object *pairs = graph.list("NSArray");
   for (const auto &object : objects) {
+    // It comes before those of the document.
+    if (object.second->getName() == "switch")
+      if (resources::Object *pair = makeFramePair(*object.second, builder))
+        pairs->append(pair);
     const document::Node *list =
         document::Reader(*object.second, problems)
             .child("userDefinedRuntimeAttributes", "");

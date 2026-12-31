@@ -67,6 +67,7 @@ LIB_SRCS = \
   uikit/connections.cpp \
   uikit/constraints.cpp \
   uikit/controllers.cpp \
+  uikit/controls.cpp \
   uikit/elements.cpp \
   uikit/fonts.cpp \
   uikit/gestures.cpp \

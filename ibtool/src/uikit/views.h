@@ -27,9 +27,15 @@ namespace uikit {
 // made before the views are compiled.
 extern const char *const TraitStoragesName;
 
-// What a class of view has as its usual value.
+// Where a class of view differs from others.
 struct Usual {
-  int64_t hugging = 250;
+  // The hugging priorities of the class, which are not written. Without the
+  // attribute, a view of the document has 250 whatever its class has.
+  int64_t horizontalHugging = 250;
+  int64_t verticalHugging = 250;
+  double minimumHeight = 0; // Apple's ibtool makes a lower frame this high
+  bool writesHidden = true;
+  const char *tintKey = nullptr; // gets the tint color, too
 };
 
 // Gives 'view' its place, as the table of frames has it, and what every view

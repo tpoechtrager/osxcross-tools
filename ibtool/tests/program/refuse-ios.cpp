@@ -405,6 +405,50 @@ TEST("what was not measured about scroll views") {
   check("", "<viewLayoutGuide key=\"safeArea\" id=\"g\"/>", "viewLayoutGuide");
 }
 
+TEST("what was not measured about controls") {
+  const auto check = [](const char *element, const std::string &attributes,
+                        const std::string &content, const char *message) {
+    checkRefused(makeTree(std::string("<") + element + " id=\"c\" " +
+                              attributes + ">" +
+                              makeRect("0", "0", "50", "30") + content + "</" +
+                              element + ">",
+                          ""),
+                 message);
+  };
+  const auto makeColor = [](const std::string &key) {
+    return "<color key=\"" + key +
+           "\" white=\"0.5\" alpha=\"1\" colorSpace=\"custom\" "
+           "customColorSpace=\"genericGamma22GrayColorSpace\"/>";
+  };
+  check("activityIndicatorView", "style=\"x\"", "", "style");
+  check("activityIndicatorView", "", makeColor("tintColor"), "color");
+  check("activityIndicatorView", "", makeColor("color"), "color");
+  check("switch", "preferredStyle=\"sliding\"", "", "preferredStyle");
+  check("switch", "title=\"A\"", "", "title");
+  check("progressView", "progressViewStyle=\"bar\"", "", "progressViewStyle");
+  check("progressView", "progress=\"-1\"", "", "progress");
+  check("slider", "value=\"inf\"", "", "value");
+  check("slider", "selected=\"YES\"", "", "selected");
+}
+
+// Apple's ibtool leaves the flag out. The test document of the controls cannot
+// have such an indicator: without the attribute, the output is the same.
+TEST("a stopped indicator that does not hide is not written as hidden") {
+  const auto make = [](const std::string &attributes) {
+    return makeTree("<activityIndicatorView id=\"a\" style=\"white\" " +
+                        attributes + ">" + makeRect("0", "0", "20", "20") +
+                        "</activityIndicatorView>",
+                    "");
+  };
+  const auto compileNib = [&](const std::string &attributes) {
+    util::Bytes data;
+    REQUIRE(compileXib(make(attributes)).status == 0);
+    REQUIRE(util::readFile(ut::tmpDir() + "/out/menu.nib", data));
+    return data;
+  };
+  CHECK(compileNib("hidden=\"YES\"") == compileNib(""));
+}
+
 // A constraint about a layout guide does not count for its scroll view.
 TEST("a scroll view that only its guides constrain") {
   for (const char *key : {"frameLayoutGuide", "contentLayoutGuide"}) {

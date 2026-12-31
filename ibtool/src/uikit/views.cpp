@@ -128,14 +128,15 @@ void setTranslation(document::Reader &reader, resources::Object &view,
 
 void setPriorities(document::Reader &reader, resources::Object &view,
                    nib::Builder &builder, const char *horizontal,
-                   const char *vertical, int64_t usual, const char *key) {
-  const int64_t h = reader.integer(horizontal, usual);
-  const int64_t v = reader.integer(vertical, usual);
+                   const char *vertical, int64_t missing, int64_t usualH,
+                   int64_t usualV, const char *key) {
+  const int64_t h = reader.integer(horizontal, missing);
+  const int64_t v = reader.integer(vertical, missing);
   if (h < 1 || h > 1000)
     reader.refuse(horizontal);
   if (v < 1 || v > 1000)
     reader.refuse(vertical);
-  if (h != usual || v != usual)
+  if (h != usualH || v != usualV)
     view.setObject(key, builder.getGraph().text(
                             "NSString", "{" + std::to_string(h) + ", " +
                                             std::to_string(v) + "}"));
@@ -183,13 +184,14 @@ void setMargins(document::Reader &reader, resources::Object &view,
     view.setBoolean("UIViewLayoutMarginsAreDirectional", true);
 }
 
-void setFlags(document::Reader &reader, resources::Object &view) {
+void setFlags(document::Reader &reader, resources::Object &view,
+              bool writesHidden) {
   view.setBoolean("UIDeepDrawRect", true);
   if (reader.flag("opaque", true))
     view.setBoolean("UIOpaque", true);
   if (reader.flag("autoresizesSubviews", true))
     view.setBoolean("UIAutoresizeSubviews", true);
-  if (reader.flag("hidden", false))
+  if (reader.flag("hidden", false) && writesHidden)
     view.setBoolean("UIHidden", true);
   if (reader.flag("clipsSubviews", false))
     view.setBoolean("UIClipsToBounds", true);
@@ -218,15 +220,17 @@ void setFlags(document::Reader &reader, resources::Object &view) {
 }
 
 void setColors(document::Reader &reader, resources::Object &view,
-               nib::Builder &builder) {
+               nib::Builder &builder, const char *tintKey) {
   if (const document::Node *node = reader.child("color", "tintColor")) {
     resources::Object *color = makeForegroundColor(*node, builder);
     bool known = false;
     for (const resources::KeyRule &rule : view.getRule()->keys)
       known |= rule.name == "UITintColor";
-    if (known)
+    if (known) {
       view.setObject("UITintColor", color);
-    else
+      if (tintKey)
+        view.setObject(tintKey, color);
+    } else
       document::Reader(*node, builder.getPass().problems)
           .refuseElement("is not supported for this view");
   }
@@ -269,8 +273,15 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
     reader.refuseElement("without a frame is not supported");
     return false;
   }
-  setGeometry(reader, view, *rect);
-  setFlags(reader, view);
+  nib::Rect placed = *rect;
+  if (placed.height < usual.minimumHeight) {
+    // Not measured without a height at all.
+    if (!(placed.height > 0))
+      reader.refuseElement("without a height is not supported");
+    placed.height = usual.minimumHeight;
+  }
+  setGeometry(reader, view, placed);
+  setFlags(reader, view, usual.writesHidden);
   reader.yes("fixedFrame");
   const bool translates =
       reader.flag("translatesAutoresizingMaskIntoConstraints", true);
@@ -278,11 +289,11 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
   setTranslation(reader, view, builder, translates);
   setMargins(reader, view, builder);
   setPriorities(reader, view, builder, "horizontalHuggingPriority",
-                "verticalHuggingPriority", usual.hugging,
-                "UIViewContentHuggingPriority");
+                "verticalHuggingPriority", 250, usual.horizontalHugging,
+                usual.verticalHugging, "UIViewContentHuggingPriority");
   setPriorities(reader, view, builder,
                 "horizontalCompressionResistancePriority",
-                "verticalCompressionResistancePriority", 750,
+                "verticalCompressionResistancePriority", 750, 750, 750,
                 "UIViewContentCompressionResistancePriority");
   const std::string identifier = reader.text("restorationIdentifier", "");
   // Apple's ibtool refuses the same identifier twice in a hierarchy.
@@ -295,7 +306,7 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
     view.setObject("UIRestorationIdentifier",
                    builder.getNamed("restorationIdentifier " + identifier) =
                        builder.getGraph().text("NSString", identifier));
-  setColors(reader, view, builder);
+  setColors(reader, view, builder, usual.tintKey);
   return true;
 }
 

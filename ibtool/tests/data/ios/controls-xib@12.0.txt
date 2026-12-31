@@ -1,0 +1,445 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 40
+  UINibConnectionsKey object 41
+  UINibVisibleWindowsKey object 41
+  UINibAccessibilityConfigurationsKey object 41
+  UINibTraitStorageListsKey object 41
+  UINibKeyValuePairsKey object 42
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewAutolayoutConstraints object 37
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 33
+8 UIActivityIndicatorView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00$@\x00\x00\x00\x00\x00\x00$@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIActivityIndicatorViewStyle-Modern int8 1
+  UIActivityIndicatorViewStyle int8 1
+  UIHidesWhenStopped false
+  UIColor nil
+9 UIActivityIndicatorView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00$@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIActivityIndicatorViewStyle-Modern int8 2
+  UIActivityIndicatorViewStyle int8 2
+  UIHidesWhenStopped false
+  UIColor nil
+10 UIActivityIndicatorView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00\x00$@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIActivityIndicatorViewStyle-Modern int8 0
+  UIActivityIndicatorViewStyle int8 0
+  UIHidesWhenStopped false
+  UIColor nil
+11 UIActivityIndicatorView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00$@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIActivityIndicatorViewStyle-Modern int8 100
+  UIActivityIndicatorViewStyle int8 1
+  UIHidesWhenStopped false
+  UIColor nil
+  UITintColor object 12
+12 UIColor NSColor
+  UISystemColorName object 13
+  UIColorComponentCount int8 4
+  UIRed float 0.23529411852359772
+  UIRed-Double double 0.23529411759999999
+  UIGreen float 0.23529411852359772
+  UIGreen-Double double 0.23529411759999999
+  UIBlue float 0.26274511218070984
+  UIBlue-Double double 0.26274509800000001
+  UIAlpha float 0.60000002384185791
+  UIAlpha-Double double 0.59999999999999998
+  NSRGB data "0.235 0.235 0.263 0.6"
+  NSColorSpace int8 2
+13 NSString
+  NS.bytes data "secondaryLabelColor"
+14 UIActivityIndicatorView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00@`@\x00\x00\x00\x00\x00\x00$@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIActivityIndicatorViewStyle-Modern int8 101
+  UIActivityIndicatorViewStyle int8 0
+  UIHidesWhenStopped false
+  UIColor nil
+  UITintColor object 12
+15 UIActivityIndicatorView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00d@\x00\x00\x00\x00\x00\x00$@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIActivityIndicatorViewStyle-Modern int8 100
+  UIActivityIndicatorViewStyle int8 1
+  UIHidesWhenStopped false
+  UIColor nil
+  UITintColor object 12
+16 UIActivityIndicatorView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UIDeepDrawRect true
+  UIHidden true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIActivityIndicatorViewStyle-Modern int8 1
+  UIActivityIndicatorViewStyle int8 1
+  UIColor nil
+17 UIActivityIndicatorView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x004@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00\x00D@"
+  UIDeepDrawRect true
+  UIHidden true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewContentHuggingPriority object 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIActivityIndicatorViewStyle-Modern int8 2
+  UIActivityIndicatorViewStyle int8 2
+  UIHidesWhenStopped false
+  UIAnimating true
+  UIColor nil
+18 NSString
+  NS.bytes data "{250, 250}"
+19 UISwitch
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00€I@\x00\x00\x00\x00\x00\x00?@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€9@\x00\x00\x00\x00\x00àR@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UISwitchEnabled true
+  UISwitchOn true
+20 UISwitch
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00€I@\x00\x00\x00\x00\x00\x00?@"
+  UICenter data "\x07\x00\x00\x00\x00\x00`U@\x00\x00\x00\x00\x00àR@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewContentHuggingPriority object 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIDisabled true
+21 UISwitch
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00€H@\x00\x00\x00\x00\x00\x00?@"
+  UICenter data "\x07\x00\x00\x00\x00\x00 b@\x00\x00\x00\x00\x00àR@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UITintColor object 22
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIContentVerticalAlignment int8 1
+  UIContentVerticalAlignment2 int8 1
+  UIContentHorizontalAlignment int8 1
+  UISwitchEnabled true
+  UISwitchOnTintColor object 22
+  UISwitchTintColor object 22
+  UISwitchThumbTintColor object 22
+22 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 1
+  UIGreen float 0.5
+  UIBlue float 0.25
+  UIAlpha float 1
+  NSRGB data "1 0.5 0.25"
+  NSColorSpace int8 2
+23 UIProgressView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Àb@\x00\x00\x00\x00\x00\x00\x10@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÀR@\x00\x00\x00\x00\x00€Y@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIProgress float 0.5
+24 UIProgressView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Àb@\x00\x00\x00\x00\x00\x00\x10@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÀR@\x00\x00\x00\x00\x00\x00\\@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewContentHuggingPriority object 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIProgressProgressTintColor object 22
+  UIProgressTrackTintColor object 22
+25 UIProgressView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Àb@\x00\x00\x00\x00\x00\x00(@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÀR@\x00\x00\x00\x00\x00€_@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UITintColor object 22
+  UIViewContentHuggingPriority object 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIProgress float 0.33333331346511841
+26 UISlider
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Àb@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÀR@\x00\x00\x00\x00\x00`c@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewContentHuggingPriority object 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIValue float 0.5
+  UIBehavioralStyle int8 0
+27 UISlider
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Àb@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÀR@\x00\x00\x00\x00\x00 g@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIDisabled true
+  UIValue float 0.30000001192092896
+  UIMinValue float 0.10000000149011612
+  UIMaxValue float 7.5
+  UIContinuous false
+  UIMinimumValueImage object 28
+  UIMaximumValueImage object 30
+  UIMinimumTintColor object 22
+  UIMaximumTintColor object 22
+  UIThumbTintColor object 22
+  UIBehavioralStyle int8 0
+28 UIImageNibPlaceholder
+  UIImageWidth float 1
+  UIImageHeight float 1
+  UIResourceName object 29
+  UISystemSymbolResourceName nil
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+29 NSString
+  NS.bytes data "a"
+30 UIImageNibPlaceholder
+  UIImageWidth float 1
+  UIImageHeight float 1
+  UIResourceName object 31
+  UISystemSymbolResourceName nil
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+31 NSString
+  NS.bytes data "b"
+32 UISlider
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Àb@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÀR@\x00\x00\x00\x00\x00àj@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewContentHuggingPriority object 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIBehavioralStyle int8 0
+33 UIStackView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00€I@\x00\x00\x00\x00\x00\x00?@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€9@\x00\x00\x00\x00\x00ðo@"
+  UISubviews object 34
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewArrangedSubviews object 36
+  UIStackViewAxis int8 0
+  UIStackViewDistribution int8 0
+  UIStackViewAlignment int8 0
+  UIStackViewSpacing double 0
+  UIStackViewBaselineRelative false
+  UIStackViewLayoutMarginsRelative false
+34 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 35
+35 UISwitch
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00€I@\x00\x00\x00\x00\x00\x00?@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€9@\x00\x00\x00\x00\x00\x00/@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UISwitchEnabled true
+36 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 35
+37 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 38
+  UINibEncoderEmptyKey object 39
+38 NSLayoutConstraint
+  NSFirstItem object 19
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+39 NSLayoutConstraint
+  NSFirstItem object 19
+  NSFirstAttributeV2 int8 3
+  NSFirstAttribute int8 3
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSConstantV2 double 60
+  NSShouldBeArchived true
+  NSConstant double 60
+40 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 38
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 33
+  UINibEncoderEmptyKey object 35
+41 NSArray
+  NSInlinedValue true
+42 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 43
+  UINibEncoderEmptyKey object 47
+  UINibEncoderEmptyKey object 50
+  UINibEncoderEmptyKey object 53
+  UINibEncoderEmptyKey object 56
+43 UINibKeyValuePair
+  UIObject object 19
+  UIValue object 44
+  UIKeyPath object 46
+44 NSValue
+  NS.special int8 3
+  NS.rectval object 45
+45 NSString
+  NS.bytes data "{{0, 60}, {51, 31}}"
+46 NSString
+  NS.bytes data "frame"
+47 UINibKeyValuePair
+  UIObject object 20
+  UIValue object 48
+  UIKeyPath object 46
+48 NSValue
+  NS.special int8 3
+  NS.rectval object 49
+49 NSString
+  NS.bytes data "{{60, 60}, {51, 31}}"
+50 UINibKeyValuePair
+  UIObject object 20
+  UIValue object 51
+  UIKeyPath object 52
+51 NSNumber
+  NS.intval int8 1
+52 NSString
+  NS.bytes data "second"
+53 UINibKeyValuePair
+  UIObject object 21
+  UIValue object 54
+  UIKeyPath object 46
+54 NSValue
+  NS.special int8 3
+  NS.rectval object 55
+55 NSString
+  NS.bytes data "{{120.5, 60}, {49, 31}}"
+56 UINibKeyValuePair
+  UIObject object 35
+  UIValue object 57
+  UIKeyPath object 46
+57 NSValue
+  NS.special int8 3
+  NS.rectval object 58
+58 NSString
+  NS.bytes data "{{0, 0}, {51, 31}}"

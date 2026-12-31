@@ -286,6 +286,23 @@ resources::Object *makeBlackColor(const std::string &name,
   return object;
 }
 
+resources::Object *makeSecondaryLabelColor(nib::Builder &builder) {
+  const char *const name = "secondaryLabelColor";
+  Components label;
+  label.gray = false;
+  label.value[0] = label.value[1] = 0.2352941176;
+  label.value[2] = 0.262745098;
+  label.alpha = 0.6;
+  resources::Object *&object = builder.getNamed(getContent(label, name, ""));
+  if (!object) {
+    resources::Graph &graph = builder.getGraph();
+    object = graph.make("UIColor", "UIColor");
+    object->setObject("UISystemColorName", graph.text("NSString", name));
+    setColor(*object, label);
+  }
+  return object;
+}
+
 Color makeColor(const document::Node &node, nib::Builder &builder) {
   const nib::Pass &pass = builder.getPass();
   resources::Graph &graph = builder.getGraph();

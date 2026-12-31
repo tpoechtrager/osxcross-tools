@@ -18,6 +18,7 @@
 
 #include "nib/localized-text.h"
 #include "uikit/colors.h"
+#include "uikit/controls.h"
 #include "uikit/fonts.h"
 #include "uikit/image-views.h"
 #include "uikit/labels.h"
@@ -31,13 +32,6 @@ namespace {
 // Apple's ibtool drops the titles and the font of the other system types.
 const document::Choice Types[] = {
     {"roundedRect", 1}, {"system", 1}, {nullptr, 0}};
-
-const document::Choice Horizontal[] = {
-    {"center", 0},  {"left", 1},     {"right", 2}, {"fill", 3},
-    {"leading", 4}, {"trailing", 5}, {nullptr, 0}};
-
-const document::Choice Vertical[] = {
-    {"center", 0}, {"top", 1}, {"bottom", 2}, {"fill", 3}, {nullptr, 0}};
 
 const document::Choice Roles[] = {
     {"normal", 0}, {"primary", 1}, {"cancel", 2}, {nullptr, 0}};
@@ -160,14 +154,7 @@ void fillButton(document::Reader &reader, resources::Object &object,
   object.setObject(
       "UIFont",
       makeFont(reader, "fontDescription", type ? 15 : 18, builder).object);
-  if (const int64_t h =
-          reader.choice("contentHorizontalAlignment", Horizontal, 0))
-    object.setInteger("UIContentHorizontalAlignment", h);
-  if (const int64_t v =
-          reader.choice("contentVerticalAlignment", Vertical, 0)) {
-    object.setInteger("UIContentVerticalAlignment", v);
-    object.setInteger("UIContentVerticalAlignment2", v);
-  }
+  setAlignment(reader, object);
   setLineBreakMode(reader, object, /*usual=*/5); // middleTruncation
   if (const int64_t role = reader.choice("role", Roles, 0))
     object.setInteger("UIButtonRole", role);

@@ -42,6 +42,10 @@ resources::Object *makeBlackColor(const std::string &name,
 resources::Object *makeForegroundColor(const document::Node &node,
                                        nib::Builder &builder);
 
+// secondaryLabelColor, which the newer styles of activity indicators have as
+// their tint color.
+resources::Object *makeSecondaryLabelColor(nib::Builder &builder);
+
 } // namespace uikit
 
 #endif // OSXCROSS_IBTOOL_UIKIT_COLORS_H
