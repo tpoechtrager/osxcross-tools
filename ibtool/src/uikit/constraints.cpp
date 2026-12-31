@@ -98,10 +98,10 @@ const shared::Attribute OtherOrder[] = {
     shared::BASELINE,        shared::HEIGHT};
 
 // Twice the position, so that there is room between two.
-template <size_t Size>
-int getRank(const shared::Attribute (&order)[Size],
+template <size_t size>
+int getRank(const shared::Attribute (&order)[size],
             shared::Attribute attribute) {
-  return static_cast<int>(2 * (std::find(order, order + Size, attribute) -
+  return static_cast<int>(2 * (std::find(order, order + size, attribute) -
                                order));
 }
 

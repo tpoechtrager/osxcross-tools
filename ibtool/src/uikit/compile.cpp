@@ -103,7 +103,8 @@ bool makeControllerNib(const nib::Pass &pass, const Scene &scene,
   connections->append(
       makeOutlet(graph, "sceneViewController", *owner, *controller));
   return builder.finish(
-      *makeRoot(graph, *topLevel, *objects, connections, nullptr, nullptr, nullptr),
+      *makeRoot(graph, *topLevel, *objects, connections, nullptr, nullptr,
+                nullptr),
       data);
 }
 

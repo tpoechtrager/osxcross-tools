@@ -222,7 +222,7 @@ bool readSystemColor(const nib::Pass &pass, document::Reader &reader,
     Components listed;
     if (entry.text("colorSpace", "") != "custom" ||
         entry.text("customColorSpace", "") != "genericGamma22GrayColorSpace" ||
-        !readWhite(entry, /*resource=*/true, listed) ||
+        !readWhite(entry, /*full=*/true, listed) ||
         listed.value[0] != 1 || listed.alpha != 1)
       entry.refuseElement("is not the usual value of the system color");
   }

@@ -146,7 +146,8 @@ TEST("a safe area and a view at one place are ordered by their ids") {
                            "secondItem=\"root\" secondAttribute=\"centerY\"");
   const std::string document = makeXib(
       Proxies + std::string("<view id=\"root\">") +
-      makeRect("0", "0", "100", "100") + "<subviews>" + makeView("a", "0", "0") +
+      makeRect("0", "0", "100", "100") + "<subviews>" +
+      makeView("a", "0", "0") +
       "</subviews><viewLayoutGuide key=\"safeArea\" id=\"z\"/><constraints>" +
       constraints + "</constraints></view>");
   REQUIRE(compileXib(document).status == 0);
