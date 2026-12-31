@@ -23,7 +23,7 @@ For macOS, these elements are supported, each with the attributes that were comp
   without tokens, sliders, steppers, segmented controls, matrices of radio buttons, image views and  
   progress indicators
 - simple scroll views with a text view
-- outlets, actions and bindings
+- outlets, actions, bindings and own user defaults controllers
 
 Not supported yet: tables and outlines, split views, tab views, grid views, toolbars, array and tree  
 controllers, formatters.
@@ -33,7 +33,8 @@ numbers. Connections can have another order where Apple's tool changes it from r
 
 Apple's tool lays out some views with constraints again, `ibtool` writes the frames of the document.  
 In rare cases a view then has another size after loading. The NIBs were only loaded on macOS 27,  
-none for iOS was.
+none for iOS was. Documents in which equality constraints make a button as wide as its window or  
+top-level view are refused.
 
 ## Compiling
 
