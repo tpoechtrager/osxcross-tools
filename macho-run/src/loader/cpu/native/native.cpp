@@ -42,8 +42,8 @@
 #include <system_error>
 #include <thread>
 #include "../../../macho-runtime/include/mrun-interface.h"
-#include "core/cpu-features.h"
 #include "cpu/cpu.h"
+#include "cpu/host-features.h"
 #include "macho/macho.h"
 #include "support/interface.h"
 #include "support/own-descriptors.h"

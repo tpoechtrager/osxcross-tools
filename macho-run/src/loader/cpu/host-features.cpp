@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "core/cpu-features.h"
+#include "cpu/host-features.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>

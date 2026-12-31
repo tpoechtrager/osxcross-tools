@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_CORE_CPU_FEATURES_H
-#define OSXCROSS_MACHO_RUN_CORE_CPU_FEATURES_H
+#ifndef OSXCROSS_MACHO_RUN_CPU_HOST_FEATURES_H
+#define OSXCROSS_MACHO_RUN_CPU_HOST_FEATURES_H
 
 // What the CPU of the host supports, for the choice of the mode and the
 // messages of the native mode.
@@ -51,4 +51,4 @@ std::string listFeatures(const std::vector<std::string> &names);
 std::string x86Feature(const uint8_t *insn,
                        const std::vector<std::string> &missing);
 
-#endif // OSXCROSS_MACHO_RUN_CORE_CPU_FEATURES_H
+#endif // OSXCROSS_MACHO_RUN_CPU_HOST_FEATURES_H

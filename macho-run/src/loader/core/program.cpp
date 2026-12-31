@@ -11,15 +11,15 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "../../macho-runtime/include/mrun-interface.h"
+#include "../../macho-runtime/include/mrun-sysinfo.h"
 #include "core/machine.h"
-#include "core/cpu-features.h"
 #include "core/runtime-choice.h"
+#include "cpu/host-features.h"
 #include "support/color.h"
+#include "support/interface.h"
 #include "support/path.h"
 #include "syscalls/system-version.h"
-#include "../../macho-runtime/include/mrun-sysinfo.h"
-#include "../../macho-runtime/include/mrun-interface.h"
-#include "support/interface.h"
 #include <climits>
 #include <cstdlib>
 #include <sys/stat.h>

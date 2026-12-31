@@ -12,8 +12,8 @@
  ***********************************************************************/
 
 #include "driver/mode.h"
-#include "core/cpu-features.h"
 #include "cpu/cpu.h"
+#include "cpu/host-features.h"
 #include "guest/arch.h"
 #include "macho/macho.h"
 #include "support/color.h"

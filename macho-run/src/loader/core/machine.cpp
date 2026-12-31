@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 #include "core/machine.h"
-#include "core/cpu-features.h"
+#include "cpu/host-features.h"
 #include "driver/mode.h"
 #include "support/color.h"
 #include "support/own-descriptors.h"
