@@ -165,6 +165,20 @@ int main(void)
     sel("closed fd 200 with 65 open", 200, 201);
   }
 
+  puts("-- dup2");
+  {
+    int p[2], on = 1, value = 0;
+    socklen_t size = sizeof value;
+
+    socketpair(AF_UNIX, SOCK_STREAM, 0, p);
+    setsockopt(p[0], SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+    pr("WR", p[0], SHUT_WR);
+    dup2(p[0], 100);
+    getsockopt(100, SOL_SOCKET, SO_NOSIGPIPE, &value, &size);
+    printf("SO_NOSIGPIPE of the copy: %d\n", !!value);
+    pr("WR again on the copy", 100, SHUT_WR);
+  }
+
   return 0;
 }
 //--- sock-darwin.expected
@@ -202,3 +216,7 @@ select nfds 1025: -1 errno 22
 select nfds 2000: -1 errno 22
 select closed fd 80 with 65 open: -1 errno 9
 select closed fd 200 with 65 open: 0 errno 0
+-- dup2
+WR: 0 errno 0
+SO_NOSIGPIPE of the copy: 1
+WR again on the copy: -1 errno 57

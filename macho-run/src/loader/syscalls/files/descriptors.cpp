@@ -75,18 +75,15 @@ void Descriptors::remove(int fd) {
   cloexec.erase(fd);
 }
 
-void Descriptors::duplicatedByFcntl(int from, int to, bool closeOnExec) {
-  if (to > 2)
-    files.insert(to);
-  else // 0 to 2 are never close-on-exec on the host
-    fcntl(to, F_SETFD, 0);
-
+// The option and the shut sides belong to the socket on Darwin, which both
+// descriptors share. They are kept by number here, so the copy gets what is
+// noted now.
+void Descriptors::copySocketNotes(int from, int to) {
   if (sockets.count(from))
     sockets.insert(to);
   else
     sockets.erase(to);
 
-  // an option of the socket, which both descriptors share
   if (noSigpipe.count(from))
     noSigpipe[to] = 1;
   else
@@ -96,7 +93,15 @@ void Descriptors::duplicatedByFcntl(int from, int to, bool closeOnExec) {
     shutSides[to] = shutSides[from];
   else
     shutSides.erase(to);
+}
 
+void Descriptors::duplicatedByFcntl(int from, int to, bool closeOnExec) {
+  if (to > 2)
+    files.insert(to);
+  else // 0 to 2 are never close-on-exec on the host
+    fcntl(to, F_SETFD, 0);
+
+  copySocketNotes(from, to);
   setCloseOnExec(to, closeOnExec);
 }
 
@@ -106,16 +111,10 @@ void Descriptors::duplicatedByDup2(int from, int to) {
 
   addAboveStandard(to);
 
-  if (from != to) {
+  if (from != to)
     cloexec.erase(to);
-    noSigpipe.erase(to);
-    shutSides.erase(to);
-  }
 
-  if (sockets.count(from))
-    sockets.insert(to);
-  else
-    sockets.erase(to);
+  copySocketNotes(from, to);
 }
 
 bool Descriptors::closesOnExec(int fd) const { return cloexec.count(fd); }

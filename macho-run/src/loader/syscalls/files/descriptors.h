@@ -98,8 +98,9 @@ public:
   // below 3 does not go into the table and loses FD_CLOEXEC in the host.
   void duplicatedByFcntl(int from, int to, bool closeOnExec);
 
-  // dup2(from, to) has succeeded, 'to' may have been open. The copy has no
-  // close-on-exec flag. If 'from' and 'to' are equal, the flags stay.
+  // dup2(from, to) has succeeded, 'to' may have been open. The copy is the same
+  // socket with the same options and has no close-on-exec flag. If 'from' and
+  // 'to' are equal, the flags stay.
   void duplicatedByDup2(int from, int to);
 
   // ---- FD_CLOEXEC ----
@@ -154,6 +155,9 @@ private:
   std::map<int, int> shutSides;
   // of getattrlistbulk; the offset of the descriptor is the position in it
   std::map<int, Listing> listings;
+
+  // Makes what is noted for 'to' as a socket the same as for 'from'.
+  void copySocketNotes(int from, int to);
 };
 
 #endif // OSXCROSS_MACHO_RUN_SYSCALLS_FILES_DESCRIPTORS_H
