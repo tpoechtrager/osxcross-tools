@@ -153,6 +153,25 @@ void addEarlyConnector(const document::Node &node, resources::Object &object,
   builder.getEarlyConnectors().push_back({&node, priority, connector});
 }
 
+// Whether a constraint of the document is about the view or one below it.
+bool isBoundBelow(const document::Node &node, const nib::Builder &builder) {
+  if (builder.isBound(node))
+    return true;
+  for (const document::Node *view : getViewsBelow(node))
+    if (isBoundBelow(*view, builder))
+      return true;
+  return false;
+}
+
+// Whether one is about the view, one below it or one above it.
+bool isAnchored(const document::Node &node, const nib::Builder &builder) {
+  for (const document::Node *at = getViewAbove(node); at;
+       at = getViewAbove(*at))
+    if (builder.isBound(*at))
+      return true;
+  return isBoundBelow(node, builder);
+}
+
 } // unnamed namespace
 
 void fillStackView(document::Reader &reader, resources::Object &object,
@@ -187,9 +206,9 @@ void fillStackView(document::Reader &reader, resources::Object &object,
   }
   // Apple's ibtool lays the views out, which only a document with constraints
   // makes a matter of the frames.
-  if (!stacked.empty() && !builder.hasConstraints())
-    reader.refuseElement("with views in a document without constraints is not "
-                         "supported");
+  if (!stacked.empty() && !isAnchored(node, builder))
+    reader.refuseElement("with views and no constraints about it, them or a "
+                         "view above it is not supported");
   const document::Choice orientations[] = {
       {"horizontal", 0}, {"vertical", 1}, {nullptr, 0}};
   const int64_t orientation = reader.choice("orientation", orientations, 0);

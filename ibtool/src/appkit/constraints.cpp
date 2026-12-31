@@ -404,6 +404,10 @@ void readList(const document::Node &view, const document::Node &list,
           placeholders.insert(items[i]);
       } else {
         builder.setBound(*items[i]);
+        if (entry.constraint.relation == 0)
+          builder.addGiven(*items[i],
+                           1u << (i ? entry.constraint.secondAttribute
+                                    : entry.constraint.firstAttribute));
       }
     }
     for (const document::Node *guide : entry.guides)
@@ -469,7 +473,44 @@ void readLists(const document::Node &node, nib::Builder &builder,
   }
 }
 
+// Whether the content of a view gives it a size on this axis.
+bool hasOwnSize(const document::Node &view, bool vertical) {
+  const std::string &name = view.getName();
+  if (name == "button" || name == "popUpButton")
+    return true;
+  if (name == "stackView")
+    return !getViewsBelow(view).empty();
+  if (name != "textField")
+    return false;
+  // An editable field has no width of its own.
+  if (vertical)
+    return true;
+  for (const document::Node *cell : view.getChildren())
+    for (const auto &attribute : cell->getAttributes())
+      if (cell->getName() == "textFieldCell" && attribute.first == "editable" &&
+          attribute.second == "YES")
+        return false;
+  return true;
+}
+
 } // unnamed namespace
+
+bool hasGivenFrame(const document::Node &view, const nib::Builder &builder) {
+  const unsigned given = builder.getGiven(view);
+  const auto has = [given](shared::Attribute attribute) {
+    return (given & (1u << attribute)) ? 1 : 0;
+  };
+  using namespace shared;
+  const int horizontal = (has(LEFT) | has(LEADING)) +
+                         (has(RIGHT) | has(TRAILING)) + has(CENTER_X);
+  // A baseline is a position, but two positions give the size only without
+  // it: the font gives its distance from the edges.
+  const int edges = has(TOP) + has(BOTTOM) + has(CENTER_Y);
+  const bool vertical = edges || has(BASELINE) || has(FIRST_BASELINE);
+  return horizontal &&
+         (horizontal >= 2 || has(WIDTH) || hasOwnSize(view, false)) &&
+         vertical && (edges >= 2 || has(HEIGHT) || hasOwnSize(view, true));
+}
 
 void readConstraints(const std::vector<const document::Node *> &roots,
                      nib::Builder &builder, Constraints &constraints) {

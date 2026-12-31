@@ -186,8 +186,6 @@ public:
   bool isConstrained(const document::Node &view) const {
     return constrained.count(view.getIndex()) != 0;
   }
-  // Whether a constraint of the document is no placeholder.
-  bool hasConstraints() const { return !bound.empty(); }
   // The frame that a view gets instead of that of the document.
   void setFrame(const document::Node &view, const Rect &frame) {
     placed[view.getIndex()] = frame;
@@ -204,6 +202,15 @@ public:
   }
   bool isFixedSize(const document::Node &view) const {
     return fixedSize.count(view.getIndex()) != 0;
+  }
+  // The attributes of a view that equalities which are no placeholders give,
+  // as bits by their number.
+  void addGiven(const document::Node &view, unsigned attributes) {
+    given[view.getIndex()] |= attributes;
+  }
+  unsigned getGiven(const document::Node &view) const {
+    const auto at = given.find(view.getIndex());
+    return at == given.end() ? 0 : at->second;
   }
   // The views with constraints of their own that are no placeholders.
   void setLaidOut(const document::Node &view) {
@@ -250,6 +257,7 @@ private:
   std::vector<Generated> attributeConnectors, earlyConnectors;
   std::map<size_t, std::vector<resources::Object *>> constraints;
   std::set<size_t> constrained, aligned, bound, laidOut, fixedSize;
+  std::map<size_t, unsigned> given;
 };
 
 } // namespace nib

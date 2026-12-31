@@ -18,6 +18,7 @@
 #include <cmath>
 #include <string>
 
+#include "appkit/constraints.h"
 #include "appkit/flags.h"
 #include "appkit/views.h"
 #include "nib/custom-class.h"
@@ -28,15 +29,15 @@ namespace appkit {
 
 namespace {
 
-// Whether constraints give the content view and everything directly in it
-// their frames. A window then may have another size than the view: with views
+// Whether the content view has constraints and they give everything directly
+// in it a frame. A window then may have another size than the view: with views
 // that follow their autoresizing masks, Apple's ibtool lays them out and rounds
 // what AppKit would not.
 bool isLaidOut(const document::Node &view, nib::Builder &builder) {
   if (!builder.isLaidOut(view))
     return false;
   for (const document::Node *child : getViewsBelow(view))
-    if (!builder.isBound(*child) || isTranslated(*child))
+    if (isTranslated(*child) || !hasGivenFrame(*child, builder))
       return false;
   return true;
 }

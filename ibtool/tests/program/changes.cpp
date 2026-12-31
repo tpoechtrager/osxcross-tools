@@ -237,6 +237,17 @@ bool findSample(const std::string &name, xml::Element &sample) {
   return found;
 }
 
+// The element of 'name' with this "id".
+xml::Element *findID(xml::Element &root, const char *name, const char *id) {
+  xml::Element *found = nullptr;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name == name && has(element, "id", id))
+      found = &element;
+  });
+  REQUIRE(found);
+  return found;
+}
+
 // The first element of this name below 'root', which a change of the children
 // of another one can move.
 xml::Element *findFirst(xml::Element &root, const std::string &name) {
@@ -639,6 +650,22 @@ TEST("a window may have another size than a view that constraints hold") {
   checkRefused(root);
 }
 
+TEST("a window may not have another size than a view with a free axis") {
+  xml::Element root = loadHeld();
+  setHeight(root, "101");
+  REQUIRE(isAccepted(compileAll(root)));
+  // Nothing says where the first field is from top to bottom.
+  for (const char *id : {"k2", "k4"}) {
+    xml::Element *view = findID(root, "view", "cv");
+    for (xml::Element &list : view->children)
+      for (size_t i = 0; list.name == "constraints" &&
+                         i < list.children.size(); ++i)
+        if (has(list.children[i], "id", id))
+          list.children.erase(list.children.begin() + i);
+  }
+  checkRefused(root);
+}
+
 // Apple's tool writes its own mask for them, up to macOS 15.0 also over one
 // of the document (measured).
 TEST("the mask of a view that is not translated counts from macOS 15.0 on") {
@@ -856,17 +883,6 @@ TEST("a box places its content view") {
   checkRefused(root);
 }
 
-// The element of 'name' with this "id".
-xml::Element *findID(xml::Element &root, const char *name, const char *id) {
-  xml::Element *found = nullptr;
-  visit(root, [&](xml::Element &element, const std::string &) {
-    if (element.name == name && has(element, "id", id))
-      found = &element;
-  });
-  REQUIRE(found);
-  return found;
-}
-
 TEST("an order that needs a missing frame is refused") {
   xml::Element root = load("windows/boxes.xib");
   REQUIRE(isAccepted(compileAll(root)));
@@ -889,6 +905,37 @@ TEST("an order that needs a missing frame is refused") {
   for (xml::Element &list : findID(root, "box", "b1")->children)
     if (list.name == "constraints")
       list.children.push_back(constraint);
+  checkRefused(root);
+}
+
+void removeConstraints(xml::Element &element) {
+  for (size_t i = 0; i < element.children.size();)
+    if (element.children[i].name == "constraints")
+      element.children.erase(element.children.begin() + i);
+    else
+      removeConstraints(element.children[i++]);
+}
+
+TEST("a constraint of another view does not lay out a stack view") {
+  xml::Element root = load("windows/stacked.xib");
+  removeConstraints(root);
+  xml::Element view;
+  view.name = "customView";
+  view.attributes = {{"id", "alone"}};
+  xml::Element rect;
+  rect.name = "rect";
+  rect.attributes = {{"key", "frame"}, {"x", "0.0"}, {"y", "0.0"},
+                     {"width", "5"}, {"height", "5"}};
+  xml::Element constraint = makeConstraint("");
+  constraint.attributes = {{"id", "w9"}, {"firstAttribute", "width"},
+                           {"constant", "5"}};
+  xml::Element list;
+  list.name = "constraints";
+  list.children = {constraint};
+  view.children = {rect, list};
+  xml::Element *objects = findFirst(root, "objects");
+  REQUIRE(objects);
+  objects->children.push_back(view);
   checkRefused(root);
 }
 

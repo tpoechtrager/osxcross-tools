@@ -62,6 +62,10 @@ typedef std::map<size_t, std::vector<const document::Node *>> ViewConstraints;
 void readConstraints(const std::vector<const document::Node *> &roots,
                      nib::Builder &builder, Constraints &constraints);
 
+// Whether the constraints of the document give the view a position and a size
+// on both axes.
+bool hasGivenFrame(const document::Node &view, const nib::Builder &builder);
+
 // Makes the objects, after those of the views.
 void makeConstraints(const Constraints &constraints, nib::Builder &builder,
                      ViewConstraints &archived);
