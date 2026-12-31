@@ -29,8 +29,8 @@ Both are listed in [abi.h](../../../src/loader/syscalls/abi.h). A program that m
 3. In native mode, the seccomp filter turns this into a signal,  
    and the native helper sends the registers to the loader.  
    Under Unicorn, a hook calls the loader.
-4. `Syscalls::dispatch` in [syscalls.cpp](../../../src/loader/syscalls/syscalls.cpp) selects the function  
-   that does the work, and `machine.setRet` sets the result.
+4. `Syscalls::dispatch` in [syscalls.cpp](../../../src/loader/syscalls/syscalls.cpp) receives the call.  
+   `serveCall` there selects the function that does the work, and `machine.setRet` sets the result.
 5. If a signal is waiting, its handler runs. The program then continues.
 
 The code in the loader is the same for all architectures.  
@@ -42,7 +42,10 @@ Most calls that belong together share one number, and the first argument selects
 
 | File | Content |
 |---|---|
-| `files.cpp`, `files-at.cpp`, `files-rename.cpp` | files and directories |
+| `files/descriptors.cpp` | the table of the program's descriptors |
+| `files/descriptor-calls.cpp` | `open`, `close`, `read`, `write`, `lseek`, `dup2`, `pipe` |
+| `files/file-at.cpp`, `files/fcntl.cpp`, `files/file-system.cpp` | the calls with a directory descriptor, `fcntl`, `flock`, `fsync`, `statfs` |
+| `files.cpp`, `files-at.cpp`, `files-rename.cpp` | other calls on files and directories, `stat` |
 | `memory.cpp`, `vm-region.cpp` | mappings |
 | `process.cpp`, `vfork.cpp` | starting programs, `fork`, `waitpid` |
 | `signals.cpp`, `sigwait.cpp` | signals and timers |
@@ -92,7 +95,8 @@ for example `FILE_OP`, `NET`, `SYS_INFO` or `EXTRAS`. You then only add an opera
 1. `RENAME_FLAGS = 0x1200` in `abi.h`.
 2. The stub `_mrun_renamex` in all four files, `sys.S`, `sys-arm64.S`, `sys-x86_64.S` and `sys-i386.S`.  
    In `sys.S`, use `SYSL` for numbers that `SYS` cannot encode.
-3. A case in `Syscalls::dispatchCall`. It calls a function in [files-rename.cpp](../../../src/loader/syscalls/files-rename.cpp).
+3. A case in `Syscalls::serveCall` if the call returns one value or a negative error number, else in  
+   `Syscalls::serveOtherCall`. It calls a function in [files-rename.cpp](../../../src/loader/syscalls/files-rename.cpp).
 4. A row in `Calls` and the output of the arguments in `trace.cpp`.
 5. The function for the program in [rename-clone.c](../../../src/macho-runtime/libc/file/rename-clone.c).  
    It fills a block with the arguments, calls the stub and sets `errno`.

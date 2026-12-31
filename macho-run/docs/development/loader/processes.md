@@ -41,7 +41,8 @@ Use it for every descriptor that stays open while the program runs.
 
 All host descriptors above 2 have the close-on-exec flag set.  
 This way, no descriptor of the loader leaks into another program.  
-The flag that the program sees is kept in a table and applied when it starts a program.
+The flag that the program sees is kept in a table and applied when it starts a program.  
+The table is class `Descriptors` ([descriptors.h](../../../src/loader/syscalls/files/descriptors.h)).
 
 `posix_spawn` returns only after the file actions, and the open of a FIFO in them waits for the other  
 end. With real threads, the loader releases its lock for that call. It first copies the descriptors to  
