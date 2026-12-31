@@ -45,7 +45,7 @@ CPPFLAGS += -DMACHO_RUN_STATIC=1
 LDFLAGS += -static
 endif
 SRCS := main.cpp $(wildcard core/*.cpp signals/*.cpp debugger/*.cpp guest/*.cpp \
-                     driver/*.cpp syscalls/*.cpp syscalls/files/*.cpp \
+                     driver/*.cpp syscalls/*.cpp syscalls/files/*.cpp syscalls/ipc/*.cpp \
                      support/*.cpp macho/*.cpp cpu/*.cpp cpu/native/*.cpp)
 ifeq ($(UNICORN),1)
 SRCS += $(wildcard cpu/unicorn/*.cpp)

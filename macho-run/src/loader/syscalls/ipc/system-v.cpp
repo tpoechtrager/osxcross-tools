@@ -28,7 +28,7 @@
 #include <unistd.h>
 #include <vector>
 
-#include "../../macho-runtime/include/mrunipc.h"
+#include "../../../macho-runtime/include/mrunipc.h"
 #include "guest/darwin-errors.h"
 
 namespace {
