@@ -78,6 +78,11 @@ void fillStepper(document::Reader &reader, resources::Object &object,
 void fillStepperCell(document::Reader &reader, resources::Object &object,
                      nib::Builder &builder);
 
+void fillSecureTextField(document::Reader &reader, resources::Object &object,
+                         nib::Builder &builder);
+void fillSecureTextFieldCell(document::Reader &reader,
+                             resources::Object &object, nib::Builder &builder);
+
 // images.cpp
 void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);

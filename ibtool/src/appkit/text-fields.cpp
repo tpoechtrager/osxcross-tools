@@ -47,6 +47,10 @@ const int64_t FirstTextColorVersion = 14300;
 // it has one if a constraint is about its baseline.
 const target::Version EmptySubviews(15, 0);
 
+// Below this macOS the cell of a round text field does not say that it draws
+// its background.
+const target::Version RoundDrawsBackground(15, 0);
+
 // From this macOS on, the cell of a field that is editable and not selectable
 // has no bit for being selectable.
 const target::Version EditableNotSelectable(15, 0);
@@ -80,25 +84,53 @@ resources::Object *readTextColor(document::Reader &reader, bool editable,
 }
 
 // Whether the editor has set the character picker, which versions of Xcode
-// around 9 did on their own.
-bool hasCharacterPicker(document::Reader &reader, nib::Builder &builder) {
-  if (reader.flag("allowsCharacterPickerTouchBarItem", false))
+// around 9 did on their own. The field has the attribute, its cell the key.
+bool hasCharacterPicker(document::Reader &field, nib::Builder &builder) {
+  const bool has = field.has("allowsCharacterPickerTouchBarItem");
+  if (field.flag("allowsCharacterPickerTouchBarItem", false))
     return true;
+  if (has)
+    field.refuseElement("that turns the character picker off is not supported");
   const document::Head &head = builder.getPass().head;
   const int64_t tools = head.toolsVersion;
   // Where the two ranges begin and end is only known to these versions.
   if (!head.hasToolsVersion || (head.isNewerThan(11700) && tools < 11761) ||
       (head.isNewerThan(12100) && tools < 12117))
-    reader.refuseElement("of this version of Xcode is not supported");
+    field.refuseElement("of this version of Xcode is not supported");
   return tools >= 11761 && tools <= 12100;
 }
 
-} // unnamed namespace
+// The input sources of a secure field, which Apple's ibtool sets to the Roman
+// ones whatever the document lists, and leaves out without bullets.
+void fillInputLocales(document::Reader &cell, resources::Object &object,
+                      nib::Builder &builder) {
+  const char *const roman = "NSAllRomanInputSourcesLocaleIdentifier";
+  if (const document::Node *list =
+          cell.child("allowedInputSourceLocales", "")) {
+    document::Problems &problems = builder.getPass().problems;
+    document::Reader locales(*list, problems);
+    for (const document::Node *child : list->getChildren()) {
+      if (child->getName() != "string")
+        continue;
+      document::Reader locale(*child, problems);
+      if (locale.content() != roman)
+        locale.refuseElement("of this input source is not supported");
+    }
+  }
+  if (!cell.flag("echosBullets", true))
+    return;
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *locales = graph.list("NSArray");
+  locales->append(graph.text("NSString", roman));
+  object.setObject("NSAllowedInputLocales", locales);
+}
 
-void fillTextField(document::Reader &reader, resources::Object &object,
-                   nib::Builder &builder) {
-  const CellLook *cell =
-      compileCell(reader, object, "textFieldCell", builder);
+// A secure text field differs from a text field in a few keys.
+void fillField(document::Reader &reader, resources::Object &object,
+               bool secure, nib::Builder &builder) {
+  const char *const element =
+      secure ? "secureTextFieldCell" : "textFieldCell";
+  const CellLook *cell = compileCell(reader, object, element, builder);
   if (!cell)
     return;
   const ViewClass view = {
@@ -107,26 +139,33 @@ void fillTextField(document::Reader &reader, resources::Object &object,
           (builder.getPass().target.deployment >= EmptySubviews ||
            builder.isAligned(reader.getNode()))};
   fillControlKeys(reader, object, *cell, view, builder);
-  // Of the field, but its cell has the key.
-  if (!reader.flag("textCompletion", true)) {
-    const document::Node *node = reader.child("textFieldCell", "cell");
-    if (resources::Object *own = builder.findObject(*node))
+  fillIdentifier(reader, object, element, builder);
+  // Of the field, but its cell has the keys.
+  const bool completes = reader.flag("textCompletion", true);
+  const bool picker = hasCharacterPicker(reader, builder);
+  const document::Node *node = reader.child(element, "cell");
+  if (resources::Object *own = builder.findObject(*node)) {
+    if (!completes)
       own->setBoolean("NSAutomaticTextCompletionDisabled", true);
+    if (picker)
+      own->setBoolean("NSCharacterPickerEnabled", true);
   }
-  if (const double width = reader.number("preferredMaxLayoutWidth", 0))
+  // Only of a document with constraints.
+  const double width = reader.number("preferredMaxLayoutWidth", 0);
+  if (width && builder.getPass().head.autolayout)
     object.setNumber("NSPreferredMaxLayoutWidth", width);
   object.setInteger("NSTextFieldAlignmentRectInsetsVersion", 2);
-  object.setBoolean("NSAllowsWritingTools", true);
+  object.setBoolean("NSAllowsWritingTools", !secure);
   object.setBoolean("NSTextFieldAllowsWritingToolsAffordance", false);
   object.setBoolean("NS.resolvesNaturalAlignmentWithBaseWritingDirection",
                     false);
 }
 
-void fillTextFieldCell(document::Reader &reader, resources::Object &object,
-                       nib::Builder &builder) {
+void fillFieldCell(document::Reader &reader, resources::Object &object,
+                   bool secure, nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   Flags flags(CellAlways), flags2;
-  CellLook &look = readCell(reader, builder);
+  CellLook &look = readCell(reader, builder, /*largeSize=*/true);
   const CellValues &values = look.values;
   setCellBits(values, flags, flags2);
   readCellFlags(reader, flags, flags2);
@@ -154,6 +193,7 @@ void fillTextFieldCell(document::Reader &reader, resources::Object &object,
              reader.flag("sendsActionOnEndEditing", false));
   object.setInteger("NSCellFlags", flags.value());
   object.setInteger("NSCellFlags2", flags2.value());
+  setLargeSize(object, values);
 
   object.setObject("NSContents",
                    nib::makeLocalizedText(builder, node, "title",
@@ -165,20 +205,45 @@ void fillTextFieldCell(document::Reader &reader, resources::Object &object,
                          builder, node, "placeholderString",
                          reader.text("placeholderString", "")));
   object.setObject("NSControlView", builder.getParent(node));
-  if (reader.flag("drawsBackground", false))
-    object.setBoolean("NSDrawsBackground", true);
   const document::Choice bezels[] = {{"round", 1}, {nullptr, 0}};
-  if (reader.has("bezelStyle"))
-    object.setInteger("NSTextBezelStyle",
-                      reader.choice("bezelStyle", bezels, 0));
+  const bool round = reader.choice("bezelStyle", bezels, 0) == 1;
+  const bool drawsBackground = reader.flag("drawsBackground", false);
+  if (drawsBackground &&
+      (!round || builder.getPass().target.deployment >= RoundDrawsBackground))
+    object.setBoolean("NSDrawsBackground", true);
+  if (round)
+    object.setInteger("NSTextBezelStyle", 1);
 
   if (resources::Object *background =
           readColor(reader, "backgroundColor", builder))
     object.setObject("NSBackgroundColor", background);
   if (resources::Object *text = readTextColor(reader, editable, builder))
     object.setObject("NSTextColor", text);
-  if (hasCharacterPicker(reader, builder))
-    object.setBoolean("NSCharacterPickerEnabled", true);
+  if (secure)
+    fillInputLocales(reader, object, builder);
+}
+
+} // unnamed namespace
+
+void fillTextField(document::Reader &reader, resources::Object &object,
+                   nib::Builder &builder) {
+  fillField(reader, object, /*secure=*/false, builder);
+}
+
+void fillTextFieldCell(document::Reader &reader, resources::Object &object,
+                       nib::Builder &builder) {
+  fillFieldCell(reader, object, /*secure=*/false, builder);
+}
+
+void fillSecureTextField(document::Reader &reader, resources::Object &object,
+                         nib::Builder &builder) {
+  fillField(reader, object, /*secure=*/true, builder);
+}
+
+void fillSecureTextFieldCell(document::Reader &reader,
+                             resources::Object &object,
+                             nib::Builder &builder) {
+  fillFieldCell(reader, object, /*secure=*/true, builder);
 }
 
 } // namespace appkit

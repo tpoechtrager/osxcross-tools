@@ -27,9 +27,10 @@ const std::vector<std::string> Options = {"--minimum-deployment-target",
                                           "14.0"};
 
 // The NIB of a document with controls, which has to compile.
-std::string compileControls(const std::string &document) {
-  const harness::Result result =
-      compile("controls.xib", document, Options);
+std::string compileControls(const std::string &document,
+                            const char *target = "14.0") {
+  const harness::Result result = compile(
+      "controls.xib", document, {"--minimum-deployment-target", target});
   CHECK_EQ(result.out, "");
   REQUIRE(result.status == 0);
   std::string nib;
@@ -120,6 +121,38 @@ TEST("the version of the tool and the color of a text") {
   }
 }
 
+TEST("a round field draws its background from macOS 15 on") {
+  const std::string document = readData("windows/inputs.xib");
+  const std::string drawing =
+      change(document, "bezelStyle=\"round\" ",
+             "bezelStyle=\"round\" drawsBackground=\"YES\" ");
+  CHECK(compileControls(drawing, "14.0") ==
+        compileControls(document, "14.0"));
+  CHECK(compileControls(drawing, "15.0") !=
+        compileControls(document, "15.0"));
+}
+
+TEST("another input source of a secure field is refused") {
+  const std::string document = readData("windows/inputs.xib");
+  checkRefused(change(document, "NSAllRomanInputSourcesLocaleIdentifier",
+                      "de"),
+               "input source");
+}
+
+TEST("the preferred width is written with constraints only") {
+  const std::string document = readData("windows/inputs.xib");
+  const std::string wider = change(document, "preferredMaxLayoutWidth=\"120\"",
+                                   "preferredMaxLayoutWidth=\"90\"");
+  CHECK(compileControls(wider) == compileControls(document));
+  const auto constrained = [](const std::string &text) {
+    return change(text, "propertyAccessControl=\"localizable\"",
+                  "propertyAccessControl=\"localizable\" "
+                  "useAutolayout=\"YES\"");
+  };
+  CHECK(compileControls(constrained(wider)) !=
+        compileControls(constrained(document)));
+}
+
 TEST("the version of the tool and the character picker") {
   const std::string document = readData("windows/first.xib");
   const auto with = [&](const char *version) {
@@ -129,8 +162,8 @@ TEST("the version of the tool and the character picker") {
   // Without "textColor", nothing else depends on the version.
   const std::string off = compileControls(document);
   const std::string on = compileControls(
-      change(document, "<textFieldCell ",
-             "<textFieldCell allowsCharacterPickerTouchBarItem=\"YES\" "));
+      change(document, "<textField ",
+             "<textField allowsCharacterPickerTouchBarItem=\"YES\" "));
   CHECK(on != off);
   const struct {
     const char *version;
@@ -150,8 +183,8 @@ TEST("the version of the tool and the character picker") {
     }
     const std::string expected = compileControls(
         row.expected == &on
-            ? change(reference, "<textFieldCell ",
-                     "<textFieldCell "
+            ? change(reference, "<textField ",
+                     "<textField "
                      "allowsCharacterPickerTouchBarItem=\"YES\" ")
             : reference);
     CHECK(compileControls(text) == expected);
