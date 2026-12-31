@@ -16,6 +16,7 @@
 
 // The CPU time of another process, read from the host while it still exists.
 
+#include <sys/time.h>
 #include <cstdint>
 
 #ifdef __linux__
@@ -57,6 +58,13 @@ inline void addProcessTimes(int pid, uint64_t &user, uint64_t &system) {
   (void)user;
   (void)system;
 #endif
+}
+
+// Adds 'us' microseconds to 't'.
+inline void addTime(struct timeval &t, uint64_t us) {
+  const struct timeval add = {(time_t)(us / 1000000),
+                              (suseconds_t)(us % 1000000)};
+  timeradd(&t, &add, &t);
 }
 
 #endif // OSXCROSS_MACHO_RUN_SUPPORT_PROCESS_TIMES_H

@@ -24,8 +24,8 @@
 #include "../../macho-runtime/include/mrunipc.h"
 
 void Syscalls::sysFork(bool share) {
-  prepareChildTimes();
-  Starting call(*this);
+  children.prepareChildTimes();
+  Children::Starting call(children);
   auto hostFork = [&] { return machine.signals().fork(); };
   pid_t pid;
 
@@ -46,18 +46,13 @@ void Syscalls::sysFork(bool share) {
     space.endSharing();
     machine.scheduler().forkChild();
     machine.armWatchdog();
-    children.clear();
-    earlyReaped.clear();
-    starting = 1; // this call
-    childWaits = 0;
-    childless = false;
-    childUserUs = childSystemUs = 0;
+    children.forkChild();
     kqueues.forkChild();
 
     if (machine.gdb)
       machine.gdb->forked();
   } else if (pid > 0) {
-    childStarted(pid);
+    children.childStarted(pid);
   }
 
   machine.setRet(pid < 0 ? -processError(errno) : pid);

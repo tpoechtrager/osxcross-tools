@@ -856,7 +856,7 @@ void Signals::setHostAction(int sig) {
 
     // A thread that already waits for any child has to learn that the last one
     // is gone.
-    if (m.syscalls().waitingForChildren())
+    if (m.syscalls().childProcesses().waitingForChildren())
       startWatcher();
   } else if (sig == D_PIPE) {
     // main(): a write to a closed pipe fails with EPIPE; sigpipe() sends the
@@ -929,7 +929,7 @@ void Signals::watchSignal(int sig) {
 
 void Signals::dropReaped() {
   if (reaped.exchange(false))
-    m.syscalls().forgetReaped();
+    m.syscalls().childProcesses().forgetReaped();
 }
 
 void Signals::collectHost() {
@@ -1049,7 +1049,7 @@ void Signals::defaultAction(int sig) {
   // core file of the loader.
   fflush(nullptr);
   m.shutdown();
-  m.syscalls().reportTimes();
+  m.syscalls().childProcesses().reportTimes();
   machSessionCleanup();
   terminal::restore();
   int hs = toHost(sig);

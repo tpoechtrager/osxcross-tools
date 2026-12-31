@@ -14,7 +14,6 @@
 #ifndef OSXCROSS_MACHO_RUN_SYSCALLS_SYSCALLS_H
 #define OSXCROSS_MACHO_RUN_SYSCALLS_SYSCALLS_H
 
-#include <atomic>
 #include <map>
 #include <set>
 #include <string>
@@ -26,6 +25,7 @@
 #include "syscalls/kqueue.h"
 #include "syscalls/memory/address-space.h"
 #include "syscalls/memory/memory-calls.h"
+#include "syscalls/process/children.h"
 
 class Signals;
 class Machine;
@@ -74,20 +74,9 @@ public:
   void brokenPipe(int fd);
   // green threads: a blocking host call of this thread would stop all of them
   bool cooperative() const;
-  // Whether a child process that the guest started has not ended yet.
   Signals &signals(); // of the machine
-  bool childRunning() const;
-  // the program has a parent here or has started a process
-  bool otherProcesses() const;
-  // the children that the pid of wait4 means
-  std::vector<int> selectedChildren(int pid) const;
-  // children that are gone without a wait of the program
-  void forgetReaped();
-  // for any child, in the host
-  bool waitingForChildren() const { return childWaits > 0; }
-  // At the end of this process, for the parent that reaps it: the CPU time that
-  // the kernel does not give it.
-  void reportTimes();
+  // The processes that the program started.
+  Children &childProcesses() { return children; }
 
   // The mappings of the program.
   AddressSpace &addressSpace() { return space; }
@@ -96,30 +85,7 @@ private:
   friend class DescriptorCalls;
   friend class Kqueues;
   Machine &machine;
-  // processes that the guest started and did not reap yet
-  std::set<int> children;
-  bool startedChild = false;
-  int starting = 0; // fork and posix_spawn calls that run now
-  // children that another thread reaped before the call that started them knew
-  // them
-  std::set<int> earlyReaped;
-  // threads that wait for any child in the host
-  int childWaits = 0;
-  std::atomic<bool> childless{false}; // no child is left for them
-
-  struct Starting { // around a call that starts a process
-    explicit Starting(Syscalls &c);
-    ~Starting();
-    Syscalls &c;
-  };
-
-  void childStarted(int pid);
-  void childReaped(int pid);
-  void waitsChanged();
-  // of reaped children, in addition to what the kernel counts
-  uint64_t childUserUs = 0, childSystemUs = 0;
-  void prepareChildTimes();
-  void takeChildTimes(int pid, uint64_t &user, uint64_t &system);
+  Children children{machine};
   Descriptors descriptors; // which descriptors are the program's
   // the mappings of the program, and the calls on them and on System V objects
   AddressSpace space{machine, descriptors};

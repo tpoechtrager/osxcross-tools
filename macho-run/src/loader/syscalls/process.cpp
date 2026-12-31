@@ -140,18 +140,7 @@ static void childSignals(const Syscalls::SpawnAttr *attr, bool abortIgnored,
 // Darwin: pipes and files that a guest passed to this one, or redirections of
 // the shell. On the host they get close-on-exec like the others.
 void Syscalls::adoptInherited() {
-  children.insert(machine.options().children.begin(),
-                  machine.options().children.end());
-  // the loader before the execve may have reaped some after it listed them
-  forgetReaped();
-
-  // The program would get it as a child of its own from wait().
-  const pid_t helper = machine.options().oldHelper;
-
-  if (helper > 0 && waitpid(helper, nullptr, WNOHANG) == 0) {
-    kill(helper, SIGKILL);
-    waitpid(helper, nullptr, 0);
-  }
+  children.adoptInherited();
 
   std::vector<int> fds;
 #ifdef __linux__
@@ -520,7 +509,7 @@ int Syscalls::startProcess(bool exec, std::string path,
 
     // execve keeps the children, and the new program may wait for them.
     if (exec) {
-      for (int pid : children) {
+      for (int pid : children.all()) {
         a.push_back("--child");
         a.push_back(fmt("%d", pid));
       }
@@ -614,7 +603,7 @@ int Syscalls::startProcess(bool exec, std::string path,
     if (!loader && execError(file) == ENOEXEC)
       throw std::system_error(ENOEXEC, std::generic_category());
 
-    prepareChildTimes();
+    children.prepareChildTimes();
   }
 
   if (exec) {
@@ -634,7 +623,8 @@ int Syscalls::startProcess(bool exec, std::string path,
       helperEnded = !machine.cpu().prepareExec();
     }
 
-    reportTimes(); // of the helper that ran this program: execve ends it
+    children
+        .reportTimes(); // of the helper that ran this program: execve ends it
 
     struct sigaction dfl, old[32];
     sigset_t oldMask;
@@ -1047,7 +1037,7 @@ void Syscalls::sysSpawn(uint64_t r0) {
     }
 
     std::string program = m.path(path);
-    Starting call(*this);
+    Children::Starting call(children);
     const bool setExec = attr.flags & SPAWN_SET_EXEC;
     int pid = -1;
 
@@ -1118,7 +1108,7 @@ void Syscalls::sysSpawn(uint64_t r0) {
       pid = start(program);
     }
 
-    childStarted(pid);
+    children.childStarted(pid);
 
     if (pidp) {
       int32_t p32 = pid;
@@ -1152,10 +1142,10 @@ void Syscalls::sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2) {
   } // ENOTSUP
 
   try {
-    Starting call(*this);
+    Children::Starting call(children);
     int pid = startProcess(false, m.path(r1), pointerVector(argvp),
                            processEnv(envp), nullptr);
-    childStarted(pid);
+    children.childStarted(pid);
 
     if (r0) {
       int32_t p32 = pid;
@@ -1166,165 +1156,6 @@ void Syscalls::sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2) {
   } catch (std::system_error &e) {
     machine.setRet(processError(e.code().value()));
   }
-}
-
-// The calls release the lock of the loader. The new process can end, and
-// another thread can reap it, before they return.
-Syscalls::Starting::Starting(Syscalls &c) : c(c) { c.starting++; }
-
-Syscalls::Starting::~Starting() {
-  if (!--c.starting)
-    c.earlyReaped.clear();
-
-  c.waitsChanged();
-}
-
-void Syscalls::childStarted(int pid) {
-  startedChild = true;
-
-  if (!earlyReaped.erase(pid)) {
-    children.insert(pid);
-    waitsChanged();
-  }
-
-  // It may have ended and been reaped before this.
-  if (machine.signals().noChildWait() && machine.options().native)
-    forgetReaped();
-}
-
-void Syscalls::childReaped(int pid) {
-  if (!children.erase(pid) && starting)
-    earlyReaped.insert(pid);
-
-  waitsChanged();
-}
-
-void Syscalls::forgetReaped() {
-  const std::set<int> all = children;
-
-  for (int pid : all) {
-    siginfo_t si;
-
-    if (waitid(P_PID, pid, &si, WEXITED | WNOHANG | WNOWAIT) != 0 &&
-        errno == ECHILD) {
-      uint64_t user = 0, system = 0; // nobody waits for it: drop them
-      takeChildTimes(pid, user, system);
-      childReaped(pid);
-    }
-  }
-}
-
-// The helper is a child of the loader too, so the host does not end a wait for
-// any child with ECHILD after the last one of the program: the timer thread
-// interrupts it, and sysWait returns the error.
-void Syscalls::waitsChanged() {
-  const bool end = childWaits && children.empty() && !starting;
-
-  if (end != childless) {
-    childless = end;
-    machine.signals().interruptWaits(end);
-  }
-}
-
-Signals &Syscalls::signals() { return machine.signals(); }
-
-bool Syscalls::otherProcesses() const {
-  return machine.options().guestChild || startedChild || !children.empty();
-}
-
-bool Syscalls::childRunning() const {
-  for (int pid : children) {
-    siginfo_t si;
-    si.si_pid = 0;
-
-    if (waitid(P_PID, pid, &si, WEXITED | WNOHANG | WNOWAIT) == 0 &&
-        si.si_pid == 0) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-std::vector<int> Syscalls::selectedChildren(int pid) const {
-  std::vector<int> selected;
-
-  for (int c : children) {
-    if (pid == -1 ||
-        (pid > 0 ? c == pid : getpgid(c) == (pid ? -pid : getpgrp()))) {
-      selected.push_back(c);
-    }
-  }
-
-  return selected;
-}
-
-static void addTime(struct timeval &t, uint64_t us) {
-  const struct timeval add = {(time_t)(us / 1000000),
-                              (suseconds_t)(us % 1000000)};
-  timeradd(&t, &add, &t);
-}
-
-// CPU time that the kernel does not count for the children of this process:
-// with --native the program of a child runs in its helper, which is not a child
-// of the child's loader, or which the loader does not reap when it ends. The
-// loader of the child leaves those times in a file "t<pid>" in the directory of
-// the run, and the parent reads it when it reaps the child. A child that
-// SIGKILL ends leaves none.
-static std::string timesFile(int pid) {
-  return machSessionDir() + "/t" + std::to_string(pid);
-}
-
-void Syscalls::prepareChildTimes() {
-  if (machine.options().native)
-    mkdir(machSessionDir().c_str(), 0700);
-}
-
-void Syscalls::reportTimes() {
-  if (!machine.options().native || ownsMachSession())
-    return; // the first process of the run has no loader that waits for it
-
-  uint64_t user = childUserUs, system = childSystemUs;
-  machine.cpu().takeHelperTimes(user, system);
-
-  if (!user && !system)
-    return;
-
-  LoaderFdLimit raised;
-  // Appended: a program that replaces itself with execve has reported before.
-  int fd = open(timesFile(getpid()).c_str(),
-                O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
-
-  if (fd >= 0) {
-    dprintf(fd, "%llu %llu\n", (unsigned long long)user,
-            (unsigned long long)system);
-    close(fd);
-  }
-
-  childUserUs = childSystemUs = 0;
-}
-
-// The times that the reaped child PID has left.
-void Syscalls::takeChildTimes(int pid, uint64_t &user, uint64_t &system) {
-  if (!machine.options().native)
-    return;
-
-  const std::string path = timesFile(pid);
-  LoaderFdLimit raised;
-  FILE *f = fopen(path.c_str(), "re");
-
-  if (!f)
-    return;
-
-  unsigned long long u, s;
-
-  while (fscanf(f, "%llu %llu", &u, &s) == 2) {
-    user += u;
-    system += s;
-  }
-
-  fclose(f);
-  unlink(path.c_str());
 }
 
 // waitpid() that leaves the child waitable (waitid with WNOWAIT), with the
@@ -1395,7 +1226,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
       (pid == -1 || (pid <= 0 && getpgid(helper) == (pid ? -pid : getpgrp())));
   machine.signals().dropReaped();
 
-  if (any && !starting && selectedChildren(pid).empty()) {
+  if (any && !children.isStarting() && children.selectedChildren(pid).empty()) {
     machine.setRet(-ECHILD);
     return;
   }
@@ -1409,7 +1240,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   if (machine.options().native && machine.signals().noChildWait()) {
     bool running = false;
 
-    for (int c : selectedChildren(pid)) {
+    for (int c : children.selectedChildren(pid)) {
       int st;
       pid_t r;
 
@@ -1424,8 +1255,8 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
       if (r == c || (r < 0 && errno == ECHILD)) {
         // nobody waits for this child: drop them
         uint64_t user = 0, system = 0;
-        takeChildTimes(c, user, system);
-        childReaped(c);
+        children.takeChildTimes(c, user, system);
+        children.childReaped(c);
       } else if (r == 0) { // WNOHANG: still running
         running = true;
       }
@@ -1464,14 +1295,12 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   int64_t interrupted = 0;
   int error = 0;
 
-  if (counted) {
-    childWaits++;
-    waitsChanged();
-  }
+  if (counted)
+    children.beginWait();
 
   for (int pause = 1;; pause = std::min(pause * 2, 10)) {
     interrupted = blockingCall(machine, true, got, [&]() -> pid_t {
-      if (counted && childless) {
+      if (counted && children.noneLeft()) {
         errno = ECHILD;
         return -1;
       }
@@ -1483,7 +1312,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
     if (!looks || interrupted || got != 0)
       break;
 
-    if (!starting && selectedChildren(pid).empty()) {
+    if (!children.isStarting() && children.selectedChildren(pid).empty()) {
       got = -1;
       error = ECHILD;
       break;
@@ -1497,10 +1326,8 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
       break;
   }
 
-  if (counted) {
-    childWaits--;
-    waitsChanged();
-  }
+  if (counted)
+    children.endWait();
 
   if (interrupted) {
     machine.setRet(interrupted);
@@ -1521,19 +1348,18 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
       waitpid(got, nullptr, WNOHANG);
 
     uint64_t user = 0, system = 0;
-    takeChildTimes(got, user, system);
-    childReaped(got);
+    children.takeChildTimes(got, user, system);
+    children.childReaped(got);
     sysWait(r0, r1, r2);
     return;
   }
 
   if (got && !peek && (WIFEXITED(status) || WIFSIGNALED(status))) {
-    childReaped(got);
+    children.childReaped(got);
 
     uint64_t user = 0, system = 0;
-    takeChildTimes(got, user, system);
-    childUserUs += user;
-    childSystemUs += system;
+    children.takeChildTimes(got, user, system);
+    children.addReapedTimes(user, system);
     addTime(ru.ru_utime, user);
     addTime(ru.ru_stime, system);
   }
@@ -1765,8 +1591,8 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
       addTime(ru.ru_utime, user);
       addTime(ru.ru_stime, system);
     } else if (who == RUSAGE_CHILDREN) {
-      addTime(ru.ru_utime, childUserUs);
-      addTime(ru.ru_stime, childSystemUs);
+      addTime(ru.ru_utime, children.reapedUserUs());
+      addTime(ru.ru_stime, children.reapedSystemUs());
     }
 
     writeUsage(b, ru);

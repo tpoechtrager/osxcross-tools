@@ -15,12 +15,15 @@
 #include "core/machine.h"
 #include "core/scheduler.h"
 #include "guest/darwin-errors.h"
+#include "signals/signals.h"
 #include <cerrno>
 #include <cstdlib>
 #include <fcntl.h>
 #include <sys/wait.h>
 #include <system_error>
 #include <unistd.h>
+
+Signals &Syscalls::signals() { return machine.signals(); }
 
 void Syscalls::brokenPipe(int fd) {
   if (!descriptors.hasNoSigpipe(fd))

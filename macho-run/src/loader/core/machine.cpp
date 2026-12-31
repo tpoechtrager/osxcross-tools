@@ -194,7 +194,7 @@ void Machine::exitWith(const std::function<int()> &program) {
 
   fflush(nullptr);
   if (backend) { // null when the program could not be set up
-    calls->reportTimes();
+    calls->childProcesses().reportTimes();
     backend->printCounters();
   }
   machSessionCleanup();

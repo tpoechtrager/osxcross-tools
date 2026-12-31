@@ -255,11 +255,13 @@ Scheduler::Thread *Scheduler::pick() {
                         : dl            ? earliest
                                         : timer;
 
-    const bool polls = next - t <= 0.101 && m.syscalls().otherProcesses();
+    const bool polls =
+        next - t <= 0.101 && m.syscalls().childProcesses().otherProcesses();
 
     if (sharedWaits || hostWaits
             ? next <= 0 || next > t
-            : next > t && (polls || m.syscalls().childRunning())) {
+            : next > t &&
+                  (polls || m.syscalls().childProcesses().childRunning())) {
       double left = sharedWaits ? 0.0005 : 0.05;
 
       if (next > 0)
