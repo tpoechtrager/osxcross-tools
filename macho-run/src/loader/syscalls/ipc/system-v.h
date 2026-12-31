@@ -17,8 +17,7 @@
 // The calls of System V semaphores, shared memory and message queues
 // (Call::SYSV_IPC): the objects are those of the host, so that other processes
 // share them, with Darwin's numbers and errno values. The operations and the
-// status words are those of
-// macho-runtime/include/mrunipc.h.
+// status words are those of macho-runtime/include/mrunipc.h.
 
 #include <cstdint>
 

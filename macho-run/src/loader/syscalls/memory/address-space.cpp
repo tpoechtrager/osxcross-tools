@@ -11,15 +11,15 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "syscalls/memory/address-space.h"
 // Releasing memory, vm_allocate, vm_remap, System V segments and what vfork
 // needs.
+#include "syscalls/memory/address-space.h"
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
+#include <algorithm>
 #include <sys/mman.h>
 #include <sys/shm.h>
 #include <unistd.h>
-#include <algorithm>
 
 namespace {
 // Removes [a, e) from MAP, whose ranges are keyed by their start and have an

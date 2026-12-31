@@ -214,8 +214,8 @@ static void registers(void) {
 
 // ---- New mappings ----
 
-// A read into a private mapping of a large file (over 1 MB, AddressSpace::mapPrivate) that nobody has written yet gives the page
-// another mapping, before the program runs on. Such a call never ends without the socket.
+// A read into a private mapping of a large file (over 1 MB, AddressSpace::mapPrivate) that nobody has written yet gives
+// the page another mapping, before the program runs on. Such a call never ends without the socket.
 static void mappings(void) {
   unsigned moved = 0;
 

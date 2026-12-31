@@ -1,5 +1,6 @@
-/* System V IPC: the runtime (libc/process/sysv-ipc.c) calls the loader (syscalls/ipc/system-v.cpp) with an operation and a block of
-   eight 64-bit arguments. The result is a value, or -errno of Darwin. Keep the operations in sync with the loader. */
+/* System V IPC: the runtime (libc/process/sysv-ipc.c) calls the loader (syscalls/ipc/system-v.cpp) with an operation
+   and a block of eight 64-bit arguments. The result is a value, or -errno of Darwin. Keep the operations in sync with
+   the loader. */
 #pragma once
 
 enum {
