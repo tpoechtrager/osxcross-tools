@@ -23,7 +23,7 @@ message that names the object and the attribute.
 | Menus and menu items | ⚠️ | |
 | Windows and panels | ⚠️ | |
 | Views, custom views, boxes, visual effect views | ⚠️ | |
-| Stack views | ⚠️ | |
+| Stack views | ⚠️ | With a distribution, views without a size of their own, such as custom views, need width and height constraints. The frames of the views have to be up to date: `ibtool` does not lay them out. |
 | Buttons, check boxes, radio buttons, pop-up buttons | ⚠️ | |
 | Text fields, secure text fields, search fields, combo boxes | ⚠️ | Without formatters. |
 | Token fields | ⚠️ | Without tokens. |
