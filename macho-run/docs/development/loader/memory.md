@@ -61,7 +61,8 @@ with its header has, the part after these bytes starts there instead. Smaller ma
 
 The page size is Darwin's: 16 KB for arm64 and arm64_32, 4 KB for all others.
 
-The system calls are in [memory.cpp](../../../src/loader/syscalls/memory.cpp).
+The system calls are in [memory-calls.cpp](../../../src/loader/syscalls/memory/memory-calls.cpp), and the record of the  
+mappings is [AddressSpace](../../../src/loader/syscalls/memory/address-space.h).
 
 ## Accessing memory from the loader
 
@@ -140,7 +141,7 @@ A mapping of 4 GB or more is therefore registered in pieces of 64 MB when the pr
 
 ## What the program sees
 
-[vm-region.cpp](../../../src/loader/syscalls/vm-region.cpp) lists the mappings for `vm_region` and similar calls.  
+[vm-region.cpp](../../../src/loader/syscalls/memory/vm-region.cpp) lists the mappings for `vm_region` and similar calls.  
 In native mode, it uses the list that Linux keeps for the helper.  
 The memory of the helper itself appears as regions without access.
 

@@ -50,8 +50,8 @@ const uint64_t Heap64Limit = 0x3f00000000ull;
 const uint64_t Reserved64Base = 0x1000000000ull;
 const uint64_t Reserved64Limit = 0x7000000000ull;
 // The end of the address space of a 64-bit program for iOS and the other
-// devices (MACH_VM_JUMBO_ADDRESS of xnu, see Syscalls::darwinMax), and of the
-// mmap area of such a program.
+// devices (MACH_VM_JUMBO_ADDRESS of xnu, see AddressSpace::darwinMax), and of
+// the mmap area of such a program.
 const uint64_t DeviceVmMax = 0xfc0000000ull;
 // vm_allocate and vm_remap, up to the stack
 const uint64_t VmBase = 0x60000000;

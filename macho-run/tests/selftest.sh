@@ -613,7 +613,7 @@ libm-macos libm-macos 0"
 # Regular expressions (libc/regex).
 TABLE="$TABLE
 regex regex 0"
-# Memory (syscalls/memory.cpp): mprotect, file mappings, MAP_FIXED, and accesses that the protection forbids. Unicorn
+# Memory (syscalls/memory/): mprotect, file mappings, MAP_FIXED, and accesses that the protection forbids. Unicorn
 # reports them as protection faults (115), --native as SIGSEGV (112).
 TABLE="$TABLE
 mem-protect mem-protect 0
@@ -634,7 +634,7 @@ code-again code-again 0
 many-mappings many-mappings 0 -- --timeout 120
 host-mappings host-mappings 0 -- --timeout 120"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')
-# The address space as AddressSanitizer sees it (syscalls/vm-region.cpp): mach_vm_region_recurse, the limits of
+# The address space as AddressSanitizer sees it (syscalls/memory/vm-region.cpp): mach_vm_region_recurse, the limits of
 # task_info, MAP_FIXED far from the range of mmap. vm-region-far reserves a terabyte as the shadow memory of ASan
 # does.
 TABLE="$TABLE
@@ -1813,7 +1813,7 @@ asan_check() {
   if [ $rc != 0 ]; then echo "$out" | grep -v '^asan '; echo "FAIL asan-ios: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
 }
 # vm-region as a dyld-linked program, which has the platform of the run: the end of the address space of an iOS (or
-# other device) program is that of such a device (syscalls/vm-region.cpp).
+# other device) program is that of such a device (syscalls/memory/vm-region.cpp).
 vm_dyn_check() {
   case $KIND in arm64|x86_64) ;; *) return;; esac
   local rc

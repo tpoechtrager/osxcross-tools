@@ -1,5 +1,5 @@
 /* System V semaphores, shared memory and message queues. The objects are those of the host; the loader
-   (syscalls/ipc.cpp) translates, and the structures of Darwin are filled here. */
+   (syscalls/ipc/system-v.cpp) translates, and the structures of Darwin are filled here. */
 #include <errno.h>
 #include <stdarg.h>
 #include <stdint.h>

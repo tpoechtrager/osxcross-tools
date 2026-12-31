@@ -96,7 +96,7 @@ enum Call : uint64_t {
   // mrun_discard(addr, len): free pages of the heap, they read zeros afterwards
   DISCARD = 0x1110,
   // mrun_sem_open(name, oflag, mode, value): POSIX named semaphores
-  // (syscalls/semaphores.cpp)
+  // (syscalls/ipc/semaphores.cpp)
   SEM_OPEN = 0x1111,
   SEM = 0x1112, // mrun_sem(op, number or name)
   // suspend, resume and registers of another thread (mach.c: thread_suspend and
@@ -104,7 +104,8 @@ enum Call : uint64_t {
   THREAD_CONTROL = 0x1190,
   // extended attributes and pseudo terminals (syscalls/extras.cpp)
   EXTRAS = 0x1160,
-  // System V semaphores, shared memory and message queues (syscalls/ipc.cpp)
+  // System V semaphores, shared memory and message queues
+  // (syscalls/ipc/system-v.cpp)
   SYSV_IPC = 0x1130,
   SYS_INFO = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
   // sigwait(set): a pending signal of SET, 0 for none yet
@@ -118,7 +119,7 @@ enum Call : uint64_t {
   // wait
   THREAD_WAIT_SIGNAL = 0x1100,
   // the mappings for mach_vm_region and the address limits of task_info
-  // (syscalls/memory.cpp)
+  // (syscalls/memory/memory-calls.cpp)
   VM_QUERY = 0x10a0,
   // the directory of the run for Mach IPC between processes (syscalls/mach.cpp)
   MACH_SESSION = 0x1180,

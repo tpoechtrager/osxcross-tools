@@ -1,5 +1,5 @@
 /* POSIX semaphores as on Darwin: named ones only (sem_open), which the loader keeps as named semaphores of the host
-   (src/loader/syscalls/semaphores.cpp), so that other processes share them. sem_init, sem_getvalue and sem_destroy
+   (src/loader/syscalls/ipc/semaphores.cpp), so that other processes share them. sem_init, sem_getvalue and sem_destroy
    fail with ENOSYS, as on macOS. A sem_t* is an entry of `slots`, which holds the loader's number plus one; another
    pointer, or one that sem_close has closed, is EBADF. */
 #include <mrun-fork.h>

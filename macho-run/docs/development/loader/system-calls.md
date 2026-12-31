@@ -46,12 +46,12 @@ Most calls that belong together share one number, and the first argument selects
 | `files/descriptor-calls.cpp` | `open`, `close`, `read`, `write`, `lseek`, `dup2`, `pipe` |
 | `files/file-at.cpp`, `files/fcntl.cpp`, `files/file-system.cpp` | the calls with a directory descriptor, `fcntl`, `flock`, `fsync`, `statfs` |
 | `files.cpp`, `files-at.cpp`, `files-rename.cpp` | other calls on files and directories, `stat` |
-| `memory.cpp`, `vm-region.cpp` | mappings |
+| `memory/` | mappings |
 | `process.cpp`, `vfork.cpp` | starting programs, `fork`, `waitpid` |
 | `../signals/signals.cpp`, `../signals/sigwait.cpp` | signals and timers |
 | `net.cpp`, `net-interfaces.cpp` | sockets |
 | `kqueue.cpp` | kqueue |
-| `ipc.cpp`, `semaphores.cpp` | System V IPC, POSIX semaphores |
+| `ipc/` | System V IPC, POSIX semaphores |
 | `terminal.cpp`, `../support/terminal-settings.cpp` | terminals |
 | `clock.cpp`, `sysinfo.cpp`, `system-version.cpp` | time, `sysctl`, OS version |
 | `dyld.cpp`, `mach.cpp` | `dlopen`, Mach messages between processes |
