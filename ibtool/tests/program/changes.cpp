@@ -276,6 +276,105 @@ void rename(xml::Element &sample) {
   });
 }
 
+// The two tests that change every part of every document take nearly all of
+// the time. Each one is split, so that its parts run at the same time.
+const size_t Parts = 4;
+
+// origin.xib is left out: its views are those of the other documents.
+std::vector<TestDocument> documentsOfPart(size_t part) {
+  std::vector<TestDocument> documents;
+  for (size_t i = part; i < TestDocuments.size(); i += Parts)
+    if (std::string(TestDocuments[i].path) != "windows/origin.xib")
+      documents.push_back(TestDocuments[i]);
+  return documents;
+}
+
+void checkUnknownNames(size_t part) {
+  for (const TestDocument &document : documentsOfPart(part)) {
+    xml::Element root = load(document.path);
+    REQUIRE(isAccepted(compileAll(root)));
+    visit(root, [&](xml::Element &element, const std::string &) {
+      ut::Context context(std::string(document.path) + " " + element.name);
+      element.attributes.emplace_back("unknown", "1");
+      checkRefused(root);
+      element.attributes.pop_back();
+
+      element.children.push_back(xml::Element());
+      element.children.back().name = "unknown";
+      checkRefused(root);
+      element.children.pop_back();
+    });
+  }
+}
+
+// Wrong values are refused and other ones change the output.
+void checkChangedValues(size_t part) {
+  for (const TestDocument &document : documentsOfPart(part)) {
+    xml::Element root = load(document.path);
+    const std::vector<std::string> original = compileAll(root);
+    REQUIRE(isAccepted(original));
+    const std::set<const xml::Element *> fixed = findFixed(root);
+    visit(root, [&](xml::Element &element, const std::string &parent) {
+      // The place on the canvas, which changes nothing.
+      if (element.name == "point" || fixed.count(&element))
+        return;
+      for (size_t i = 0; i < element.attributes.size(); ++i) {
+        const std::string attribute = element.attributes[i].first;
+        const std::string value = element.attributes[i].second;
+        if (isIdentity(element.name, attribute) ||
+            document::isDesignAttribute(element.name, parent, isIos(root),
+                                         attribute))
+          continue;
+        ut::Context context(std::string(document.path) + " " +
+                            element.name + " " + attribute + "=" + value);
+        // An option of a binding takes any key, and a value of its type.
+        if (parent == "dictionary") {
+          if (element.name != "string" && attribute == "value") {
+            element.attributes[i].second = "x";
+            checkRefused(root);
+          }
+          element.attributes[i].second =
+              attribute == "key"        ? value + "x"
+              : element.name != "bool"  ? "77"
+              : value == "YES"          ? "NO"
+                                        : "YES";
+          checkChanged(root, original);
+          element.attributes[i].second = value;
+          continue;
+        }
+        const Attribute *entry =
+            findAttribute(element.name, attribute, isIos(root));
+        CHECK(entry);
+        if (!entry)
+          continue;
+
+        if (element.name == "customObject" && attribute == "customClass" &&
+            isFixedPlaceholder(element)) {
+          element.attributes[i].second = "Other";
+          checkRefused(root);
+          element.attributes[i].second = value;
+          continue;
+        }
+        if (entry->wrong) {
+          element.attributes[i].second = entry->wrong;
+          checkRefused(root);
+          element.attributes[i].second = value;
+        }
+        if (entry->other == Removed) {
+          const auto removed = element.attributes[i];
+          element.attributes.erase(element.attributes.begin() + i);
+          checkChanged(root, original);
+          element.attributes.insert(element.attributes.begin() + i, removed);
+        } else if (*entry->other && value != entry->other) {
+          element.attributes[i].second = entry->other;
+          checkChanged(root, original);
+          element.attributes[i].second = value;
+        }
+      }
+    });
+  }
+}
+
 } // unnamed namespace
 
 TEST("an element outside of its place is refused") {
@@ -513,90 +612,29 @@ TEST("an outlet and an action to another object change the output") {
   }
 }
 
-TEST("unknown attributes and elements are refused") {
-  for (const TestDocument &document : TestDocuments) {
-    xml::Element root = load(document.path);
-    REQUIRE(isAccepted(compileAll(root)));
-    visit(root, [&](xml::Element &element, const std::string &) {
-      ut::Context context(std::string(document.path) + " " + element.name);
-      element.attributes.emplace_back("unknown", "1");
-      checkRefused(root);
-      element.attributes.pop_back();
-
-      element.children.push_back(xml::Element());
-      element.children.back().name = "unknown";
-      checkRefused(root);
-      element.children.pop_back();
-    });
-  }
+TEST("unknown attributes and elements are refused, part 1") {
+  checkUnknownNames(0);
 }
 
-TEST("wrong values are refused and other ones change the output") {
-  for (const TestDocument &document : TestDocuments) {
-    xml::Element root = load(document.path);
-    const std::vector<std::string> original = compileAll(root);
-    REQUIRE(isAccepted(original));
-    const std::set<const xml::Element *> fixed = findFixed(root);
-    visit(root, [&](xml::Element &element, const std::string &parent) {
-      // The place on the canvas, which changes nothing.
-      if (element.name == "point" || fixed.count(&element))
-        return;
-      for (size_t i = 0; i < element.attributes.size(); ++i) {
-        const std::string attribute = element.attributes[i].first;
-        const std::string value = element.attributes[i].second;
-        if (isIdentity(element.name, attribute) ||
-            document::isDesignAttribute(element.name, parent, isIos(root),
-                                         attribute))
-          continue;
-        ut::Context context(std::string(document.path) + " " +
-                            element.name + " " + attribute + "=" + value);
-        // An option of a binding takes any key, and a value of its type.
-        if (parent == "dictionary") {
-          if (element.name != "string" && attribute == "value") {
-            element.attributes[i].second = "x";
-            checkRefused(root);
-          }
-          element.attributes[i].second =
-              attribute == "key"        ? value + "x"
-              : element.name != "bool"  ? "77"
-              : value == "YES"          ? "NO"
-                                        : "YES";
-          checkChanged(root, original);
-          element.attributes[i].second = value;
-          continue;
-        }
-        const Attribute *entry =
-            findAttribute(element.name, attribute, isIos(root));
-        CHECK(entry);
-        if (!entry)
-          continue;
-
-        if (element.name == "customObject" && attribute == "customClass" &&
-            isFixedPlaceholder(element)) {
-          element.attributes[i].second = "Other";
-          checkRefused(root);
-          element.attributes[i].second = value;
-          continue;
-        }
-        if (entry->wrong) {
-          element.attributes[i].second = entry->wrong;
-          checkRefused(root);
-          element.attributes[i].second = value;
-        }
-        if (entry->other == Removed) {
-          const auto removed = element.attributes[i];
-          element.attributes.erase(element.attributes.begin() + i);
-          checkChanged(root, original);
-          element.attributes.insert(element.attributes.begin() + i, removed);
-        } else if (*entry->other && value != entry->other) {
-          element.attributes[i].second = entry->other;
-          checkChanged(root, original);
-          element.attributes[i].second = value;
-        }
-      }
-    });
-  }
+TEST("unknown attributes and elements are refused, part 2") {
+  checkUnknownNames(1);
 }
+
+TEST("unknown attributes and elements are refused, part 3") {
+  checkUnknownNames(2);
+}
+
+TEST("unknown attributes and elements are refused, part 4") {
+  checkUnknownNames(3);
+}
+
+TEST("wrong and other values, part 1") { checkChangedValues(0); }
+
+TEST("wrong and other values, part 2") { checkChangedValues(1); }
+
+TEST("wrong and other values, part 3") { checkChangedValues(2); }
+
+TEST("wrong and other values, part 4") { checkChangedValues(3); }
 
 TEST("another item or attribute of a constraint changes the output") {
   const struct {
