@@ -61,6 +61,7 @@ LIB_SRCS = \
   uikit/color-math.cpp \
   uikit/colors.cpp \
   uikit/compile.cpp \
+  uikit/connections.cpp \
   uikit/constraints.cpp \
   uikit/controllers.cpp \
   uikit/elements.cpp \

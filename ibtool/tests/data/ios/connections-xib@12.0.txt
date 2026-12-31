@@ -1,0 +1,206 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 13
+  UINibConnectionsKey object 14
+  UINibVisibleWindowsKey object 43
+  UINibAccessibilityConfigurationsKey object 43
+  UINibTraitStorageListsKey object 43
+  UINibKeyValuePairsKey object 43
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 12
+8 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00€[@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewAutolayoutConstraints object 9
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+9 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 10
+10 NSLayoutConstraint
+  NSFirstItem object 8
+  NSFirstAttributeV2 int8 7
+  NSFirstAttribute int8 7
+  NSConstantV2 double 100
+  NSShouldBeArchived true
+  NSConstant double 100
+11 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00Àl@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+12 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00àu@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+13 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 10
+14 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 38
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 40
+  UINibEncoderEmptyKey object 41
+15 UIRuntimeOutletCollectionConnection
+  UILabel object 16
+  UISource object 12
+  UIDestination object 17
+  runtimeCollectionClassName object 18
+  addsContentToExistingCollection false
+16 NSString
+  NS.bytes data "others"
+17 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 11
+18 NSString
+  NS.bytes data "NSMutableArray"
+19 UIRuntimeOutletConnection
+  UILabel object 20
+  UISource object 2
+  UIDestination object 11
+20 NSString
+  NS.bytes data "alpha"
+21 UIRuntimeOutletConnection
+  UILabel object 22
+  UISource object 11
+  UIDestination object 2
+22 NSString
+  NS.bytes data "delegate"
+23 UIRuntimeOutletConnection
+  UILabel object 22
+  UISource object 6
+  UIDestination object 12
+24 UIRuntimeOutletConnection
+  UILabel object 22
+  UISource object 8
+  UIDestination object 6
+25 UIRuntimeOutletConnection
+  UILabel object 22
+  UISource object 12
+  UIDestination object 8
+26 UIRuntimeOutletConnection
+  UILabel object 27
+  UISource object 2
+  UIDestination object 6
+27 NSString
+  NS.bytes data "view"
+28 UIRuntimeOutletConnection
+  UILabel object 29
+  UISource object 2
+  UIDestination object 10
+29 NSString
+  NS.bytes data "widthConstraint"
+30 UIRuntimeEventConnection
+  UILabel object 31
+  UISource object 8
+  UIDestination object 4
+31 NSString
+  NS.bytes data "plain:"
+32 UIRuntimeEventConnection
+  UILabel object 33
+  UISource object 11
+  UIDestination object 2
+  UIEventMask int8 1
+33 NSString
+  NS.bytes data "down:"
+34 UIRuntimeEventConnection
+  UILabel object 35
+  UISource object 8
+  UIDestination object 4
+  UIEventMask int8 64
+35 NSString
+  NS.bytes data "Zap:"
+36 UIRuntimeEventConnection
+  UILabel object 37
+  UISource object 8
+  UIDestination object 2
+  UIEventMask int8 64
+37 NSString
+  NS.bytes data "tap:"
+38 UIRuntimeEventConnection
+  UILabel object 37
+  UISource object 11
+  UIDestination object 2
+  UIEventMask int8 64
+39 UIRuntimeEventConnection
+  UILabel object 37
+  UISource object 8
+  UIDestination object 11
+  UIEventMask int8 64
+40 UIRuntimeEventConnection
+  UILabel object 37
+  UISource object 8
+  UIDestination object 2
+  UIEventMask int16 4096
+41 UIRuntimeEventConnection
+  UILabel object 42
+  UISource object 11
+  UIDestination object 2
+  UIEventMask int32 131072
+42 NSString
+  NS.bytes data "edit:"
+43 NSArray
+  NSInlinedValue true

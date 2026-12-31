@@ -21,6 +21,7 @@
 #include "document/head.h"
 #include "nib/builder.h"
 #include "nib/class-rules.h"
+#include "uikit/connections.h"
 #include "uikit/controllers.h"
 #include "uikit/elements.h"
 #include "uikit/layout.h"
@@ -188,6 +189,7 @@ bool makeXibNib(const nib::Pass &pass,
   for (const document::Node *object : objects)
     leaveOutGuides(*object, builder);
 
+  resources::Object *connections = makeConnections(builder);
   resources::Object *topLevel = graph.list("NSArray");
   for (resources::Object *object : top)
     topLevel->append(object);
@@ -195,7 +197,9 @@ bool makeXibNib(const nib::Pass &pass,
   for (resources::Object *object : listObjects(top, builder))
     listed->append(object);
   return builder.finish(
-      *makeRoot(graph, *topLevel, *listed, nullptr, nullptr),
+      *makeRoot(graph, *topLevel, *listed,
+                connections->getItems().empty() ? nullptr : connections,
+                nullptr),
       data);
 }
 

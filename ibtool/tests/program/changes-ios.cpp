@@ -64,4 +64,14 @@ const std::vector<Attribute> IosXibAttributes = {
     {"imageView", "tag", "x", Removed},
     {"imageView", "semanticContentAttribute", "x", Removed},
     {"freeformSimulatedSizeMetrics", "key", "x", NoOther},
+    {"connections", "key", "x", NoOther},
+    {"outlet", "property", "", "other"},
+    {"outlet", "destination", "x", NoOther},
+    {"outletCollection", "property", "", NoOther},
+    {"outletCollection", "destination", "x", NoOther},
+    // The entries of one collection have to agree.
+    {"outletCollection", "collectionClass", "NSSet", NoOther},
+    {"action", "selector", "", "other:"},
+    {"action", "destination", "x", NoOther},
+    {"action", "eventType", "x", "editingDidEnd"},
 };

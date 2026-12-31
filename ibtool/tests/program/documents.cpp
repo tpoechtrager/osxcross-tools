@@ -84,6 +84,8 @@ const std::vector<TestDocument> TestDocuments = {
      "launch/shared-storyboard", true, true},
     {"ios/views.xib",
      "ios/views-xib", false, true},
+    {"ios/connections.xib",
+     "ios/connections-xib", false, true},
     {"ios/constraints.xib",
      "ios/constraints-xib", false, true},
 };
