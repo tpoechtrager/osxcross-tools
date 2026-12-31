@@ -202,6 +202,8 @@ struct AppKit {
   bool sharedConnections = false; // another property has their list
   bool sharedIds = false;
   bool uuidAsLabel = false; // the UUID is the label of a connection too
+  // Both connections have this label and differ in their source.
+  const char *label = nullptr;
 };
 
 // A NIB of AppKit with two connections of 'className' with the labels "a:"
@@ -219,10 +221,14 @@ void makeAppKit(const std::string &path, const char *className, bool swapped,
   resources::Object *identifier = graph.text("NSString", uuid);
   for (int i = 0; i < 2; ++i) {
     connectors[i] = graph.make(className, className);
+    resources::Object *own =
+        graph.text("NSString", i != swapped ? "a:" : "b:");
+    if (also.label)
+      connectors[i]->setObject("NSSource", own);
     connectors[i]->setObject(
-        "NSLabel", also.uuidAsLabel && i == 0
-                       ? identifier
-                       : graph.text("NSString", i != swapped ? "a:" : "b:"));
+        "NSLabel", also.label ? graph.text("NSString", also.label)
+                   : also.uuidAsLabel && i == 0 ? identifier
+                                                : own);
     connections->append(connectors[i]);
   }
   if (also.sharedConnections)
@@ -697,11 +703,18 @@ TEST("the list of ids follows only a permitted permutation") {
   otherIds.swappedIds = true;
   makeAppKit(b, "NSNibOutletConnector", false, "1", otherIds);
   CHECK(!compare(a, b).same());
-  // The connections of one class that may change their order.
+  // Plain connectors of one label may change their order.
+  AppKit early;
+  early.label = "priority of 999990.";
+  makeAppKit(a, "NSNibConnector", false, "1", early);
+  makeAppKit(b, "NSNibConnector", true, "1", early);
+  CHECK(compare(a, b).same());
+  early.swappedIds = true;
+  makeAppKit(b, "NSNibConnector", true, "1", early);
+  CHECK(!compare(a, b).same());
+  // Those of other labels may not: the label has the priority.
   makeAppKit(a, "NSNibConnector", false, "1");
   makeAppKit(b, "NSNibConnector", true, "1");
-  CHECK(compare(a, b).same());
-  makeAppKit(b, "NSNibConnector", true, "1", otherIds);
   CHECK(!compare(a, b).same());
 }
 

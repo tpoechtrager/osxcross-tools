@@ -389,6 +389,16 @@ bool isSortable(const NibArchive &archive, size_t list,
 
 // Sorts each run of items of one class, only the runs of 'only' if that is
 // not null; a 'set' as a whole.
+// What may change its place only among its own kind: the class, and of a plain
+// connector the label. A label has the priority of early decoding in it, which
+// Apple's ibtool keeps in decreasing order.
+std::string getSortKind(const NibArchive &archive, size_t object) {
+  std::string kind = getClass(archive, object);
+  if (kind == "NSNibConnector")
+    kind += "/" + getText(archive, follow(archive, object, "NSLabel"));
+  return kind;
+}
+
 void sortItems(NibArchive &archive, size_t list, Signatures &signatures,
                const char *only, Sorting &sorting, bool set = false) {
   std::vector<size_t> items = getItems(archive, list);
@@ -396,8 +406,8 @@ void sortItems(NibArchive &archive, size_t list, Signatures &signatures,
   for (size_t start = 0; start < items.size();) {
     size_t end = start;
     while (end < items.size() &&
-           (set ||
-            getClass(archive, items[end]) == getClass(archive, items[start])))
+           (set || getSortKind(archive, items[end]) ==
+                       getSortKind(archive, items[start])))
       ++end;
     if (!only || getClass(archive, items[start]) == only) {
       std::vector<std::pair<std::string, size_t>> sorted;
