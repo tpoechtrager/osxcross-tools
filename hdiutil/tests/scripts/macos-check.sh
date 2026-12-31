@@ -12,7 +12,9 @@
 #       files, then check the file system again
 #
 # The image is attached read-only on a mount point of its own and detached
-# again. An image that fsck rejects is not mounted. Exit status 0 if all
+# again. An image that fsck rejects is not mounted. With -w only a new folder
+# is written to, and one file of the image is deleted. If the image cannot be
+# detached, the work folder stays and its path is printed. Exit status 0 if all
 # checks passed.
 
 write=
@@ -53,9 +55,21 @@ detach() {
   done
 
   fail "cannot detach $device"
+  return 1
 }
 
-trap 'detach; rm -rf "$work"' EXIT
+# Removes the work folder, but never while something is mounted in it: that
+# would delete the files of the volume and the shadow file under it.
+cleanup() {
+  if detach && mounts=$(mount) &&
+    ! printf '%s\n' "$mounts" | grep -qF "/${work##*/}/mnt "; then
+    rm -rf "$work"
+  else
+    echo "not removed, detach the image first: $work" 1>&2
+  fi
+}
+
+trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
 # attach <options>: the output in $work/attach, the disk in $device
@@ -70,33 +84,45 @@ attach() {
   [ -n "$device" ]
 }
 
-# One line for each entry below the folder, without the folder itself. The
-# names are composed, as HFS+ stores them decomposed.
+# list <folder> <file>: one line for each entry below the folder, without the
+# folder itself. The names are composed, as HFS+ stores them decomposed. Fails
+# if anything cannot be read.
 list() {
-  list_entries "$1" | iconv -f UTF-8-MAC -t UTF-8 | LC_ALL=C sort
+  rm -f "$work/unread"
+  list_entries "$1" >"$work/list" &&
+    [ ! -e "$work/unread" ] &&
+    iconv -f UTF-8-MAC -t UTF-8 <"$work/list" >"$work/composed" &&
+    LC_ALL=C sort <"$work/composed" >"$2"
 }
 
+# A name with a newline in it fails too, as it is read as two names.
 list_entries() {
   (
     cd "$1" || exit 1
-    find . -mindepth 1 ! -path './.fseventsd*' |
-      while IFS= read -r path; do
-        if [ -L "$path" ]; then
-          echo "$path link $(readlink "$path")"
-        elif [ -d "$path" ]; then
-          echo "$path folder $(stat -f '%Lp %m' "$path")"
-        else
-          echo "$path file $(stat -f '%Lp %z %l %m' "$path")" \
-            "$(shasum <"$path" | cut -c1-40)"
-        fi
+    find . -mindepth 1 ! -path './.fseventsd*' >"$work/names" || exit 1
 
-        xattr -s "$path" 2>/dev/null | grep -v '^com\.apple\.provenance$' |
-          LC_ALL=C sort |
-          while IFS= read -r name; do
-            echo "$path attribute $name" \
-              "$(xattr -s -px "$name" "$path" | shasum | cut -c1-40)"
-          done
-      done
+    while IFS= read -r path; do
+      if [ -L "$path" ]; then
+        target=$(readlink "$path") || : >"$work/unread"
+        echo "$path link $target"
+      elif [ -d "$path" ]; then
+        meta=$(stat -f '%Lp %m' "$path") || : >"$work/unread"
+        echo "$path folder $meta"
+      else
+        meta=$(stat -f '%Lp %z %l %m' "$path") || : >"$work/unread"
+        sum=$(shasum <"$path") || : >"$work/unread"
+        echo "$path file $meta ${sum%% *}"
+      fi
+
+      names=$(xattr -s "$path") || : >"$work/unread"
+      printf '%s\n' "$names" | grep -v -e '^com\.apple\.provenance$' -e '^$' |
+        LC_ALL=C sort |
+        while IFS= read -r name; do
+          value=$(xattr -s -px "$name" "$path") || : >"$work/unread"
+          sum=$(printf '%s\n' "$value" | shasum)
+          echo "$path attribute $name ${sum%% *}"
+        done
+    done <"$work/names"
   )
 }
 
@@ -135,10 +161,12 @@ fi
 
 if attach -mountpoint "$work/mnt"; then
   if [ -n "$expected" ]; then
-    list "$expected" >"$work/expected"
-    list "$work/mnt" >"$work/volume"
-    diff "$work/expected" "$work/volume" || fail "contents"
-    echo "$(wc -l <"$work/volume") lines compared"
+    if list "$expected" "$work/expected" && list "$work/mnt" "$work/volume"; then
+      diff "$work/expected" "$work/volume" || fail "contents"
+      echo "$(wc -l <"$work/volume") lines compared"
+    else
+      fail "cannot list the files"
+    fi
   fi
 
   for app in "$work/mnt"/*.app; do
@@ -159,16 +187,17 @@ write_shadow() {
     -shadow "$work/shadow" -mountpoint "$work/mnt" "$image") || return 1
   device=$(echo "$out" | awk '/^\/dev\/disk/ { print $1; exit }')
 
-  mkdir "$work/mnt/written" &&
-    dd if=/dev/urandom of="$work/mnt/written/file" bs=65536 count=4 \
-      2>/dev/null &&
-    cp "$work/mnt/written/file" "$work/mnt/written/copy" &&
-    mv "$work/mnt/written/copy" "$work/mnt/moved" &&
-    cmp "$work/mnt/written/file" "$work/mnt/moved" &&
-    rm "$work/mnt/written/file" || return 1
+  # A new folder: names of the image could be links that lead out of it.
+  new=$(mktemp -d "$work/mnt/written.XXXXXX") &&
+    mkdir "$new/sub" &&
+    dd if=/dev/urandom of="$new/file" bs=65536 count=4 2>/dev/null &&
+    cp "$new/file" "$new/copy" &&
+    mv "$new/copy" "$new/sub/moved" &&
+    cmp "$new/file" "$new/sub/moved" &&
+    rm "$new/file" || return 1
 
   # One of the files that the image had.
-  old=$(find "$work/mnt" -type f ! -name moved ! -path '*/.fseventsd/*' |
+  old=$(find "$work/mnt" -type f ! -path "$new/*" ! -path '*/.fseventsd/*' |
     head -n 1)
   [ -z "$old" ] || rm -f "$old" || return 1
   detach
