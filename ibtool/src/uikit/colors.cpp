@@ -162,6 +162,25 @@ bool readWhite(document::Reader &reader, bool full, Components &color) {
          readComponent(reader, "alpha", full, color.alpha);
 }
 
+// The conversion of calibrated RGB to sRGB is not known to the last bit. Black
+// stays black, and white always comes out as the same numbers.
+bool readCalibratedRgb(document::Reader &reader, Components &color) {
+  if (!readRgb(reader, /*full=*/true, color))
+    return false;
+  const double first = color.value[0];
+  if ((first != 0 && first != 1) || color.value[1] != first ||
+      color.value[2] != first) {
+    reader.refuseElement("in calibrated RGB is only supported if it is black "
+                         "or white");
+    return false;
+  }
+  if (first == 1) {
+    color.value[0] = 0.99999994039535522; // 1 - 2^-24
+    color.value[1] = color.value[2] = 1.0000001192092896; // 1 + 2^-23
+  }
+  return true;
+}
+
 // A color of a view that has its numbers.
 bool readValues(document::Reader &reader, const document::Head &head,
                 Components &color) {
@@ -201,6 +220,8 @@ bool readValues(document::Reader &reader, const document::Head &head,
   if (custom == "genericGamma22GrayColorSpace")
     return readWhite(reader, full, color) &&
            checkGray(reader, color);
+  if (space == "calibratedRGB" && full)
+    return readCalibratedRgb(reader, color);
   if (calibrated) {
     if (!readWhite(reader, full, color))
       return false;

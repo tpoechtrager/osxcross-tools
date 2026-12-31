@@ -486,7 +486,8 @@ TEST("a constant and a margin that only fit a number each are refused") {
   checkRefused(xib, "constant this large");
 }
 
-// Only the colors of the table are known.
+// Only the colors of the table and of calibrated RGB only black and white are
+// known.
 TEST("colors that are not measured") {
   const auto make = [](const std::string &color) {
     return makeXib(Proxies + std::string("<view id=\"v\">") +
@@ -498,6 +499,12 @@ TEST("colors that are not measured") {
                "\"systemColor\"");
   checkRefused(make("cocoaTouchSystemColor=\"whiteColor\""),
                "\"cocoaTouchSystemColor\"");
+  checkRefused(make("red=\"0.5\" green=\"0.5\" blue=\"0.5\" alpha=\"1\" "
+                    "colorSpace=\"calibratedRGB\""),
+               "black or white");
+  checkRefused(make("red=\"1\" green=\"1\" blue=\"0.0\" alpha=\"1\" "
+                    "colorSpace=\"calibratedRGB\""),
+               "black or white");
   const std::string labelColor = make("systemColor=\"labelColor\"");
   CHECK_EQ(compileXib(labelColor).status, 0);
   checkRefused(
