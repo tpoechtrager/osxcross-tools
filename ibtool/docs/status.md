@@ -56,7 +56,10 @@ message that names the object and the attribute.
 | Auto Layout constraints | ⚠️ | Refused if the order in which Apple's tool writes them is not known. |
 | Outlets, actions, user defined runtime attributes, accessibility | ⚠️ | |
 | Tap gesture recognizers | ⚠️ | Other recognizers are refused. |
-| Tables, collections and their cells | ❌ | |
+| Table view cells | ⚠️ | The default style without the built-in labels. |
+| Collection view cells and reusable views | ⚠️ | |
+| Table and collection views | ❌ | |
+| Colors | ⚠️ | System colors and custom ones. Calibrated RGB only for black and white. |
 | Text fields, text views | ❌ | |
 | Size classes | ❌ | |
 
