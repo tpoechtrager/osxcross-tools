@@ -32,7 +32,7 @@
 <splitView wantsLayer="YES" focusRingType="none" id="spl-2" customClass="Split" customModule="Module" customModuleProvider="target">
 <rect key="frame" x="20" y="130" width="200" height="209"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/><subviews>
 <box title="B" id="pan-4"><rect key="frame" x="0" y="0" width="200" height="100"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/><view key="contentView" id="bcv-1"><rect key="frame" x="0" y="0" width="100" height="88"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/></view></box>
-<splitView dividerStyle="paneSplitter" vertical="YES" id="spl-3">
+<splitView dividerStyle="paneSplitter" vertical="YES" wantsLayer="YES" id="spl-3">
 <rect key="frame" x="0" y="109" width="200" height="100"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/><subviews>
 <customView  id="pan-5"><rect key="frame" x="0" y="0" width="100" height="100"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/></customView>
 <customView  id="pan-6"><rect key="frame" x="110" y="0" width="90" height="100"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/></customView>

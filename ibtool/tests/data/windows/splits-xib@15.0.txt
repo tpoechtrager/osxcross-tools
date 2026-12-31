@@ -305,6 +305,7 @@
   NSSubviews object 62
   NSFrame object 66
   NSSuperview object 37
+  NSViewIsLayerTreeHost true
   NSViewWantsBestResolutionOpenGLSurface true
   NSViewClipsToBoundsKeyName true
   IBNSSafeAreaLayoutGuide nil

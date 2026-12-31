@@ -119,8 +119,11 @@ void fillSplitView(document::Reader &reader, resources::Object &object,
   const document::Node &node = reader.getNode();
   const ViewClass view = {readFocusRing(reader), 250, 250, false};
   fillViewKeys(reader, object, view, builder);
-  // A split view with a layer of its own has this like the views in one.
-  if (reader.flag("wantsLayer", false))
+  // A split view with a layer of its own has this like the views in one. One
+  // in a split view gets it below, with the other views of that one.
+  const document::Node *above = getViewAbove(node);
+  if (reader.flag("wantsLayer", false) &&
+      !(above && above->getName() == "splitView"))
     object.setBoolean("NSViewClipsToBoundsKeyName", true);
 
   const bool vertical = reader.flag("vertical", false);
