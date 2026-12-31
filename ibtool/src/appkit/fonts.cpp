@@ -11,53 +11,35 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-// The system fonts by their metaFont and size.
+// The system fonts by their metaFont and size, and fonts by their name.
 
 #include "appkit/fonts.h"
 
+#include <algorithm>
+#include <iterator>
 #include <string>
 
 namespace appkit {
 
 namespace {
 
-struct Size {
-  int size;
-  int flags; // NSfFlags
-  // One object for all cells with this font in a NIB, else each has its own.
-  bool shared;
+// The sizes that were measured. Others are refused.
+const int Sizes[] = {8,  9,  10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                     20, 21, 22, 23, 24, 25, 26, 28, 30, 31, 32, 36,
+                     48, 76};
+
+// How the NSfFlags and the sharing of a metaFont depend on the size. A shared
+// font is one object for all cells that have it, else each has its own.
+enum class Rule {
+  REGULAR, // the flags of the system font follow its size; shared
+  BOLD,    // the same for the bold one
+  FIXED,   // the same flags in every size; shared
+  OWN      // the same flags; shared in one size only
 };
 
-// The flags of the system font follow its size.
-const Size Regular[] = {{9, 3614, true},  {10, 1044, true},
-                        {11, 3100, true}, {12, 4883, true},
-                        {13, 1044, true}, {14, 1044, true},
-                        {15, 1044, true}, {16, 1044, true},
-                        {18, 1044, true}, {24, 1044, true},
-                        {36, 1044, true}, {0, 0, false}};
-const Size Bold[] = {{9, 3871, true},
-                     {11, 3357, true},
-                     {13, 2072, true},
-                     {24, 2072, true},
-                     {0, 0, false}};
-
-// The other metaFonts have the same flags in these sizes. Apple's ibtool
-// shares their fonts in one size only, or in none that was measured.
-const Size Message[] = {{11, 1558, false}, {13, 1558, true}, {0, 0, false}};
-const Size Menu[] = {{11, 1301, false}, {13, 1301, true}, {0, 0, false}};
-const Size Content[] = {
-    {11, 2586, false}, {12, 2586, true}, {13, 2586, false}, {0, 0, false}};
-const Size Label[] = {
-    {10, 2843, true}, {11, 2843, false}, {13, 2843, false}, {0, 0, false}};
-const Size Palette[] = {{11, 1815, true}, {13, 1815, false}, {0, 0, false}};
-const Size ToolTip[] = {{11, 2329, true}, {13, 2329, false}, {0, 0, false}};
-const Size MenuBar[] = {
-    {11, 4112, false}, {13, 4112, true}, {14, 4112, false}, {0, 0, false}};
-
-// Without a size, Apple's ibtool writes a size that is no number for
-// "systemSemibold".
-const Size Medium[] = {{13, 5908, true}, {0, 0, false}};
-const Size Semibold[] = {{11, 6164, true}, {13, 6164, true}, {0, 0, false}};
+int getRegularFlags(int size) {
+  return size == 9 ? 3614 : size == 11 ? 3100 : size == 12 ? 4883 : 1044;
+}
 
 // The fonts of the text styles, with the name that the document gives them.
 const struct {
@@ -80,28 +62,52 @@ const char BoldName[] = ".AppleSystemUIFontBold";
 
 struct Font {
   const char *metaFont;
-  int standard; // the size without "size"
+  int standard; // the size without "size", 0 if Apple's ibtool writes none
   const char *name;
-  const Size *sizes;
+  Rule rule;
+  int flags;  // of FIXED and OWN
+  int shared; // the size of OWN that is shared
 };
 
-// Measured with Xcode 27.3.
+// Measured with Xcode 27.3. Without a size, Apple's ibtool writes a size that
+// is no number for the weights of the system font.
 const Font Fonts[] = {
-    {"system", 13, RegularName, Regular},
-    {"smallSystem", 11, RegularName, Regular},
-    {"miniSystem", 9, RegularName, Regular},
-    {"message", 13, RegularName, Message},
-    {"menu", 13, RegularName, Menu},
-    {"controlContent", 12, RegularName, Content},
-    {"label", 10, RegularName, Label},
-    {"palette", 11, RegularName, Palette},
-    {"toolTip", 11, RegularName, ToolTip},
-    {"menuBar", 14, RegularName, MenuBar},
-    {"systemBold", 13, BoldName, Bold},
-    {"smallSystemBold", 11, BoldName, Bold},
-    {"miniSystemBold", 9, BoldName, Bold},
-    {"systemMedium", 0, ".AppleSystemUIFontMedium", Medium},
-    {"systemSemibold", 0, ".AppleSystemUIFontDemi", Semibold},
+    {"system", 13, RegularName, Rule::REGULAR, 0, 0},
+    {"smallSystem", 11, RegularName, Rule::REGULAR, 0, 0},
+    {"miniSystem", 9, RegularName, Rule::REGULAR, 0, 0},
+    {"cellTitle", 12, RegularName, Rule::REGULAR, 0, 0},
+    {"message", 13, RegularName, Rule::OWN, 1558, 13},
+    {"menu", 13, RegularName, Rule::OWN, 1301, 13},
+    {"controlContent", 12, RegularName, Rule::OWN, 2586, 12},
+    {"label", 10, RegularName, Rule::OWN, 2843, 10},
+    {"palette", 11, RegularName, Rule::OWN, 1815, 11},
+    {"toolTip", 11, RegularName, Rule::OWN, 2329, 11},
+    {"menuBar", 14, RegularName, Rule::OWN, 4112, 13},
+    {"systemBold", 13, BoldName, Rule::BOLD, 0, 0},
+    {"smallSystemBold", 11, BoldName, Rule::BOLD, 0, 0},
+    {"miniSystemBold", 9, BoldName, Rule::BOLD, 0, 0},
+    {"systemUltraLight", 0, ".AppleSystemUIFontUltraLight", Rule::FIXED, 5140,
+     0},
+    {"systemThin", 0, ".AppleSystemUIFontThin", Rule::FIXED, 5396, 0},
+    {"systemLight", 0, ".AppleSystemUIFontLight", Rule::FIXED, 5652, 0},
+    {"systemMedium", 0, ".AppleSystemUIFontMedium", Rule::FIXED, 5908, 0},
+    {"systemSemibold", 0, ".AppleSystemUIFontDemi", Rule::FIXED, 6164, 0},
+    {"systemHeavy", 0, ".AppleSystemUIFontHeavy", Rule::FIXED, 6424, 0},
+    {"systemBlack", 0, ".AppleSystemUIFontBlack", Rule::FIXED, 6680, 0},
+};
+
+// Fonts of macOS that a document names, with their NSfFlags. Apple's ibtool
+// writes the system font for one that its machine does not have.
+const struct {
+  const char *name;
+  int flags;
+} NamedFonts[] = {
+    {"Courier", 16},           {"Courier-Oblique", 80},
+    {"Helvetica", 16},         {"HelveticaNeue", 16},
+    {"HelveticaNeue-Bold", 16}, {"HelveticaNeue-Light", 16},
+    {"HelveticaNeue-Thin", 16}, {"LucidaGrande", 16},
+    {"LucidaGrande-Bold", 16},  {"Menlo-Bold", 16},
+    {"Menlo-Regular", 16},      {"Monaco", 16},
 };
 
 // The size of the default font of a button.
@@ -194,24 +200,48 @@ resources::Object *readFont(document::Reader &reader, int standardFlags,
     font.refuseElement("with this textStyle and name is not supported");
     return nullptr;
   }
-  const std::string metaFont = font.text("metaFont", "");
   const bool sized = font.has("size");
   const double size = font.number("size", 0);
+  const bool measured =
+      std::find(std::begin(Sizes), std::end(Sizes), size) != std::end(Sizes);
+  if (!font.has("metaFont") && font.has("name")) {
+    const std::string name = font.text("name", "");
+    for (const auto &entry : NamedFonts)
+      if (name == entry.name && measured)
+        return makeSystemFont(entry.name, static_cast<int>(size), entry.flags,
+                              builder);
+    font.refuseElement("with this name and size is not supported");
+    return nullptr;
+  }
 
+  const std::string metaFont = font.text("metaFont", "");
   for (const Font &entry : Fonts) {
     if (metaFont != entry.metaFont)
       continue;
-    for (const Size *at = entry.sizes; at->size; ++at) {
-      if (at->size != (sized ? size : entry.standard))
-        continue;
-      // A cell with a default font of the system in this size has that
-      // font.
-      if (standardFlags && entry.name == RegularName &&
-          at->size == ButtonSize)
-        return makeSystemFont(entry.name, at->size, standardFlags, builder);
-      if (at->shared)
-        return makeSystemFont(entry.name, at->size, at->flags, builder);
-      return makeFont(entry.name, at->size, at->flags, builder);
+    if (sized ? !measured : !entry.standard)
+      break;
+    const int at = sized ? static_cast<int>(size) : entry.standard;
+    // A cell with a default font of the system in this size has that font.
+    if (standardFlags && entry.name == RegularName && at == ButtonSize)
+      return makeSystemFont(entry.name, at, standardFlags, builder);
+    switch (entry.rule) {
+    case Rule::REGULAR:
+      return makeSystemFont(entry.name, at, getRegularFlags(at), builder);
+    case Rule::BOLD:
+      return makeSystemFont(entry.name, at,
+                            at == 9    ? 3871
+                            : at == 11 ? 3357
+                                       : 2072,
+                            builder);
+    case Rule::FIXED:
+      return makeSystemFont(entry.name, at, entry.flags, builder);
+    case Rule::OWN:
+      // "message" of size 12 is the system font of that size.
+      if (at == 12 && metaFont == "message")
+        return makeSystemFont(entry.name, at, getRegularFlags(at), builder);
+      if (at == entry.shared)
+        return makeSystemFont(entry.name, at, entry.flags, builder);
+      return makeFont(entry.name, at, entry.flags, builder);
     }
   }
   font.refuseElement("with this metaFont and size is not supported");

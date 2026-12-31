@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="23504" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+    <dependencies>
+        <deployment identifier="macosx"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="23504"/>
+    </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="Controller"/>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+        <customObject id="-3" userLabel="Application" customClass="NSObject"/>
+        <window title="W" releasedWhenClosed="NO" animationBehavior="default" id="w">
+            <windowStyleMask key="styleMask" titled="YES" resizable="YES"/>
+            <windowPositionMask key="initialPositionMask" leftStrut="YES" bottomStrut="YES"/>
+            <rect key="contentRect" x="196" y="240" width="300" height="400"/>
+            <rect key="screenRect" x="0.0" y="0.0" width="2560" height="1415"/>
+            <view key="contentView" id="cv">
+                <rect key="frame" x="0.0" y="0.0" width="300" height="400"/>
+                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews><textField verticalHuggingPriority="750"  id="lk-1">
+  <rect key="frame" x="10" y="0" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-1" id="lk-1-c">
+    <font key="font" metaFont="message" size="13"/>
+    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/><color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-2">
+  <rect key="frame" x="10" y="20" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-2" id="lk-2-c">
+    <font key="font" metaFont="message" size="11"/>
+    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/><color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-3">
+  <rect key="frame" x="10" y="40" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-3" id="lk-3-c">
+    <font key="font" metaFont="systemSemibold" size="13"/>
+    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/><color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-4">
+  <rect key="frame" x="10" y="60" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-4" id="lk-4-c">
+    <font key="font" metaFont="systemUltraLight" size="28"/>
+    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/><color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-5">
+  <rect key="frame" x="10" y="80" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-5" id="lk-5-c">
+    <font key="font" metaFont="cellTitle"/>
+    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/><color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-6">
+  <rect key="frame" x="10" y="100" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-6" id="lk-6-c">
+    <font key="font" size="12" name="Menlo-Regular"/>
+    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/><color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-7">
+  <rect key="frame" x="10" y="120" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-7" id="lk-7-c">
+    <font key="font" size="32" name="HelveticaNeue-Thin"/>
+    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/><color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-8">
+  <rect key="frame" x="10" y="140" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-8" id="lk-8-c">
+    <font key="font" size="32" name="HelveticaNeue-Thin"/>
+    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/><color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-10">
+  <rect key="frame" x="10" y="180" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-10" id="lk-10-c">
+    <font key="font" metaFont="system"/>
+    <color key="textColor" white="0.5" alpha="1" colorSpace="calibratedWhite"/><color key="backgroundColor" white="0.5" alpha="1" colorSpace="calibratedWhite"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-11">
+  <rect key="frame" x="10" y="200" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-11" id="lk-11-c">
+    <font key="font" metaFont="system"/>
+    <color key="textColor" white="0.5" alpha="1" colorSpace="calibratedWhite"/><color key="backgroundColor" white="0.5" alpha="1" colorSpace="calibratedWhite"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-12">
+  <rect key="frame" x="10" y="220" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-12" id="lk-12-c">
+    <font key="font" metaFont="system"/>
+    <color key="textColor" white="0.33333334" alpha="0.5" colorSpace="calibratedWhite"/><color key="backgroundColor" white="0.33333334" alpha="0.5" colorSpace="calibratedWhite"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-13">
+  <rect key="frame" x="10" y="240" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-13" id="lk-13-c">
+    <font key="font" metaFont="system"/>
+    <color key="textColor" white="0.33333334" alpha="0.5" colorSpace="calibratedWhite"/><color key="backgroundColor" white="0.33333334" alpha="0.5" colorSpace="calibratedWhite"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-14">
+  <rect key="frame" x="10" y="260" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-14" id="lk-14-c">
+    <font key="font" metaFont="system"/>
+    <color key="textColor" red="0.1" green="0.2" blue="0.3" alpha="1" colorSpace="calibratedRGB"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-15">
+  <rect key="frame" x="10" y="280" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-15" id="lk-15-c">
+    <font key="font" metaFont="system"/>
+    <color key="textColor" red="1" green="0" blue="0" alpha="1" colorSpace="deviceRGB"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-16">
+  <rect key="frame" x="10" y="300" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-16" id="lk-16-c">
+    <font key="font" metaFont="system"/>
+    <color key="textColor" white="0.25" alpha="1" colorSpace="custom" customColorSpace="calibratedWhite"/></textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-17">
+  <rect key="frame" x="10" y="320" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-17" id="lk-17-c">
+    <font key="font" metaFont="system"/>
+    </textFieldCell>
+</textField><textField verticalHuggingPriority="750"  id="lk-18">
+  <rect key="frame" x="10" y="340" width="200" height="30"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+  <textFieldCell key="cell" lineBreakMode="clipping" title="lk-18" id="lk-18-c">
+    <font key="font" metaFont="system"/>
+    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/></textFieldCell>
+</textField></subviews>
+            </view>
+        </window>
+    </objects>
+</document>

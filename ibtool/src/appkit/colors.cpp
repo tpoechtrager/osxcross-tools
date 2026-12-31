@@ -11,12 +11,15 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-// The colors of the catalog "System". Each has a plain color beside it, for
-// systems without the name.
+// The colors of the catalog "System", which have a plain color beside them for
+// systems without the name, and the colors with components.
 
 #include "appkit/colors.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <vector>
 
 namespace appkit {
@@ -111,14 +114,64 @@ std::string formatComponent(double value) {
   return text;
 }
 
+// Whether Apple's ibtool writes one object for two colors with the same
+// components, or one for each. NSColor decides this by the values, and only
+// for those below is the answer measured.
+enum class Sharing { SHARED, SEPARATE, UNKNOWN };
+
+bool isOneOf(double value, std::initializer_list<double> values) {
+  return std::find(values.begin(), values.end(), value) != values.end();
+}
+
+// Whether the value is a multiple of 1/scale, as the document writes it.
+bool isMultiple(double value, double scale) {
+  return std::fabs(value * scale - std::nearbyint(value * scale)) < 1e-9;
+}
+
+Sharing getSharing(const std::vector<double> &components, double alpha) {
+  std::vector<double> all = components;
+  all.push_back(alpha);
+  // More than three decimals.
+  if (!std::all_of(all.begin(), all.end(),
+                   [](double one) { return isMultiple(one, 1000); }))
+    return Sharing::SEPARATE;
+  if (components.size() == 1)
+    return std::all_of(all.begin(), all.end(),
+                       [](double one) {
+                         return isMultiple(one, 100) || one == 0.125;
+                       })
+               ? Sharing::SHARED
+               : Sharing::UNKNOWN;
+
+  const double value = components[0];
+  const bool halfOrNone = alpha == 0 || alpha == 0.5;
+  const bool gray = value == components[1] && value == components[2];
+  const bool binary =
+      std::all_of(components.begin(), components.end(),
+                  [](double one) { return one == 0 || one == 1; });
+  if (binary && (alpha == 0 || alpha == 1 || (gray && alpha == 0.5)))
+    return Sharing::SHARED;
+  if (binary && alpha == 0.5)
+    return Sharing::SEPARATE;
+  if (gray && isOneOf(value, {0.1, 0.2, 0.5})) {
+    if (alpha == 1)
+      return Sharing::SHARED;
+    if (halfOrNone)
+      return Sharing::SEPARATE;
+  }
+  return Sharing::UNKNOWN;
+}
+
 // A color of a space without a profile: the components and an alpha other
-// than 1.
+// than 1. 'custom' is the calibrated gray that the document calls "custom".
 resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
-                                   bool gray, nib::Builder &builder) {
+                                   bool gray, bool custom,
+                                   nib::Builder &builder) {
   std::string text;
   const std::vector<const char *> names =
       gray ? std::vector<const char *>{"white"}
            : std::vector<const char *>{"red", "green", "blue"};
+  std::vector<double> components;
   double alpha = 1;
   for (size_t i = 0; i <= names.size(); ++i) {
     const bool last = i == names.size();
@@ -130,21 +183,37 @@ resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
     // Apple's ibtool cuts others off.
     if (value < 0 || value > 1)
       color.refuse(name);
-    if (!last)
+    if (!last) {
       text += (i ? " " : "") + formatComponent(value);
-    else
+      components.push_back(value);
+    } else {
       alpha = value;
+    }
   }
   if (alpha != 1)
     text += " " + formatComponent(alpha);
 
-  resources::Object *&object = builder.getNamed(
-      "color:" + std::to_string(space) + ":" + text);
-  if (!object) {
-    object = builder.getGraph().make("NSColor", "NSColor");
-    object->setInteger("NSColorSpace", space);
-    object->setData(gray ? "NSWhite" : "NSRGB", toBytes(text, true));
+  const Sharing sharing = getSharing(components, alpha);
+  resources::Object *&shared = builder.getNamed(
+      "color:" + std::to_string(space) + (custom ? "c:" : ":") + text);
+  if (shared && sharing == Sharing::SHARED)
+    return shared;
+  if (shared && sharing == Sharing::UNKNOWN)
+    color.refuseElement("that equals another color with these components is "
+                        "not supported");
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *object = graph.make("NSColor", "NSColor");
+  object->setInteger("NSColorSpace", space);
+  object->setData(gray ? "NSWhite" : "NSRGB", toBytes(text, true));
+  if (custom) {
+    resources::Object *&generic = builder.getNamed("colorspace:custom-gray");
+    if (!generic) {
+      generic = graph.make("NSColorSpace", "NSColorSpace");
+      generic->setInteger("NSID", 2);
+    }
+    object->setObject("NSCustomColorSpace", generic);
   }
+  shared = object;
   return object;
 }
 
@@ -176,7 +245,16 @@ resources::Object *readColor(document::Reader &reader, const char *key,
                 {"deviceWhite", 4, true}};
   for (const auto &entry : spaces)
     if (space == entry.name)
-      return makeDeviceColor(color, entry.space, entry.gray, builder);
+      return makeDeviceColor(color, entry.space, entry.gray, false, builder);
+  // The other custom spaces need the profile that Apple's ibtool writes into
+  // the NIB, or convert the components with it.
+  if (space == "custom") {
+    if (color.text("customColorSpace", "") != "calibratedWhite") {
+      color.refuse("customColorSpace");
+      return nullptr;
+    }
+    return makeDeviceColor(color, 3, true, true, builder);
+  }
   color.refuse("colorSpace");
   return nullptr;
 }

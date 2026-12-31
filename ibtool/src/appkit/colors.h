@@ -34,8 +34,9 @@ resources::Object *makeSystemColor(document::Reader &reader,
                                    nib::Builder &builder);
 
 // The color of the <color> with this key: one of the catalog "System", or a
-// calibrated or device color, one object for equal ones. Null without the
-// element, and with a problem for another one.
+// calibrated or device color. Equal ones are one object or several, as Apple's
+// ibtool does it. Null without the element, and with a problem for a color
+// that is not supported.
 resources::Object *readColor(document::Reader &reader, const char *key,
                              nib::Builder &builder);
 
