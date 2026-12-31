@@ -352,23 +352,58 @@ TEST("many bindings after one are refused quickly") {
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
 }
 
-// Apple's tool moves such a view in some documents.
-TEST("constraints of a placed visual effect view with buttons are refused") {
-  const std::string document = readData("windows/effects.xib");
-  const std::string placed =
-      change(document, "<textField verticalHuggingPriority=\"750\" "
-                       "translatesAutoresizingMaskIntoConstraints=\"NO\" "
-                       "id=\"t\">",
-             "<button id=\"b9\"><rect key=\"frame\" x=\"1\" y=\"1\" "
-             "width=\"20\" height=\"20\"/><buttonCell key=\"cell\" "
-             "type=\"check\" title=\"b\" bezelStyle=\"regularSquare\" "
-             "imagePosition=\"left\" inset=\"2\" id=\"b9-c\"><behavior "
-             "key=\"behavior\" changeContents=\"YES\" doesNotDimImage=\"YES\" "
-             "lightByContents=\"YES\"/><font key=\"font\" "
-             "metaFont=\"system\"/></buttonCell></button>"
-             "<textField verticalHuggingPriority=\"750\" "
-             "translatesAutoresizingMaskIntoConstraints=\"NO\" id=\"t\">");
-  checkRefused(placed, "that a view above it places");
+namespace {
+
+// A document with 'child', whose id is "b", in a view of <objects> or in the
+// content view of a window, and equal to it at both sides.
+std::string spanning(const std::string &child, bool window,
+                     const std::string &trailing = "") {
+  const std::string rect =
+      "<rect key=\"frame\" x=\"0\" y=\"0\" width=\"200\" height=\"80\"/>";
+  std::string view =
+      "<view " + std::string(window ? "key=\"contentView\" " : "") +
+      "id=\"v\">" + rect + "<subviews>" + child +
+      "</subviews><constraints>"
+      "<constraint firstItem=\"b\" firstAttribute=\"leading\" "
+      "secondItem=\"v\" secondAttribute=\"leading\" id=\"l\"/>"
+      "<constraint firstAttribute=\"trailing\" secondItem=\"b\" "
+      "secondAttribute=\"trailing\" " +
+      trailing + " id=\"t\"/></constraints></view>";
+  if (window)
+    view = "<window id=\"w\"><rect key=\"contentRect\" x=\"0\" y=\"0\" "
+           "width=\"200\" height=\"80\"/>" +
+           view + "</window>";
+  return change(readData("windows/first.xib"), "</objects>",
+                (view + "</objects>").c_str());
+}
+
+const char *const Spanning = "Constraints that tie the width of";
+
+std::string refusal(const std::string &document) {
+  return compile("controls.xib", document, Options).out;
+}
+
+} // unnamed namespace
+
+// Apple's tool can give such a view the width that the buttons need.
+TEST("buttons that the constraints make as wide as a root view are refused") {
+  const std::string rect =
+      "<rect key=\"frame\" x=\"0\" y=\"0\" width=\"200\" height=\"20\"/>";
+  const std::string button = "<button id=\"b\">" + rect + "</button>";
+  const std::string popUp = "<popUpButton id=\"b\">" + rect + "</popUpButton>";
+  const std::string inside = "<customView id=\"b\">" + rect +
+                             "<subviews><button id=\"c\">" + rect +
+                             "</button></subviews></customView>";
+  for (const bool window : {false, true}) {
+    checkRefused(spanning(button, window), "<view");
+    for (const std::string &child : {button, popUp, inside})
+      checkRefused(spanning(child, window), Spanning);
+    CHECK(refusal(spanning(button, window, "relation=\"lessThanOrEqual\""))
+              .find(Spanning) == std::string::npos);
+    CHECK(refusal(spanning("<customView id=\"b\">" + rect + "</customView>",
+                           window))
+              .find(Spanning) == std::string::npos);
+  }
 }
 
 TEST("a matrix that is not one of radio buttons in columns is refused") {
@@ -387,24 +422,6 @@ TEST("a matrix that is not one of radio buttons in columns is refused") {
   std::string uneven = document;
   uneven.erase(begin, end - begin);
   checkRefused(uneven, "columns of the same number");
-}
-
-// Apple's tool gives such a view another height in one document (measured
-// 2026-12-31).
-TEST("nested stack views with buttons in a view without a window") {
-  const std::string document = readData("windows/bindings.xib");
-  const std::string stack =
-      "<customView id=\"top\"><rect key=\"frame\" x=\"0\" y=\"0\" "
-      "width=\"100\" height=\"100\"/><subviews><stackView "
-      "orientation=\"vertical\" id=\"s1\"><rect key=\"frame\" x=\"0\" y=\"0\" "
-      "width=\"100\" height=\"100\"/><subviews><stackView "
-      "orientation=\"vertical\" id=\"s2\"><rect key=\"frame\" x=\"0\" y=\"0\" "
-      "width=\"100\" height=\"100\"/><subviews><button id=\"b9\"><rect "
-      "key=\"frame\" x=\"0\" y=\"0\" width=\"20\" height=\"20\"/></button>"
-      "</subviews></stackView></subviews></stackView></subviews></customView>"
-      "</objects>";
-  checkRefused(change(document, "</objects>", stack),
-               "in a stack view of a view without a window");
 }
 
 TEST("appliesImmediately of the shared defaults controller is refused") {

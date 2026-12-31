@@ -30,6 +30,7 @@
 //   - Constraints that are equal in everything are ordered by their ids.
 
 #include "appkit/constraints.h"
+#include "appkit/spanning-buttons.h"
 #include "appkit/views.h"
 
 #include <algorithm>
@@ -373,30 +374,6 @@ bool isOwner(const document::Node &view, const std::vector<Entry> &entries) {
   return true;
 }
 
-// Whether a constraint of a view above 'view' is about 'view'.
-bool isPlacedByViewAbove(const document::Node &view) {
-  for (const document::Node *above = getViewAbove(view); above;
-       above = getViewAbove(*above))
-    for (const document::Node *list : above->getChildren()) {
-      if (list->getName() != "constraints")
-        continue;
-      for (const document::Node *constraint : list->getChildren())
-        for (const auto &attribute : constraint->getAttributes())
-          if ((attribute.first == "firstItem" ||
-               attribute.first == "secondItem") &&
-              attribute.second == view.getID())
-            return true;
-    }
-  return false;
-}
-
-bool holdsButtons(const document::Node &view) {
-  for (const document::Node *child : view.getChildren())
-    if (child->getName() == "button" || holdsButtons(*child))
-      return true;
-  return false;
-}
-
 // Reads the <constraints> list of 'view' into 'result' and tells the builder
 // what its constraints are about. 'placeholders' gets the items of those.
 void readList(const document::Node &view, const document::Node &list,
@@ -448,13 +425,20 @@ void readList(const document::Node &view, const document::Node &list,
                            " are not supported.");
     return;
   }
-  // Apple's ibtool can move such a view to where its constraints put it with
-  // the current sizes of its controls, of which buttons changed the most.
-  if (view.getName() == "visualEffectView" && isPlacedByViewAbove(view) &&
-      holdsButtons(view)) {
-    problems.add(list, "Constraints of " + document::describe(view) +
-                           " that a view above it places are not supported.");
-    return;
+  // In such documents Apple's ibtool can give views another size than the
+  // document has, the one that the buttons need. Only a layout could tell.
+  if (isRootView(view)) {
+    if (const document::Node *child = findSpanningButton(view, entries)) {
+      const std::string name = document::describe(*child);
+      problems.add(list, "Constraints that tie the width of " +
+                             document::describe(view) + " to " +
+                             (child->getName() == "button" ||
+                                      child->getName() == "popUpButton"
+                                  ? name
+                                  : "a button in " + name) +
+                             " are not supported.");
+      return;
+    }
   }
 
   // A placeholder has no object.

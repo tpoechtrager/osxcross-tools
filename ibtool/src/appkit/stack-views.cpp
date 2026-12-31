@@ -172,27 +172,6 @@ bool isAnchored(const document::Node &node, const nib::Builder &builder) {
   return isBoundBelow(node, builder);
 }
 
-bool holdsButtons(const document::Node &node) {
-  for (const document::Node *child : node.getChildren())
-    if (child->getName() == "button" || holdsButtons(*child))
-      return true;
-  return false;
-}
-
-// Whether 'stack' is inside another stack view, in a view of <objects>, which
-// no window sizes.
-bool isNestedInTopLevelView(const document::Node &stack) {
-  bool nested = false;
-  const document::Node *top = &stack;
-  for (const document::Node *at = stack.getParent();
-       at && at->getName() != "objects"; at = at->getParent()) {
-    nested = nested || at->getName() == "stackView";
-    top = at;
-  }
-  return nested &&
-         (top->getName() == "view" || top->getName() == "customView");
-}
-
 } // unnamed namespace
 
 void fillStackView(document::Reader &reader, resources::Object &object,
@@ -202,12 +181,6 @@ void fillStackView(document::Reader &reader, resources::Object &object,
   fillViewKeys(reader, object, view, builder);
   if (isInFixedContent(node, builder))
     reader.refuseElement("in a content view that does not resize with its "
-                         "window is not supported");
-
-  // Apple's ibtool can give such a view another height than the document, for
-  // the current sizes of the buttons.
-  if (isNestedInTopLevelView(node) && holdsButtons(node))
-    reader.refuseElement("with buttons in a stack view of a view without a "
                          "window is not supported");
 
   // With a distribution the views are subviews, without one they are in
