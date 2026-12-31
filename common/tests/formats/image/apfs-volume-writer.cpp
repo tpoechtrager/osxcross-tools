@@ -221,8 +221,42 @@ std::string refusal(const Input &tree,
   return error;
 }
 
+// Whether the key 'a' is before 'b' in a file-system tree of macOS: object,
+// type, then what the type adds. Of a directory entry that is the hash of the
+// name and then its bytes; the length that is stored with the hash does not
+// count.
+bool keyBefore(const Bytes &a, const Bytes &b) {
+  const uint64_t first = util::readLE64(a.data());
+  const uint64_t second = util::readLE64(b.data());
+
+  if ((first & RecordIdMask) != (second & RecordIdMask))
+    return (first & RecordIdMask) < (second & RecordIdMask);
+
+  if (first != second)
+    return first < second;
+
+  const auto name = [](const Bytes &key, size_t at) {
+    return std::string(key.begin() + at, key.end() - 1);
+  };
+
+  switch (first >> 60) {
+  case RECORD_DIR_ENTRY: {
+    const uint32_t hashA = util::readLE32(&a[8]) >> 10;
+    const uint32_t hashB = util::readLE32(&b[8]) >> 10;
+    return hashA != hashB ? hashA < hashB : name(a, 12) < name(b, 12);
+  }
+  case RECORD_XATTR:
+    return name(a, 10) < name(b, 10);
+  case RECORD_SIBLING_LINK:
+  case RECORD_FILE_EXTENT:
+    return util::readLE64(&a[8]) < util::readLE64(&b[8]);
+  default:
+    return false;
+  }
+}
+
 // The records of the file-system tree in the order of the tree, and the number
-// of its levels.
+// of its levels. The keys of all nodes must be in that order.
 std::vector<Leaf> readRecords(const Built &built, uint32_t *levels = nullptr) {
   std::map<uint64_t, const Bytes *> nodes;
 
@@ -238,18 +272,20 @@ std::vector<Leaf> readRecords(const Built &built, uint32_t *levels = nullptr) {
   std::vector<Leaf> records;
   NodeLayout layout;
   layout.format = KEY_RECORD_HASHED;
-  std::vector<std::pair<uint64_t, bool> > pending(
-      1, std::make_pair(FsTreeRootId, true));
+  // The nodes to visit, with the key that the node above has for them.
+  std::vector<std::pair<uint64_t, Bytes> > pending(
+      1, std::make_pair(FsTreeRootId, Bytes()));
 
   while (!pending.empty()) {
-    const std::pair<uint64_t, bool> next = pending.back();
+    const std::pair<uint64_t, Bytes> next = pending.back();
     pending.pop_back();
     REQUIRE(nodes.count(next.first) == 1);
     Node node;
     std::string error;
-    REQUIRE(node.parse(Bytes(*nodes[next.first]), layout, next.second, error));
+    const bool root = next.second.empty();
+    REQUIRE(node.parse(Bytes(*nodes[next.first]), layout, root, error));
 
-    if (next.second && levels)
+    if (root && levels)
       *levels = node.level() + 1;
 
     for (uint32_t i = 0; i < node.count(); ++i) {
@@ -257,11 +293,19 @@ std::vector<Leaf> readRecords(const Built &built, uint32_t *levels = nullptr) {
       uint32_t valueSize;
       const uint8_t *key = node.keyData(i, keySize);
       const uint8_t *value = node.valueData(i, valueSize);
+      const Bytes bytes(key, key + keySize);
+
+      if (i == 0 && !root)
+        CHECK(bytes == next.second);
 
       if (node.level() != 0)
         continue;
 
       const uint64_t first = util::readLE64(key);
+
+      if (!records.empty())
+        CHECK(keyBefore(records.back().key, bytes));
+
       records.push_back(Leaf{first & RecordIdMask,
                              static_cast<uint32_t>(first >> 60),
                              Bytes(key, key + keySize),
@@ -271,8 +315,11 @@ std::vector<Leaf> readRecords(const Built &built, uint32_t *levels = nullptr) {
     // From the last child, so that the first one is visited next.
     for (uint32_t i = node.level() != 0 ? node.count() : 0; i > 0; --i) {
       uint32_t size;
-      pending.push_back(std::make_pair(
-          util::readLE64(node.valueData(i - 1, size)), false));
+      uint32_t keySize;
+      const uint8_t *key = node.keyData(i - 1, keySize);
+      pending.push_back(
+          std::make_pair(util::readLE64(node.valueData(i - 1, size)),
+                         Bytes(key, key + keySize)));
     }
   }
 
@@ -657,8 +704,8 @@ TEST("APFS directory entries with equal hashes") {
                          error));
       uint32_t size;
       const uint8_t *key = node.keyData(node.count() - 1, size);
-      split = split || (size == 18 && std::string(key + 12, key + 17) ==
-                                          "a6307");
+      split = split || (size == 24 && std::string(key + 12, key + 23) ==
+                                          "a3422xxxxxx");
     }
 
     if (!split)
@@ -672,8 +719,58 @@ TEST("APFS directory entries with equal hashes") {
         names.push_back(nameOf(record));
     }
 
-    CHECK(names == std::vector<std::string>({"a6307", "a3422xxxxxx"}));
+    CHECK(names == std::vector<std::string>({"a3422xxxxxx", "a6307"}));
   }
 
   CHECK(split);
+}
+
+// Pairs of names with one hash, in the order in which macOS 27 keeps them in a
+// volume of its own. The shorter name is not the first one.
+TEST("APFS directory entries with equal hashes are ordered by their bytes") {
+  const std::vector<std::string> ignoringCase = {
+      "X0z\xc3\xa9"
+      "9t\xc3\x89Y",
+      "\xc3\x89gat-",
+      "f9c-ttc9",
+      "\xc3\x89"
+      "a_Bbf",
+      "X0f\xc3\xb6Y9t0",
+      "\xc3\x9fZZX\xc3\x9f",
+      "\xc3\x9f"
+      "b\xc3\x89"
+      "B__",
+      "\xc3\xa9--z--"};
+  const std::vector<std::string> withCase = {
+      "Zz\xc3\xb6X\xc3\x89_b-",
+      "Z\xc3\xa4Zf9",
+      "g\xc3\x89"
+      "cY\xc3\x89Ytc",
+      "\xc3\xa4\xc3\x89"
+      "ctag",
+      "\xc3\x9fgYXX\xc3\xa9"
+      "9\xc3\xb6",
+      "\xc3\xa9Y9B--zt",
+      "\xc3\x9f-f\xc3\x9f"
+      "f_\xc3\xb6"
+      "9",
+      "\xc3\xa4\xc3\xb6X0c\xc3\x9f"};
+
+  for (const bool caseSensitive : {false, true}) {
+    const std::vector<std::string> &expected =
+        caseSensitive ? withCase : ignoringCase;
+    Input tree("Order");
+
+    for (size_t i = expected.size(); i > 0; --i)
+      tree.addFile(0, expected[i - 1], Bytes());
+
+    const Built built = build(tree, settings(caseSensitive));
+    std::vector<std::string> names;
+
+    for (const Leaf &record :
+         find(readRecords(built), 2, RECORD_DIR_ENTRY))
+      names.push_back(nameOf(record));
+
+    CHECK(names == expected);
+  }
 }

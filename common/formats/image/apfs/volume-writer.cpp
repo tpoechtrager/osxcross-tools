@@ -180,9 +180,10 @@ struct Stream {
 };
 
 // A record of a tree with what orders it: the object and type, then the hash
-// and length of the name of a directory entry or the identifier of a sibling,
-// then the name. The records of the extent reference tree are ordered by the
-// block, which is in 'id'.
+// of the name of a directory entry or the identifier of a sibling, then the
+// bytes of the name. macOS does not compare the length of the name that the
+// key of a directory entry has with the hash. The records of the extent
+// reference tree are ordered by the block, which is in 'id'.
 struct Record {
   uint64_t id;
   uint8_t type;
@@ -714,11 +715,9 @@ void VolumeWriter::Impl::addEntryRecord(Records &records, uint64_t parent,
                                         const std::string &name, uint64_t id,
                                         FileType type,
                                         uint64_t sibling) const {
-  const uint32_t lengthAndHash =
-      getNameHash(name, settings->caseSensitive) << 10 |
-      static_cast<uint32_t>(name.size() + 1);
+  const uint32_t hash = getNameHash(name, settings->caseSensitive);
   Bytes key;
-  appendLE32(key, lengthAndHash);
+  appendLE32(key, hash << 10 | static_cast<uint32_t>(name.size() + 1));
   appendName(key, name);
   Bytes value;
   appendLE64(value, id);
@@ -731,8 +730,7 @@ void VolumeWriter::Impl::addEntryRecord(Records &records, uint64_t parent,
     appendFields(value, {field});
   }
 
-  records.add(parent, RECORD_DIR_ENTRY, key, std::move(value), lengthAndHash,
-              name);
+  records.add(parent, RECORD_DIR_ENTRY, key, std::move(value), hash, name);
 }
 
 void VolumeWriter::Impl::addInodeRecord(
