@@ -60,7 +60,6 @@ src/loader/support/terminal-settings.cpp
 src/loader/syscalls/extras.cpp
 src/loader/syscalls/files.cpp
 src/loader/syscalls/kqueue.cpp
-src/loader/syscalls/memory/memory-calls.cpp
 src/loader/syscalls/net.cpp
 src/loader/syscalls/process.cpp
 src/loader/syscalls/sysinfo.cpp
