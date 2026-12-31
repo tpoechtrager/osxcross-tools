@@ -28,6 +28,21 @@ const std::vector<Attribute> IosXibAttributes = {
     {"placeholder", "placeholderIdentifier", "x", NoOther},
     {"placeholder", "customClass", nullptr, NoOther},
     {"placeholder", "customModule", nullptr, NoOther},
+    // What a mask includes and excludes, and what a variation sets for a
+    // size class.
+    // The other kind of mask would need other references, and there is no
+    // other type of spacing.
+    {"mask", "key", "x", NoOther},
+    {"include", "reference", "x", OtherInMask},
+    {"exclude", "reference", "x", OtherInMask},
+    {"variation", "key", "x", "heightClass=compact-userInterfaceIdiom=mac"},
+    {"variation", "constant", "x", "7"},
+    {"variation", "axis", "x", "horizontal"},
+    {"variation", "alignment", "x", "trailing"},
+    {"variation", "distribution", "x", "equalCentering"},
+    {"variation", "spacing", "x", "7"},
+    {"variation", "spacingType", "x", NoOther},
+    {"variation", "hidden", "x", "NO"},
     {"view", "customClass", "", "OtherView"},
     {"view", "customModule", nullptr, "Other"},
     {"view", "customModuleProvider", "x", NoOther},
@@ -68,6 +83,8 @@ const std::vector<Attribute> IosXibAttributes = {
     {"imageView", "semanticContentAttribute", "x", Removed},
     {"freeformSimulatedSizeMetrics", "key", "x", NoOther},
     {"button", "buttonType", "x", Removed},
+    {"button", "translatesAutoresizingMaskIntoConstraints", "x",
+     RemovedIfLaidOut},
     {"button", "opaque", "x", Removed},
     {"button", "contentMode", "x", "center"},
     {"button", "lineBreakMode", "x", "wordWrap"},

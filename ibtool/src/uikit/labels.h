@@ -22,6 +22,9 @@
 
 namespace uikit {
 
+// The size of the font of a label that names none.
+const int LabelFontSize = 17;
+
 // The lineBreakMode of 'reader'. 'usual' is that of the class, which is not
 // written, as the missing attribute.
 void setLineBreakMode(document::Reader &reader, resources::Object &object,

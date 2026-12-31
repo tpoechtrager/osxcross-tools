@@ -26,6 +26,7 @@
 #include "uikit/colors.h"
 #include "uikit/constraints.h"
 #include "uikit/guides.h"
+#include "uikit/size-classes.h"
 #include "uikit/visual-effects.h"
 #include "uikit/walk.h"
 
@@ -407,12 +408,16 @@ void setContent(const document::Node &node, resources::Object &view,
     note.references.insert(note.references.end(), list->begin(), list->end());
 
   std::vector<resources::Object *> constraints = additions.supportConstraints;
-  constraints.insert(constraints.end(), content.constraints.begin(),
-                     content.constraints.end());
+  const std::vector<resources::Object *> installed =
+      getInstalled(content.constraints,
+                   content.constraintOwner ? *content.constraintOwner : node,
+                   "constraints", builder);
+  constraints.insert(constraints.end(), installed.begin(), installed.end());
   if (!constraints.empty())
     view.setObject("UIViewAutolayoutConstraints",
                    makeList(builder, constraints));
-  std::vector<resources::Object *> views = content.children;
+  std::vector<resources::Object *> views =
+      getInstalled(content.children, node, "subviews", builder);
   views.insert(views.end(), additions.supports.begin(),
                additions.supports.end());
   if (!views.empty())

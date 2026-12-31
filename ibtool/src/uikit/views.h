@@ -78,6 +78,9 @@ std::vector<resources::Object *> compileSubviews(document::Reader &reader,
 // What a view has in it.
 struct Content {
   std::vector<resources::Object *> children, constraints;
+  // The element that lists the constraints, if it is not the view itself: the
+  // cell of an anonymous content view.
+  const document::Node *constraintOwner = nullptr;
   // The items of the constraints.
   std::vector<const document::Node *> named;
 };

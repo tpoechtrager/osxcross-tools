@@ -17,9 +17,11 @@
 // The objects that UINibObjectsKey lists: all that a walk, breadth first,
 // reaches from the top-level ones.
 
+#include <utility>
 #include <vector>
 
 #include "nib/builder.h"
+#include "uikit/variations.h"
 
 namespace uikit {
 
@@ -42,6 +44,16 @@ struct Note : nib::Note {
   // The layout margins of a view, if constraints to them are known to work.
   bool hasMargins = false;
   double top = 0, left = 0, bottom = 0, right = 0;
+  // The variations of the element, and the masks of its subviews and
+  // constraints, as readSizeClasses() has read and checked them.
+  std::vector<Variation> variations;
+  std::vector<std::pair<Traits, Mask>> subviewMasks, constraintMasks;
+  // Of a constraint or view: a mask excludes it for the default traits.
+  bool uninstalled = false;
+  // Of an element with <constraints>: these and their objects, in the order of
+  // the archive.
+  std::vector<std::pair<const document::Node *, resources::Object *>>
+      constraints;
 };
 
 // The note of 'node', which is made on first use.

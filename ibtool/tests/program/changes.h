@@ -27,11 +27,15 @@ const char *const NoOther = "";
 // view or named by a constraint, and nothing of the others.
 const char *const RemovedIfLaidOut = "removed if laid out";
 
+// For the reference of a mask: another element that the mask can name.
+const char *const OtherInMask = "another of the mask";
+
 struct Attribute {
   const char *element, *attribute;
   // A value that has to be refused; null if every text is valid.
   const char *wrong;
-  // Another valid value, or Removed, NoOther or RemovedIfLaidOut.
+  // Another valid value, or Removed, NoOther, RemovedIfLaidOut or
+  // OtherInMask.
   const char *other;
 };
 

@@ -581,8 +581,11 @@ makeConstraints(const document::Node &holder, nib::Builder &builder,
     named.push_back(entry.first);
     if (entry.second)
       named.push_back(entry.second);
-    if (resources::Object *object = makeConstraint(entry, builder))
+    if (resources::Object *object = makeConstraint(entry, builder)) {
       objects.push_back(object);
+      getNote(listOwner ? *listOwner : holder, builder)
+          .constraints.emplace_back(entry.node, object);
+    }
   }
   return objects;
 }

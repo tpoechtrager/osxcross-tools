@@ -31,6 +31,7 @@
 #include "uikit/proxies.h"
 #include "uikit/runtime-attributes.h"
 #include "uikit/scene.h"
+#include "uikit/size-classes.h"
 #include "uikit/views.h"
 #include "uikit/walk.h"
 
@@ -138,8 +139,10 @@ bool makeViewNib(const nib::Pass &pass,
   if (ofController)
     top = {makeProxy(graph, "IBFilesOwner"),
            makeProxy(graph, "IBFirstResponder")};
-  for (const document::Node *root : roots)
+  for (const document::Node *root : roots) {
+    readSizeClasses(*root, ofController, builder);
     findConstrained(*root, builder);
+  }
   for (const document::Node *root : roots)
     if (resources::Object *compiled = builder.compile(*root))
       top.push_back(compiled);
@@ -158,6 +161,7 @@ bool makeViewNib(const nib::Pass &pass,
     connections = makeConnections(builder);
     accessibility = makeAccessibility(builder);
   }
+  addSizeClasses(roots, builder, *traitStorages);
   resources::Object *topLevel = graph.list("NSArray");
   for (resources::Object *object : top)
     topLevel->append(object);

@@ -168,4 +168,6 @@ const std::vector<TestDocument> TestDocuments = {
      "ios/connections-xib", false, true},
     {"ios/constraints.xib",
      "ios/constraints-xib", false, true},
+    {"ios/size-classes.xib",
+     "ios/size-classes-xib", false, true},
 };

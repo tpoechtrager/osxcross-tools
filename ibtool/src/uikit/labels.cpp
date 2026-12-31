@@ -148,7 +148,7 @@ void fillLabel(document::Reader &reader, resources::Object &object,
     return;
 
   setText(reader, object, builder);
-  const Font font = makeFont(reader, "fontDescription", 17, builder);
+  const Font font = makeFont(reader, "fontDescription", LabelFontSize, builder);
   object.setObject("UIFont", font.object);
   setColors(reader, object, builder);
   setShadowOffset(reader, object, "shadowOffset", "UIShadowOffset", -1,

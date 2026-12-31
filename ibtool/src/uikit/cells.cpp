@@ -24,6 +24,7 @@
 #include "uikit/colors.h"
 #include "uikit/constraints.h"
 #include "uikit/guides.h"
+#include "uikit/size-classes.h"
 #include "uikit/views.h"
 #include "uikit/walk.h"
 
@@ -239,9 +240,11 @@ void fillTableViewCell(document::Reader &reader, resources::Object &object,
   for (const document::Node *item : named)
     if (item->getName() == "viewLayoutGuide")
       reader.refuseElement("with a constraint to a guide is not supported");
-  if (!constraints.empty())
+  const std::vector<resources::Object *> installed =
+      getInstalled(constraints, node, "constraints", builder);
+  if (!installed.empty())
     object.setObject("UIViewAutolayoutConstraints",
-                     makeList(builder, constraints));
+                     makeList(builder, installed));
 
   object.setObject("UIContentView", view);
   object.setObject("UITextLabel", nullptr);
@@ -298,6 +301,7 @@ void fillCollectionViewCell(document::Reader &reader,
     // The content view has what the document gives the cell.
     Content all;
     all.children = inside.children;
+    all.constraintOwner = &node;
     all.constraints =
         makeConstraints(*content, builder, all.named, &node);
     Additions additions;

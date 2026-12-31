@@ -133,6 +133,8 @@ void setFlags(document::Reader &reader, resources::Object &button) {
 
 } // unnamed namespace
 
+int getButtonFontSize(bool system) { return system ? 15 : 18; }
+
 void fillButton(document::Reader &reader, resources::Object &object,
                 nib::Builder &builder) {
   const document::Node &node = reader.getNode();
@@ -148,7 +150,8 @@ void fillButton(document::Reader &reader, resources::Object &object,
     object.setInteger("UIButtonType", type);
   object.setObject(
       "UIFont",
-      makeFont(reader, "fontDescription", type ? 15 : 18, builder).object);
+      makeFont(reader, "fontDescription", getButtonFontSize(type != 0), builder)
+          .object);
   setAlignment(reader, object);
   setLineBreakMode(reader, object, /*usual=*/5); // middleTruncation
   if (const int64_t role = reader.choice("role", Roles, 0))

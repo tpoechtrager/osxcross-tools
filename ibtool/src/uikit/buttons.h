@@ -20,6 +20,10 @@
 
 namespace uikit {
 
+// The size of the font of a button that names none, which depends on whether
+// it is a system button.
+int getButtonFontSize(bool system);
+
 void fillButton(document::Reader &reader, resources::Object &object,
                 nib::Builder &builder);
 

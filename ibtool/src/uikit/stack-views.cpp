@@ -36,6 +36,26 @@ const document::Choice Distributions[] = {
 
 } // unnamed namespace
 
+bool readSpacing(document::Reader &reader, double &spacing) {
+  const bool given = reader.has("spacing") || reader.has("spacingType");
+  spacing = reader.number("spacing", 0);
+  if (reader.has("spacingType")) {
+    reader.expect("spacingType", "standard");
+    if (reader.has("spacing"))
+      reader.refuse("spacing");
+    // The smallest float stands for the usual space.
+    spacing = FLT_MIN;
+  }
+  return given;
+}
+
+int64_t readStackChoice(document::Reader &reader, const std::string &name) {
+  const document::Choice *choices = name == "axis" ? Axes
+                                    : name == "alignment" ? Alignments
+                                                          : Distributions;
+  return reader.choice(name.c_str(), choices, 0);
+}
+
 void fillStackView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
   fillView(reader, object, builder);
@@ -52,19 +72,13 @@ void fillStackView(document::Reader &reader, resources::Object &object,
       list->append(view);
     object.setObject("UIStackViewArrangedSubviews", list);
   }
-  object.setInteger("UIStackViewAxis", reader.choice("axis", Axes, 0));
+  object.setInteger("UIStackViewAxis", readStackChoice(reader, "axis"));
   object.setInteger("UIStackViewDistribution",
-                    reader.choice("distribution", Distributions, 0));
+                    readStackChoice(reader, "distribution"));
   object.setInteger("UIStackViewAlignment",
-                    reader.choice("alignment", Alignments, 0));
-  double spacing = reader.number("spacing", 0);
-  if (reader.has("spacingType")) {
-    reader.expect("spacingType", "standard");
-    if (reader.has("spacing"))
-      reader.refuse("spacing");
-    // The smallest float stands for the usual space.
-    spacing = FLT_MIN;
-  }
+                    readStackChoice(reader, "alignment"));
+  double spacing = 0;
+  readSpacing(reader, spacing);
   object.setNumber("UIStackViewSpacing", spacing);
   object.setBoolean("UIStackViewBaselineRelative",
                     reader.yes("baselineRelativeArrangement"));

@@ -638,6 +638,63 @@ bool isLaidOut(xml::Element &root, const xml::Element &element) {
   return laidOut;
 }
 
+// The id of an element that the mask with the entry 'entry' can name and does
+// not, empty if there is none. A subview has to be one that no constraint
+// names, and a constraint about a masked subview cannot be replaced.
+std::string findOtherInMask(xml::Element &root, const xml::Element &entry) {
+  std::string other;
+  visit(root, [&](xml::Element &owner, const std::string &) {
+    for (const xml::Element &variation : owner.children) {
+      if (variation.name != "variation")
+        continue;
+      for (const xml::Element &mask : variation.children) {
+        std::set<std::string> named;
+        bool found = false;
+        for (const xml::Element &child : mask.children) {
+          found = found || &child == &entry;
+          named.insert(getValue(child, "reference"));
+        }
+        if (!found)
+          continue;
+        // A constraint about a subview that the variation masks has to stay.
+        std::set<std::string> views;
+        for (const xml::Element &sibling : variation.children)
+          if (getValue(sibling, "key") == "subviews")
+            for (const xml::Element &child : sibling.children)
+              views.insert(getValue(child, "reference"));
+        const std::string kind = getValue(mask, "key");
+        bool tied = false;
+        for (const xml::Element &list : owner.children)
+          for (const xml::Element &candidate : list.children)
+            tied = tied || (getValue(candidate, "id") ==
+                                getValue(entry, "reference") &&
+                            (views.count(getValue(candidate, "firstItem")) ||
+                             views.count(getValue(candidate, "secondItem"))));
+        if (tied)
+          continue;
+        for (const xml::Element &list : owner.children)
+          if (list.name == kind)
+            for (const xml::Element &candidate : list.children) {
+              const std::string id = getValue(candidate, "id");
+              if (named.count(id))
+                continue;
+              bool constrained = false;
+              if (kind == "subviews")
+                visit(root, [&](xml::Element &parent, const std::string &) {
+                  for (const xml::Element &child : parent.children)
+                    constrained = constrained ||
+                                  getValue(child, "firstItem") == id ||
+                                  getValue(child, "secondItem") == id;
+                });
+              if (!constrained)
+                other = id;
+            }
+      }
+    }
+  });
+  return other;
+}
+
 // Wrong values are refused and other ones change the output.
 void checkChangedValues(size_t part) {
   for (const TestDocument &document : documentsOfPart(part)) {
@@ -746,6 +803,13 @@ void checkChangedValues(size_t part) {
           else
             CHECK(compileAll(root) == original);
           element.attributes.insert(element.attributes.begin() + i, removed);
+        } else if (entry->other == std::string(OtherInMask)) {
+          const std::string id = findOtherInMask(root, element);
+          if (!id.empty()) {
+            element.attributes[i].second = id;
+            checkChanged(root, original);
+            element.attributes[i].second = value;
+          }
         } else if (*entry->other && value != entry->other) {
           element.attributes[i].second = entry->other;
           checkChanged(root, original);

@@ -88,11 +88,14 @@ LIB_SRCS = \
   uikit/runtime-attributes.cpp \
   uikit/scene.cpp \
   uikit/scroll-views.cpp \
+  uikit/size-classes.cpp \
   uikit/stack-views.cpp \
   uikit/table-views.cpp \
   uikit/text-fields.cpp \
   uikit/text-input.cpp \
   uikit/text-views.cpp \
+  uikit/uninstalled.cpp \
+  uikit/variations.cpp \
   uikit/views.cpp \
   uikit/visual-effects.cpp \
   uikit/walk.cpp

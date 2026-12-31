@@ -16,6 +16,8 @@
 
 // UIStackView.
 
+#include <string>
+
 #include "nib/builder.h"
 
 namespace uikit {
@@ -23,6 +25,13 @@ namespace uikit {
 // The fill function of <stackView>.
 void fillStackView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);
+
+// The "spacing" or "spacingType" of 'reader', an element or a variation.
+// False without either; 'spacing' stays 0 then.
+bool readSpacing(document::Reader &reader, double &spacing);
+
+// The value of "axis", "alignment" or "distribution".
+int64_t readStackChoice(document::Reader &reader, const std::string &name);
 
 } // namespace uikit
 
