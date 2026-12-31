@@ -131,9 +131,10 @@ bool readValues(document::Reader &reader, const document::Head &head,
   if (calibrated) {
     if (!readWhite(reader, full, color))
       return false;
-    // Unlike for the other grays, only alpha 1 was seen to give the names
-    // that a gray has.
-    if (color.alpha != 1 && (color.value[0] == 0 || color.value[0] == 1)) {
+    // White that is not opaque is converted like the other grays and comes
+    // out too close to white, and black that is not was only measured in XIBs.
+    if (color.alpha != 1 &&
+        (color.value[0] == 1 || (color.value[0] == 0 && !full))) {
       reader.refuse("alpha");
       return false;
     }
