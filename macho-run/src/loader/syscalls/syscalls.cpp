@@ -300,7 +300,7 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     sysHostInfo(arg0);
     return;
   case guest::Call::TERMINAL_INFO: // the size of a terminal
-    sysTerminalInfo(arg0);
+    machine.setRet(terminals.windowSize(arg0));
     return;
   case guest::Call::NET: // sockets, poll(), name lookups (network/)
     sysNet(arg0, arg1);
@@ -319,7 +319,7 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     machine.scheduler().control(arg0, arg1, arg2, machine.reg(Reg::ARG3));
     return;
   case guest::Call::EXTRAS: // extended attributes, pseudo terminals
-    sysExtras(arg0, arg1);
+    machine.setRet(sysExtras(arg0, arg1));
     return;
   case guest::Call::DYLD: // dlopen() and friends
     sysDyld(arg0);

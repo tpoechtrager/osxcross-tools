@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 // Process ids, resource limits and the CPU times.
+#include "core/options.h"
 #include "core/machine.h"
 #include "guest/address-space.h"
 #include "guest/darwin-errors.h"
@@ -234,4 +235,38 @@ int64_t ProcessCalls::processInfo(uint64_t op, uint64_t a, uint64_t b) {
   }
 
   return -EINVAL;
+}
+
+// The size of the arguments and the environment of the program, which go to
+// 'buf' if 'size' is large enough (mrun-extras.h).
+int64_t ProcessCalls::programArguments(uint64_t buf, uint64_t size) {
+  const Options &o = machine.options();
+  char real[4096];
+  std::string exe = realpath(o.program.c_str(), real) ? real : o.program;
+  std::string data;
+  int32_t argc = (int32_t)o.args.size() + 1;
+
+  data.append((const char *)&argc, 4);
+  data += exe;
+  data.push_back(0);
+  data += o.argv0.empty() ? o.program : o.argv0;
+  data.push_back(0);
+
+  for (const std::string &arg : o.args) {
+    data += arg;
+    data.push_back(0);
+  }
+
+  for (const std::string &var : o.env) {
+    if (var.find('=') != std::string::npos) {
+      data += var;
+      data.push_back(0);
+    }
+  }
+
+  if (buf && data.size() <= size &&
+      !machine.mem().store(buf, data.data(), data.size()))
+    return -darwin::BAD_ADDRESS;
+
+  return (int64_t)data.size();
 }

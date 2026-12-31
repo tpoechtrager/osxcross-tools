@@ -57,7 +57,6 @@ src/loader/macho/loader.cpp
 src/loader/macho/macho.cpp
 src/loader/signals/signals.cpp
 src/loader/support/terminal-settings.cpp
-src/loader/syscalls/extras.cpp
 src/loader/syscalls/system/system-info.cpp
 src/loader/syscalls/trace.cpp
 END
@@ -90,7 +89,6 @@ src/loader/macho/macho.cpp loadMacho
 src/loader/macho/relocations.cpp relocationFixups
 src/loader/signals/signals.cpp deliver
 src/loader/signals/signals.cpp syscall
-src/loader/syscalls/extras.cpp sysExtras
 src/loader/syscalls/files/host-stat.cpp hostStat
 src/loader/syscalls/system/dyld.cpp sysDyld
 src/loader/syscalls/system/system-info.cpp sysSysInfo

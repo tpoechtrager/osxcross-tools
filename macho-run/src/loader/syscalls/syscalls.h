@@ -29,6 +29,7 @@
 #include "syscalls/memory/memory-calls.h"
 #include "syscalls/process/children.h"
 #include "syscalls/process/process-calls.h"
+#include "syscalls/system/terminals.h"
 
 class Signals;
 class Machine;
@@ -93,6 +94,7 @@ private:
   Kqueues kqueues{machine, *this};
   DescriptorCalls files{machine, *this, descriptors, kqueues};
   FileCalls fileCalls{machine, descriptors, files, space};
+  Terminals terminals{machine, descriptors};
   ProcessCalls processCalls{machine, *this,   children, descriptors,
                             files,   kqueues, space};
 
@@ -106,12 +108,8 @@ private:
   void dispatchTraced();
   void sysClock(uint64_t kind);
   void sysHostInfo(uint64_t what);
-  void sysTerminalInfo(uint64_t fd);
-  void sysExtras(uint64_t op, uint64_t block);
-  // a pseudo terminal that the program opened (extras.cpp)
-  bool ownPty(int fd);
-  // a descriptor of the program that is a terminal (extras.cpp)
-  bool guestTerminal(int fd);
+  // Call::Extras: a negative result is -errno of Darwin.
+  int64_t sysExtras(uint64_t op, uint64_t block);
   void sysNet(uint64_t op, uint64_t block);
   void sysDyld(uint64_t req);
   void sysSysInfo(uint64_t what, uint64_t buf, uint64_t size);

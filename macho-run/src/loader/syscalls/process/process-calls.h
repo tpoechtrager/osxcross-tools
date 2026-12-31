@@ -69,6 +69,7 @@ public:
   int64_t waitFor(uint64_t pid, uint64_t statusOut, uint64_t options);
   // Ids, process groups, resource limits and getrusage, by the operation 'op'.
   int64_t processInfo(uint64_t op, uint64_t a, uint64_t b);
+  int64_t programArguments(uint64_t buf, uint64_t size);
 
 private:
   Machine &machine;
