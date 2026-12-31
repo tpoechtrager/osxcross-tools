@@ -63,6 +63,23 @@ double clockOf(clockid_t id) {
   return ts.tv_sec + ts.tv_nsec / 1e9;
 }
 
+// The timeout of one poll in milliseconds: at most 'left' seconds, less where
+// only another look finds an event.
+int waitTime(double left, bool slow, bool settling, int &pause) {
+  int ms =
+      left >= 2e6 ? 2000000000 : (int)std::ceil(std::max(left, 0.0) * 1000);
+
+  if (slow)
+    ms = std::min(ms, 10);
+
+  if (settling) {
+    ms = std::min(ms, pause);
+    pause = std::min(pause * 2, 50);
+  }
+
+  return ms;
+}
+
 } // namespace
 
 Kqueues::Kqueues(Machine &m, Syscalls &calls) : m(m), calls(calls) {}
@@ -225,6 +242,102 @@ void Kqueues::wrote(int fd) {
     notify();
 }
 
+// Applies the change list of the program. The entries with an error or with
+// EV_RECEIPT go to 'out'. Returns 0 or -errno.
+int64_t Kqueues::applyChanges(Queue &q, uint64_t changes, int64_t nch,
+                              int64_t nev, std::vector<KEvent> &out) {
+  Memory &mem = m.mem();
+
+  for (int64_t i = 0; i < nch; i++) {
+    KEvent ch;
+
+    if (!mem.read(changes + (uint64_t)i * sizeof ch, &ch, sizeof ch))
+      return -darwin::BAD_ADDRESS;
+
+    int err = apply(q, ch);
+
+    if (err || ch.flags & DARWIN_EV_RECEIPT) {
+      if ((int64_t)out.size() < nev) {
+        ch.flags |= DARWIN_EV_ERROR;
+        ch.data = err;
+        out.push_back(ch);
+      } else if (err) {
+        return -err;
+      }
+    }
+  }
+
+  return 0;
+}
+
+// What a wait polls, the edges and the inotify and pid descriptors, goes to
+// 'pfds'. 'wake' gets the next expiry of a timer if that is earlier. 'slow' and
+// 'settling' tell of knotes for which there is no host event.
+void Kqueues::waitList(Queue &q, std::vector<pollfd> &pfds, double &wake,
+                       bool &slow, bool &settling) {
+  for (auto &kp : q.notes) {
+    Knote &k = *kp;
+
+    if (k.disabled)
+      continue;
+
+    if (k.descriptor()) {
+      settling |= k.settling;
+      // a file grows: no host event
+      slow |= k.kind == Kind::FILE ? k.kev.filter == F_READ : !k.watched;
+    } else if (k.kev.filter == F_TIMER) {
+      wake = std::min(wake, k.next);
+    } else if (k.kev.filter == F_PROC) {
+      if (k.pidfd >= 0)
+        pfds.push_back(pollfd{k.pidfd, POLLIN, 0});
+      else
+        slow = true;
+    }
+  }
+
+  for (const EdgeSet &s : q.edges)
+    if (s.fd() >= 0)
+      pfds.push_back(pollfd{s.fd(), POLLIN, 0});
+
+  if (q.inotifyFd >= 0)
+    pfds.push_back(pollfd{q.inotifyFd, POLLIN, 0});
+}
+
+// Waits until one of 'pfds' or the pipe of this thread is ready, at most 'ms'
+// milliseconds; 'gen' is the generation from before the scan of the knotes.
+// Returns the result of a signal that ended the wait, or 0.
+int64_t Kqueues::waitForHost(std::vector<pollfd> &pfds, int ms, uint64_t gen) {
+  bool registered = wakePipe.open();
+
+  if (registered) {
+    pfds.push_back(pollfd{wakePipe.fd[0], POLLIN, 0});
+    std::lock_guard<std::mutex> l(waitMu);
+    waiters.insert(wakePipe.fd[1]);
+  }
+
+  // A notify() between the scan and the registration went to nobody: scan
+  // again instead.
+  int n = 0;
+  int64_t interrupted =
+      generation.load() != gen ? 0 : blockingCall(m, false, n, [&] {
+        return ::poll(pfds.data(), pfds.size(), ms);
+      });
+
+  if (registered) {
+    {
+      std::lock_guard<std::mutex> l(waitMu);
+      waiters.erase(wakePipe.fd[1]);
+    }
+
+    char buf[64];
+
+    while (read(wakePipe.fd[0], buf, sizeof buf) > 0) {
+    }
+  }
+
+  return interrupted;
+}
+
 // a: kq, changes, nchanges, events, nevents, flags, timeout in ns (negative:
 // none), 1 for kevent or 2 for kevent64. Records are KEvent.
 int64_t Kqueues::kevent(const uint64_t *a) {
@@ -258,24 +371,8 @@ int64_t Kqueues::kevent(const uint64_t *a) {
     nch = 0;
   }
 
-  for (int64_t i = 0; i < nch; i++) {
-    KEvent ch;
-
-    if (!mem.read(a[1] + (uint64_t)i * sizeof ch, &ch, sizeof ch))
-      return -darwin::BAD_ADDRESS;
-
-    int err = apply(*q, ch);
-
-    if (err || ch.flags & DARWIN_EV_RECEIPT) {
-      if ((int64_t)out.size() < nev) {
-        ch.flags |= DARWIN_EV_ERROR;
-        ch.data = err;
-        out.push_back(ch);
-      } else if (err) {
-        return -err;
-      }
-    }
-  }
+  if (int64_t r = applyChanges(*q, a[1], nch, nev, out))
+    return r;
 
   if (nev == 0) // only changes: no wait
     return 0;
@@ -320,73 +417,10 @@ int64_t Kqueues::kevent(const uint64_t *a) {
     double wake = until;
     bool slow = false, settling = false;
     std::vector<pollfd> pfds;
+    waitList(*q, pfds, wake, slow, settling);
 
-    for (auto &kp : q->notes) {
-      Knote &k = *kp;
-
-      if (k.disabled)
-        continue;
-
-      if (k.descriptor()) {
-        settling |= k.settling;
-        // a file grows: no host event
-        slow |= k.kind == Kind::FILE ? k.kev.filter == F_READ : !k.watched;
-      } else if (k.kev.filter == F_TIMER) {
-        wake = std::min(wake, k.next);
-      } else if (k.kev.filter == F_PROC) {
-        if (k.pidfd >= 0)
-          pfds.push_back(pollfd{k.pidfd, POLLIN, 0});
-        else
-          slow = true;
-      }
-    }
-
-    for (const EdgeSet &s : q->edges)
-      if (s.fd() >= 0)
-        pfds.push_back(pollfd{s.fd(), POLLIN, 0});
-
-    if (q->inotifyFd >= 0)
-      pfds.push_back(pollfd{q->inotifyFd, POLLIN, 0});
-
-    bool registered = wakePipe.open();
-
-    if (registered) {
-      pfds.push_back(pollfd{wakePipe.fd[0], POLLIN, 0});
-      std::lock_guard<std::mutex> l(waitMu);
-      waiters.insert(wakePipe.fd[1]);
-    }
-
-    double left = wake - t;
-    int ms =
-        left >= 2e6 ? 2000000000 : (int)std::ceil(std::max(left, 0.0) * 1000);
-
-    if (slow)
-      ms = std::min(ms, 10);
-
-    if (settling) {
-      ms = std::min(ms, pause);
-      pause = std::min(pause * 2, 50);
-    }
-
-    // A notify() between the scan and the registration went to nobody: scan
-    // again instead.
-    int n = 0;
-    int64_t interrupted =
-        generation.load() != gen ? 0 : blockingCall(m, false, n, [&] {
-          return ::poll(pfds.data(), pfds.size(), ms);
-        });
-
-    if (registered) {
-      {
-        std::lock_guard<std::mutex> l(waitMu);
-        waiters.erase(wakePipe.fd[1]);
-      }
-
-      char buf[64];
-
-      while (read(wakePipe.fd[0], buf, sizeof buf) > 0) {
-      }
-    }
+    const int ms = waitTime(wake - t, slow, settling, pause);
+    const int64_t interrupted = waitForHost(pfds, ms, gen);
 
     if (interrupted) {
       q = findId(id);

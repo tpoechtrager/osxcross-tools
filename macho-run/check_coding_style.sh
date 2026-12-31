@@ -92,9 +92,6 @@ src/loader/macho/relocations.cpp relocationFixups
 src/loader/signals/signals.cpp deliver
 src/loader/signals/signals.cpp syscall
 src/loader/syscalls/dyld.cpp sysDyld
-src/loader/syscalls/events/knote.cpp attach
-src/loader/syscalls/events/kqueue.cpp kevent
-src/loader/syscalls/events/event-state.cpp ready
 src/loader/syscalls/extras.cpp sysExtras
 src/loader/syscalls/files-at.cpp hostStat
 src/loader/syscalls/files.cpp sysFileops

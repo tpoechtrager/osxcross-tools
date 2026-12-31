@@ -19,6 +19,8 @@
 #include <cstdint>
 #include <memory>
 #include <vector>
+#include <poll.h>
+#include <sys/stat.h>
 
 class Machine;
 class Syscalls;
@@ -76,6 +78,22 @@ private:
   int64_t kevent(const uint64_t *a);
   int apply(Queue &q, const KEvent &ch);
   int attach(Queue &q, Knote &k);
+  int attachDescriptor(Queue &q, Knote &k);
+  int attachTransfer(Queue &q, Knote &k, const struct stat &st);
+  int attachVnode(Queue &q, Knote &k, const struct stat &st);
+  int attachProcess(Knote &k);
+  int attachTimer(Knote &k);
+  int64_t applyChanges(Queue &q, uint64_t changes, int64_t nch, int64_t nev,
+                       std::vector<KEvent> &out);
+  void waitList(Queue &q, std::vector<pollfd> &pfds, double &wake, bool &slow,
+                bool &settling);
+  int64_t waitForHost(std::vector<pollfd> &pfds, int ms, uint64_t gen);
+  bool readyTransfer(Knote &k, short revents, KEvent &e);
+  void fileState(Knote &k, bool &on, int64_t &data);
+  void readState(Knote &k, short revents, bool &on, bool &eof, int64_t &data);
+  void writeState(Knote &k, short revents, bool &on, bool &eof, int64_t &data);
+  bool readyProcess(Knote &k, KEvent &e);
+  bool readyTimer(Knote &k, KEvent &e);
   void watch(Queue &q, Knote &k);
   void unwatch(Queue &q, Knote &k);
   void detach(Queue &q, Knote &k);

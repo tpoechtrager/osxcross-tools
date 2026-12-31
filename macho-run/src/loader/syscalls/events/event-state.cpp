@@ -109,6 +109,212 @@ void Kqueues::readInotify(Queue &q) {
 void Kqueues::readInotify(Queue &) {}
 #endif
 
+// The state of a file for EVFILT_READ and EVFILT_WRITE: 'on' when there is an
+// event, with 'data' for the program.
+void Kqueues::fileState(Knote &k, bool &on, int64_t &data) {
+  const bool rd = k.kev.filter == F_READ;
+  const int fd = (int)k.kev.ident;
+
+  if (rd) {
+    struct stat st;
+    off_t pos = lseek(fd, 0, SEEK_CUR);
+    bool have = fstat(fd, &st) == 0;
+    data = have && pos >= 0 ? (int64_t)st.st_size - pos : 0;
+    on = data > 0;
+
+    if (have) {
+#ifdef __APPLE__
+      const timespec &t = st.st_mtimespec;
+#else
+      const timespec &t = st.st_mtim;
+#endif
+      k.fresh |= st.st_size != k.size || t.tv_sec != k.modified.tv_sec ||
+                 t.tv_nsec != k.modified.tv_nsec;
+      k.size = st.st_size;
+      k.modified = t;
+    }
+  } else {
+    data = 1;
+    on = true;
+  }
+}
+
+// That of the read end of a pipe or socket, from the result of poll. 'eof' when
+// the other end is closed.
+void Kqueues::readState(Knote &k, short revents, bool &on, bool &eof,
+                        int64_t &data) {
+  const int fd = (int)k.kev.ident;
+
+  on = revents & (POLLIN | POLLHUP | POLLERR
+#ifdef POLLRDHUP
+                  | POLLRDHUP
+#endif
+                 );
+  eof = revents & (POLLHUP
+#ifdef POLLRDHUP
+                   | POLLRDHUP
+#endif
+                  );
+
+  // The write end of a pipe without readers: Linux reports POLLERR for it.
+  if (k.kind == Kind::PIPE && (revents & POLLERR))
+    eof = true;
+
+  if (k.kind == Kind::LISTEN) {
+    data = on ? std::max<int64_t>(backlog(fd), 1) : 0;
+    eof = false;
+  } else {
+    int avail = 0;
+    data = ioctl(fd, FIONREAD, &avail) == 0 ? avail : 0;
+  }
+
+  // another reader
+  k.settling = k.kind == Kind::PIPE && k.clear() && data > 0;
+}
+
+// That of the write end.
+void Kqueues::writeState(Knote &k, short revents, bool &on, bool &eof,
+                         int64_t &data) {
+  on = revents & (POLLOUT | POLLHUP | POLLERR);
+  eof = revents & (POLLHUP | POLLERR);
+  data = 1;
+#ifdef __linux__
+  const int fd = (int)k.kev.ident;
+  int used = 0;
+
+  if (k.kind == Kind::PIPE) {
+    int size = fcntl(fd, F_GETPIPE_SZ);
+
+    if (size > 0 && ioctl(fd, FIONREAD, &used) == 0)
+      data = size - used;
+  } else if (k.kind == Kind::SOCKET) {
+    int size = 0;
+    socklen_t len = sizeof size;
+
+    if (getsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, &len) == 0 &&
+        ioctl(fd, SIOCOUTQ, &used) == 0) {
+      data = std::max(size - used, 0);
+    }
+  }
+
+  k.settling = k.noSpaceEdge && revents & POLLOUT && used > 0 &&
+               (k.clear() || k.kev.fflags & DARWIN_NOTE_LOWAT);
+
+  if (k.sent && used == 0) {
+    k.sent = false;
+    k.fresh = true;
+  }
+#endif
+  if (eof)
+    data = 0;
+}
+
+// EVFILT_READ and EVFILT_WRITE.
+bool Kqueues::readyTransfer(Knote &k, short revents, KEvent &e) {
+  const bool rd = k.kev.filter == F_READ;
+  bool on = false, eof = false;
+  int64_t data = 0;
+
+  if (k.kind == Kind::FILE)
+    fileState(k, on, data);
+  else if (rd)
+    readState(k, revents, on, eof, data);
+  else
+    writeState(k, revents, on, eof, data);
+
+  if (on && !eof && k.kev.fflags & DARWIN_NOTE_LOWAT && data < k.kev.data)
+    on = false;
+
+  const bool edge = k.fresh || !k.watched;
+  // a new edge waits in the EdgeSet, as it was read before the poll
+  k.fresh = false;
+
+  if (!on) {
+    k.lastData = 0;
+    return false;
+  }
+
+  // EV_CLEAR: only a new state. Darwin wakes the knotes of a pipe on every
+  // read and write, so any other count is new there. Space that Linux gives
+  // no edge for shows as a count that grew.
+  if (k.clear()) {
+    const bool other = k.kind == Kind::PIPE
+                           ? data != k.lastData
+                           : k.noSpaceEdge && data > k.lastData;
+    k.lastData = data;
+
+    if (!edge && !other)
+      return false;
+  }
+
+  // fflags stays 0: SO_ERROR would clear the error of the socket on the host
+  // before the program reads it.
+  if (eof)
+    e.flags |= DARWIN_EV_EOF;
+
+  e.data = data;
+  return true;
+}
+
+// EVFILT_PROC.
+bool Kqueues::readyProcess(Knote &k, KEvent &e) {
+  int pid = (int)k.kev.ident;
+  bool gone = false;
+  int status = 0;
+#ifdef __linux__
+  if (k.pidfd >= 0) {
+    pollfd p = {k.pidfd, POLLIN, 0};
+    gone = poll(&p, 1, 0) > 0;
+  }
+#endif
+  siginfo_t si;
+  memset(&si, 0, sizeof si);
+  bool child = waitid(P_PID, (id_t)pid, &si, WEXITED | WNOHANG | WNOWAIT) == 0;
+
+  if (child && si.si_pid == pid) {
+    gone = true;
+
+    if (si.si_code == CLD_EXITED) {
+      status = (si.si_status & 0xff) << 8;
+    } else {
+      int d = Signals::fromHost(si.si_status);
+      status = (d ? d : si.si_status) | (si.si_code == CLD_DUMPED ? 0x80 : 0);
+    }
+  } else if (!child && k.pidfd < 0 && kill(pid, 0) != 0 && errno == ESRCH) {
+    gone = true;
+  }
+
+  if (!gone)
+    return false;
+
+  e.flags |= DARWIN_EV_EOF | DARWIN_EV_ONESHOT | DARWIN_EV_CLEAR;
+  e.fflags = k.kev.fflags & (DARWIN_NOTE_EXIT | DARWIN_NOTE_EXIT_STATUS);
+  e.data = k.kev.fflags & DARWIN_NOTE_EXIT_STATUS ? status : 0;
+  return true;
+}
+
+// EVFILT_TIMER.
+bool Kqueues::readyTimer(Knote &k, KEvent &e) {
+  double t = mono();
+
+  if (t < k.next)
+    return false;
+
+  int64_t n = 1;
+
+  if (k.period > 0) {
+    n += (int64_t)((t - k.next) / k.period);
+    k.next += n * k.period;
+  } else {
+    k.next = HUGE_VAL;
+  }
+
+  e.flags |= DARWIN_EV_CLEAR |
+             (k.kev.fflags & DARWIN_NOTE_ABSOLUTE ? DARWIN_EV_ONESHOT : 0);
+  e.data = n;
+  return true;
+}
+
 // Whether knote K has an event now; E gets it. REVENTS is the result of poll
 // for a descriptor of a pipe or socket.
 bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
@@ -116,130 +322,11 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
   e = k.kev;
   e.fflags = 0;
   e.data = 0;
-  int fd = (int)k.kev.ident;
 
   switch (k.kev.filter) {
   case F_READ:
-  case F_WRITE: {
-    bool rd = k.kev.filter == F_READ, on = false, eof = false;
-    int64_t data = 0;
-
-    if (k.kind == Kind::FILE) {
-      if (rd) {
-        struct stat st;
-        off_t pos = lseek(fd, 0, SEEK_CUR);
-        bool have = fstat(fd, &st) == 0;
-        data = have && pos >= 0 ? (int64_t)st.st_size - pos : 0;
-        on = data > 0;
-
-        if (have) {
-#ifdef __APPLE__
-          const timespec &t = st.st_mtimespec;
-#else
-          const timespec &t = st.st_mtim;
-#endif
-          k.fresh |= st.st_size != k.size || t.tv_sec != k.modified.tv_sec ||
-                     t.tv_nsec != k.modified.tv_nsec;
-          k.size = st.st_size;
-          k.modified = t;
-        }
-      } else {
-        data = 1;
-        on = true;
-      }
-    } else if (rd) {
-      on = revents & (POLLIN | POLLHUP | POLLERR
-#ifdef POLLRDHUP
-                      | POLLRDHUP
-#endif
-                     );
-      eof = revents & (POLLHUP
-#ifdef POLLRDHUP
-                       | POLLRDHUP
-#endif
-                      );
-
-      // The write end of a pipe without readers: Linux reports POLLERR for it.
-      if (k.kind == Kind::PIPE && (revents & POLLERR))
-        eof = true;
-
-      if (k.kind == Kind::LISTEN) {
-        data = on ? std::max<int64_t>(backlog(fd), 1) : 0;
-        eof = false;
-      } else {
-        int avail = 0;
-        data = ioctl(fd, FIONREAD, &avail) == 0 ? avail : 0;
-      }
-
-      // another reader
-      k.settling = k.kind == Kind::PIPE && k.clear() && data > 0;
-    } else {
-      on = revents & (POLLOUT | POLLHUP | POLLERR);
-      eof = revents & (POLLHUP | POLLERR);
-      data = 1;
-#ifdef __linux__
-      int used = 0;
-
-      if (k.kind == Kind::PIPE) {
-        int size = fcntl(fd, F_GETPIPE_SZ);
-
-        if (size > 0 && ioctl(fd, FIONREAD, &used) == 0)
-          data = size - used;
-      } else if (k.kind == Kind::SOCKET) {
-        int size = 0;
-        socklen_t len = sizeof size;
-
-        if (getsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, &len) == 0 &&
-            ioctl(fd, SIOCOUTQ, &used) == 0) {
-          data = std::max(size - used, 0);
-        }
-      }
-
-      k.settling = k.noSpaceEdge && revents & POLLOUT && used > 0 &&
-                   (k.clear() || k.kev.fflags & DARWIN_NOTE_LOWAT);
-
-      if (k.sent && used == 0) {
-        k.sent = false;
-        k.fresh = true;
-      }
-#endif
-      if (eof)
-        data = 0;
-    }
-
-    if (on && !eof && k.kev.fflags & DARWIN_NOTE_LOWAT && data < k.kev.data)
-      on = false;
-
-    const bool edge = k.fresh || !k.watched;
-    // a new edge waits in the EdgeSet, as it was read before the poll
-    k.fresh = false;
-
-    if (!on) {
-      k.lastData = 0;
-      return false;
-    }
-
-    // EV_CLEAR: only a new state. Darwin wakes the knotes of a pipe on every
-    // read and write, so any other count is new there. Space that Linux gives
-    // no edge for shows as a count that grew.
-    if (k.clear()) {
-      const bool other = k.kind == Kind::PIPE
-                             ? data != k.lastData
-                             : k.noSpaceEdge && data > k.lastData;
-      k.lastData = data;
-
-      if (!edge && !other)
-        return false;
-    }
-
-    // fflags stays 0: SO_ERROR would clear the error of the socket on the host
-    // before the program reads it.
-    if (eof)
-      e.flags |= DARWIN_EV_EOF;
-
-    e.data = data;
-    return true;
-  }
+  case F_WRITE:
+    return readyTransfer(k, revents, e);
 
   case F_VNODE:
     if (!k.vnPending)
@@ -252,42 +339,8 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
 
     return true;
 
-  case F_PROC: {
-    int pid = (int)k.kev.ident;
-    bool gone = false;
-    int status = 0;
-#ifdef __linux__
-    if (k.pidfd >= 0) {
-      pollfd p = {k.pidfd, POLLIN, 0};
-      gone = poll(&p, 1, 0) > 0;
-    }
-#endif
-    siginfo_t si;
-    memset(&si, 0, sizeof si);
-    bool child =
-        waitid(P_PID, (id_t)pid, &si, WEXITED | WNOHANG | WNOWAIT) == 0;
-
-    if (child && si.si_pid == pid) {
-      gone = true;
-
-      if (si.si_code == CLD_EXITED) {
-        status = (si.si_status & 0xff) << 8;
-      } else {
-        int d = Signals::fromHost(si.si_status);
-        status = (d ? d : si.si_status) | (si.si_code == CLD_DUMPED ? 0x80 : 0);
-      }
-    } else if (!child && k.pidfd < 0 && kill(pid, 0) != 0 && errno == ESRCH) {
-      gone = true;
-    }
-
-    if (!gone)
-      return false;
-
-    e.flags |= DARWIN_EV_EOF | DARWIN_EV_ONESHOT | DARWIN_EV_CLEAR;
-    e.fflags = k.kev.fflags & (DARWIN_NOTE_EXIT | DARWIN_NOTE_EXIT_STATUS);
-    e.data = k.kev.fflags & DARWIN_NOTE_EXIT_STATUS ? status : 0;
-    return true;
-  }
+  case F_PROC:
+    return readyProcess(k, e);
 
   case F_SIGNAL: {
     uint64_t c = sigCount[k.kev.ident].load();
@@ -301,26 +354,8 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
     return true;
   }
 
-  case F_TIMER: {
-    double t = mono();
-
-    if (t < k.next)
-      return false;
-
-    int64_t n = 1;
-
-    if (k.period > 0) {
-      n += (int64_t)((t - k.next) / k.period);
-      k.next += n * k.period;
-    } else {
-      k.next = HUGE_VAL;
-    }
-
-    e.flags |= DARWIN_EV_CLEAR |
-               (k.kev.fflags & DARWIN_NOTE_ABSOLUTE ? DARWIN_EV_ONESHOT : 0);
-    e.data = n;
-    return true;
-  }
+  case F_TIMER:
+    return readyTimer(k, e);
 
   case F_USER:
     if (!k.triggered)

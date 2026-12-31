@@ -136,6 +136,131 @@ void Kqueues::detach(Queue &q, Knote &k) {
 #endif
 }
 
+// EVFILT_VNODE: what the file is like now, and the watch of the host.
+int Kqueues::attachVnode(Queue &q, Knote &k, const struct stat &st) {
+  if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
+    return darwin::INVALID_ARGUMENT;
+
+  k.size = st.st_size;
+  k.nlink = st.st_nlink;
+  k.mode = st.st_mode;
+  k.uid = st.st_uid;
+  k.gid = st.st_gid;
+#ifdef __linux__
+  const int fd = (int)k.kev.ident;
+
+  if (q.inotifyFd < 0) {
+    LoaderFdLimit raised;
+    q.inotifyFd = loaderFd(inotify_init1(IN_NONBLOCK | IN_CLOEXEC));
+  }
+
+  if (q.inotifyFd >= 0) {
+    std::string path = "/proc/self/fd/" + std::to_string(fd);
+    k.wd = inotify_add_watch(q.inotifyFd, path.c_str(),
+                             IN_MODIFY | IN_ATTRIB | IN_MOVE_SELF |
+                                 IN_DELETE_SELF | IN_CREATE | IN_DELETE |
+                                 IN_MOVED_FROM | IN_MOVED_TO);
+  }
+#endif
+  return 0;
+}
+
+// EVFILT_READ and EVFILT_WRITE: watches the pipe or socket.
+int Kqueues::attachTransfer(Queue &q, Knote &k, const struct stat &st) {
+#ifdef __linux__
+  const KEvent &e = k.kev;
+  const int fd = (int)e.ident;
+
+  if (e.filter == F_WRITE) {
+    int protocol = 0;
+    socklen_t len = sizeof protocol;
+    k.noSpaceEdge =
+        k.kind == Kind::PIPE ||
+        (k.kind == Kind::SOCKET &&
+         getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &protocol, &len) == 0 &&
+         protocol == IPPROTO_TCP);
+
+    if (k.noSpaceEdge && k.clear())
+      q.senders.emplace(st.st_ino, &k);
+  }
+#endif
+
+  if (k.kind == Kind::FILE)
+    k.watched = true; // ready() compares the size and time
+  else
+    watch(q, k);
+
+  return 0;
+}
+
+// The filters of a descriptor: check it and find out what it is.
+int Kqueues::attachDescriptor(Queue &q, Knote &k) {
+  KEvent &e = k.kev;
+  int fd = (int)e.ident;
+  struct stat st;
+
+  if (e.ident > 0x7fffffff || !calls.descriptors.mayBeUsed(fd) ||
+      fstat(fd, &st) != 0) {
+    return darwin::BAD_DESCRIPTOR;
+  }
+
+  if (S_ISREG(st.st_mode))
+    k.kind = Kind::FILE;
+  else if (S_ISFIFO(st.st_mode))
+    k.kind = Kind::PIPE;
+  else if (S_ISSOCK(st.st_mode))
+    k.kind = backlog(fd) >= 0 ? Kind::LISTEN : Kind::SOCKET;
+
+  if (e.filter != F_VNODE)
+    return attachTransfer(q, k, st);
+
+  return attachVnode(q, k, st);
+}
+
+// EVFILT_PROC.
+int Kqueues::attachProcess(Knote &k) {
+  const KEvent &e = k.kev;
+
+  if (e.ident > 0x7fffffff || (int)e.ident <= 0 ||
+      (kill((int)e.ident, 0) != 0 && errno == ESRCH)) {
+    return darwin::NO_PROCESS;
+  }
+
+#ifdef __linux__
+  k.pidfd = pidfdOpen((int)e.ident);
+#endif
+  return 0;
+}
+
+// EVFILT_TIMER: the unit and the first expiry.
+int Kqueues::attachTimer(Knote &k) {
+  const KEvent &e = k.kev;
+
+  uint32_t unit = e.fflags & (DARWIN_NOTE_SECONDS | DARWIN_NOTE_USECONDS |
+                              DARWIN_NOTE_NSECONDS | DARWIN_NOTE_MACHTIME);
+
+  if (unit & (unit - 1))
+    return darwin::INVALID_ARGUMENT;
+
+  double scale = unit == DARWIN_NOTE_SECONDS    ? 1
+                 : unit == DARWIN_NOTE_USECONDS ? 1e-6
+                 : unit == DARWIN_NOTE_NSECONDS ? 1e-9
+                 : unit == DARWIN_NOTE_MACHTIME
+                     ? (m.arch().a64 ? 125e-9 / 3 : 1e-9)
+                     : 1e-3;
+  double t = e.data > 0 ? (double)e.data * scale : 0;
+
+  if (e.fflags & DARWIN_NOTE_ABSOLUTE) {
+    k.next = mono() + (t - real());
+    k.period = 0;
+  } else {
+    k.next = mono() + t;
+    k.period = e.flags & DARWIN_EV_ONESHOT ? 0 : t;
+  }
+
+  return 0;
+}
+
 // A new knote: check the identifier and start watching it. Returns an errno of
 // Darwin.
 int Kqueues::attach(Queue &q, Knote &k) {
@@ -144,82 +269,11 @@ int Kqueues::attach(Queue &q, Knote &k) {
   switch (e.filter) {
   case F_READ:
   case F_WRITE:
-  case F_VNODE: {
-    int fd = (int)e.ident;
-    struct stat st;
+  case F_VNODE:
+    return attachDescriptor(q, k);
 
-    if (e.ident > 0x7fffffff || !calls.descriptors.mayBeUsed(fd) ||
-        fstat(fd, &st) != 0) {
-      return darwin::BAD_DESCRIPTOR;
-    }
-
-    if (S_ISREG(st.st_mode))
-      k.kind = Kind::FILE;
-    else if (S_ISFIFO(st.st_mode))
-      k.kind = Kind::PIPE;
-    else if (S_ISSOCK(st.st_mode))
-      k.kind = backlog(fd) >= 0 ? Kind::LISTEN : Kind::SOCKET;
-
-    if (e.filter != F_VNODE) {
-#ifdef __linux__
-      if (e.filter == F_WRITE) {
-        int protocol = 0;
-        socklen_t len = sizeof protocol;
-        k.noSpaceEdge =
-            k.kind == Kind::PIPE ||
-            (k.kind == Kind::SOCKET &&
-             getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &protocol, &len) == 0 &&
-             protocol == IPPROTO_TCP);
-
-        if (k.noSpaceEdge && k.clear())
-          q.senders.emplace(st.st_ino, &k);
-      }
-#endif
-
-      if (k.kind == Kind::FILE)
-        k.watched = true; // ready() compares the size and time
-      else
-        watch(q, k);
-
-      return 0;
-    }
-
-    if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
-      return darwin::INVALID_ARGUMENT;
-
-    k.size = st.st_size;
-    k.nlink = st.st_nlink;
-    k.mode = st.st_mode;
-    k.uid = st.st_uid;
-    k.gid = st.st_gid;
-#ifdef __linux__
-    if (q.inotifyFd < 0) {
-      LoaderFdLimit raised;
-      q.inotifyFd = loaderFd(inotify_init1(IN_NONBLOCK | IN_CLOEXEC));
-    }
-
-    if (q.inotifyFd >= 0) {
-      std::string path = "/proc/self/fd/" + std::to_string(fd);
-      k.wd = inotify_add_watch(q.inotifyFd, path.c_str(),
-                               IN_MODIFY | IN_ATTRIB | IN_MOVE_SELF |
-                                   IN_DELETE_SELF | IN_CREATE | IN_DELETE |
-                                   IN_MOVED_FROM | IN_MOVED_TO);
-    }
-#endif
-    return 0;
-  }
-
-  case F_PROC: {
-    if (e.ident > 0x7fffffff || (int)e.ident <= 0 ||
-        (kill((int)e.ident, 0) != 0 && errno == ESRCH)) {
-      return darwin::NO_PROCESS;
-    }
-
-#ifdef __linux__
-    k.pidfd = pidfdOpen((int)e.ident);
-#endif
-    return 0;
-  }
+  case F_PROC:
+    return attachProcess(k);
 
   case F_SIGNAL:
     if (e.ident >= (uint64_t)SignalCount)
@@ -229,31 +283,8 @@ int Kqueues::attach(Queue &q, Knote &k) {
     m.signals().watchSignal((int)e.ident);
     return 0;
 
-  case F_TIMER: {
-    uint32_t unit = e.fflags & (DARWIN_NOTE_SECONDS | DARWIN_NOTE_USECONDS |
-                                DARWIN_NOTE_NSECONDS | DARWIN_NOTE_MACHTIME);
-
-    if (unit & (unit - 1))
-      return darwin::INVALID_ARGUMENT;
-
-    double scale = unit == DARWIN_NOTE_SECONDS    ? 1
-                   : unit == DARWIN_NOTE_USECONDS ? 1e-6
-                   : unit == DARWIN_NOTE_NSECONDS ? 1e-9
-                   : unit == DARWIN_NOTE_MACHTIME
-                       ? (m.arch().a64 ? 125e-9 / 3 : 1e-9)
-                       : 1e-3;
-    double t = e.data > 0 ? (double)e.data * scale : 0;
-
-    if (e.fflags & DARWIN_NOTE_ABSOLUTE) {
-      k.next = mono() + (t - real());
-      k.period = 0;
-    } else {
-      k.next = mono() + t;
-      k.period = e.flags & DARWIN_EV_ONESHOT ? 0 : t;
-    }
-
-    return 0;
-  }
+  case F_TIMER:
+    return attachTimer(k);
 
   case F_USER:
     return 0;
