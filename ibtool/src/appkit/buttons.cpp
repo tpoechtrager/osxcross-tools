@@ -56,27 +56,28 @@ void fillButton(document::Reader &reader, resources::Object &object,
   if (reader.flag("imageHugsTitle", false))
     builder.setNote(reader.getNode(),
                     std::unique_ptr<nib::Note>(new HugsTitle));
-  const CellLook *cell =
-      compileCell(reader, object, "buttonCell", builder);
-  if (!cell)
+  const Control control = fillControl(
+      reader, object, "buttonCell",
+      [](const CellLook &cell) {
+        return ViewClass{0, cell.horizontalHugging, cell.hugging, true};
+      },
+      builder);
+  if (!control.look)
     return;
-  const ViewClass view = {0, cell->horizontalHugging, cell->hugging, true};
-  fillControlKeys(reader, object, *cell, view, builder);
-  fillIdentifier(reader, object, "buttonCell", builder);
+  fillIdentifier(reader, object, control, builder);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
   // The cell has the tint color of the button.
   if (resources::Object *color =
           readColor(reader, "contentTintColor", builder))
-    if (const document::Node *node = reader.child("buttonCell", "cell"))
-      if (resources::Object *own = builder.findObject(*node))
-        own->setObject("NSContentTintColor", color);
+    control.cell->setObject("NSContentTintColor", color);
 }
 
 void fillButtonCell(document::Reader &reader, resources::Object &object,
                     nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   Flags flags(CellAlways), flags2;
-  CellLook &look = readCell(reader, builder, /*largeSize=*/true);
+  CellLook &look =
+      readCell(reader, builder, LargeSize | LineBreakMode);
   const CellValues &values = look.values;
   setCellBits(values, flags, flags2);
   // "mixed" is a state of a button, which is on for the cell.
@@ -92,10 +93,6 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
   // Has no effect on the NIB.
   reader.yes("showsBorderOnlyWhileMouseInside");
   reader.yes("imageHugsTitle");
-  // Apple's ibtool does not give it to the button.
-  if (values.singleLine)
-    reader.refuse("usesSingleLineMode");
-
   const std::string type = reader.text("type", "");
   checkButtonType(reader, type);
   // Only radio buttons are measured in a matrix, without a mixed state and

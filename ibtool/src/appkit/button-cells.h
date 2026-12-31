@@ -39,6 +39,11 @@ ButtonLook readButtonLook(document::Reader &cell, const std::string &type,
 // Whether "type" is one that Interface Builder writes.
 void checkButtonType(document::Reader &cell, const std::string &type);
 
+// The keys that every button cell has, those of a search field too. Of 'look',
+// only the flags, the bezel style and the type.
+void setButtonKeys(resources::Object &object, const ButtonLook &look,
+                   const std::string &keyEquivalent, nib::Builder &builder);
+
 // The keys from NSButtonFlags to NSAuxButtonType. 'box' is the image of a
 // check box or radio button, else null. Apple's ibtool translates the
 // alternate title of a button, but not that of a pop-up button.

@@ -61,24 +61,24 @@ void setNonZero(resources::Object &object, const char *key, double value) {
 
 void fillSlider(document::Reader &reader, resources::Object &object,
                 nib::Builder &builder) {
-  const CellLook *cell = compileCell(reader, object, "sliderCell", builder);
-  if (!cell)
-    return;
   const nib::Rect *frame = builder.findFrame(reader.getNode());
   const bool vertical = frame && frame->height > frame->width;
-  const ViewClass view = {0, vertical ? 750 : 250, vertical ? 250 : 750,
-                          false};
-  fillControlKeys(reader, object, *cell, view, builder);
-  fillIdentifier(reader, object, "sliderCell", builder);
-  if (const document::Node *node = reader.child("sliderCell", "cell"))
-    if (resources::Object *sliderCell = builder.findObject(*node))
-      sliderCell->setBoolean("NSVertical", vertical);
+  const Control control = fillControl(
+      reader, object, "sliderCell",
+      [vertical](const CellLook &) {
+        return ViewClass{0, vertical ? 750 : 250, vertical ? 250 : 750, false};
+      },
+      builder);
+  if (!control.look)
+    return;
+  fillIdentifier(reader, object, control, builder);
+  control.cell->setBoolean("NSVertical", vertical);
 }
 
 void fillSliderCell(document::Reader &reader, resources::Object &object,
                     nib::Builder &builder) {
   Flags flags, flags2;
-  CellLook &look = readCell(reader, builder, /*largeSize=*/true);
+  CellLook &look = readCell(reader, builder, LargeSize);
   CellValues &values = look.values;
   look.actionMask = SliderActionMask;
   // The bit of a continuous slider is another one than that of other cells.
@@ -87,10 +87,6 @@ void fillSliderCell(document::Reader &reader, resources::Object &object,
   setCellBits(bits, flags, flags2);
   flags.set(ContinuousSlider, values.continuous);
   readCellFlags(reader, flags, flags2);
-  // Not measured for a slider.
-  for (const char *attribute : {"lineBreakMode", "usesSingleLineMode"})
-    if (reader.has(attribute))
-      reader.refuse(attribute);
   // Circular sliders are not supported.
   if (reader.has("sliderType"))
     reader.expect("sliderType", "linear");
@@ -119,19 +115,21 @@ void fillSliderCell(document::Reader &reader, resources::Object &object,
 
 void fillStepper(document::Reader &reader, resources::Object &object,
                  nib::Builder &builder) {
-  const CellLook *cell =
-      compileCell(reader, object, "stepperCell", builder);
-  if (!cell)
-    return;
-  // Below macOS 15.0 and without Auto Layout, only a stepper without a focus
-  // ring has the list of its subviews.
   const nib::Pass &pass = builder.getPass();
-  const bool subviews = pass.head.autolayout ||
-                        pass.target.deployment >= NoFocusFlag ||
-                        cell->viewFlags;
-  const ViewClass view = {cell->viewFlags, 750, 750, subviews};
-  fillControlKeys(reader, object, *cell, view, builder);
-  fillIdentifier(reader, object, "stepperCell", builder);
+  const Control control = fillControl(
+      reader, object, "stepperCell",
+      [&pass](const CellLook &cell) {
+        // Below macOS 15.0 and without Auto Layout, only a stepper without a
+        // focus ring has the list of its subviews.
+        const bool subviews = pass.head.autolayout ||
+                              pass.target.deployment >= NoFocusFlag ||
+                              cell.viewFlags;
+        return ViewClass{cell.viewFlags, 750, 750, subviews};
+      },
+      builder);
+  if (!control.look)
+    return;
+  fillIdentifier(reader, object, control, builder);
   // Apple's ibtool always writes these.
   object.setNumber("NSStepperMinValue", 0);
   object.setNumber("NSStepperMaxValue", 0);
@@ -143,7 +141,7 @@ void fillStepper(document::Reader &reader, resources::Object &object,
 void fillStepperCell(document::Reader &reader, resources::Object &object,
                      nib::Builder &builder) {
   Flags flags, flags2;
-  CellLook &look = readCell(reader, builder, /*largeSize=*/true);
+  CellLook &look = readCell(reader, builder, LargeSize);
   CellValues &values = look.values;
   look.actionMask = StepperActionMask;
   // A stepper is continuous if it repeats; "continuous" says nothing.
@@ -152,9 +150,6 @@ void fillStepperCell(document::Reader &reader, resources::Object &object,
   setCellBits(values, flags, flags2);
   flags.set(RepeatingStepper, repeats);
   readCellFlags(reader, flags, flags2);
-  for (const char *attribute : {"lineBreakMode", "usesSingleLineMode"})
-    if (reader.has(attribute))
-      reader.refuse(attribute);
   flags2.set(SendsOnEndEditing,
              reader.flag("sendsActionOnEndEditing", false));
   const document::Choice rings[] = {{"none", 1}, {nullptr, 0}};

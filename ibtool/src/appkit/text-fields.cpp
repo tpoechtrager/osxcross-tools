@@ -17,6 +17,7 @@
 
 #include <string>
 
+#include "appkit/button-cells.h"
 #include "appkit/colors.h"
 #include "appkit/controls.h"
 #include "appkit/fonts.h"
@@ -134,47 +135,9 @@ void fillInputLocales(document::Reader &cell, resources::Object &object,
   object.setObject("NSAllowedInputLocales", locales);
 }
 
-// The value of a key of 'object', null if it was not set.
-const resources::Object::Member *findMember(const resources::Object &object,
-                                            const char *key) {
-  for (const resources::Object::Member &member : object.getMembers())
-    if (object.getRule()->keys[member.key].name == key)
-      return &member;
-  return nullptr;
-}
-
-// The height of an item in the list of a combo box, which is that of a line in
-// its font. Only measured fonts have one, others give 0.
-int getItemHeight(const resources::Object &font) {
-  const struct {
-    const char *name;
-    int size, height;
-  } heights[] = {
-      {".AppleSystemUIFont", 9, 13},     {".AppleSystemUIFont", 10, 15},
-      {".AppleSystemUIFont", 11, 16},    {".AppleSystemUIFont", 12, 17},
-      {".AppleSystemUIFont", 13, 18},    {".AppleSystemUIFont", 14, 19},
-      {".AppleSystemUIFont", 15, 21},    {".AppleSystemUIFont", 18, 23},
-      {".AppleSystemUIFont", 24, 30},    {".AppleSystemUIFontBold", 13, 18},
-      {"Helvetica", 12, 16},             {"LucidaGrande", 13, 18},
-      {"Menlo-Regular", 11, 15},
-  };
-  const resources::Object::Member *name = findMember(font, "NSName");
-  const resources::Object::Member *size = findMember(font, "NSSize");
-  // Text styles and the font of the appearance were not measured.
-  if (!name || !size || findMember(font, "NSTextStyleDescriptor") ||
-      findMember(font, "NSFontUsesAppearanceFontSize"))
-    return 0;
-  const std::string text =
-      util::toString(findMember(*name->object, "NS.bytes")->data);
-  for (const auto &entry : heights)
-    if (text == entry.name && size->number == entry.size)
-      return entry.height;
-  return 0;
-}
-
 // The list of a combo box.
 void fillComboBoxItems(document::Reader &cell, resources::Object &object,
-                       resources::Object &font, nib::Builder &builder) {
+                       int height, nib::Builder &builder) {
   const document::Node &node = cell.getNode();
   resources::Graph &graph = builder.getGraph();
   if (cell.has("numberOfVisibleItems"))
@@ -202,7 +165,6 @@ void fillComboBoxItems(document::Reader &cell, resources::Object &object,
     if (count)
       object.setObject("NSPopUpListData", items);
   }
-  const int height = getItemHeight(font);
   if (!height)
     cell.refuseElement("of a combo box with this font is not supported");
   object.setNumber("NSComboBoxItemHeight", height);
@@ -250,13 +212,10 @@ resources::Object *makeSearchButton(const resources::Object &cell,
                     graph.text("NSString", cancel ? "_searchFieldCancel:"
                                                   : "_searchFieldSearch:"));
   button->setObject("NSTarget", const_cast<resources::Object *>(&cell));
-  button->setInteger("NSButtonFlags", 138428416);
-  button->setInteger("NSButtonFlags2", 0);
-  button->setInteger("NSBezelStyle", 0);
-  button->setObject("NSKeyEquivalent", graph.text("NSString", ""));
-  button->setInteger("NSPeriodicDelay", 400);
-  button->setInteger("NSPeriodicInterval", 75);
-  button->setInteger("NSAuxButtonType", 5);
+  ButtonLook look = ButtonLook();
+  look.flags = 138428416;
+  look.type = 5;
+  setButtonKeys(*button, look, "", builder);
   return button;
 }
 
@@ -317,34 +276,26 @@ const char *getCellElement(Field field) {
 void fillField(document::Reader &reader, resources::Object &object,
                Field field, nib::Builder &builder) {
   const char *const element = getCellElement(field);
-  const CellLook *cell = compileCell(reader, object, element, builder);
-  if (!cell)
+  const Control control = fillControl(
+      reader, object, element,
+      [&](const CellLook &cell) {
+        return ViewClass{
+            0, 250, 750,
+            cell.emptySubviews &&
+                (builder.getPass().target.deployment >= EmptySubviews ||
+                 builder.isAligned(reader.getNode()))};
+      },
+      builder);
+  if (!control.look)
     return;
-  // A combo box has the list for its button, not for a bezel.
-  bool subviews = cell->emptySubviews;
-  bool dataSource = false;
-  if (field == Field::COMBO_BOX) {
-    document::Reader own(*reader.child(element, "cell"),
-                         builder.getPass().problems);
-    subviews = own.flag("buttonBordered", true);
-    dataSource = own.flag("usesDataSource", false);
-  }
-  const ViewClass view = {
-      0, 250, 750,
-      subviews && (builder.getPass().target.deployment >= EmptySubviews ||
-                   builder.isAligned(reader.getNode()))};
-  fillControlKeys(reader, object, *cell, view, builder);
-  fillIdentifier(reader, object, element, builder);
+  fillIdentifier(reader, object, control, builder);
   // Of the field, but its cell has the keys.
   const bool completes = reader.flag("textCompletion", true);
   const bool picker = hasCharacterPicker(reader, builder);
-  const document::Node *node = reader.child(element, "cell");
-  if (resources::Object *own = builder.findObject(*node)) {
-    if (!completes)
-      own->setBoolean("NSAutomaticTextCompletionDisabled", true);
-    if (picker)
-      own->setBoolean("NSCharacterPickerEnabled", true);
-  }
+  if (!completes)
+    control.cell->setBoolean("NSAutomaticTextCompletionDisabled", true);
+  if (picker)
+    control.cell->setBoolean("NSCharacterPickerEnabled", true);
   // Only of a document with constraints.
   const double width = reader.number("preferredMaxLayoutWidth", 0);
   if (width && builder.getPass().head.autolayout)
@@ -362,7 +313,7 @@ void fillField(document::Reader &reader, resources::Object &object,
   object.setBoolean("NSTextFieldAllowsWritingToolsAffordance", false);
   object.setBoolean("NS.resolvesNaturalAlignmentWithBaseWritingDirection",
                     false);
-  if (dataSource)
+  if (control.look->dataSource)
     object.setObject("NSDataSource", nullptr);
 }
 
@@ -370,7 +321,8 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
                    Field field, nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   Flags flags(CellAlways), flags2;
-  CellLook &look = readCell(reader, builder, /*largeSize=*/true);
+  CellLook &look = readCell(reader, builder,
+                            LargeSize | LineBreakMode | SingleLineMode);
   const CellValues &values = look.values;
   setCellBits(values, flags, flags2);
   readCellFlags(reader, flags, flags2);
@@ -391,7 +343,10 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
       {"bezel", Bezeled}, {"border", Bordered}, {nullptr, 0}};
   const int64_t border = reader.choice("borderStyle", borders, 0);
   flags.set(static_cast<uint32_t>(border));
-  look.emptySubviews = border == Bezeled;
+  // A combo box has the list for its button, not for a bezel.
+  look.emptySubviews = field == Field::COMBO_BOX
+                           ? reader.flag("buttonBordered", true)
+                           : border == Bezeled;
   flags2.set(SingleLine, values.singleLine);
   flags2.set(NoUndo, !reader.flag("allowsUndo", true));
   flags2.set(ActsOnEndEditing,
@@ -415,7 +370,8 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
     object.setObject("NSContents",
                      nib::makeLocalizedText(builder, node, "title",
                                             reader.string("title", "")));
-  resources::Object *const font = readFont(reader, 0, builder);
+  int lineHeight = 0;
+  resources::Object *const font = readFont(reader, 0, builder, &lineHeight);
   object.setObject("NSSupport", font);
   if (reader.has("placeholderString"))
     object.setObject("NSPlaceholderString",
@@ -444,8 +400,10 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
     object.setObject("NSTextColor", text);
   if (field == Field::SECURE)
     fillInputLocales(reader, object, builder);
+  look.dataSource =
+      field == Field::COMBO_BOX && reader.flag("usesDataSource", false);
   if (field == Field::COMBO_BOX && font)
-    fillComboBoxItems(reader, object, *font, builder);
+    fillComboBoxItems(reader, object, lineHeight, builder);
   if (field == Field::SEARCH)
     fillSearchKeys(reader, object, values.enabled, builder);
   if (field == Field::TOKEN)

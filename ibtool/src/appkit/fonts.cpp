@@ -110,6 +110,26 @@ const struct {
     {"Menlo-Regular", 16},      {"Monaco", 16},
 };
 
+// The heights of a line, of the measured fonts only.
+int getLineHeight(const std::string &name, double size) {
+  const struct {
+    const char *name;
+    int size, height;
+  } heights[] = {
+      {RegularName, 9, 13},     {RegularName, 10, 15},
+      {RegularName, 11, 16},    {RegularName, 12, 17},
+      {RegularName, 13, 18},    {RegularName, 14, 19},
+      {RegularName, 15, 21},    {RegularName, 18, 23},
+      {RegularName, 24, 30},    {BoldName, 13, 18},
+      {"Helvetica", 12, 16},    {"LucidaGrande", 13, 18},
+      {"Menlo-Regular", 11, 15},
+  };
+  for (const auto &entry : heights)
+    if (name == entry.name && size == entry.size)
+      return entry.height;
+  return 0;
+}
+
 // The size of the default font of a button.
 const int ButtonSize = 13;
 
@@ -174,7 +194,12 @@ resources::Object *makeSystemFont(const char *name, int size, int flags,
 }
 
 resources::Object *readFont(document::Reader &reader, int standardFlags,
-                            nib::Builder &builder) {
+                            nib::Builder &builder, int *lineHeight) {
+  // Text styles and the font of the appearance were not measured.
+  const auto measure = [lineHeight](const char *name, double size) {
+    if (lineHeight)
+      *lineHeight = getLineHeight(name, size);
+  };
   const document::Node *node = reader.child("font", "font");
   if (!node) {
     reader.refuseElement("without a font is not supported");
@@ -207,9 +232,11 @@ resources::Object *readFont(document::Reader &reader, int standardFlags,
   if (!font.has("metaFont") && font.has("name")) {
     const std::string name = font.text("name", "");
     for (const auto &entry : NamedFonts)
-      if (name == entry.name && measured)
+      if (name == entry.name && measured) {
+        measure(entry.name, size);
         return makeSystemFont(entry.name, static_cast<int>(size), entry.flags,
                               builder);
+      }
     font.refuseElement("with this name and size is not supported");
     return nullptr;
   }
@@ -221,6 +248,7 @@ resources::Object *readFont(document::Reader &reader, int standardFlags,
     if (sized ? !measured : !entry.standard)
       break;
     const int at = sized ? static_cast<int>(size) : entry.standard;
+    measure(entry.name, at);
     // A cell with a default font of the system in this size has that font.
     if (standardFlags && entry.name == RegularName && at == ButtonSize)
       return makeSystemFont(entry.name, at, standardFlags, builder);

@@ -192,11 +192,11 @@ void fillImageView(document::Reader &reader, resources::Object &object,
     types->append(graph.text("NSString", type));
   object.setObject("NSDragTypes", types);
 
-  const CellLook *cell = compileCell(reader, object, "imageCell", builder);
-  if (!cell)
+  const Control control = fillControl(
+      reader, object, "imageCell",
+      [](const CellLook &) { return ViewClass{0, 250, 250, true}; }, builder);
+  if (!control.look)
     return;
-  const ViewClass view = {0, 250, 250, true};
-  fillControlKeys(reader, object, *cell, view, builder);
   object.setBoolean("NSEditable", true);
   object.setInteger("NSImageViewPlaceholderPrecedence", 0);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
@@ -205,10 +205,8 @@ void fillImageView(document::Reader &reader, resources::Object &object,
 void fillImageCell(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
   Flags flags, flags2;
-  const CellValues &values = readCell(reader, builder).values;
-  // Apple's ibtool does not give it to the image view.
-  if (values.singleLine)
-    reader.refuse("usesSingleLineMode");
+  const CellValues &values =
+      readCell(reader, builder, LineBreakMode).values;
   setCellBits(values, flags, flags2);
   readCellFlags(reader, flags, flags2);
   if (reader.flag("editable", false)) {

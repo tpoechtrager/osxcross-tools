@@ -51,11 +51,14 @@ const document::Choice LineBreakNames[] = {
 
 } // unnamed namespace
 
-CellValues readCellValues(document::Reader &cell) {
+CellValues readCellValues(document::Reader &cell, int attributes) {
   CellValues values;
   values.alignment =
       Alignments[cell.choice("alignment", AlignmentNames, 4)].control;
-  values.lineBreakMode = cell.choice("lineBreakMode", LineBreakNames, 0);
+  values.lineBreakMode =
+      attributes & LineBreakMode
+          ? cell.choice("lineBreakMode", LineBreakNames, 0)
+          : 0;
   const document::Choice sizes[] = {
       {"regular", 0}, {"small", 1}, {"mini", 2}, {"large", 3}, {nullptr, 0}};
   const int64_t size = cell.choice("controlSize", sizes, 0);
@@ -64,7 +67,8 @@ CellValues readCellValues(document::Reader &cell) {
   values.continuous = cell.flag("continuous", false);
   values.enabled = cell.flag("enabled", true);
   values.refusesFirstResponder = cell.flag("refusesFirstResponder", false);
-  values.singleLine = cell.flag("usesSingleLineMode", false);
+  values.singleLine = attributes & SingleLineMode &&
+                      cell.flag("usesSingleLineMode", false);
   return values;
 }
 
@@ -93,11 +97,11 @@ void readCellFlags(document::Reader &cell, Flags &flags, Flags &flags2,
 }
 
 CellLook &readCell(document::Reader &cell, nib::Builder &builder,
-                   bool largeSize) {
+                   int attributes) {
   CellLook *look = new CellLook;
   builder.setNote(cell.getNode(), std::unique_ptr<nib::Note>(look));
-  look->values = readCellValues(cell);
-  if (look->values.large && !largeSize)
+  look->values = readCellValues(cell, attributes);
+  if (look->values.large && !(attributes & LargeSize))
     cell.refuse("controlSize");
   return *look;
 }
@@ -109,31 +113,37 @@ void setLargeSize(resources::Object &object, const CellValues &values) {
   object.setBoolean("NSControlSizeExtraLarge", false);
 }
 
-void fillIdentifier(document::Reader &reader, resources::Object &object,
-                    const char *element, nib::Builder &builder) {
-  if (!reader.has("identifier"))
-    return;
-  resources::Graph &graph = builder.getGraph();
-  resources::Object *identifier =
-      graph.text("NSString", reader.text("identifier", ""));
-  object.setObject("NSReuseIdentifierKey", identifier);
-  if (const document::Node *node = reader.child(element, "cell"))
-    if (resources::Object *cell = builder.findObject(*node))
-      cell->setObject("NSCellIdentifier", identifier);
-}
-
-const CellLook *compileCell(document::Reader &reader,
-                            resources::Object &object, const char *element,
-                            nib::Builder &builder) {
+Control fillControl(document::Reader &reader, resources::Object &object,
+                    const char *element,
+                    const std::function<ViewClass(const CellLook &)> &view,
+                    nib::Builder &builder) {
+  Control control = {nullptr, nullptr};
   const document::Node *node = reader.child(element, "cell");
   if (!node) {
     reader.refuseElement("without its cell is not supported");
-    return nullptr;
+    return control;
   }
   builder.setParent(*node, &object);
-  object.setObject("NSCell", builder.compile(*node));
+  resources::Object *cell = builder.compile(*node);
+  object.setObject("NSCell", cell);
   // Without an id it was not filled, which is a problem already.
-  return static_cast<const CellLook *>(builder.findNote(*node));
+  control.look = static_cast<const CellLook *>(builder.findNote(*node));
+  if (control.look) {
+    control.cell = cell;
+    fillControlKeys(reader, object, *control.look, view(*control.look),
+                    builder);
+  }
+  return control;
+}
+
+void fillIdentifier(document::Reader &reader, resources::Object &object,
+                    const Control &control, nib::Builder &builder) {
+  if (!reader.has("identifier"))
+    return;
+  resources::Object *identifier = builder.getGraph().text(
+      "NSString", reader.text("identifier", ""));
+  object.setObject("NSReuseIdentifierKey", identifier);
+  control.cell->setObject("NSCellIdentifier", identifier);
 }
 
 void fillControlKeys(document::Reader &reader, resources::Object &object,

@@ -359,14 +359,11 @@ int compare(const Entry &a, const Entry &b, const document::Node &view,
 // Whether 'view' may have these constraints: one that holds views any that are
 // supported, a control only its own size.
 bool isOwner(const document::Node &view, const std::vector<Entry> &entries) {
-  const std::string &name = view.getName();
-  if (holdsViews(name))
+  if (holdsViews(view.getName()))
     return true;
-  if (name != "button" && name != "imageView" && name != "matrix" &&
-      name != "popUpButton" && name != "progressIndicator" &&
-      name != "scrollView" && name != "textField" && name != "comboBox" &&
-      name != "secureTextField" && name != "searchField" && name != "slider" &&
-      name != "segmentedControl" && name != "stepper" && name != "tokenField")
+  const nib::Element *element =
+      nib::findElement(Elements, ElementCount, view.getName());
+  if (!(element->roles & nib::OwnsConstraints))
     return false;
   for (const Entry &entry : entries)
     if (entry.group)

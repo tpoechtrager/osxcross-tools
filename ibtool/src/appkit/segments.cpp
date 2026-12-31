@@ -156,19 +156,18 @@ void fillSegments(document::Reader &cell, resources::Object &object,
 
 void fillSegmentedControl(document::Reader &reader, resources::Object &object,
                           nib::Builder &builder) {
-  const CellLook *cell =
-      compileCell(reader, object, "segmentedCell", builder);
-  if (!cell)
-    return;
-  const ViewClass view = {0, 250, 750, true};
-  fillControlKeys(reader, object, *cell, view, builder);
-  fillIdentifier(reader, object, "segmentedCell", builder);
+  const Control control = fillControl(
+      reader, object, "segmentedCell",
+      [](const CellLook &) { return ViewClass{0, 250, 750, true}; }, builder);
+  if (control.look)
+    fillIdentifier(reader, object, control, builder);
 }
 
 void fillSegmentedCell(document::Reader &reader, resources::Object &object,
                        nib::Builder &builder) {
   Flags flags(CellAlways), flags2;
-  CellLook &look = readCell(reader, builder, /*largeSize=*/true);
+  CellLook &look =
+      readCell(reader, builder, LargeSize | LineBreakMode);
   const CellValues &values = look.values;
   setCellBits(values, flags, flags2);
   readCellFlags(reader, flags, flags2);

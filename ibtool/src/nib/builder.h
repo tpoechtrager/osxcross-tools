@@ -58,6 +58,7 @@ enum Role {
   HasAccessControl = 16, // "propertyAccessControl" changes nothing
   Anywhere = 32,         // the compiler of the platform checks the place
   HasToolTip = 64,
+  OwnsConstraints = 128, // it can have a <constraints> list
 };
 
 // What all NIBs of one pass share.

@@ -225,9 +225,6 @@ void fillButtonKeys(document::Reader &cell, resources::Object &object,
                     const ButtonLook &look, resources::Object *box,
                     bool translate, nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
-  object.setInteger("NSButtonFlags", Flags(look.flags).value());
-  object.setInteger("NSButtonFlags2", Flags(look.flags2).value());
-  object.setInteger("NSBezelStyle", look.bezelStyle);
   if (box)
     object.setObject("NSAlternateImage", box);
   else if (cell.has("alternateImage"))
@@ -239,8 +236,16 @@ void fillButtonKeys(document::Reader &cell, resources::Object &object,
                    translate ? nib::makeLocalizedText(builder, cell.getNode(),
                                                       "alternateTitle", title)
                              : graph.text("NSString", title));
+  setButtonKeys(object, look, cell.string("keyEquivalent", ""), builder);
+}
+
+void setButtonKeys(resources::Object &object, const ButtonLook &look,
+                   const std::string &keyEquivalent, nib::Builder &builder) {
+  object.setInteger("NSButtonFlags", Flags(look.flags).value());
+  object.setInteger("NSButtonFlags2", Flags(look.flags2).value());
+  object.setInteger("NSBezelStyle", look.bezelStyle);
   object.setObject("NSKeyEquivalent",
-                   graph.text("NSString", cell.string("keyEquivalent", "")));
+                   builder.getGraph().text("NSString", keyEquivalent));
   object.setInteger("NSPeriodicDelay", 400);
   object.setInteger("NSPeriodicInterval", 75);
   object.setInteger("NSAuxButtonType", look.type);

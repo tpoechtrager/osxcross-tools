@@ -33,8 +33,9 @@ resources::Object *makeSystemFont(const char *name, int size, int flags,
 // The font of the <font key="font"> of the element, one object for equal
 // fonts in a NIB. 'standardFlags' are those of the cell's default font. Null,
 // with a problem, for one that is not known or without the element.
+// 'lineHeight' gets the height of a line, 0 if it was not measured.
 resources::Object *readFont(document::Reader &reader, int standardFlags,
-                            nib::Builder &builder);
+                            nib::Builder &builder, int *lineHeight = nullptr);
 
 } // namespace appkit
 

@@ -141,23 +141,23 @@ bool fillChoices(document::Reader &reader, resources::Object &cell,
 
 void fillPopUpButton(document::Reader &reader, resources::Object &object,
                      nib::Builder &builder) {
-  const CellLook *cell =
-      compileCell(reader, object, "popUpButtonCell", builder);
-  if (!cell)
+  const Control control = fillControl(
+      reader, object, "popUpButtonCell",
+      [](const CellLook &cell) {
+        return ViewClass{0, cell.horizontalHugging, cell.hugging, true};
+      },
+      builder);
+  if (!control.look)
     return;
-  const ViewClass view = {0, cell->horizontalHugging, cell->hugging, true};
-  fillControlKeys(reader, object, *cell, view, builder);
-  fillIdentifier(reader, object, "popUpButtonCell", builder);
+  fillIdentifier(reader, object, control, builder);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
 }
 
 void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
                          nib::Builder &builder) {
   Flags flags(CellAlways), flags2;
-  CellLook &look = readCell(reader, builder);
+  CellLook &look = readCell(reader, builder, LineBreakMode);
   const CellValues &values = look.values;
-  if (values.singleLine)
-    reader.refuse("usesSingleLineMode");
   setCellBits(values, flags, flags2);
   // Below macOS 15.0, the cell has the title and the state of the shown item,
   // from then on its own.
