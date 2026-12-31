@@ -1,28 +1,39 @@
 # ibtool
 
 `ibtool` compiles XIB and storyboard files on Linux, \*BSD and macOS, with the command line of  
-Apple's tool. It is early: so far it compiles the main menus of macOS apps and simple launch  
-screens of iOS.
+Apple's tool. **It is work in progress:** many documents of real apps are still refused.
 
 A document is compiled completely or not at all. For anything that `ibtool` does not support, it  
 names the object, the element or attribute and the value, writes nothing and exits with 1.
 
 ## Status
 
-It compiles macOS XIBs, and storyboards whose only scene is the application, with these elements:  
-menus and menu items, custom objects, the application, the shared user defaults controller, outlets  
-and actions.
+| Documents | Status |
+|---|---|
+| XIBs for macOS | ⚠️ with the elements below, from macOS 10.13 |
+| Storyboards for macOS | ⚠️ only with the application as their only scene |
+| Storyboards for iOS | ⚠️ one view controller with a background color and an image, such as launch screens, from iOS 12.0 |
+| XIBs for iOS, Mac Catalyst, tvOS, watchOS | ❌ |
 
-For iOS it compiles storyboards with one view controller, such as launch screens: its view with a  
-background color, at most one image view in it, and constraints that center and size the image.  
-Mac Catalyst, iOS XIBs and deployment targets below iOS 12.0 are not supported.
+For macOS, these elements are supported, each with the attributes that were compared with Apple's tool:
 
-Not supported: windows, controls, other views, and macOS deployment targets below 10.13.
+- menus, windows, views, boxes, stack views and visual effect views
+- Auto Layout constraints
+- buttons, pop-up buttons, text fields, secure text fields, search fields, combo boxes, token fields  
+  without tokens, sliders, steppers, segmented controls, matrices of radio buttons, image views and  
+  progress indicators
+- simple scroll views with a text view
+- outlets, actions and bindings
 
-The output has the same classes, keys, values and object numbers as that of Apple's ibtool 27.3,  
-apart from the order of connections in storyboards, which Apple's tool changes from run to run.  
-macOS 27 creates the same menus from both for the documents that were checked  
-(`tests/mac/load.m`). Older systems have not been checked, and no output for iOS was loaded.
+Not supported yet: tables and outlines, split views, tab views, grid views, toolbars, array and tree  
+controllers, formatters.
+
+The output is compared with that of Apple's ibtool 27.3: the same classes, keys, values and object  
+numbers. Connections can have another order where Apple's tool changes it from run to run.
+
+Apple's tool lays out some views with constraints again, `ibtool` writes the frames of the document.  
+In rare cases a view then has another size after loading. The NIBs were only loaded on macOS 27,  
+none for iOS was.
 
 ## Compiling
 

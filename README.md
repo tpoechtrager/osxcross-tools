@@ -34,7 +34,7 @@ On macOS, it can also use Xcode's toolchain.
 | [pkgutil](pkgutil/README.md) | Shows, unpacks and rebuilds installer packages, and checks their signatures. |
 | [csreq](csreq/README.md) | Checks and converts code requirements. |
 | [actool](actool/README.md) | Compiles asset catalogs into `Assets.car`. |
-| [ibtool](ibtool/README.md) | Compiles XIBs and storyboards; so far only the menus of macOS. |
+| [ibtool](ibtool/README.md) | Compiles XIBs and storyboards. Work in progress. |
 | [plutil](plutil/README.md) | Checks, converts and edits property lists. |
 | [PlistBuddy](PlistBuddy/README.md) | Reads and edits entries of property lists. |
 | [ditto](ditto/README.md) | Copies files and trees, creates and extracts CPIO and PKZip archives. |
