@@ -13,6 +13,8 @@
 
 #include "document/reader.h"
 
+#include "common/base/util/text.h"
+
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
@@ -158,6 +160,24 @@ int64_t Reader::choice(const char *attribute, const Choice *choices,
 std::string Reader::content() {
   node.readText = true;
   return node.text;
+}
+
+std::string Reader::string(const char *key, const char *missing) {
+  const Node *element = child("string", key);
+  if (!element)
+    return text(key, missing);
+  if (has(key))
+    refuse(key);
+  Reader inner(*element, problems);
+  const bool base64 = inner.yes("base64-UTF8");
+  const std::string content = inner.content();
+  if (!base64)
+    return content;
+  std::string decoded;
+  if (!util::decodeBase64(content, decoded) || !util::isUTF8(decoded) ||
+      decoded.find('\0') != std::string::npos)
+    inner.refuseElement("is not base64 of a text");
+  return decoded;
 }
 
 const Node *Reader::reference(const char *attribute) {

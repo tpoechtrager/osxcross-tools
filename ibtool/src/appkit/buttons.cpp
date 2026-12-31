@@ -210,7 +210,7 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
 
   object.setObject("NSContents",
                    nib::makeLocalizedText(builder, node, "title",
-                                          reader.text("title", "")));
+                                          reader.string("title", "")));
   object.setObject("NSSupport", readFont(reader, ButtonFontFlags, builder));
   object.setObject("NSControlView", builder.getParent(node));
   if (reader.has("image"))
@@ -228,7 +228,7 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
                                   builder));
   object.setObject("NSAlternateContents", graph.text("NSString", ""));
   object.setObject("NSKeyEquivalent",
-                   graph.text("NSString", reader.text("keyEquivalent", "")));
+                   graph.text("NSString", reader.string("keyEquivalent", "")));
   object.setInteger("NSPeriodicDelay", 400);
   object.setInteger("NSPeriodicInterval", 75);
   object.setInteger("NSAuxButtonType", buttonType);

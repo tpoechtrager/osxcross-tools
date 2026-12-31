@@ -120,7 +120,7 @@ void fillTextFieldCell(document::Reader &reader, resources::Object &object,
 
   object.setObject("NSContents",
                    nib::makeLocalizedText(builder, node, "title",
-                                          reader.text("title", "")));
+                                          reader.string("title", "")));
   object.setObject("NSSupport", readFont(reader, 0, builder));
   if (reader.has("placeholderString"))
     object.setObject("NSPlaceholderString",

@@ -65,17 +65,6 @@ resources::Object *getStateImage(nib::Builder &builder,
   return image;
 }
 
-// The title is an attribute, or with line breaks or tabs a <string> element.
-std::string readTitle(document::Reader &reader, nib::Builder &builder) {
-  const document::Node *node = reader.child("string", "title");
-  if (!node)
-    return reader.text("title", "");
-  document::Reader string(*node, builder.getPass().problems);
-  if (reader.has("title"))
-    reader.refuse("title");
-  return string.content();
-}
-
 // The modifiers of the key equivalent. Without a <modifierMask>, it is the
 // command key, and none for a separator.
 int64_t readModifiers(document::Reader &reader, bool separator,
@@ -146,7 +135,7 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
       object.setObject("NSMenu", menu);
 
   const bool separator = reader.yes("isSeparatorItem");
-  const std::string title = readTitle(reader, builder);
+  const std::string title = reader.string("title", "");
   if (separator && !title.empty())
     reader.refuseElement("that is a separator cannot have a title");
   if (separator)

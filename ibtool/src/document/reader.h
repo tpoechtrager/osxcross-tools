@@ -60,6 +60,9 @@ public:
                  int64_t missing);
   // The text inside of the element, with all white space.
   std::string content();
+  // A text that is the attribute 'key' or, with line breaks or control
+  // characters, the text of <string key="key">, which can be base64.
+  std::string string(const char *key, const char *missing);
   // The object with the id that the attribute has; a missing object is a
   // problem. Null without the attribute, too.
   const Node *reference(const char *attribute);
