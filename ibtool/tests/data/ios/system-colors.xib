@@ -151,7 +151,31 @@
                     <rect key="frame" x="0.0" y="660" width="100" height="20"/>
                     <color key="tintColor" systemColor="systemPinkColor"/>
                 </view>
-            </subviews>
+            <view contentMode="scaleToFill" id="leg-ac-000">
+<rect key="frame" x="100" y="20" width="100" height="20"/>
+<color key="backgroundColor" cocoaTouchSystemColor="underPageBackgroundColor"/>
+</view>
+<view contentMode="scaleToFill" id="leg-ac-001">
+<rect key="frame" x="100" y="40" width="100" height="20"/>
+<color key="backgroundColor" cocoaTouchSystemColor="tableCellGroupedBackgroundColor"/>
+</view>
+<view contentMode="scaleToFill" id="leg-ac-002">
+<rect key="frame" x="100" y="60" width="100" height="20"/>
+<color key="backgroundColor" systemColor="systemBackgroundColor" cocoaTouchSystemColor="whiteColor"/>
+</view>
+<view contentMode="scaleToFill" id="leg-ac-003">
+<rect key="frame" x="100" y="80" width="100" height="20"/>
+<color key="backgroundColor" xcode11CocoaTouchSystemColor="systemBackgroundColor" cocoaTouchSystemColor="whiteColor"/>
+</view>
+<view contentMode="scaleToFill" id="leg-ac-004">
+<rect key="frame" x="100" y="100" width="100" height="20"/>
+<color key="backgroundColor" systemColor="systemRedColor" cocoaTouchSystemColor="groupTableViewBackgroundColor"/>
+</view>
+<view contentMode="scaleToFill" id="leg-ac-005">
+<rect key="frame" x="100" y="120" width="100" height="20"/>
+<color key="backgroundColor" xcode11CocoaTouchSystemColor="systemRedColor"/>
+</view>
+</subviews>
         </view>
     </objects>
     <resources>

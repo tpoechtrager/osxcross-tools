@@ -44,11 +44,17 @@ struct SystemColor {
   bool gray;
   double red, green, blue; // a gray only has 'red'
   double alpha;
-  // Only measured as cocoaTouchSystemColor, or also as systemColor.
+  // Only measured with the legacy attributes, or also as systemColor.
   bool cocoaTouchOnly;
 };
 
 const SystemColor SystemColors[] = {
+    {"blackColor", true, 0, 0, 0, 1, true},
+    {"clearColor", true, 0, 0, 0, 0, true},
+    {"tableCellGroupedBackgroundColor", true, 1, 0, 0, 1, true},
+    {"underPageBackgroundColor", false, 0.7098039216, 0.7176470588,
+     0.7411764706, 1, true},
+    {"whiteColor", true, 1, 0, 0, 1, true},
     {"darkTextColor", true, 0, 0, 0, 1, false},
     {"groupTableViewBackgroundColor", false, 0.9490196078, 0.9490196078,
      0.968627451, 1, false},
@@ -367,25 +373,55 @@ void readSystemResource(const nib::Pass &pass, const std::string &name) {
   }
 }
 
+// The attributes that name a system color. The first one of them that a <color>
+// has counts.
+const char *const SystemColorAttributes[] = {
+    "systemColor", "xcode11CocoaTouchSystemColor", "cocoaTouchSystemColor"};
+
+bool isSystemColor(const document::Reader &reader) {
+  for (const char *attribute : SystemColorAttributes)
+    if (reader.has(attribute))
+      return true;
+  return false;
+}
+
 // The values of a system color come from the table, not from the document.
 const SystemColor *readSystemColor(const nib::Pass &pass,
                                    document::Reader &reader,
                                    Components &color) {
-  const char *const attribute = reader.has("cocoaTouchSystemColor")
-                                    ? "cocoaTouchSystemColor"
-                                    : "systemColor";
-  const bool cocoaTouch = attribute[0] == 'c';
-  const std::string name = reader.text(attribute, "");
-  const SystemColor *system = findSystemColor(name);
+  const char *attribute = nullptr;
+  std::string name;
+  const SystemColor *system = nullptr;
+  for (const char *candidate : SystemColorAttributes) {
+    if (!reader.has(candidate))
+      continue;
+    const std::string value = reader.text(candidate, "");
+    const SystemColor *found = findSystemColor(value);
+    // Those that do not count have to name a known color, too.
+    if (!found)
+      reader.refuse(candidate);
+    if (!attribute) {
+      attribute = candidate;
+      name = value;
+      system = found;
+    }
+  }
+  if (!system)
+    return nullptr;
+  const bool legacy = std::string(attribute) != "systemColor";
+  // Apple's ibtool writes no NIB with these three before iOS 17.0.
+  const bool late = legacy && (name == "whiteColor" || name == "blackColor" ||
+                               name == "clearColor") &&
+                    pass.target.deployment < target::Version(17, 0);
   // In documents that are not colorMatched, only the background color is
-  // measured.
-  if (!system || (system->cocoaTouchOnly && !cocoaTouch) ||
-      (name != "systemBackgroundColor" &&
+  // measured as systemColor.
+  if ((system->cocoaTouchOnly && !legacy) || late ||
+      (!legacy && name != "systemBackgroundColor" &&
        !pass.head.colorMatched)) {
     reader.refuse(attribute);
     return nullptr;
   }
-  if (!cocoaTouch)
+  if (!legacy)
     readSystemResource(pass, name);
   color = getComponents(*system);
   return system;
@@ -483,11 +519,9 @@ Color makeColor(const document::Node &node, nib::Builder &builder,
   const nib::Pass &pass = builder.getPass();
   document::Reader reader(node, pass.problems);
   Color result;
-  result.kind = reader.has("name") ? Color::NAMED
-                : reader.has("systemColor") ||
-                        reader.has("cocoaTouchSystemColor")
-                    ? Color::SYSTEM
-                    : Color::VALUES;
+  result.kind = reader.has("name")   ? Color::NAMED
+                : isSystemColor(reader) ? Color::SYSTEM
+                                        : Color::VALUES;
   const std::string name = reader.text("name", "");
 
   Components components;

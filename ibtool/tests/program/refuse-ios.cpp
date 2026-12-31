@@ -517,7 +517,13 @@ TEST("colors that are not measured") {
   checkRefused(make("systemColor=\"systemCyanColor\""), "\"systemColor\"");
   checkRefused(make("systemColor=\"viewFlipsideBackgroundColor\""),
                "\"systemColor\"");
-  checkRefused(make("cocoaTouchSystemColor=\"whiteColor\""),
+  // Apple's ibtool writes no NIB with it before iOS 17.0.
+  const std::string white = make("cocoaTouchSystemColor=\"whiteColor\"");
+  CHECK_EQ(compileXib(white).status, 0);
+  checkRefused(white, "\"cocoaTouchSystemColor\"", "16.4");
+  checkRefused(make("systemColor=\"whiteColor\""), "\"systemColor\"");
+  checkRefused(make("systemColor=\"labelColor\" "
+                    "cocoaTouchSystemColor=\"nonsense\""),
                "\"cocoaTouchSystemColor\"");
   checkRefused(make("red=\"0.5\" green=\"0.5\" blue=\"0.5\" alpha=\"1\" "
                     "colorSpace=\"calibratedRGB\""),

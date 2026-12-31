@@ -20,7 +20,8 @@
 const std::vector<Attribute> IosXibAttributes = {
     // The editor's device and the classes of what stands for the File's Owner
     // and the First Responder change nothing.
-    {"color", "cocoaTouchSystemColor", "x", NoOther},
+    {"color", "cocoaTouchSystemColor", "x", "darkTextColor"},
+    {"color", "xcode11CocoaTouchSystemColor", "x", "darkTextColor"},
     {"device", "id", nullptr, NoOther},
     {"device", "orientation", nullptr, NoOther},
     {"device", "appearance", nullptr, NoOther},

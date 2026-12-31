@@ -580,6 +580,19 @@ std::string getValue(const xml::Element &element, const std::string &name) {
   return std::string();
 }
 
+// Whether the value of the attribute changes nothing for this element, while it
+// does for others.
+bool isWithoutEffect(const xml::Element &element,
+                     const std::string &attribute) {
+  // The first attribute that names a system color counts.
+  return element.name == "color" &&
+         ((attribute == "cocoaTouchSystemColor" &&
+           (!getValue(element, "systemColor").empty() ||
+            !getValue(element, "xcode11CocoaTouchSystemColor").empty())) ||
+          (attribute == "xcode11CocoaTouchSystemColor" &&
+           !getValue(element, "systemColor").empty()));
+}
+
 // Whether 'element' is one of those of RemovedIfLaidOut.
 bool isLaidOut(xml::Element &root, const xml::Element &element) {
   const std::string id = getValue(element, "id");
@@ -702,7 +715,8 @@ void checkChangedValues(size_t part) {
           checkRefused(root);
           element.attributes[i].second = value;
         }
-        if (hasToFit(document.path, element, attribute))
+        if (hasToFit(document.path, element, attribute) ||
+            isWithoutEffect(element, attribute))
           continue;
         const bool ifLaidOut =
             entry->other && entry->other == std::string(RemovedIfLaidOut);
