@@ -465,6 +465,13 @@ resources::Object *makeConstraint(Entry &entry, nib::Builder &builder) {
                               "supported.");
     return nullptr;
   }
+  const double constant = entry.symbolic ? 0 : constraint.constant;
+  const double legacyConstant = constant + secondMargin - firstMargin;
+  if (!std::isfinite(legacyConstant)) {
+    problems.add(*entry.node, "A constraint with a constant this large is "
+                              "not supported.");
+    return nullptr;
+  }
   // The safe area is made when a constraint needs it.
   constraint.first = builder.compile(*entry.first);
   constraint.second = entry.second ? builder.compile(*entry.second) : nullptr;
@@ -485,9 +492,8 @@ resources::Object *makeConstraint(Entry &entry, nib::Builder &builder) {
   };
   if (entry.symbolic)
     constraint.symbol = builder.getGraph().text("NSString", "NSSpace");
-  const double constant = entry.symbolic ? 0 : constraint.constant;
   const shared::Legacy legacy = {getEdge(first), getEdge(second),
-                                 constant + secondMargin - firstMargin};
+                                 legacyConstant};
   shared::setConstraint(*object, constraint, true, &legacy);
   Note &note = getNote(*entry.node, builder);
   note.references.push_back(constraint.first);

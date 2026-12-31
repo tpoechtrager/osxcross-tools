@@ -471,3 +471,17 @@ TEST("a scroll view that only its guides constrain") {
           compileNib(""));
   }
 }
+
+// The older form of a constraint counts the margin in the constant.
+TEST("a constant and a margin that only fit a number each are refused") {
+  const std::string xib = makeXib(
+      Proxies + std::string("<view id=\"root\">") +
+      makeRect("0", "0", "100", "100") +
+      "<edgeInsets key=\"layoutMargins\" left=\"1e308\"/><subviews>" +
+      makeView("v", "0", "0") + "</subviews><constraints>" +
+      makeConstraint("c", "firstItem=\"v\" firstAttribute=\"left\" "
+                          "secondItem=\"root\" secondAttribute=\"leftMargin\" "
+                          "constant=\"1e308\"") +
+      "</constraints></view>");
+  checkRefused(xib, "constant this large");
+}
