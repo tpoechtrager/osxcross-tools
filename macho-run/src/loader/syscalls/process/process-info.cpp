@@ -69,15 +69,119 @@ static const uint64_t DarwinRlimInfinity = (1ull << 63) - 1;
 // The hard limit of descriptors that the program set; fdBase() caps it.
 static uint64_t programHardFds = DarwinRlimInfinity;
 
+// The result of a host call that fails with a negative value and errno.
+static int64_t hostResult(long v) { return v < 0 ? -processError(errno) : v; }
+
+int64_t ProcessCalls::getGroups(int n, uint64_t addr) {
+  if (n < 0)
+    return -EINVAL;
+
+  std::vector<gid_t> g(n ? n : 1);
+  int got = getgroups(n, g.data());
+
+  if (got > 0 && n) {
+    std::vector<uint32_t> out(g.begin(), g.begin() + got);
+    machine.mem().mustWrite(addr, out.data(), got * 4);
+  }
+
+  return hostResult(got);
+}
+
+int64_t ProcessCalls::getLimit(uint32_t resource, uint64_t addr) {
+  const int res = hostResource(resource);
+  uint64_t v[2];
+  struct rlimit rl;
+
+  if (res < 0)
+    return -EINVAL;
+
+  if (getrlimit(res, &rl) != 0)
+    return hostResult(-1);
+
+  v[0] = rl.rlim_cur == RLIM_INFINITY || rl.rlim_cur > DarwinRlimInfinity
+             ? DarwinRlimInfinity
+             : rl.rlim_cur;
+  v[1] = rl.rlim_max == RLIM_INFINITY || rl.rlim_max > DarwinRlimInfinity
+             ? DarwinRlimInfinity
+             : rl.rlim_max;
+
+  if (res == RLIMIT_NOFILE) // the descriptors above are the loader's
+    v[1] = std::min({v[1], programHardFds, (uint64_t)fdBase()});
+
+  // the stack of the main thread is --stack-mb, whatever the host allows
+  if (res == RLIMIT_STACK)
+    v[0] = v[1] = stackSize;
+
+  machine.mem().mustWrite(addr, v, 16);
+  return 0;
+}
+
+int64_t ProcessCalls::setLimit(uint32_t resource, uint64_t addr) {
+  const int res = hostResource(resource);
+  uint64_t v[2];
+  struct rlimit rl;
+
+  if (res < 0)
+    return -EINVAL;
+
+  machine.mem().mustRead(addr, v, 16);
+
+  if (v[0] > v[1])
+    return -EINVAL;
+
+  if (res == RLIMIT_STACK) // cannot change the stack of the running program
+    return v[0] == stackSize && v[1] == stackSize ? 0 : -EPERM;
+
+  if (res == RLIMIT_NOFILE) {
+    // The host keeps its hard limit, which the loader needs.
+    struct rlimit host;
+
+    if (v[1] > (uint64_t)fdBase())
+      return -EPERM;
+
+    if (getrlimit(res, &host) != 0)
+      return hostResult(-1);
+
+    host.rlim_cur = v[0];
+    programHardFds = v[1];
+    return hostResult(setrlimit(res, &host));
+  }
+
+  rl.rlim_cur = v[0] >= DarwinRlimInfinity ? RLIM_INFINITY : v[0];
+  rl.rlim_max = v[1] >= DarwinRlimInfinity ? RLIM_INFINITY : v[1];
+  return hostResult(setrlimit(res, &rl));
+}
+
+int64_t ProcessCalls::resourceUsage(int who, uint64_t addr) {
+  struct rusage ru;
+
+  if (who != RUSAGE_SELF && who != RUSAGE_CHILDREN)
+    return -EINVAL;
+
+  if (getrusage(who, &ru) != 0)
+    return hostResult(-1);
+
+  // With --native the program runs in the helper: add its times to those of
+  // the loader, which works for it.
+  if (who == RUSAGE_SELF && machine.cpu().hostPid() > 0) {
+    uint64_t user = 0, system = 0;
+    addProcessTimes(machine.cpu().hostPid(), user, system);
+    addTime(ru.ru_utime, user);
+    addTime(ru.ru_stime, system);
+  } else if (who == RUSAGE_CHILDREN) {
+    addTime(ru.ru_utime, children.reapedUserUs());
+    addTime(ru.ru_stime, children.reapedSystemUs());
+  }
+
+  writeUsage(addr, ru);
+  return 0;
+}
+
 // Process ids and resource limits. The result is the value or a negative errno.
 int64_t ProcessCalls::processInfo(uint64_t op, uint64_t a, uint64_t b) {
-  Memory &m = machine.mem();
   // Integer arguments are 32 bits; arm64_32 leaves the upper half of the
   // register undefined.
   const int ia = (int32_t)a, ib = (int32_t)b;
-  auto ret = [&](long v) -> int64_t {
-    return v < 0 ? -processError(errno) : v;
-  };
 
   switch (op) {
   case 0:
@@ -92,29 +196,15 @@ int64_t ProcessCalls::processInfo(uint64_t op, uint64_t a, uint64_t b) {
   case 3:
     return getegid();
 
-  case 4: { // getgroups(a, b)
-    int n = ia;
-
-    if (n < 0)
-      return -EINVAL;
-
-    std::vector<gid_t> g(n ? n : 1);
-    int got = getgroups(n, g.data());
-
-    if (got > 0 && n) {
-      std::vector<uint32_t> out(g.begin(), g.begin() + got);
-      m.mustWrite(b, out.data(), got * 4);
-    }
-
-    return ret(got);
-  }
+  case 4: // getgroups(a, b)
+    return getGroups(ia, b);
 
   case 5:
-    return ret(getpgid(ia));
+    return hostResult(getpgid(ia));
 
   case 6:
     if (int r = setpgid(ia, ib))
-      return ret(r);
+      return hostResult(r);
 
     if (ia == 0 || ia == getpid())
       machine.cpu().setGroup(getpgrp());
@@ -122,7 +212,7 @@ int64_t ProcessCalls::processInfo(uint64_t op, uint64_t a, uint64_t b) {
     return 0;
 
   case 7:
-    return ret(getsid(ia));
+    return hostResult(getsid(ia));
 
   case 8: {
     const pid_t sid = setsid();
@@ -130,93 +220,17 @@ int64_t ProcessCalls::processInfo(uint64_t op, uint64_t a, uint64_t b) {
     if (sid > 0)
       machine.cpu().setGroup(0);
 
-    return ret(sid);
+    return hostResult(sid);
   }
 
-  case 9:    // getrlimit(a, uint64_t b[2])
-  case 10: { // setrlimit
-    int res = hostResource((uint32_t)a);
-    uint64_t v[2];
-    struct rlimit rl;
+  case 9: // getrlimit(a, uint64_t b[2])
+    return getLimit((uint32_t)a, b);
 
-    if (res < 0)
-      return -EINVAL;
+  case 10: // setrlimit
+    return setLimit((uint32_t)a, b);
 
-    if (op == 9) {
-      if (getrlimit(res, &rl) != 0)
-        return ret(-1);
-
-      v[0] = rl.rlim_cur == RLIM_INFINITY || rl.rlim_cur > DarwinRlimInfinity
-                 ? DarwinRlimInfinity
-                 : rl.rlim_cur;
-      v[1] = rl.rlim_max == RLIM_INFINITY || rl.rlim_max > DarwinRlimInfinity
-                 ? DarwinRlimInfinity
-                 : rl.rlim_max;
-
-      if (res == RLIMIT_NOFILE) // the descriptors above are the loader's
-        v[1] = std::min({v[1], programHardFds, (uint64_t)fdBase()});
-
-      // the stack of the main thread is --stack-mb, whatever the host allows
-      if (res == RLIMIT_STACK)
-        v[0] = v[1] = stackSize;
-
-      m.mustWrite(b, v, 16);
-      return 0;
-    }
-
-    m.mustRead(b, v, 16);
-
-    if (v[0] > v[1])
-      return -EINVAL;
-
-    if (res == RLIMIT_STACK) // cannot change the stack of the running program
-      return v[0] == stackSize && v[1] == stackSize ? 0 : -EPERM;
-
-    if (res == RLIMIT_NOFILE) {
-      // The host keeps its hard limit, which the loader needs.
-      struct rlimit host;
-
-      if (v[1] > (uint64_t)fdBase())
-        return -EPERM;
-
-      if (getrlimit(res, &host) != 0)
-        return ret(-1);
-
-      host.rlim_cur = v[0];
-      programHardFds = v[1];
-      return ret(setrlimit(res, &host));
-    }
-
-    rl.rlim_cur = v[0] >= DarwinRlimInfinity ? RLIM_INFINITY : v[0];
-    rl.rlim_max = v[1] >= DarwinRlimInfinity ? RLIM_INFINITY : v[1];
-    return ret(setrlimit(res, &rl));
-  }
-
-  case 11: { // getrusage(a, b): RUSAGE_SELF 0, RUSAGE_CHILDREN -1 as on Linux
-    struct rusage ru;
-    int who = ia;
-
-    if (who != RUSAGE_SELF && who != RUSAGE_CHILDREN)
-      return -EINVAL;
-
-    if (getrusage(who, &ru) != 0)
-      return ret(-1);
-
-    // With --native the program runs in the helper: add its times to those of
-    // the loader, which works for it.
-    if (who == RUSAGE_SELF && machine.cpu().hostPid() > 0) {
-      uint64_t user = 0, system = 0;
-      addProcessTimes(machine.cpu().hostPid(), user, system);
-      addTime(ru.ru_utime, user);
-      addTime(ru.ru_stime, system);
-    } else if (who == RUSAGE_CHILDREN) {
-      addTime(ru.ru_utime, children.reapedUserUs());
-      addTime(ru.ru_stime, children.reapedSystemUs());
-    }
-
-    writeUsage(b, ru);
-    return 0;
-  }
+  case 11: // getrusage(a, b): RUSAGE_SELF 0, RUSAGE_CHILDREN -1 as on Linux
+    return resourceUsage(ia, b);
   }
 
   return -EINVAL;

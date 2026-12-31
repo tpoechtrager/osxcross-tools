@@ -18,9 +18,11 @@
 // ids and the resource limits.
 
 #include "syscalls/process/start-process.h"
+#include <functional>
 #include <string>
 #include <vector>
 #include <cstdint>
+#include <sys/types.h>
 
 class AddressSpace;
 class Children;
@@ -76,6 +78,48 @@ private:
   DescriptorCalls &files;
   Kqueues &kqueues;
   AddressSpace &space;
+
+  // ---- posix_spawn (spawn.cpp) ----
+
+  // The request block of the runtime.
+  struct SpawnRequest {
+    // addresses in the program; searchPath is the PATH for posix_spawnp
+    uint64_t path, argv, envp, actions, pidOut, searchPath;
+    uint32_t count; // of the actions
+    uint32_t flags; // 1: posix_spawnp
+    SpawnAttr attr;
+  };
+
+  SpawnRequest readSpawnRequest(uint64_t block);
+  std::vector<SpawnAction> readActions(uint64_t addr, uint32_t count);
+  // Defers the call if the open of a FIFO in 'actions' would wait.
+  void deferForFifo(const std::vector<SpawnAction> &actions);
+  // Calls 'start' with 'program' in each directory of the PATH at 'searchPath'
+  // until one starts.
+  int startFromPath(const std::string &program, uint64_t searchPath,
+                    const std::function<int(const std::string &)> &start);
+
+  // ---- wait4 (wait.cpp) ----
+
+  struct Waited;
+
+  void reapUncounted(int pid);
+  // For --native with SA_NOCLDWAIT or an ignored SIGCHLD.
+  int64_t reapWithoutStatus(int pid, int options);
+  // Waits in the host and returns what a signal of the program ends the wait
+  // with, or 0.
+  int64_t waitInHost(int pid, int options, bool peek, pid_t helper, bool any,
+                     Waited &w);
+
+  // ---- ids and limits (process-info.cpp) ----
+
+  int64_t getGroups(int n, uint64_t addr);
+  // 'addr': the soft and the hard limit, two uint64_t
+  int64_t getLimit(uint32_t resource, uint64_t addr);
+  int64_t setLimit(uint32_t resource, uint64_t addr);
+  int64_t resourceUsage(int who, uint64_t addr);
+
+  // ---- Shared ----
 
   // The strings of the array at 'addr' that ends with a null pointer.
   std::vector<std::string> pointerVector(uint64_t addr);

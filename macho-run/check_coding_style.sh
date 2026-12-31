@@ -109,9 +109,6 @@ src/loader/syscalls/net.cpp doSendMsg
 src/loader/syscalls/net.cpp doSetOpt
 src/loader/syscalls/net.cpp mapOption
 src/loader/syscalls/net.cpp run
-src/loader/syscalls/process/process-info.cpp processInfo
-src/loader/syscalls/process/spawn.cpp spawn
-src/loader/syscalls/process/wait.cpp waitFor
 src/loader/syscalls/sysinfo.cpp sysSysInfo
 src/loader/syscalls/trace.cpp dispatchTraced
 END

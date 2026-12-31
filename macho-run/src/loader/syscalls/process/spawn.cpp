@@ -98,93 +98,153 @@ int64_t ProcessCalls::exec(bool execve, uint64_t path, uint64_t argv,
   }
 }
 
-// posix_spawn: fixed-width guest request (macho-runtime/libc/process/process.c)
-int64_t ProcessCalls::spawn(uint64_t r0) {
+ProcessCalls::SpawnRequest ProcessCalls::readSpawnRequest(uint64_t block) {
   Memory &m = machine.mem();
+  uint64_t q[6];
+  uint32_t cf[2], at[6];
+  m.mustRead(block, q, 40);
+  m.mustRead(block + 40, cf, 8);
+  m.mustRead(block + 48, &q[5], 8);
+  m.mustRead(block + 56, at, 24);
+  SpawnRequest r;
+  r.path = q[0];
+  r.argv = q[1];
+  r.envp = q[2];
+  r.actions = q[3];
+  r.pidOut = q[4];
+  r.searchPath = q[5];
+  r.count = cf[0];
+  r.flags = cf[1];
+  SpawnAttr &attr = r.attr;
+  attr.flags = at[0];
+  attr.pgroup = (int32_t)at[1];
+  attr.sigmask = at[2];
+  attr.sigdefault = at[3];
+  attr.sigignored = at[4];
 
-  try {
-    uint64_t q[6];
-    uint32_t cf[2], at[6];
-    m.mustRead(r0, q, 40);
-    m.mustRead(r0 + 40, cf, 8);
-    m.mustRead(r0 + 48, &q[5], 8);
-    m.mustRead(r0 + 56, at, 24);
-    uint64_t path = q[0], argvp = q[1], envp = q[2], actionsp = q[3],
-             pidp = q[4], searchp = q[5];
-    uint32_t count = cf[0], flags = cf[1];
-    SpawnAttr attr;
-    attr.flags = at[0];
-    attr.pgroup = (int32_t)at[1];
-    attr.sigmask = at[2];
-    attr.sigdefault = at[3];
-    attr.sigignored = at[4];
+  if (r.count > 4096 || (r.flags & ~1u))
+    throw std::system_error(EINVAL, std::generic_category());
 
-    if (count > 4096 || (flags & ~1u))
+  const uint32_t known = SPAWN_RESET_IDS | SPAWN_SET_PGROUP |
+                         SPAWN_SET_SIG_DEF | SPAWN_SET_SIG_MASK |
+                         SPAWN_SET_EXEC | SPAWN_DISABLE_ASLR | SPAWN_SET_SID |
+                         SPAWN_CLOEXEC_DEFAULT;
+
+  // POSIX_SPAWN_START_SUSPENDED, the scheduler flags, private flags
+  if (attr.flags & ~known)
+    throw std::system_error(ENOTSUP, std::generic_category());
+
+  return r;
+}
+
+std::vector<SpawnAction> ProcessCalls::readActions(uint64_t addr,
+                                                   uint32_t count) {
+  Memory &m = machine.mem();
+  std::vector<SpawnAction> actions;
+
+  for (uint32_t i = 0; i < count; i++) {
+    uint32_t k[4];
+    uint64_t ap;
+    m.mustRead(addr + i * 24ull, k, 16);
+    m.mustRead(addr + i * 24ull + 16, &ap, 8);
+    const auto action = static_cast<ActionKind>(k[0]);
+
+    if (action == ActionKind::DUP2) {
+      actions.push_back(SpawnAction{action, (int)k[1], (int)k[2], 0, ""});
+    } else if (action == ActionKind::OPEN) {
+      actions.push_back(SpawnAction{action, (int)k[1], hostOpenFlags(k[2]),
+                                    (int)k[3], m.path(ap)});
+    } else if (action == ActionKind::CLOSE || action == ActionKind::INHERIT ||
+               action == ActionKind::FCHDIR) {
+      actions.push_back(SpawnAction{action, (int)k[1], 0, 0, ""});
+    } else if (action == ActionKind::CHDIR) {
+      actions.push_back(SpawnAction{action, -1, 0, 0, m.path(ap)});
+    } else {
       throw std::system_error(EINVAL, std::generic_category());
+    }
+  }
 
-    const uint32_t known = SPAWN_RESET_IDS | SPAWN_SET_PGROUP |
-                           SPAWN_SET_SIG_DEF | SPAWN_SET_SIG_MASK |
-                           SPAWN_SET_EXEC | SPAWN_DISABLE_ASLR | SPAWN_SET_SID |
-                           SPAWN_CLOEXEC_DEFAULT;
+  return actions;
+}
 
-    // POSIX_SPAWN_START_SUSPENDED, the scheduler flags, private flags
-    if (attr.flags & ~known)
-      throw std::system_error(ENOTSUP, std::generic_category());
+void ProcessCalls::deferForFifo(const std::vector<SpawnAction> &actions) {
+  // Green threads: a worker opens a FIFO. Its path can depend on the actions
+  // before.
+  bool moved = false;
 
-    auto argv = pointerVector(argvp);
-    auto env = processEnv(envp);
-    std::vector<SpawnAction> actions;
+  for (auto &a : actions) {
+    struct stat st;
+    moved |= a.kind == ActionKind::CHDIR || a.kind == ActionKind::FCHDIR;
 
-    for (uint32_t i = 0; i < count; i++) {
-      uint32_t k[4];
-      uint64_t ap;
-      m.mustRead(actionsp + i * 24ull, k, 16);
-      m.mustRead(actionsp + i * 24ull + 16, &ap, 8);
-      const auto action = static_cast<ActionKind>(k[0]);
+    if (a.kind == ActionKind::OPEN && !(a.arg & O_NONBLOCK) &&
+        (moved || (stat(a.path.c_str(), &st) == 0 && S_ISFIFO(st.st_mode)))) {
+      syscalls.beforeWait();
+    }
+  }
+}
 
-      if (action == ActionKind::DUP2) {
-        actions.push_back(SpawnAction{action, (int)k[1], (int)k[2], 0, ""});
-      } else if (action == ActionKind::OPEN) {
-        actions.push_back(SpawnAction{action, (int)k[1], hostOpenFlags(k[2]),
-                                      (int)k[3], m.path(ap)});
-      } else if (action == ActionKind::CLOSE || action == ActionKind::INHERIT ||
-                 action == ActionKind::FCHDIR) {
-        actions.push_back(SpawnAction{action, (int)k[1], 0, 0, ""});
-      } else if (action == ActionKind::CHDIR) {
-        actions.push_back(SpawnAction{action, -1, 0, 0, m.path(ap)});
-      } else {
-        throw std::system_error(EINVAL, std::generic_category());
-      }
+// posix_spawnp searches the PATH of the caller, not the one in envp.
+int ProcessCalls::startFromPath(
+    const std::string &program, uint64_t searchPath,
+    const std::function<int(const std::string &)> &start) {
+  int failure = 0;
+  std::string pathenv = searchPath
+                            ? machine.mem().cstring(searchPath, 1024 * 1024)
+                            : "/usr/bin:/bin";
+  size_t i = 0;
+
+  if (program.empty())
+    throw std::system_error(ENOENT, std::generic_category());
+
+  for (;;) {
+    size_t j = pathenv.find(':', i);
+    std::string dir =
+        pathenv.substr(i, j == std::string::npos ? std::string::npos : j - i);
+
+    try {
+      return start(joinPath(dir.empty() ? "." : dir, program));
+    } catch (std::system_error &e) {
+      int en = e.code().value();
+
+      if (en != ENOENT && en != ENOTDIR && en != EACCES)
+        throw;
+
+      if (!failure || en == EACCES)
+        failure = en;
     }
 
-    // Green threads: a worker opens a FIFO. Its path can depend on the actions
-    // before.
-    bool moved = false;
-
-    for (auto &a : actions) {
-      struct stat st;
-      moved |= a.kind == ActionKind::CHDIR || a.kind == ActionKind::FCHDIR;
-
-      if (a.kind == ActionKind::OPEN && !(a.arg & O_NONBLOCK) &&
-          (moved || (stat(a.path.c_str(), &st) == 0 && S_ISFIFO(st.st_mode)))) {
-        syscalls.beforeWait();
-      }
+    if (j == std::string::npos) {
+      throw std::system_error(failure ? failure : ENOENT,
+                              std::generic_category());
     }
 
-    std::string program = m.path(path);
+    i = j + 1;
+  }
+}
+
+// posix_spawn: fixed-width guest request (macho-runtime/libc/process/process.c)
+int64_t ProcessCalls::spawn(uint64_t block) {
+  try {
+    const SpawnRequest r = readSpawnRequest(block);
+    auto argv = pointerVector(r.argv);
+    auto env = processEnv(r.envp);
+    const std::vector<SpawnAction> actions = readActions(r.actions, r.count);
+    deferForFifo(actions);
+
+    std::string program = machine.mem().path(r.path);
     Children::Starting call(children);
-    const bool setExec = attr.flags & SPAWN_SET_EXEC;
-    int pid = -1;
+    const bool setExec = r.attr.flags & SPAWN_SET_EXEC;
+    const bool search = r.flags & 1; // posix_spawnp
 
     auto run = [&](const std::string &file,
                    const std::vector<std::string> &args) {
       if (setExec)
         ProcessStart(machine, children, descriptors, file, args, env, nullptr,
-                     &attr)
+                     &r.attr)
             .exec();
 
       return ProcessStart(machine, children, descriptors, file, args, env,
-                          &actions, &attr)
+                          &actions, &r.attr)
           .spawn();
     };
 
@@ -192,7 +252,7 @@ int64_t ProcessCalls::spawn(uint64_t r0) {
       try {
         return run(file, argv);
       } catch (std::system_error &e) {
-        if (!(flags & 1) || e.code().value() != ENOEXEC)
+        if (!search || e.code().value() != ENOEXEC)
           throw;
       }
 
@@ -205,53 +265,17 @@ int64_t ProcessCalls::spawn(uint64_t r0) {
     };
 
     if (setExec)
-      applyActions(actions, &attr);
+      applyActions(actions, &r.attr);
 
-    // posix_spawnp searches the PATH of the caller, not the one in envp.
-    if ((flags & 1) && program.find('/') == std::string::npos) {
-      int failure = 0;
-      std::string pathenv =
-          searchp ? m.cstring(searchp, 1024 * 1024) : "/usr/bin:/bin";
-      size_t i = 0;
-
-      if (program.empty())
-        throw std::system_error(ENOENT, std::generic_category());
-
-      for (;;) {
-        size_t j = pathenv.find(':', i);
-        std::string dir = pathenv.substr(
-            i, j == std::string::npos ? std::string::npos : j - i);
-
-        try {
-          pid = start(joinPath(dir.empty() ? "." : dir, program));
-          failure = 0;
-          break;
-        } catch (std::system_error &e) {
-          int en = e.code().value();
-
-          if (en != ENOENT && en != ENOTDIR && en != EACCES)
-            throw;
-
-          if (!failure || en == EACCES)
-            failure = en;
-        }
-
-        if (j == std::string::npos) {
-          throw std::system_error(failure ? failure : ENOENT,
-                                  std::generic_category());
-        }
-
-        i = j + 1;
-      }
-    } else {
-      pid = start(program);
-    }
+    const int pid = search && program.find('/') == std::string::npos
+                        ? startFromPath(program, r.searchPath, start)
+                        : start(program);
 
     children.childStarted(pid);
 
-    if (pidp) {
+    if (r.pidOut) {
       int32_t p32 = pid;
-      m.mustWrite(pidp, &p32, 4);
+      machine.mem().mustWrite(r.pidOut, &p32, 4);
     }
 
     return 0;

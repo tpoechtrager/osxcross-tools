@@ -27,6 +27,14 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+// What the wait of the host gave.
+struct ProcessCalls::Waited {
+  int status = 0;
+  struct rusage usage = {};
+  pid_t got = 0;
+  int error = 0; // errno when 'got' is negative
+};
+
 // waitpid() that leaves the child waitable (waitid with WNOWAIT), with the
 // status word of the host.
 static pid_t peekChild(pid_t pid, int *status, int options) {
@@ -65,6 +73,102 @@ static pid_t peekChild(pid_t pid, int *status, int options) {
   return si.si_pid;
 }
 
+// Reaps the child 'pid' that no wait of the program gets: its times are
+// dropped.
+void ProcessCalls::reapUncounted(int pid) {
+  uint64_t user = 0, system = 0; // nobody waits for this child: drop them
+  children.takeChildTimes(pid, user, system);
+  children.childReaped(pid);
+}
+
+// SA_NOCLDWAIT with --native, where the host does not reap (see
+// Signals::noChildWait): wait for the children that are meant, reap them
+// without a status, and fail with ECHILD as xnu does.
+int64_t ProcessCalls::reapWithoutStatus(int pid, int options) {
+  bool running = false;
+
+  for (int c : children.selectedChildren(pid)) {
+    int st;
+    pid_t r;
+
+    auto wait = [&] { return wait4(c, &st, options, nullptr); };
+
+    if (int64_t g = blockingCall(machine, true, r, wait))
+      return g;
+
+    // the handler may have reaped it
+    if (r == c || (r < 0 && errno == ECHILD))
+      reapUncounted(c);
+    else if (r == 0) // WNOHANG: still running
+      running = true;
+  }
+
+  return running ? 0 : -ECHILD;
+}
+
+int64_t ProcessCalls::waitInHost(int pid, int options, bool peek, pid_t helper,
+                                 bool any, Waited &w) {
+  // waitpid() without the helper: a stop or continue of it is taken and left
+  // out.
+  auto hostWait = [&](int o) -> pid_t {
+    for (;;) {
+      const pid_t r = peek ? peekChild(pid, &w.status, o)
+                           : wait4(pid, &w.status, o, &w.usage);
+
+      if (r <= 0 || r != helper || WIFEXITED(w.status) || WIFSIGNALED(w.status))
+        return r;
+
+      if (peek) {
+        int ignored;
+        waitpid(r, &ignored, WNOHANG | WUNTRACED | WCONTINUED);
+      }
+    }
+  };
+
+  // A process group: the host would go on waiting after the last child of the
+  // program left the group, which it does not report. So the loader looks again
+  // and again, after up to 10 ms.
+  const bool looks = pid != -1 && pid <= 0 && !(options & WNOHANG);
+  const bool counted = any && !looks;
+  int64_t interrupted = 0;
+
+  if (counted)
+    children.beginWait();
+
+  for (int pause = 1;; pause = std::min(pause * 2, 10)) {
+    interrupted = blockingCall(machine, true, w.got, [&]() -> pid_t {
+      if (counted && children.noneLeft()) {
+        errno = ECHILD;
+        return -1;
+      }
+
+      return hostWait(options | (looks ? WNOHANG : 0));
+    });
+    w.error = errno;
+
+    if (!looks || interrupted || w.got != 0)
+      break;
+
+    if (!children.isStarting() && children.selectedChildren(pid).empty()) {
+      w.got = -1;
+      w.error = ECHILD;
+      break;
+    }
+
+    int slept;
+    interrupted = blockingCall(machine, true, slept,
+                               [&] { return poll(nullptr, 0, pause); });
+
+    if (interrupted)
+      break;
+  }
+
+  if (counted)
+    children.endWait();
+
+  return interrupted;
+}
+
 // wait4(pid, status, options, usage): Darwin's options and status word; usage
 // is the 64-bit layout of macho-runtime/libc/process/process.c. With WNOWAIT
 // the options are those of waitid() and no usage is given.
@@ -99,135 +203,47 @@ int64_t ProcessCalls::waitFor(uint64_t r0, uint64_t r1, uint64_t r2) {
   syscalls.willNotBlock = options & WNOHANG;
   syscalls.beforeWait(); // before the changes below
 
-  // SA_NOCLDWAIT with --native, where the host does not reap (see
-  // Signals::noChildWait): wait for the children that are meant, reap them
-  // without a status, and fail with ECHILD as xnu does.
-  if (machine.options().native && machine.signals().noChildWait()) {
-    bool running = false;
+  if (machine.options().native && machine.signals().noChildWait())
+    return reapWithoutStatus(pid, options);
 
-    for (int c : children.selectedChildren(pid)) {
-      int st;
-      pid_t r;
+  Waited w;
 
-      auto wait = [&] { return wait4(c, &st, options, nullptr); };
-
-      if (int64_t g = blockingCall(machine, true, r, wait))
-        return g;
-
-      // the handler may have reaped it
-      if (r == c || (r < 0 && errno == ECHILD)) {
-        // nobody waits for this child: drop them
-        uint64_t user = 0, system = 0;
-        children.takeChildTimes(c, user, system);
-        children.childReaped(c);
-      } else if (r == 0) { // WNOHANG: still running
-        running = true;
-      }
-    }
-
-    return running ? 0 : -ECHILD;
-  }
-
-  int status = 0;
-  struct rusage ru;
-  pid_t got;
-
-  // waitpid() without the helper: a stop or continue of it is taken and left
-  // out.
-  auto hostWait = [&](int o) -> pid_t {
-    for (;;) {
-      const pid_t r =
-          peek ? peekChild(pid, &status, o) : wait4(pid, &status, o, &ru);
-
-      if (r <= 0 || r != helper || WIFEXITED(status) || WIFSIGNALED(status))
-        return r;
-
-      if (peek) {
-        int ignored;
-        waitpid(r, &ignored, WNOHANG | WUNTRACED | WCONTINUED);
-      }
-    }
-  };
-
-  // A process group: the host would go on waiting after the last child of the
-  // program left the group, which it does not report. So the loader looks again
-  // and again, after up to 10 ms.
-  const bool looks = pid != -1 && pid <= 0 && !(options & WNOHANG);
-  const bool counted = any && !looks;
-  int64_t interrupted = 0;
-  int error = 0;
-
-  if (counted)
-    children.beginWait();
-
-  for (int pause = 1;; pause = std::min(pause * 2, 10)) {
-    interrupted = blockingCall(machine, true, got, [&]() -> pid_t {
-      if (counted && children.noneLeft()) {
-        errno = ECHILD;
-        return -1;
-      }
-
-      return hostWait(options | (looks ? WNOHANG : 0));
-    });
-    error = errno;
-
-    if (!looks || interrupted || got != 0)
-      break;
-
-    if (!children.isStarting() && children.selectedChildren(pid).empty()) {
-      got = -1;
-      error = ECHILD;
-      break;
-    }
-
-    int slept;
-    interrupted = blockingCall(machine, true, slept,
-                               [&] { return poll(nullptr, 0, pause); });
-
-    if (interrupted)
-      break;
-  }
-
-  if (counted)
-    children.endWait();
-
-  if (interrupted)
+  if (int64_t interrupted = waitInHost(pid, options, peek, helper, any, w))
     return interrupted;
 
-  if (got < 0)
-    return -processError(error);
+  if (w.got < 0)
+    return -processError(w.error);
 
   // SIGCHLD was ignored, or got SA_NOCLDWAIT, while the thread waited, and the
   // host gave it the child before the handler reaped it: the child is gone
   // without a status, and the wait goes on.
-  if (got > 0 && machine.options().native && machine.signals().noChildWait() &&
-      (WIFEXITED(status) || WIFSIGNALED(status))) {
+  if (w.got > 0 && machine.options().native &&
+      machine.signals().noChildWait() &&
+      (WIFEXITED(w.status) || WIFSIGNALED(w.status))) {
     if (peek)
-      waitpid(got, nullptr, WNOHANG);
+      waitpid(w.got, nullptr, WNOHANG);
 
-    uint64_t user = 0, system = 0;
-    children.takeChildTimes(got, user, system);
-    children.childReaped(got);
+    reapUncounted(w.got);
     return waitFor(r0, r1, r2);
   }
 
-  if (got && !peek && (WIFEXITED(status) || WIFSIGNALED(status))) {
-    children.childReaped(got);
+  if (w.got && !peek && (WIFEXITED(w.status) || WIFSIGNALED(w.status))) {
+    children.childReaped(w.got);
 
     uint64_t user = 0, system = 0;
-    children.takeChildTimes(got, user, system);
+    children.takeChildTimes(w.got, user, system);
     children.addReapedTimes(user, system);
-    addTime(ru.ru_utime, user);
-    addTime(ru.ru_stime, system);
+    addTime(w.usage.ru_utime, user);
+    addTime(w.usage.ru_stime, system);
   }
 
-  if (r1 && got) {
-    int32_t s = Signals::darwinStatus(status);
+  if (r1 && w.got) {
+    int32_t s = Signals::darwinStatus(w.status);
     machine.mem().mustWrite(r1, &s, 4);
   }
 
-  if (usage && got && !peek)
-    writeUsage(usage, ru);
+  if (usage && w.got && !peek)
+    writeUsage(usage, w.usage);
 
-  return got;
+  return w.got;
 }
