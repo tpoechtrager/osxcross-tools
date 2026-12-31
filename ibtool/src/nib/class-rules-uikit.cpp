@@ -348,9 +348,9 @@ const char *const UIKitClassRules[] = {
     "UIDisabled:b UIRefreshControlStyle:i UITintColor:r UIClassName:r "
     "UIOriginalClassName:r",
     "UIRuntimeAccessibilityConfiguration\t-\t-\tUIAccessibileObject:r "
-    "UIAccessibilityIdentifier:r UIAccessibilityLabel:r "
-    "UIAccessibilityTraits:r UIIsAccessibilityElement:r UIClassName:r "
-    "UIOriginalClassName:r",
+    "UIAccessibilityHint:r UIAccessibilityIdentifier:r "
+    "UIAccessibilityLabel:r UIAccessibilityTraits:r "
+    "UIIsAccessibilityElement:r UIClassName:r UIOriginalClassName:r",
     "UIRuntimeEventConnection\t-\t-\tUILabel:r UISource:r UIDestination:r "
     "UIEventMask:i UIClassName:r UIOriginalClassName:r",
     "UIRuntimeOutletCollectionConnection\t-\t-\tUILabel:r UISource:r "

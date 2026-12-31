@@ -82,6 +82,10 @@ VIEW_KEYS = """UIBounds:D UICenter:D UISubviews:r UIBackgroundColor:r
 MEASURED = {
     ("uikit", "UIImageView"): VIEW_KEYS + " UIImage:r",
     ("uikit", "UIView"): VIEW_KEYS,
+    ("uikit", "UIRuntimeAccessibilityConfiguration"):
+        "UIAccessibileObject:r UIAccessibilityHint:r "
+        "UIAccessibilityIdentifier:r UIAccessibilityLabel:r "
+        "UIAccessibilityTraits:r UIIsAccessibilityElement:r",
 }
 
 # The keys with the class names of a class swapper come first in AppKit and last
