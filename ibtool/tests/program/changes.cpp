@@ -638,8 +638,9 @@ TEST("a window may have another size than a view that constraints hold") {
   checkRefused(root);
 }
 
-// Apple's tool writes its own mask for them (measured, 2026-12-31).
-TEST("the mask of a view that is not translated changes nothing") {
+// Apple's tool writes its own mask for them, up to macOS 15.0 also over one
+// of the document (measured).
+TEST("the mask of a view that is not translated counts from macOS 15.0 on") {
   xml::Element root = loadHeld();
   const std::vector<std::string> original = compileAll(root);
   REQUIRE(isAccepted(original));
@@ -647,7 +648,11 @@ TEST("the mask of a view that is not translated changes nothing") {
   mask.name = "autoresizingMask";
   mask.attributes = {{"key", "autoresizingMask"}, {"widthSizable", "YES"}};
   findFirst(root, "subviews")->children[0].children.push_back(mask);
-  CHECK(compileAll(root) == original);
+  const std::vector<std::string> outputs = compileAll(root);
+  const std::vector<target::Version> deployments = getDeployments(false);
+  for (size_t i = 0; i < deployments.size(); ++i)
+    CHECK_EQ(outputs[i] == original[i],
+             deployments[i] < target::Version(15, 0));
 }
 
 // A constraint of the content view with 'attributes'.

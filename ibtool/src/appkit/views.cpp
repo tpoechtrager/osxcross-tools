@@ -146,12 +146,18 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   uint32_t mask = readResizingMask(reader, builder);
   // Apple's ibtool writes NSDoNotTranslateAutoresizingMask for a view that a
   // constraint is about, also a placeholder, and for a view of its own, but
-  // not for a content view. The mask of such a view does not count.
+  // not for a content view. The mask of such a view does not count, from
+  // macOS 15.0 on only if it is a top-level view or has no mask.
+  bool given = false;
+  for (const document::Node *child : node.getChildren())
+    given = given || child->getName() == "autoresizingMask";
+  const bool keepsMask =
+      given && builder.getPass().target.deployment >= target::Version(15, 0);
   const bool untranslated =
       !reader.flag("translatesAutoresizingMaskIntoConstraints", true) &&
       (builder.isConstrained(node) ||
        node.getParent()->getName() == "objects");
-  if (untranslated)
+  if (untranslated && (!keepsMask || node.getParent()->getName() == "objects"))
     mask = FlexibleMaxX | FlexibleMinY;
   // A scroll view sizes its content view, which keeps no mask.
   if (node.getName() != "clipView")
