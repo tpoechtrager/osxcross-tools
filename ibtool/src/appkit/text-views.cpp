@@ -118,14 +118,16 @@ bool readVerticallyResizable(document::Reader &reader, nib::Builder &builder) {
   return false;
 }
 
-// The <size> of this key. False without it.
+// The <size> of this key. False without it. A negative or incomplete one is
+// refused.
 bool readSize(document::Reader &reader, const char *key, double &width,
               double &height, nib::Builder &builder) {
   const document::Node *node = reader.child("size", key);
   if (!node)
     return false;
   document::Reader size(*node, builder.getPass().problems);
-  readDimensions(size, width, height);
+  if (!readDimensions(size, width, height) || width < 0 || height < 0)
+    size.refuseElement("with this size is not supported");
   return true;
 }
 
@@ -266,13 +268,14 @@ resources::Object *makeSharedData(document::Reader &reader,
   return data;
 }
 
-// The minimum size is not in the output. Apple's ibtool raises the maximum to
-// the sizes that the views have before it places them, those of the document,
-// and to that of the scroll view. A text view that follows the width of its
-// clip view grows with it on the way. The maximum is left out if the text view
-// has that size in the end.
+// The minimum size is not in the output as long as the view has it. Apple's
+// ibtool raises the maximum to the sizes that the views have before it places
+// them, those of the document, and to that of the scroll view. A text view
+// that follows the width of its clip view grows with it on the way. The
+// maximum is left out if the text view has that size in the end.
 void setMaximumSize(document::Reader &reader, resources::Object &object,
-                    bool horizontally, nib::Builder &builder) {
+                    bool horizontally, bool vertically,
+                    nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   const document::Node &clipView = *node.getParent()->getParent();
   const nib::Frames &frames = builder.getPass().frames;
@@ -280,18 +283,40 @@ void setMaximumSize(document::Reader &reader, resources::Object &object,
   const nib::Rect *text = frames.find(node);
   const nib::Rect *clip = frames.find(clipView);
   const nib::Rect *scroll = builder.findFrame(*clipView.getParent());
+  double minWidth = 0, minHeight = 0;
+  readSize(reader, "minSize", minWidth, minHeight, builder);
   double width = 0, height = 0;
-  readSize(reader, "minSize", width, height, builder);
   if (!readSize(reader, "maxSize", width, height, builder) || !text ||
-      !clip || !scroll || width < 0 || height < 0) {
+      !clip || !scroll) {
     reader.refuseElement("needs a maximum size");
     return;
   }
-  double least = std::max({text->width, clip->width, scroll->width});
-  const double tallest = std::max(clip->height, scroll->height);
+  // A view of a fixed height that does not keep the one of the scroll view
+  // gets another output, as one that is lower than its minimum or, from macOS
+  // 15.0 on, higher than its maximum.
+  if (!vertically) {
+    const bool later =
+        builder.getPass().target.deployment >= target::Version(15, 0);
+    if (text->height > frame->height ||
+        (later && text->height < frame->height))
+      reader.refuseElement("of another height than its scroll view is not "
+                           "supported without verticallyResizable");
+    if (minHeight > frame->height)
+      reader.refuseElement("with a minimum height above its own is not "
+                           "supported");
+    if (later && height < frame->height)
+      reader.refuseElement("with a maximum height below its own is not "
+                           "supported");
+  }
   bool given = false;
   const uint32_t mask = readAutoresizingMask(reader, builder, given);
-  if (!horizontally && (mask & WidthSizable))
+  const bool follows = !horizontally && (mask & WidthSizable);
+  // With flexible margins beside it, how far such a view grows is not known.
+  if (follows && (mask & (FlexibleMinX | FlexibleMaxX)))
+    reader.refuseElement("with this autoresizing mask is not supported");
+  double least = std::max({text->width, clip->width, scroll->width});
+  const double tallest = std::max(clip->height, scroll->height);
+  if (follows)
     least = std::max(least, text->width + scroll->width - clip->width);
   // Without Auto Layout, only a maximum that nothing raises is measured.
   if (!builder.getPass().head.autolayout && (width < least || height < tallest))
@@ -337,7 +362,7 @@ void fillTextView(document::Reader &reader, resources::Object &object,
   flags.set(VerticallyResizable, vertically);
   object.setInteger("NSTVFlags", flags.value());
 
-  setMaximumSize(reader, object, horizontally, builder);
+  setMaximumSize(reader, object, horizontally, vertically, builder);
   object.setObject("NSDelegate", nullptr);
   resources::Object *color = readColor(reader, "textColor", builder);
   if (!color && hasSystemColors(reader, builder))

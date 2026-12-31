@@ -230,6 +230,62 @@ TEST("split views that were not measured are refused") {
   });
 }
 
+TEST("text views that were not measured are refused") {
+  const char *const texts = "windows/texts.xib";
+  const char *const minimum =
+      "<size key=\"minSize\" width=\"180\" height=\"60\"/>";
+  // The first view, of a fixed height instead of a resizable width.
+  const char *const horizontal = "horizontallyResizable=\"YES\"";
+  const char *const fixed =
+      "horizontallyResizable=\"NO\" verticallyResizable=\"NO\"";
+  check({
+      {texts,
+       {{minimum, "<size key=\"minSize\" width=\"-1\" height=\"60\"/>"}},
+       "with this size"},
+      {texts,
+       {{minimum, "<size key=\"minSize\" width=\"180\"/>"}},
+       "with this size"},
+      {texts, {{" height=\"10000\"/>", "/>"}}, "with this size"},
+      {texts,
+       {{horizontal, fixed},
+        {minimum, "<size key=\"minSize\" width=\"180\" height=\"61\"/>"}},
+       "a minimum height above its own"},
+      {texts,
+       {{horizontal, "horizontallyResizable=\"NO\""},
+        {"height=\"60\"/>\n                                    "
+         "<autoresizingMask key=\"autoresizingMask\" widthSizable=\"YES\"",
+         "height=\"60\"/>\n                                    "
+         "<autoresizingMask key=\"autoresizingMask\" widthSizable=\"YES\" "
+         "flexibleMaxX=\"YES\""}},
+       "this autoresizing mask"},
+  });
+  // Another height than the scroll view gives, or a maximum below it: a view
+  // of a fixed height, the latter from macOS 15.0 on.
+  const std::string view = change(
+      change(readData(texts), horizontal, fixed), "<document ",
+      "<document useAutolayout=\"YES\" ");
+  const struct {
+    const char *old, *changed, *deployment, *message;
+  } rows[] = {
+      {"y=\"0.0\" width=\"180\" height=\"60\"/>",
+       "y=\"0.0\" width=\"180\" height=\"61\"/>", "14.0",
+       "of another height"},
+      {"y=\"0.0\" width=\"180\" height=\"60\"/>",
+       "y=\"0.0\" width=\"180\" height=\"59\"/>", "15.0",
+       "of another height"},
+      {"height=\"10000\"", "height=\"59\"", "15.0",
+       "a maximum height below its own"},
+  };
+  for (const auto &row : rows) {
+    const harness::Result result = harness::compile(
+        "texts.xib", change(view, row.old, row.changed),
+        {"--target-device", "mac", "--minimum-deployment-target",
+         row.deployment});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, row.message);
+  }
+}
+
 TEST("tab views that were not measured are refused") {
   const char *const tabs = "windows/tabs.xib";
   check({
