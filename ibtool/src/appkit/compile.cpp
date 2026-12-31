@@ -210,6 +210,7 @@ bool compile(const document::Document &document, const target::Target &target,
 
   ObjectData data;
   data.visibleWindows = builder.getVisibleWindows();
+  data.emptyArray = builder.getNamed("emptyArray");
   data.early = makeEarlyConnectors(builder);
   data.connectors = makeConnectors(builder, contents.firstResponder);
   if (head.storyboard)

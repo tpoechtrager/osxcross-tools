@@ -135,6 +135,24 @@
                             </segments>
                         </segmentedCell>
                     </segmentedControl>
+                    <tokenField verticalHuggingPriority="750" tag="7" identifier="labels" id="k-one">
+                        <rect key="frame" x="20" y="200" width="200" height="21"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                        <tokenFieldCell key="cell" selectable="YES" editable="YES" borderStyle="bezel" alignment="left" placeholderString="Labels" drawsBackground="YES" allowsEditingTextAttributes="YES" tokenStyle="rounded" id="k-one-cell">
+                            <font key="font" metaFont="system"/>
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
+                        </tokenFieldCell>
+                    </tokenField>
+                    <tokenField verticalHuggingPriority="750" id="k-two">
+                        <rect key="frame" x="20" y="225" width="200" height="21"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                        <tokenFieldCell key="cell" selectable="YES" borderStyle="bezel" alignment="left" id="k-two-cell">
+                            <font key="font" metaFont="system"/>
+                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
+                        </tokenFieldCell>
+                    </tokenField>
                 </subviews>
             </view>
         </window>

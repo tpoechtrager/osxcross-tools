@@ -33,6 +33,8 @@ struct ObjectData {
   std::vector<resources::Object *> early;
   std::vector<resources::Object *> connectors;
   std::vector<resources::Object *> visibleWindows;
+  // The empty NSArray that objects of the document have too, or null.
+  resources::Object *emptyArray = nullptr;
 };
 
 resources::Object *makeRoot(resources::Graph &graph, const ObjectData &data);

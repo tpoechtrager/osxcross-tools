@@ -746,8 +746,9 @@ const char *const AppKitClassRules[] = {
     "NSNextResponder:r~ NSNibTouchBar:r NSvFlags:i NSSubviews:r "
     "NSDragTypes:r NSFrame:r NSSuperview:r~ "
     "NSViewWantsBestResolutionOpenGLSurface:b NSAntiCompressionPriority:r "
-    "IBNSSafeAreaLayoutGuide:r IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i "
-    "NSEnabled:b NSCell:r NSAllowsLogicalLayoutDirection:b NSControlSize:i "
+    "NSHuggingPriority:r NSReuseIdentifierKey:r IBNSSafeAreaLayoutGuide:r "
+    "IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i NSTag:i NSEnabled:b "
+    "NSCell:r NSAllowsLogicalLayoutDirection:b NSControlSize:i "
     "NSControlContinuous:b NSControlRefusesFirstResponder:b "
     "NSControlUsesSingleLineMode:b NSControlTextAlignment:i "
     "NSControlLineBreakMode:i NSControlWritingDirection:i "
@@ -757,9 +758,10 @@ const char *const AppKitClassRules[] = {
     "NSTokenFieldVersion:i",
     "NSTokenFieldCell\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSCellFlags:i NSCellFlags2:i NSSupport:r NSPlaceholderString:r "
-    "NSControlView:r~ NSDrawsBackground:b NSBackgroundColor:r NSTextColor:r "
-    "NSCharacterPickerEnabled:b NSCompletionDelay:d NSTokenStyle:i "
-    "NS.representedObjects:r",
+    "NSCellIdentifier:r NSControlView:r~ NSDrawsBackground:b "
+    "NSTextBezelStyle:i NSBackgroundColor:r NSTextColor:r "
+    "NSAutomaticTextCompletionDisabled:b NSCharacterPickerEnabled:b "
+    "NSCompletionDelay:d NSTokenStyle:i NS.representedObjects:r",
     "NSToolbar\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSToolbarIdentifier:r NSToolbarDelegate:r NSToolbarPrefersToBeShown:b "
     "NSToolbarAllowsUserCustomization:b NSToolbarAutosavesConfiguration:b "

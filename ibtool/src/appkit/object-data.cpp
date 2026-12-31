@@ -63,7 +63,8 @@ resources::Object *makeRoot(resources::Graph &graph, const ObjectData &data) {
                         makeArray(graph, "NSArray", numbers));
   objectData->setObject("NSAccessibilityConnectors",
                         graph.list("NSMutableArray"));
-  resources::Object *none = graph.list("NSArray");
+  resources::Object *none =
+      data.emptyArray ? data.emptyArray : graph.list("NSArray");
   objectData->setObject("NSAccessibilityOidsKeys", none);
   objectData->setObject("NSAccessibilityOidsValues", none);
 

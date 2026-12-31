@@ -99,6 +99,12 @@ void fillSegmentedControl(document::Reader &reader, resources::Object &object,
 void fillSegmentedCell(document::Reader &reader, resources::Object &object,
                        nib::Builder &builder);
 
+// text-fields.cpp
+void fillTokenField(document::Reader &reader, resources::Object &object,
+                    nib::Builder &builder);
+void fillTokenFieldCell(document::Reader &reader, resources::Object &object,
+                        nib::Builder &builder);
+
 // images.cpp
 void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);

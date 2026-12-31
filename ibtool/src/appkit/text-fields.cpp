@@ -37,6 +37,7 @@ const uint32_t Editable = 0x10000000;
 const uint32_t SingleLine = 0x40;
 const uint32_t TruncatesLastLine = 0x100;
 const uint32_t NoUndo = 0x1000;
+const uint32_t TokenFlags2 = 0x40000000;
 // Bit of NSCellFlags of the buttons of a search field.
 const int64_t DisabledButton = 0x20000000;
 const int64_t DetachedButtonFlags2 = 0x2000000;
@@ -52,6 +53,8 @@ const int64_t FirstTextColorVersion = 14300;
 const target::Version EmptySubviews(15, 0);
 
 const target::Version DetachedSearchButtons(15, 0);
+
+const target::Version TokenBitOnlyRich(15, 0);
 
 // Below this macOS the cell of a round text field does not say that it draws
 // its background.
@@ -285,14 +288,29 @@ void fillSearchKeys(document::Reader &cell, resources::Object &object,
   object.setBoolean("NSAutomaticTextCompletionStored", true);
 }
 
-// Secure fields, combo boxes and search fields are text fields with a few
-// other keys.
-enum class Field { TEXT, SECURE, COMBO_BOX, SEARCH };
+// The keys that only the cell of a token field has.
+void fillTokenKeys(document::Reader &cell, resources::Object &object,
+                   nib::Builder &builder) {
+  // No tokens: one empty list for all, which the object data has too.
+  resources::Object *&none = builder.getNamed("emptyArray");
+  if (!none)
+    none = builder.getGraph().list("NSArray");
+  object.setNumber("NSCompletionDelay", 0);
+  // Other styles were not seen in the output.
+  const document::Choice styles[] = {{"rounded", 2}, {nullptr, 0}};
+  object.setInteger("NSTokenStyle", cell.choice("tokenStyle", styles, 0));
+  object.setObject("NS.representedObjects", none);
+}
+
+// Secure fields, combo boxes, search fields and token fields are text fields
+// with a few other keys.
+enum class Field { TEXT, SECURE, COMBO_BOX, SEARCH, TOKEN };
 
 const char *getCellElement(Field field) {
   return field == Field::SECURE      ? "secureTextFieldCell"
          : field == Field::COMBO_BOX ? "comboBoxCell"
          : field == Field::SEARCH    ? "searchFieldCell"
+         : field == Field::TOKEN     ? "tokenFieldCell"
                                      : "textFieldCell";
 }
 
@@ -332,6 +350,13 @@ void fillField(document::Reader &reader, resources::Object &object,
   if (width && builder.getPass().head.autolayout)
     object.setNumber("NSPreferredMaxLayoutWidth", width);
   object.setInteger("NSTextFieldAlignmentRectInsetsVersion", 2);
+  if (field == Field::TOKEN) {
+    resources::Graph &graph = builder.getGraph();
+    resources::Object *types = graph.list("NSMutableSet");
+    types->append(graph.text("NSString", "NSStringPboardType"));
+    object.setObject("NSDragTypes", types);
+    object.setInteger("NSTokenFieldVersion", 2);
+  }
   object.setBoolean("NSAllowsWritingTools",
                     field == Field::TEXT || field == Field::COMBO_BOX);
   object.setBoolean("NSTextFieldAllowsWritingToolsAffordance", false);
@@ -376,12 +401,20 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
   if (field == Field::COMBO_BOX)
     flags2.set(TruncatesLastLine,
                reader.flag("truncatesLastVisibleLine", false));
+  // A token field has this bit below macOS 15.0, and from there on only with
+  // rich text.
+  if (field == Field::TOKEN)
+    flags2.set(TokenFlags2,
+               reader.flag("allowsEditingTextAttributes", false) ||
+                   builder.getPass().target.deployment < TokenBitOnlyRich);
   object.setInteger("NSCellFlags2", flags2.value());
   setLargeSize(object, values);
 
-  object.setObject("NSContents",
-                   nib::makeLocalizedText(builder, node, "title",
-                                          reader.string("title", "")));
+  // The title of a token field is its tokens, which are not supported.
+  if (field != Field::TOKEN)
+    object.setObject("NSContents",
+                     nib::makeLocalizedText(builder, node, "title",
+                                            reader.string("title", "")));
   resources::Object *const font = readFont(reader, 0, builder);
   object.setObject("NSSupport", font);
   if (reader.has("placeholderString"))
@@ -415,6 +448,8 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
     fillComboBoxItems(reader, object, *font, builder);
   if (field == Field::SEARCH)
     fillSearchKeys(reader, object, values.enabled, builder);
+  if (field == Field::TOKEN)
+    fillTokenKeys(reader, object, builder);
 }
 
 } // unnamed namespace
@@ -458,6 +493,16 @@ void fillSearchField(document::Reader &reader, resources::Object &object,
 void fillSearchFieldCell(document::Reader &reader, resources::Object &object,
                          nib::Builder &builder) {
   fillFieldCell(reader, object, Field::SEARCH, builder);
+}
+
+void fillTokenField(document::Reader &reader, resources::Object &object,
+                    nib::Builder &builder) {
+  fillField(reader, object, Field::TOKEN, builder);
+}
+
+void fillTokenFieldCell(document::Reader &reader, resources::Object &object,
+                        nib::Builder &builder) {
+  fillFieldCell(reader, object, Field::TOKEN, builder);
 }
 
 } // namespace appkit

@@ -143,6 +143,21 @@ TEST("a momentary segmented control keeps the selection from macOS 15 on") {
         compileControls(document, "15.0"));
 }
 
+TEST("rich text of a token field has its bit from macOS 15 on") {
+  const std::string document = readData("windows/inputs.xib");
+  const std::string plain =
+      change(document, " allowsEditingTextAttributes=\"YES\"", "");
+  CHECK(compileControls(plain, "14.0") == compileControls(document, "14.0"));
+  CHECK(compileControls(plain, "15.0") != compileControls(document, "15.0"));
+}
+
+TEST("a token field with tokens is refused") {
+  const std::string document = readData("windows/inputs.xib");
+  checkRefused(change(document, "tokenStyle=\"rounded\"",
+                      "tokenStyle=\"rounded\" title=\"a\""),
+               "title");
+}
+
 TEST("a combo box with a font of unmeasured height is refused") {
   const std::string document = readData("windows/inputs.xib");
   const std::string::size_type combo = document.find("id=\"c-one-cell\"");

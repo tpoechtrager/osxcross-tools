@@ -362,10 +362,11 @@ bool isOwner(const document::Node &view, const std::vector<Entry> &entries) {
   if (holdsViews(name))
     return true;
   if (name != "button" && name != "imageView" && name != "popUpButton" &&
-      name != "progressIndicator" &&
-      name != "scrollView" && name != "textField" && name != "secureTextField" &&
-      name != "comboBox" && name != "searchField" && name != "segmentedControl" &&
-      name != "slider" && name != "stepper")
+      name != "progressIndicator" && name != "scrollView" &&
+      name != "textField" && name != "secureTextField" &&
+      name != "comboBox" && name != "searchField" &&
+      name != "segmentedControl" && name != "slider" && name != "stepper" &&
+      name != "tokenField")
     return false;
   for (const Entry &entry : entries)
     if (entry.group)
