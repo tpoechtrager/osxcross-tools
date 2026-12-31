@@ -94,6 +94,10 @@ void fillPopUpButton(document::Reader &reader, resources::Object &object,
 void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
                          nib::Builder &builder);
 
+// stack-views.cpp: only a stack view without views in it.
+void fillStackView(document::Reader &reader, resources::Object &object,
+                   nib::Builder &builder);
+
 // boxes.cpp
 void fillBox(document::Reader &reader, resources::Object &object,
              nib::Builder &builder);

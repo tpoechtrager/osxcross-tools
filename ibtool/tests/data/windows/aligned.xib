@@ -16,7 +16,7 @@
             <rect key="screenRect" x="0.0" y="0.0" width="2560" height="1415"/>
             <view key="contentView" id="cv">
                 <rect key="frame" x="0.0" y="0.0" width="300" height="100"/>
-                <autoresizingMask key="autoresizingMask"/>
+                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                 <subviews>
                     <textField verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="t">
                         <rect key="frame" x="20" y="56" width="200" height="24"/>
@@ -54,6 +54,20 @@
                         <rect key="frame" x="18" y="38" width="60" height="16"/>
                         <textFieldCell key="cell" lineBreakMode="clipping" title="r" id="r-c">
                             <font key="font" metaFont="systemMedium" size="13"/>
+                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
+                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
+                        </textFieldCell>
+                    </textField>
+                    <stackView distribution="fill" orientation="horizontal" alignment="bottom" spacing="19" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" detachesHiddenViews="YES" id="s1">
+                        <rect key="frame" x="150" y="2" width="0.0" height="24"/>
+                    </stackView>
+                    <stackView distribution="fill" orientation="horizontal" alignment="centerY" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" detachesHiddenViews="YES" id="s2">
+                        <rect key="frame" x="150" y="30" width="40" height="20"/>
+                    </stackView>
+                    <textField verticalHuggingPriority="750" id="u">
+                        <rect key="frame" x="200" y="2" width="60" height="15"/>
+                        <textFieldCell key="cell" lineBreakMode="clipping" title="u" id="u-c">
+                            <font key="font" textStyle="callout" name=".SFNS-Regular"/>
                             <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                         </textFieldCell>

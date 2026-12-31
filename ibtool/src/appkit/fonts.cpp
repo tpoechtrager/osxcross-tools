@@ -59,6 +59,22 @@ const Size MenuBar[] = {
 const Size Medium[] = {{13, 5908, true}, {0, 0, false}};
 const Size Semibold[] = {{11, 6164, true}, {13, 6164, true}, {0, 0, false}};
 
+// The fonts of the text styles, with the name that the document gives them.
+const struct {
+  const char *style, *document, *usage;
+  int size;
+} TextStyles[] = {
+    {"body", ".SFNS-Regular", "Body", 13},
+    {"callout", ".SFNS-Regular", "Callout", 12},
+    {"caption1", ".SFNS-Regular", "Caption1", 10},
+    {"headline", ".SFNS-Bold", "Headline", 13},
+    {"largeTitle", ".SFNS-Regular", "Title0", 26},
+    {"subheadline", ".SFNS-Regular", "Subhead", 11},
+    {"title1", ".SFNS-Regular", "Title1", 22},
+    {"title2", ".SFNS-Regular", "Title2", 17},
+    {"title3", ".SFNS-Regular", "Title3", 15},
+};
+
 const char RegularName[] = ".AppleSystemUIFont";
 const char BoldName[] = ".AppleSystemUIFontBold";
 
@@ -101,6 +117,44 @@ resources::Object *makeFont(const char *name, int size, int flags,
   return object;
 }
 
+// One object for each text style in a NIB.
+resources::Object *makeTextStyleFont(const std::string &style,
+                                     const std::string &name,
+                                     nib::Builder &builder) {
+  for (const auto &entry : TextStyles) {
+    if (style != entry.style || name != entry.document)
+      continue;
+    resources::Object *&font = builder.getNamed("textStyle:" + style);
+    if (font)
+      return font;
+    resources::Graph &graph = builder.getGraph();
+    font = graph.make("NSFont", "NSFont");
+    font->setObject("NSName",
+                    graph.text("NSString", name == ".SFNS-Bold" ? BoldName
+                                                                : RegularName));
+    font->setNumber("NSSize", entry.size);
+    font->setInteger("NSfFlags", 16);
+    resources::Object *attributes = graph.dictionary("NSDictionary");
+    attributes->append(
+        graph.text("NSString", "NSCTFontSizeCategoryAttribute"),
+        graph.integer(3));
+    attributes->append(
+        graph.text("NSString", "NSCTFontUIUsageAttribute"),
+        graph.text("NSString",
+                   std::string("UICTFontTextStyle") + entry.usage));
+    attributes->append(graph.text("NSString", "NSFontSizeAttribute"),
+                       graph.real(entry.size));
+    resources::Object *descriptor =
+        graph.make("NSFontDescriptor", "NSFontDescriptor");
+    descriptor->setObject("NSFontDescriptorAttributes", attributes);
+    descriptor->setInteger("NSFontDescriptorOptions", 2147517444);
+    font->setObject("NSTextStyleDescriptor", descriptor);
+    font->setBoolean("NSHasWidth", false);
+    return font;
+  }
+  return nullptr;
+}
+
 } // unnamed namespace
 
 resources::Object *makeSystemFont(const char *name, int size, int flags,
@@ -131,6 +185,14 @@ resources::Object *readFont(document::Reader &reader, int standardFlags,
       shared->setBoolean("NSFontUsesAppearanceFontSize", true);
     }
     return shared;
+  }
+  if (font.has("textStyle")) {
+    const std::string style = font.text("textStyle", "");
+    if (resources::Object *object =
+            makeTextStyleFont(style, font.text("name", ""), builder))
+      return object;
+    font.refuseElement("with this textStyle and name is not supported");
+    return nullptr;
   }
   const std::string metaFont = font.text("metaFont", "");
   const bool sized = font.has("size");

@@ -16,6 +16,7 @@ LIB_SRCS = \
   appkit/objects.cpp \
   appkit/pop-up-buttons.cpp \
   appkit/scene.cpp \
+  appkit/stack-views.cpp \
   appkit/scroll-views.cpp \
   appkit/text-fields.cpp \
   appkit/text-views.cpp \

@@ -176,7 +176,7 @@ const Attribute *findAttribute(const std::string &element,
                                const std::string &attribute, bool ios) {
   std::vector<const std::vector<Attribute> *> groups = {
       &DocumentAttributes, &MenuAttributes, &ViewAttributes,
-      &ConstraintAttributes};
+      &ConstraintAttributes, &StackViewAttributes};
   groups.insert(ios ? groups.end() : groups.begin(), &ControlAttributes);
   for (const std::vector<Attribute> *group : groups)
     for (const Attribute &entry : *group)
@@ -197,7 +197,8 @@ bool hasKey(const xml::Element &element, const char *key) {
   return has(element, "key", key);
 }
 
-// The elements that one of their parents makes special: the frame of the view
+// The elements that one of their parents makes special: that of a stack view,
+// which may have no size, the frame of the view
 // of a controller, which the screen replaces, the value of a system color,
 // which comes from a table, and the two sizes of a window's content, which
 // have to be equal. They have their own test.
@@ -206,7 +207,8 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
   visit(root, [&](xml::Element &element, const std::string &) {
     if (element.name != "view" && element.name != "systemColor" &&
         element.name != "window" && element.name != "scrollView" &&
-        element.name != "clipView" && element.name != "textView")
+        element.name != "clipView" && element.name != "textView" &&
+        element.name != "stackView")
       return;
     for (const xml::Element &child : element.children)
       if (element.name == "window"
@@ -607,5 +609,26 @@ TEST("the content of a window may have another size with constraints") {
         ++count;
       }
   }
+  CHECK_EQ(count, 1);
+}
+
+TEST("a stack view may have no width but not a negative one") {
+  xml::Element root = load("windows/aligned.xib");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  int count = 0;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name != "stackView" || !has(element, "id", "s2"))
+      return;
+    for (auto &attribute : element.children[0].attributes) {
+      if (attribute.first != "width")
+        continue;
+      attribute.second = "0";
+      checkChanged(root, original);
+      attribute.second = "-1";
+      checkRefused(root);
+      ++count;
+    }
+  });
   CHECK_EQ(count, 1);
 }
