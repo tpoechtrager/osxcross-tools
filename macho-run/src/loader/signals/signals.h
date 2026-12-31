@@ -217,6 +217,13 @@ private:
     Cpu::Context ctx;
   };
 
+  // where deliver writes the frame
+  struct FramePlace {
+    uint64_t top;            // of the stack that the frame goes below
+    uint64_t info, uc, mc;   // siginfo_t, ucontext_t, mcontext
+    bool wasOnAlt, switched; // to the alternate stack
+  };
+
   struct Thread {
     uint32_t mask = 0, pending = 0;
     Info info[SIGNAL_COUNT];
@@ -307,6 +314,12 @@ private:
   void raiseThread(Thread &t, int sig, const Info &i);
   bool deliverPending(Thread &t, bool async, uint64_t pc, bool interruption);
   bool deliver(Thread &t, int sig, const Info &i);
+  FramePlace placeFrame(const Thread &t, uint32_t flags);
+  void signalInfo(int sig, const Info &i, std::vector<uint8_t> &bi);
+  void userContext(const Thread &t, const FramePlace &at, uint32_t saved,
+                   std::vector<uint8_t> &bu);
+  void machineContext(int sig, const Info &i, const std::vector<uint64_t> &st,
+                      std::vector<uint8_t> &bm);
   void defaultAction(int sig);
   void sigreturn(Thread &t);
   bool inLibc(uint64_t pc);

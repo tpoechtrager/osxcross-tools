@@ -81,7 +81,6 @@ src/loader/macho/dlfcn.cpp dlopen
 src/loader/macho/image.cpp Image
 src/loader/macho/macho.cpp loadMacho
 src/loader/macho/relocations.cpp relocationFixups
-src/loader/signals/frames.cpp deliver
 END
 }
 

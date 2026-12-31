@@ -58,21 +58,12 @@ uint64_t get(const std::vector<uint8_t> &b, uint64_t off, int n) {
 }
 } // namespace
 
-// The frame: siginfo_t, ucontext_t and the mcontext below the stack pointer (or
-// at the top of the alternate stack), each 16 byte aligned. The handler gets
-// them as on Darwin: handler(sig, info, uc).
-bool Signals::deliver(Thread &t, int sig, const Info &i) {
+// Below the stack pointer, or at the top of the alternate stack with
+// SA_ONSTACK (FLAGS of the action) when the thread is not on it.
+Signals::FramePlace Signals::placeFrame(const Thread &t, uint32_t flags) {
   const ArchInfo &ai = m.arch();
   const Layout &offsets = layout(ai);
   Cpu &c = m.cpu();
-  const Action a = act[sig];
-  const int ws = ai.ws;
-  std::vector<uint64_t> st = c.threadState();
-
-  if (ai.a64) {
-    // a function may have signed it already; sigreturn restores the signature
-    st[LR] = c.stripPointer(st[LR]);
-  }
 
   uint64_t sp = c.reg(Reg::SP) & ai.mask;
   bool altOn = t.altSize && !(t.altFlags & D_SS_DISABLE);
@@ -80,7 +71,7 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
   bool onAlt = wasOnAlt, switched = false;
   uint64_t top = sp - 128; // the red zone of x86_64 and arm64
 
-  if ((a.flags & D_SA_ONSTACK) && altOn && !onAlt) {
+  if ((flags & D_SA_ONSTACK) && altOn && !onAlt) {
     top = t.altSp + t.altSize;
     onAlt = switched = true;
   }
@@ -88,8 +79,15 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
   uint64_t mc = (top - offsets.mcSize) & ~15ull;
   uint64_t uc = (mc - offsets.ucSize) & ~15ull;
   uint64_t info = (uc - offsets.infoSize) & ~15ull;
-  std::vector<uint8_t> bi(offsets.infoSize), bu(offsets.ucSize),
-      bm(offsets.mcSize);
+
+  return {top, info, uc, mc, wasOnAlt, switched};
+}
+
+void Signals::signalInfo(int sig, const Info &i, std::vector<uint8_t> &bi) {
+  const ArchInfo &ai = m.arch();
+  const Layout &offsets = layout(ai);
+  Cpu &c = m.cpu();
+  const int ws = ai.ws;
 
   // xnu's sendsig: si_addr is the pc for a signal that is not a fault, and
   // si_status the signal number for one that kill, raise, a timer or a write to
@@ -108,24 +106,32 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
   put(bi, 20, status, 4);
   put(bi, offsets.infoAddr, i.fault ? i.addr : pc, ws);
   put(bi, offsets.infoValue, i.value, ws);
+}
 
-  // The handler runs with the current mask (that of sigsuspend) and the
-  // handler's; uc_sigmask is the one to return to.
-  const uint32_t current = t.mask;
-  uint32_t saved = t.hasSaved ? t.savedMask : t.mask;
-  t.hasSaved = false;
+void Signals::userContext(const Thread &t, const FramePlace &at, uint32_t saved,
+                          std::vector<uint8_t> &bu) {
+  const ArchInfo &ai = m.arch();
+  const Layout &offsets = layout(ai);
+  const int ws = ai.ws;
 
   // uc_onstack and SS_ONSTACK: whether the interrupted code ran on the
   // alternate stack; uc_stack: the stack pointer of the frame and the size of
   // the alternate stack when the signal switched to it (sendsig_fill_uctx of
   // xnu).
-  put(bu, 0, wasOnAlt, 4);
+  put(bu, 0, at.wasOnAlt, 4);
   put(bu, 4, saved, 4);
-  put(bu, offsets.ucStack, info, ws);
-  put(bu, offsets.ucStack + ws, switched ? t.altSize : 0, ws);
-  put(bu, offsets.ucStack + 2 * ws, wasOnAlt ? D_SS_ONSTACK : 0, 4);
+  put(bu, offsets.ucStack, at.info, ws);
+  put(bu, offsets.ucStack + ws, at.switched ? t.altSize : 0, ws);
+  put(bu, offsets.ucStack + 2 * ws, at.wasOnAlt ? D_SS_ONSTACK : 0, 4);
   put(bu, offsets.ucMcsize, offsets.mcSize, ws);
-  put(bu, offsets.ucMcontext, mc, ws);
+  put(bu, offsets.ucMcontext, at.mc, ws);
+}
+
+void Signals::machineContext(int sig, const Info &i,
+                             const std::vector<uint64_t> &st,
+                             std::vector<uint8_t> &bm) {
+  const ArchInfo &ai = m.arch();
+  const Layout &offsets = layout(ai);
 
   // The exception state: the fault address in far (arm64: __far at 0; ARM:
   // __far at 8; x86: __faultvaddr at 8).
@@ -161,20 +167,50 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
   // <mach/arm/_structs.h>.
   if (m.arm64e())
     put(bm, offsets.ssOff + 33 * 8 + 4, 1, 4);
+}
 
-  if (!c.write(info, bi.data(), bi.size()) ||
-      !c.write(uc, bu.data(), bu.size()) ||
-      !c.write(mc, bm.data(), bm.size())) {
+// The frame: siginfo_t, ucontext_t and the mcontext below the stack pointer (or
+// at the top of the alternate stack), each 16 byte aligned. The handler gets
+// them as on Darwin: handler(sig, info, uc).
+bool Signals::deliver(Thread &t, int sig, const Info &i) {
+  const ArchInfo &ai = m.arch();
+  const Layout &offsets = layout(ai);
+  Cpu &c = m.cpu();
+  const Action a = act[sig];
+  std::vector<uint64_t> st = c.threadState();
+
+  if (ai.a64) {
+    // a function may have signed it already; sigreturn restores the signature
+    st[LR] = c.stripPointer(st[LR]);
+  }
+
+  const FramePlace at = placeFrame(t, a.flags);
+  std::vector<uint8_t> bi(offsets.infoSize), bu(offsets.ucSize),
+      bm(offsets.mcSize);
+  signalInfo(sig, i, bi);
+
+  // The handler runs with the current mask (that of sigsuspend) and the
+  // handler's; uc_sigmask is the one to return to.
+  const uint32_t current = t.mask;
+  uint32_t saved = t.hasSaved ? t.savedMask : t.mask;
+  t.hasSaved = false;
+
+  userContext(t, at, saved, bu);
+  machineContext(sig, i, st, bm);
+
+  if (!c.write(at.info, bi.data(), bi.size()) ||
+      !c.write(at.uc, bu.data(), bu.size()) ||
+      !c.write(at.mc, bm.data(), bm.size())) {
     // xnu sends SIGILL when it cannot write the frame, as after a stack
     // overflow without an alternate stack.
     throw Fail(EXIT_WRITE_FAULT,
                fmt("cannot write the frame of signal %d below 0x%llx, ", sig,
-                   (unsigned long long)top) +
+                   (unsigned long long)at.top) +
                    m.where(),
                4);
   }
 
-  Frame f = {uc, c.contextSave()};
+  Frame f = {at.uc, c.contextSave()};
   t.frames.push_back(f);
 
   // handlers left with longjmp: their frames are gone
@@ -198,9 +234,9 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
   c.setReg(Reg::PC, tramp);
   c.setReg(Reg::ARG0, a.handler);
   c.setReg(Reg::ARG1, sig);
-  c.setReg(Reg::ARG2, info);
-  c.setReg(Reg::ARG3, uc);
-  c.setReg(Reg::SP, info);
+  c.setReg(Reg::ARG2, at.info);
+  c.setReg(Reg::ARG3, at.uc);
+  c.setReg(Reg::SP, at.info);
   return true;
 }
 
