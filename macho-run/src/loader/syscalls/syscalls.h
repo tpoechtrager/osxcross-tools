@@ -132,7 +132,6 @@ private:
                    const std::vector<SpawnAction> *actions,
                    const SpawnAttr *attr = nullptr);
   void adoptInherited();
-  void inheritForExec(bool on);
   void applyActions(const std::vector<SpawnAction> &actions,
                     const SpawnAttr *attr);
   void sysWait(uint64_t r0, uint64_t r1, uint64_t r2);

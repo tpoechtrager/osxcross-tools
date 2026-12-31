@@ -33,7 +33,6 @@
 #include <csignal>
 #include <cstring>
 #include <memory>
-#include <dirent.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
@@ -136,57 +135,10 @@ static void childSignals(const Syscalls::SpawnAttr *attr, bool abortIgnored,
   }
 }
 
-// Descriptors that the parent left open across exec belong to the guest, as on
-// Darwin: pipes and files that a guest passed to this one, or redirections of
-// the shell. On the host they get close-on-exec like the others.
 void Syscalls::adoptInherited() {
   children.adoptInherited();
 
-  std::vector<int> fds;
-#ifdef __linux__
-  if (DIR *d = opendir("/proc/self/fd")) {
-    while (dirent *e = readdir(d))
-      if (e->d_name[0] != '.')
-        fds.push_back(atoi(e->d_name));
-
-    closedir(d);
-  }
-#endif
-
-  if (fds.empty()) {
-    long max = sysconf(_SC_OPEN_MAX);
-
-    for (int fd = 3; fd < (max > 0 && max < 65536 ? max : 65536); fd++)
-      fds.push_back(fd);
-  }
-
-  // A standard descriptor can be a socket too, such as the channel to a parent.
-  for (int fd = 0; fd <= 2; fd++) {
-    struct stat st;
-
-    if (fstat(fd, &st) == 0 && S_ISSOCK(st.st_mode))
-      descriptors.markSocket(fd);
-  }
-
-  for (int fd : fds) {
-    int fl = fd > 2 ? fcntl(fd, F_GETFD) : -1;
-
-    if (fl >= 0 && !(fl & FD_CLOEXEC))
-      descriptors.addAboveStandard(fd);
-  }
-}
-
-// Gives the host descriptors the guest's FD_CLOEXEC state for an execve (on),
-// or takes it back (off).
-void Syscalls::inheritForExec(bool on) {
-  for (int fd : descriptors.opened())
-    if (fd > 2 && !descriptors.closesOnExec(fd))
-      fcntl(fd, F_SETFD, on ? 0 : FD_CLOEXEC);
-
-  // A pipe or file that took the number of a closed standard descriptor was
-  // made with close-on-exec on the host.
-  for (int fd = 0; fd <= 2; fd++)
-    fcntl(fd, F_SETFD, on && descriptors.closesOnExec(fd) ? FD_CLOEXEC : 0);
+  descriptors.adoptInherited();
 }
 
 // Whether the file of SIZE bytes that starts with the N bytes at HEAD is an ELF
@@ -641,10 +593,10 @@ int Syscalls::startProcess(bool exec, std::string path,
         sigaction(s, &dfl, &old[s]);
 
     pthread_sigmask(SIG_SETMASK, &mask, &oldMask);
-    inheritForExec(true);
+    descriptors.inheritForExec(true);
     execve(path.c_str(), av.data(), ev.data());
     int e = errno;
-    inheritForExec(false);
+    descriptors.inheritForExec(false);
     pthread_sigmask(SIG_SETMASK, &oldMask, nullptr);
 
     for (int s = 1; s < 32; s++)

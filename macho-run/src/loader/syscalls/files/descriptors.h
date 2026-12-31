@@ -113,6 +113,15 @@ public:
   bool closesOnExec(int fd) const;
   void setCloseOnExec(int fd, bool on);
 
+  // At the start of the loader: takes into the table the host descriptors
+  // above 2 that are open without FD_CLOEXEC, and notes which standard
+  // descriptors are sockets.
+  void adoptInherited();
+
+  // Gives the host descriptors the program's FD_CLOEXEC state for an execve
+  // ('on'), or takes it back (off).
+  void inheritForExec(bool on);
+
   // ---- Sockets ----
 
   // Notes that 'fd' is a socket, whose errors the calls translate differently.

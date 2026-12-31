@@ -16,7 +16,12 @@
 
 #include "syscalls/files/descriptors.h"
 #include "guest/darwin-flags.h"
+#include <cstdlib>
+#include <vector>
+#include <dirent.h>
 #include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 bool Descriptors::belongsToLoader(int64_t fd) const {
   return fd > 2 && !files.count((int)fd);
@@ -153,4 +158,56 @@ Descriptors::Listing *Descriptors::listing(int fd) {
 
 Descriptors::Listing &Descriptors::addListing(int fd) {
   return listings.insert({fd, {}}).first->second;
+}
+
+// Descriptors that the parent left open across exec belong to the program, as
+// on Darwin: pipes and files that another program passed to this one, or
+// redirections of the shell. On the host they get close-on-exec like the
+// others.
+void Descriptors::adoptInherited() {
+  std::vector<int> fds;
+#ifdef __linux__
+  if (DIR *d = opendir("/proc/self/fd")) {
+    while (dirent *e = readdir(d))
+      if (e->d_name[0] != '.')
+        fds.push_back(atoi(e->d_name));
+
+    closedir(d);
+  }
+#endif
+
+  if (fds.empty()) {
+    long max = sysconf(_SC_OPEN_MAX);
+
+    for (int fd = 3; fd < (max > 0 && max < 65536 ? max : 65536); fd++)
+      fds.push_back(fd);
+  }
+
+  // A standard descriptor can be a socket too, such as the channel to a parent.
+  for (int fd = 0; fd <= 2; fd++) {
+    struct stat st;
+
+    if (fstat(fd, &st) == 0 && S_ISSOCK(st.st_mode))
+      markSocket(fd);
+  }
+
+  for (int fd : fds) {
+    int fl = fd > 2 ? fcntl(fd, F_GETFD) : -1;
+
+    if (fl >= 0 && !(fl & FD_CLOEXEC))
+      addAboveStandard(fd);
+  }
+}
+
+// Gives the host descriptors the program's FD_CLOEXEC state for an execve
+// (on), or takes it back (off).
+void Descriptors::inheritForExec(bool on) {
+  for (int fd : files)
+    if (fd > 2 && !closesOnExec(fd))
+      fcntl(fd, F_SETFD, on ? 0 : FD_CLOEXEC);
+
+  // A pipe or file that took the number of a closed standard descriptor was
+  // made with close-on-exec on the host.
+  for (int fd = 0; fd <= 2; fd++)
+    fcntl(fd, F_SETFD, on && closesOnExec(fd) ? FD_CLOEXEC : 0);
 }
