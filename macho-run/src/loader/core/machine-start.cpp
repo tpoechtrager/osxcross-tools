@@ -1,0 +1,248 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+#include "core/machine.h"
+#include "cpu/host-features.h"
+#include "support/color.h"
+#include "support/own-descriptors.h"
+#include <algorithm>
+#include <cstdio>
+#include <iterator>
+#include <unistd.h>
+
+void Machine::setupArch(ArchKind k) {
+  ai = &archInfo(k);
+  CpuOptions co;
+  co.model = args.cpu;
+  co.checkAlign = args.checkAlign;
+
+  if (args.native) {
+    std::vector<std::string> argv = {args.argv0};
+
+    argv.insert(argv.end(), args.args.begin(), args.args.end());
+    backend = makeNativeCpu(k, argv, this, !args.greenThreads);
+    return;
+  }
+
+  if (args.dynarmic) {
+#if HAVE_DYNARMIC
+    backend = makeDynarmicCpu(this, k == ARCH_ARM64_32, !args.greenThreads,
+                              args.codeCacheDir, args.codeCacheSize);
+    return;
+#endif
+  }
+
+#if HAVE_UNICORN
+  backend = makeUnicornCpu(k, co, this);
+#else
+  (void)co;
+  throw Fail(EXIT_BAD_IMAGE, "this build has no Unicorn: use --native");
+#endif
+}
+
+ArchKind Machine::selectArchitecture(const Bytes &d, const CpuModel &model) {
+  const Options &a = args;
+  const bool arm64 = model.kind == ARCH_ARM64;
+  const bool wantX86 = model.kind == ARCH_X86_64;
+  const bool i386 = imageIsI386(d);
+
+  if (i386 || model.kind == ARCH_I386) {
+    if (i386 && model.kind != ARCH_I386) {
+      if (a.cpuGiven) {
+        throw Fail(EXIT_BAD_IMAGE, a.program + ": i386 image, --cpu " + a.cpu +
+                                       " is not an i386 processor");
+      }
+
+      args.cpu = "penryn";
+    }
+
+    if (!i386) {
+      throw Fail(EXIT_BAD_IMAGE,
+                 a.program + ": --cpu " + a.cpu + " needs an i386 image");
+    }
+
+    return ARCH_I386;
+  }
+
+  // Universal binaries can select a fallback slice. Only infer a new CPU
+  // when the user left the model unspecified.
+  const bool x86 = imageIsX86(d);
+  const bool a64 = imageIs64(d) || imageIsA32(d);
+
+  // The other models of Unicorn do not know the instructions.
+  if (imageIsArm64e(d) && !a.native && a.cpuGiven && arm64 && a.cpu != "max") {
+    throw Fail(EXIT_BAD_IMAGE,
+               a.program + ": arm64e image, --cpu " + a.cpu +
+                   " has no pointer authentication: use --cpu max");
+  }
+
+  if (x86 && !wantX86) {
+    if (a.cpuGiven) {
+      throw Fail(EXIT_BAD_IMAGE, a.program + ": x86_64 image, --cpu " + a.cpu +
+                                     " is not an x86 processor");
+    }
+
+    args.cpu = "haswell";
+  }
+
+  // Unicorn 2.1 has no AVX: FMA faults, and some VEX instructions run but give
+  // wrong results.
+  if (x86 && !a.native &&
+      (get<uint32_t>(d, 8) & 0xffffff) == CpuSubtypeHaswell) {
+    throw Fail(EXIT_BAD_IMAGE,
+               a.program +
+                   ": x86_64h image (AVX2), Unicorn has no AVX: use --native");
+  }
+
+  if (wantX86 && !x86) {
+    throw Fail(EXIT_BAD_IMAGE,
+               a.program + ": --cpu " + a.cpu + " needs an x86_64 image");
+  }
+
+  if (a64 && !arm64 && !x86) {
+    if (a.cpuGiven) {
+      throw Fail(EXIT_BAD_IMAGE, a.program + ": arm64 image, --cpu " + a.cpu +
+                                     " is not an arm64 processor");
+    }
+
+    args.cpu = "max";
+  }
+
+  if (arm64 && !a64) {
+    throw Fail(EXIT_BAD_IMAGE,
+               a.program + ": --cpu " + a.cpu + " needs an arm64 image");
+  }
+
+  ArchKind kind = ARCH_ARM32;
+  if (x86)
+    kind = ARCH_X86_64;
+  else if (imageIsA32(d))
+    kind = ARCH_ARM64_32;
+  else if (a64)
+    kind = ARCH_ARM64;
+
+  return kind;
+}
+
+// Apple's compilers use the features of the Apple CPUs. A program for a device
+// can be built for an A7, which has only AES, PMULL, SHA1 and SHA256 of them;
+// the other platforms start with the M1 or later.
+void Machine::checkHostCpu(const Bytes &image) {
+  if (args.cpuWarned || !imageIs64(image) || !forMacOrSimulator(image))
+    return;
+
+  const std::vector<std::string> missing = missingArm64Features();
+
+  if (missing.empty())
+    return;
+
+  // ARMv8.4 does not require these: the cryptographic extensions and FP16 are
+  // optional in every version, and FRINTTS came with ARMv8.5.
+  const char *const optional[] = {"AES",  "PMULL", "SHA1", "SHA256", "SHA512",
+                                  "SHA3", "FP16",  "FHM",  "FRINTTS"};
+  bool v84 = false;
+
+  for (const std::string &m : missing) {
+    v84 = v84 || std::find(std::begin(optional), std::end(optional), m) ==
+                     std::end(optional);
+  }
+
+  const color::Style style;
+  // The empty line separates the warning from the output of the program.
+  fprintf(
+      stderr,
+      "%s Your CPU lacks %s. macho-run emulates these instructions (slower).\n"
+      "%sUse %s to emulate a compatible CPU (much slower).\n\n",
+      style.warning("macho-run:").c_str(),
+      style.strong(listFeatures(missing)).c_str(),
+      v84 ? "An ARMv8.4+ host CPU is recommended. " : "",
+      style.option("--unicorn").c_str());
+  args.cpuWarned = true;
+}
+
+int Machine::run() {
+  std::unique_ptr<LoaderFdLimit> loading(new LoaderFdLimit);
+  openTrace();
+  const auto *model = findCpuModel(args.cpu);
+
+  if (!model)
+    throw Fail(EXIT_BAD_IMAGE, "unknown CPU model: " + args.cpu);
+
+  const Bytes image =
+      !args.arch.empty()
+          ? readArchImage(args.program, args.arch)
+          : readImage(args.program, model->subtype, model->kind == ARCH_ARM64,
+                      model->kind == ARCH_X86_64, model->kind == ARCH_I386,
+                      args.native && nativeHostRunsHaswell());
+
+  if (image.empty()) {
+    const std::string what = args.cpuGiven ? "for --cpu " + args.cpu
+                             : args.native ? "for this host"
+                                           : "that the emulator runs";
+    throw Fail(EXIT_BAD_IMAGE, args.program + ": no slice " + what + " (has " +
+                                   imageArchs(args.program) + ")");
+  }
+
+  // The kernel's descriptor of a binfmt_misc start has served its purpose.
+  if (args.execFd >= 0) {
+    useOpenedProgram(args.program, -1);
+    close(args.execFd);
+  }
+
+  // Before selectArchitecture(), which names --native: neither mode runs such a
+  // program on this CPU.
+  if (imageIsX86(image) &&
+      (get<uint32_t>(image, 8) & 0xffffff) == CpuSubtypeHaswell) {
+    const std::vector<std::string> missing = missingHaswellFeatures();
+
+    if (!missing.empty()) {
+      throw Fail(
+          EXIT_BAD_IMAGE,
+          "x86_64h program: your CPU lacks " + listFeatures(missing) +
+              " (Haswell or later required). Unicorn does not support AVX.");
+    }
+  }
+
+  const ArchKind kind = selectArchitecture(image, *model);
+
+  if (args.native)
+    checkHostCpu(image);
+
+  if (args.dynarmic && kind != ARCH_ARM64 && kind != ARCH_ARM64_32) {
+    throw Fail(EXIT_BAD_IMAGE,
+               args.program + ": " + sliceArch(image) +
+                   " program, --dynarmic runs only arm64 and arm64_32");
+  }
+
+  setupArch(kind);
+  mem().programPage = arch().page;
+  const uint64_t entry = prepareProgram(image, *model);
+
+  if (args.gdbPort < 0) {
+    loading.reset();
+    return execute(entry);
+  }
+
+  gdb.reset(new GdbStub(*this, args.gdbPort));
+  gdb->waitForDebugger();
+  loading.reset();
+
+  try {
+    int rc = execute(entry);
+    gdb->exited(rc);
+    return rc;
+  } catch (Fail &e) {
+    gdb->exited(e.code);
+    throw;
+  }
+}
