@@ -18,14 +18,14 @@
 // calls, faults.
 
 #include <cerrno>
-#include "syscalls/syscalls.h"
-#include "syscalls/signals.h"
-#include "cpu/cpu.h"
-#include "macho/loader.h"
-#include "core/host-calls.h"
-#include "core/scheduler.h"
-#include "driver/options.h"
+#include "core/call-workers.h"
 #include "core/gdbstub.h"
+#include "core/scheduler.h"
+#include "cpu/cpu.h"
+#include "driver/options.h"
+#include "macho/loader.h"
+#include "syscalls/signals.h"
+#include "syscalls/syscalls.h"
 
 // The program sees registers without signatures (signal frames,
 // thread_get_state). NOW: the value of the register, NEXT: what the program

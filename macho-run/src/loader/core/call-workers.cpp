@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "core/host-calls.h"
+#include "core/call-workers.h"
 #include "core/machine.h"
 #include "support/cpu-affinity.h"
 #include <atomic>

@@ -28,7 +28,7 @@
 #include <functional>
 #include <map>
 #include <vector>
-#include "core/host-calls.h"
+#include "core/call-workers.h"
 #include "cpu/cpu.h"
 
 class Machine;

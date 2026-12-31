@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_CORE_HOST_CALLS_H
-#define OSXCROSS_MACHO_RUN_CORE_HOST_CALLS_H
+#ifndef OSXCROSS_MACHO_RUN_CORE_CALL_WORKERS_H
+#define OSXCROSS_MACHO_RUN_CORE_CALL_WORKERS_H
 
 // System calls of green threads that wait in the host. The program runs on one
 // thread of the loader. A call that would block it is made by a worker, another
@@ -60,4 +60,4 @@ private:
   bool run(Worker &w);
 };
 
-#endif // OSXCROSS_MACHO_RUN_CORE_HOST_CALLS_H
+#endif // OSXCROSS_MACHO_RUN_CORE_CALL_WORKERS_H
