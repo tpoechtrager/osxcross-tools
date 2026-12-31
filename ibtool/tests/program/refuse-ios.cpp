@@ -527,6 +527,22 @@ TEST("colors that are not measured") {
       harness::change(labelColor, "colorMatched=\"YES\"",
                       "colorMatched=\"NO\""),
       "\"systemColor\"");
+  // The values of the resource do not count, but have to be a color.
+  const auto resource = [&](const std::string &color) {
+    return harness::change(
+        labelColor, "</objects>",
+        "</objects><resources><systemColor name=\"labelColor\">"
+        "<color " + color + "/></systemColor></resources>");
+  };
+  const std::string gray =
+      "alpha=\"1\" colorSpace=\"custom\" "
+      "customColorSpace=\"genericGamma22GrayColorSpace\"";
+  CHECK_EQ(compileXib(resource("white=\"0.5\" " + gray)).status, 0);
+  checkRefused(resource("white=\"abc\" " + gray), "\"white\"");
+  checkRefused(resource("white=\"1e9999\" " + gray), "\"white\"");
+  checkRefused(resource(gray), "\"white\"");
+  checkRefused(resource("white=\"0\" alpha=\"1\" colorSpace=\"nonsense\""),
+               "\"colorSpace\"");
 }
 
 TEST("what was not measured about table view cells") {
@@ -540,6 +556,15 @@ TEST("what was not measured about table view cells") {
   };
   CHECK_EQ(compileXib(make("", "", "")).status, 0);
   checkRefused(make("textLabel=\"v\"", "", ""), "\"textLabel\"");
+  // Too large for the float of the NIB, and for the frame of the separator.
+  checkRefused(make("indentationWidth=\"1e100\"", "", ""),
+               "\"indentationWidth\"");
+  checkRefused(
+      harness::change(make("", "",
+                           "<inset key=\"separatorInset\" minX=\"1.7e308\"/>"),
+                      "width=\"100\" height=\"44\"",
+                      "width=\"1.7e308\" height=\"44\""),
+      "this large");
   checkRefused(make("style=\"IBUITableViewCellStyleSubtitle\"", "", ""),
                "\"style\"");
   checkRefused(

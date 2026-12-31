@@ -47,6 +47,10 @@ struct Note : nib::Note {
 // The note of 'node', which is made on first use.
 Note &getNote(const document::Node &node, nib::Builder &builder);
 
+// Whether 'node' is a view that is not in that list and in no other one either,
+// such as the content view of a collection view cell that has no id.
+bool isUnlisted(const document::Node &node, const nib::Builder &builder);
+
 // The list for 'topLevel'.
 std::vector<resources::Object *>
 listObjects(const std::vector<resources::Object *> &topLevel,

@@ -16,6 +16,7 @@
 #include <string>
 
 #include "nib/localized-text.h"
+#include "uikit/walk.h"
 
 namespace uikit {
 
@@ -107,7 +108,8 @@ resources::Object *makeAccessibility(nib::Builder &builder) {
     const nib::Element *element = nib::findElement(
         builder.getPass().elements, builder.getPass().elementCount,
         node->getName());
-    if (!element || !(element->roles & nib::IsView))
+    if (!element || !(element->roles & nib::IsView) ||
+        isUnlisted(*node, builder))
       continue;
     const document::Node *child =
         document::Reader(*node, builder.getPass().problems)

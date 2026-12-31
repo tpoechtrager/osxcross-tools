@@ -21,6 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "uikit/walk.h"
+
 namespace uikit {
 
 namespace {
@@ -209,7 +211,8 @@ resources::Object *makeCollection(const Collection &collection,
 resources::Object *makeConnections(nib::Builder &builder) {
   Connections connections;
   for (const document::Node *node : builder.getNodes())
-    readConnections(*node, builder, connections);
+    if (!isUnlisted(*node, builder))
+      readConnections(*node, builder, connections);
 
   resources::Object *list = builder.getGraph().list("NSArray");
   // Apple's ibtool writes several collections in an order that changes from

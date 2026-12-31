@@ -15,7 +15,10 @@
 #include "uikit/cells.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <string>
+#include <utility>
 
 #include "document/reader.h"
 #include "uikit/colors.h"
@@ -139,8 +142,11 @@ void setCellAttributes(document::Reader &reader, resources::Object &cell,
   if (const int64_t type =
           reader.choice("editingAccessoryType", AccessoryTypes, 0))
     cell.setInteger("UIEditingAccessoryType", type);
-  cell.setNumber("UIIndentationWidth", static_cast<float>(reader.number(
-                                           "indentationWidth", 10)));
+  const double width = reader.number("indentationWidth", 10);
+  if (std::fabs(width) > std::numeric_limits<float>::max())
+    reader.refuse("indentationWidth");
+  else
+    cell.setNumber("UIIndentationWidth", static_cast<float>(width));
   if (const int64_t style = reader.choice("focusStyle", FocusStyles, 0))
     cell.setInteger("UIFocusStyle", style);
   // None of these changes the NIB.
@@ -210,6 +216,10 @@ void fillTableViewCell(document::Reader &reader, resources::Object &object,
   }
   // The separator of a cell that is narrower than 'left' has a negative width.
   const double left = 8 + inset;
+  const double middle = (frame.width + left) / 2, length = frame.width - left;
+  if (!std::isfinite(middle) || !std::isfinite(length))
+    reader.refuseElement("with a frame or an inset this large is not "
+                         "supported");
   Note &note = getNote(node, builder);
   note.references.push_back(view);
   // A safe area of the cell is listed as a guide without a view. Constraints to
@@ -245,8 +255,7 @@ void fillTableViewCell(document::Reader &reader, resources::Object &object,
       "UISubviews",
       makeList(builder,
                {view, makeBox(builder, "_UITableViewCellSeparatorView",
-                              (frame.width + left) / 2, frame.height - 0.5,
-                              frame.width - left, 1)}));
+                              middle, frame.height - 0.5, length, 1)}));
 }
 
 void fillCollectionViewCell(document::Reader &reader,
@@ -360,12 +369,9 @@ void fillAnonymousContentView(document::Reader &reader,
                          "supported");
     return;
   }
-  const nib::Rect *rect = builder.getPass().frames.find(reader.getNode());
-  if (!rect) {
-    reader.refuseElement("without a frame is not supported");
-    return;
-  }
-  setGeometry(reader, object, *rect);
+  // A content view without a frame has one of 1000 by 1000 (compile.cpp).
+  setGeometry(reader, object,
+              *builder.getPass().frames.find(reader.getNode()));
   setDrawing(object);
   setAutoresizingMask(reader, object, builder, /*translates=*/true);
   setClosing(object);
@@ -375,6 +381,15 @@ void fillAnonymousContentView(document::Reader &reader,
         "insetsLayoutMarginsFromSafeArea"})
     reader.flag(attribute, false);
   reader.choice("contentMode", ContentModes, 0);
+  // Apple's ibtool drops these: the NIB has nothing that is about this view,
+  // and makeConnections() and makeAccessibility() pass it by.
+  for (const auto &dropped :
+       {std::make_pair("accessibility", "accessibilityConfiguration"),
+        std::make_pair("connections", ""),
+        std::make_pair("userDefinedRuntimeAttributes", "")})
+    if (const document::Node *child =
+            reader.child(dropped.first, dropped.second))
+      document::Reader(*child, builder.getPass().problems).skip();
   Note &note = getNote(reader.getNode(), builder);
   note.unlisted = true;
   note.hasMargins = true;

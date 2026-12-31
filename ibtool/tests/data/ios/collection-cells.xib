@@ -16,7 +16,7 @@
 <rect key="frame" x="0" y="0" width="100" height="80"/>
 <autoresizingMask key="autoresizingMask"/>
 <subviews>
-<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-101">
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" ambiguous="YES" misplaced="YES" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-101">
 <rect key="frame" x="10" y="10" width="100" height="20"/>
 </label>
 <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-102">
@@ -83,5 +83,177 @@
 <constraint firstItem="lab-el-009" firstAttribute="top" secondItem="reu-se-001" secondAttribute="top" id="co-ns-092"/>
 </constraints>
 </collectionReusableView>
-    </objects>
+    <collectionViewCell opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center"  id="cel-ll-005">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<view key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center">
+<autoresizingMask key="autoresizingMask"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-501">
+<rect key="frame" x="10" y="10" width="100" height="20"/>
+</label>
+</subviews>
+</view>
+</collectionViewCell>
+<collectionViewCell opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center"  id="cel-ll-006">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<collectionViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" id="con-te-006">
+<autoresizingMask key="autoresizingMask"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-601">
+<rect key="frame" x="10" y="10" width="100" height="20"/>
+</label>
+</subviews>
+</collectionViewCellContentView>
+</collectionViewCell>
+<collectionViewCell opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center"  id="cel-ll-007">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<view key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center">
+<rect key="frame" x="5" y="6" width="70" height="50"/>
+<autoresizingMask key="autoresizingMask"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-701">
+<rect key="frame" x="10" y="10" width="100" height="20"/>
+</label>
+</subviews>
+</view>
+</collectionViewCell>
+<collectionViewCell opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center"  id="cel-ll-008">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<collectionViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" id="con-te-008">
+<rect key="frame" x="5" y="6" width="70" height="50"/>
+<autoresizingMask key="autoresizingMask"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-801">
+<rect key="frame" x="10" y="10" width="100" height="20"/>
+</label>
+</subviews>
+</collectionViewCellContentView>
+</collectionViewCell>
+<collectionViewCell opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center"  id="cel-ll-009">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<view key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask"/>
+<subviews>
+<view contentMode="scaleToFill" id="vie-ww-901">
+<rect key="frame" x="0" y="0" width="60" height="60"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-901">
+<rect key="frame" x="10" y="10" width="100" height="20"/>
+</label>
+</subviews>
+<constraints>
+<constraint firstItem="lab-el-901" firstAttribute="leading" secondItem="vie-ww-901" secondAttribute="leading" id="co-ns-901"/>
+</constraints>
+</view>
+</subviews>
+</view>
+</collectionViewCell>
+<collectionViewCell opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center"  id="cel-ll-011">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<view key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask"/>
+<subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="vie-ww-1101">
+<rect key="frame" x="0" y="0" width="60" height="60"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="vie-ww-1102">
+<rect key="frame" x="0" y="0" width="60" height="60"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-1102">
+<rect key="frame" x="10" y="10" width="100" height="20"/>
+</label>
+</subviews>
+</view>
+</subviews>
+</view>
+<viewLayoutGuide key="safeArea" id="saf-ee-011"/>
+<constraints>
+<constraint firstItem="vie-ww-1101" firstAttribute="top" secondItem="saf-ee-011" secondAttribute="top" id="co-ns-1101"/>
+<constraint firstItem="lab-el-1102" firstAttribute="trailing" secondItem="saf-ee-011" secondAttribute="trailing" id="co-ns-1103"/>
+<constraint firstItem="vie-ww-1102" firstAttribute="leading" secondItem="vie-ww-1101" secondAttribute="trailing" id="co-ns-1105"/>
+</constraints>
+</collectionViewCell>
+<collectionViewCell opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center"  id="cel-ll-012">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<view key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask"/>
+<subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="vie-ww-1201">
+<rect key="frame" x="0" y="0" width="60" height="60"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="vie-ww-1202">
+<rect key="frame" x="0" y="0" width="60" height="60"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-1202">
+<rect key="frame" x="10" y="10" width="100" height="20"/>
+</label>
+</subviews>
+</view>
+</subviews>
+</view>
+<viewLayoutGuide key="safeArea" id="saf-ee-012"/>
+<constraints>
+<constraint firstItem="vie-ww-1201" firstAttribute="top" secondItem="saf-ee-012" secondAttribute="top" id="co-ns-1201"/>
+<constraint firstItem="vie-ww-1201" firstAttribute="leading" secondItem="lab-el-1202" secondAttribute="leading" id="co-ns-1202"/>
+</constraints>
+</collectionViewCell>
+<collectionViewCell opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center"  id="cel-ll-013">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<view key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-1301">
+<rect key="frame" x="10" y="10" width="100" height="20"/>
+</label>
+</subviews>
+<accessibility key="accessibilityConfiguration" identifier="abc" label="L" hint="H">
+<accessibilityTraits key="traits" button="YES"/>
+<bool key="isElement" value="YES"/>
+</accessibility>
+<userDefinedRuntimeAttributes>
+<userDefinedRuntimeAttribute type="boolean" keyPath="k" value="YES"/>
+</userDefinedRuntimeAttributes>
+<connections>
+<outlet property="p" destination="lab-el-1301" id="out-le-1301"/>
+<outletCollection property="gestureRecognizers" destination="tap-ge-001" appends="YES" id="col-le-1301"/>
+</connections>
+</view>
+</collectionViewCell>
+<tapGestureRecognizer id="tap-ge-130"/>
+<collectionViewCell opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center"  id="cel-ll-014">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<collectionViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" id="con-te-014">
+<rect key="frame" x="0" y="0" width="100" height="80"/>
+<autoresizingMask key="autoresizingMask"/>
+<subviews>
+<view contentMode="scaleToFill" id="vie-ww-1401">
+<rect key="frame" x="0" y="0" width="60" height="60"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="x" translatesAutoresizingMaskIntoConstraints="NO" id="lab-el-1401">
+<rect key="frame" x="10" y="10" width="100" height="20"/>
+</label>
+</subviews>
+<constraints>
+<constraint firstItem="lab-el-1401" firstAttribute="leading" secondItem="vie-ww-1401" secondAttribute="leading" id="co-ns-1401"/>
+</constraints>
+</view>
+</subviews>
+</collectionViewCellContentView>
+</collectionViewCell>
+</objects>
 </document>

@@ -17,6 +17,7 @@
 // changes-*.cpp.
 
 #include <functional>
+#include <map>
 #include <set>
 
 #include "appkit/compile.h"
@@ -231,19 +232,6 @@ findIgnored(xml::Element &root) {
     for (const auto &attribute : element.attributes)
       if (attribute.first == "rowSizeStyle")
         ignored.emplace(&element, "rowHeight");
-    // The content view without an id of a collection view cell, and the size
-    // of such a cell in the layout of the editor.
-    if (element.name == "collectionViewCell")
-      for (xml::Element &child : element.children) {
-        if (child.name == "size")
-          for (const char *attribute : {"width", "height"})
-            ignored.emplace(&child, attribute);
-        if (child.name == "view")
-          for (const char *attribute :
-               {"opaque", "clipsSubviews", "multipleTouchEnabled",
-                "contentMode"})
-            ignored.emplace(&child, attribute);
-      }
     if (element.name != "prototypeCellViews")
       return;
     visit(element, [&](xml::Element &below, const std::string &) {
@@ -251,6 +239,57 @@ findIgnored(xml::Element &root) {
     });
   });
   return ignored;
+}
+
+// What Apple's ibtool takes nothing from, with another value that is as valid
+// ("" if there is none): the attributes of the content view without an id of a
+// collection view cell, all of what that view drops, the size of such a cell in
+// the layout of the editor, and what only the editor shows.
+std::map<std::pair<const xml::Element *, std::string>, std::string>
+findUnused(xml::Element &root) {
+  std::map<std::pair<const xml::Element *, std::string>, std::string> unused;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    for (const auto &attribute : element.attributes)
+      if (attribute.first == "ambiguous" || attribute.first == "misplaced")
+        unused[{&element, attribute.first}] = "";
+    if (element.name != "collectionViewCell")
+      return;
+    for (xml::Element &child : element.children) {
+      if (child.name == "size")
+        for (const char *attribute : {"width", "height"})
+          unused[{&child, attribute}] = "7";
+      if (child.name != "view")
+        continue;
+      for (const auto &attribute : child.attributes)
+        if (attribute.first == "opaque" ||
+            attribute.first == "clipsSubviews" ||
+            attribute.first == "multipleTouchEnabled" ||
+            attribute.first == "insetsLayoutMarginsFromSafeArea")
+          unused[{&child, attribute.first}] =
+              attribute.second == "YES" ? "NO" : "YES";
+        else if (attribute.first == "contentMode")
+          unused[{&child, attribute.first}] = "top";
+    }
+  });
+  return unused;
+}
+
+// The elements that such a content view drops, with all that is in them.
+std::set<const xml::Element *> findDropped(xml::Element &root) {
+  std::set<const xml::Element *> dropped;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name != "collectionViewCell")
+      return;
+    for (xml::Element &view : element.children)
+      if (view.name == "view")
+        for (xml::Element &child : view.children)
+          if (child.name == "accessibility" || child.name == "connections" ||
+              child.name == "userDefinedRuntimeAttributes")
+            visit(child, [&](xml::Element &below, const std::string &) {
+              dropped.insert(&below);
+            });
+  });
+  return dropped;
 }
 
 // The parts of frames that are replaced in a document with tables: a scroll
@@ -409,8 +448,7 @@ const size_t Parts = 8;
 // origin.xib is left out: its views are those of the other documents, and those
 // of combined.xib are its own. So are the copies with the attributes of
 // attributes.xib, systemimages.xib, whose views differ only by the image, and
-// tablewidths.xib and calibrated-colors.xib, whose columns and colors only fit
-// with their values.
+// tablewidths.xib, whose columns only fit with its values.
 std::vector<TestDocument> documentsOfPart(size_t part) {
   std::vector<TestDocument> documents;
   for (size_t i = part; i < TestDocuments.size(); i += Parts) {
@@ -418,8 +456,7 @@ std::vector<TestDocument> documentsOfPart(size_t part) {
     if (path != "windows/origin.xib" && path != "windows/tablewidths.xib" &&
         path != "windows/attributes-tables.xib" &&
         path != "windows/attributes-splits.xib" &&
-        path != "windows/systemimages.xib" && path != "windows/combined.xib" &&
-        path != "ios/calibrated-colors.xib")
+        path != "windows/systemimages.xib" && path != "windows/combined.xib")
       documents.push_back(TestDocuments[i]);
   }
   return documents;
@@ -442,9 +479,11 @@ void checkUnknownNames(size_t part) {
   for (const TestDocument &document : documentsOfPart(part)) {
     xml::Element root = load(document.path);
     REQUIRE(isAccepted(compileAll(root)));
+    // Anything goes in what is dropped.
+    const std::set<const xml::Element *> dropped = findDropped(root);
     const std::set<const xml::Element *> notes = findNotes(root);
     visit(root, [&](xml::Element &element, const std::string &) {
-      if (notes.count(&element))
+      if (dropped.count(&element) || notes.count(&element))
         return;
       ut::Context context(std::string(document.path) + " " + element.name);
       element.attributes.emplace_back("unknown", "1");
@@ -503,6 +542,8 @@ void checkChangedValues(size_t part) {
     const std::set<const xml::Element *> fixed = findFixed(root);
     const std::set<const xml::Element *> scrollers = findTableScrollers(root);
     const auto ignored = findIgnored(root);
+    const auto unused = findUnused(root);
+    const std::set<const xml::Element *> dropped = findDropped(root);
     const auto replaced = findReplaced(root);
     const std::set<const xml::Element *> notes = findNotes(root);
     visit(root, [&](xml::Element &element, const std::string &parent) {
@@ -535,6 +576,30 @@ void checkChangedValues(size_t part) {
               : value == "YES"          ? "NO"
                                         : "YES";
           checkChanged(root, original);
+          element.attributes[i].second = value;
+          continue;
+        }
+        // Only black and white of calibrated RGB are supported.
+        if (std::string(document.path) == "ios/calibrated-colors.xib" &&
+            (attribute == "red" || attribute == "green" ||
+             attribute == "blue"))
+          continue;
+        // The key decides what the element is.
+        if (dropped.count(&element) &&
+            !(element.name == "accessibility" && attribute == "key")) {
+          element.attributes[i].second = "x";
+          CHECK(compileAll(root) == original);
+          element.attributes[i].second = value;
+          continue;
+        }
+        const auto other = unused.find({&element, attribute});
+        if (other != unused.end()) {
+          element.attributes[i].second = "x";
+          checkRefused(root);
+          if (!other->second.empty()) {
+            element.attributes[i].second = other->second;
+            CHECK(compileAll(root) == original);
+          }
           element.attributes[i].second = value;
           continue;
         }
@@ -703,7 +768,9 @@ TEST("a screen's frame allows one value, a system color's value any") {
         CHECK(compileAll(root) == original);
       } else if (attribute.first != "key") {
         attribute.second = "0.5";
-        if (target.name == "color")
+        // A color space has to be a known one.
+        if (target.name == "color" &&
+            attribute.first.find("olorSpace") == std::string::npos)
           CHECK(compileAll(root) == original);
         else
           checkRefused(root);

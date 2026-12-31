@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 #include "document/reader.h"
 #include "document/resources.h"
@@ -306,10 +307,22 @@ void readSystemResource(const nib::Pass &pass, const std::string &name) {
       resource ? readResourceColor(pass, *resource) : nullptr;
   if (!color)
     return;
+  // Only the two kinds that Apple's ibtool writes into such a resource.
   document::Reader entry(*color, pass.problems);
-  for (const char *attribute : {"colorSpace", "customColorSpace", "white",
-                                "red", "green", "blue", "alpha"})
-    entry.text(attribute, "");
+  if (entry.text("colorSpace", "") != "custom")
+    entry.refuse("colorSpace");
+  const std::string custom = entry.text("customColorSpace", "");
+  if (custom != "sRGB" && custom != "genericGamma22GrayColorSpace")
+    entry.refuse("customColorSpace");
+  std::vector<const char *> components = {"white"};
+  if (custom == "sRGB")
+    components = {"red", "green", "blue"};
+  components.push_back("alpha");
+  for (const char *attribute : components) {
+    if (!entry.has(attribute))
+      entry.refuse(attribute);
+    entry.number(attribute, 0);
+  }
 }
 
 // The values of a system color come from the table, not from the document.

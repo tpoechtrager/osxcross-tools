@@ -25,6 +25,11 @@ Note &getNote(const document::Node &node, nib::Builder &builder) {
   return const_cast<Note &>(static_cast<const Note &>(*builder.findNote(node)));
 }
 
+bool isUnlisted(const document::Node &node, const nib::Builder &builder) {
+  const nib::Note *note = builder.findNote(node);
+  return note && static_cast<const Note *>(note)->unlisted;
+}
+
 std::vector<resources::Object *>
 listObjects(const std::vector<resources::Object *> &topLevel,
             const nib::Builder &builder) {
