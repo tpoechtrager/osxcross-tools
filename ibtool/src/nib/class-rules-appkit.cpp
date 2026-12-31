@@ -552,7 +552,7 @@ const char *const AppKitClassRules[] = {
     "NSNibTouchBar:r NSvFlags:i NSFrame:r NSSuperview:r~ "
     "NSViewWantsBestResolutionOpenGLSurface:b "
     "NSDoNotTranslateAutoresizingMask:b NSHuggingPriority:r "
-    "NSReuseIdentifierKey:r IBNSSafeAreaLayoutGuide:r "
+    "NSReuseIdentifierKey:r NSViewConstraints:r IBNSSafeAreaLayoutGuide:r "
     "IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i NSTag:i NSEnabled:b "
     "NSCell:r NSAllowsLogicalLayoutDirection:b NSControlSize:i "
     "NSControlSize2:i NSControlSizeExtraLarge:b NSControlContinuous:b "

@@ -160,6 +160,8 @@ const std::vector<Attribute> ControlAttributes = {
     {"segment", "tag", "x", "7"},
     {"segment", "enabled", "x", Removed},
     {"segment", "catalog", "x", NoOther},
+    // Written from macOS 15.0 on only.
+    {"searchFieldCell", "drawsBackground", "x", NoOther},
     {"textFieldCell", "drawsBackground", "x", Removed},
     {"color", "catalog", "x", NoOther},
     {"imageView", "horizontalHuggingPriority", "0", "700"},

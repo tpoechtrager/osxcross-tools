@@ -32,4 +32,10 @@ const std::vector<Attribute> ConstraintAttributes = {
      Removed},
     {"textField", "translatesAutoresizingMaskIntoConstraints", "x",
      Removed},
+    {"secureTextField", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
+    {"comboBox", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
+    {"searchField", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
+    {"segmentedControl", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
+    {"slider", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
+    {"stepper", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
 };
