@@ -328,6 +328,7 @@ void replaceBackground(Background background, Components &color,
     }
     break;
   case Background::COLLECTION_VIEW:
+  case Background::TEXT_VIEW:
     if (white)
       name = "systemBackgroundColor";
     break;

@@ -28,13 +28,14 @@ struct Color {
 };
 
 // What a color is the background of. Apple's ibtool replaces some backgrounds
-// of table and collection views.
+// of table, collection and text views.
 enum class Background {
   VIEW,
   PLAIN_TABLE,
   GROUPED_TABLE,
   INSET_GROUPED_TABLE,
-  COLLECTION_VIEW
+  COLLECTION_VIEW,
+  TEXT_VIEW
 };
 
 // The UIColor of a <color> element. A named color is taken from the resources

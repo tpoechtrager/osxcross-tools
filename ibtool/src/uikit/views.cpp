@@ -149,15 +149,15 @@ void setMargins(document::Reader &reader, resources::Object &view,
 }
 
 void setFlags(document::Reader &reader, resources::Object &view,
-              bool writesHidden) {
+              const Usual &usual) {
   view.setBoolean("UIDeepDrawRect", true);
   if (reader.flag("opaque", true))
     view.setBoolean("UIOpaque", true);
   if (reader.flag("autoresizesSubviews", true))
     view.setBoolean("UIAutoresizeSubviews", true);
-  if (reader.flag("hidden", false) && writesHidden)
+  if (reader.flag("hidden", false) && usual.writesHidden)
     view.setBoolean("UIHidden", true);
-  if (reader.flag("clipsSubviews", false))
+  if (reader.flag("clipsSubviews", false) && usual.clips)
     view.setBoolean("UIClipsToBounds", true);
   if (!reader.flag("userInteractionEnabled", true))
     view.setBoolean("UIUserInteractionDisabled", true);
@@ -299,7 +299,7 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
     placed.height = usual.minimumHeight;
   }
   setGeometry(reader, view, placed);
-  setFlags(reader, view, usual.writesHidden);
+  setFlags(reader, view, usual);
   // What only the editor shows.
   reader.yes("fixedFrame");
   reader.yes("ambiguous");

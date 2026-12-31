@@ -584,6 +584,9 @@ std::string getValue(const xml::Element &element, const std::string &name) {
 // does for others.
 bool isWithoutEffect(const xml::Element &element,
                      const std::string &attribute) {
+  // A text view that does not scroll does not say that it clips.
+  if (element.name == "textView" && attribute == "clipsSubviews")
+    return getValue(element, "scrollEnabled") == "NO";
   // The first attribute that names a system color counts.
   return element.name == "color" &&
          ((attribute == "cocoaTouchSystemColor" &&

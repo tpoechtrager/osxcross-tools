@@ -178,6 +178,23 @@ MEASURED = {
         UIScrollViewContentInsetAdjustmentBehavior:i UICollectionLayout:r
         UIAllowsUserInitiatedMultipleSelection:b
         UICollectionViewPrefetchingEnabled:b UISpringLoaded:b""",
+    ("uikit", "UITextView"): VIEW_KEYS + """
+        UIScrollViewIndicatorInsetAdjustmentBehavior:i UIIndicatorStyle:i
+        UIBounceEnabled:b UIShowsHorizontalScrollIndicator:b
+        UIShowsVerticalScrollIndicator:b UIScrollDisabled:b
+        UIDelaysContentTouches:b UICanCancelContentTouches:b UIPagingEnabled:b
+        UIBouncesZoom:b UIAlwaysBounceVertical:b UIAlwaysBounceHorizontal:b
+        UIDirectionalLockEnabled:b UIMinimumZoomScale:f UIMaximumZoomScale:f
+        UIKeyboardDismissMode:i UIScrollViewContentInsetAdjustmentBehavior:i
+        UIText:r UIAttributedText:r UIAdjustsFontForContentSizeCategory:b
+        UIFont:r UITextColor:r UITextAlignment:i UIEditable:b
+        UIDataDetectorTypes:i UISelectable:b UIAutocapitalizationType:i
+        UIAutocorrectionType:i UISpellCheckingType:i UIKeyboardType:i
+        UIKeyboardAppearance:i UIReturnKeyType:i
+        UIEnablesReturnKeyAutomatically:b UITextContentType:r
+        UITextSmartInsertDeleteType:i UITextSmartQuotesType:i
+        UITextSmartDashesType:i UITextViewTextKitCodingFlavor:i
+        UITextHighlightAttributes:r UITextAllowsNumberPadPopover:b""",
     ("uikit", "UICollectionViewFlowLayout"):
         "UIInteritemSpacing:f UILineSpacing:f UIItemSize:D "
         "UIHeaderReferenceSize:D UIFooterReferenceSize:D UISectionInset:D "

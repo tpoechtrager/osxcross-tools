@@ -26,6 +26,7 @@
 #include "uikit/scroll-views.h"
 #include "uikit/stack-views.h"
 #include "uikit/table-views.h"
+#include "uikit/text-views.h"
 #include "uikit/views.h"
 
 namespace uikit {
@@ -66,6 +67,8 @@ const nib::Element Elements[] = {
      nullptr},
     {"collectionView", "UICollectionView", makeViewObject, fillCollectionView,
      View, nullptr, nullptr},
+    {"textView", "UITextView", makeViewObject, fillTextView, View, nullptr,
+     nullptr},
     {"collectionViewFlowLayout", "UICollectionViewFlowLayout", makeViewObject,
      fillFlowLayout, 0, "collectionView/collectionViewLayout", nullptr},
     {"collectionViewLayout", "UICollectionViewLayout", makeViewObject,

@@ -90,5 +90,7 @@ LIB_SRCS = \
   uikit/scroll-views.cpp \
   uikit/stack-views.cpp \
   uikit/table-views.cpp \
+  uikit/text-input.cpp \
+  uikit/text-views.cpp \
   uikit/views.cpp \
   uikit/walk.cpp

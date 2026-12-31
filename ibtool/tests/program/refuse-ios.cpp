@@ -671,3 +671,34 @@ TEST("two simulated bars at one place are refused") {
   checkRefused(make("<nil key=\"simulatedBottomBarMetrics\"/>" + tab),
                "two bars at one place");
 }
+
+TEST("what was not measured about text views") {
+  const auto make = [](const std::string &attributes,
+                       const std::string &children,
+                       const std::string &around) {
+    return makeXib(Proxies + std::string("<view id=\"v\">") +
+                   makeRect("0", "0", "414", "896") +
+                   "<subviews><textView id=\"t\"" + attributes + ">" +
+                   makeRect("0", "0", "100", "100") + children +
+                   "</textView></subviews>" + around + "</view>");
+  };
+  CHECK_EQ(compileXib(make("", "", "")).status, 0);
+  checkRefused(make("", "<subviews/>", ""), "<subviews>");
+  checkRefused(make("", "<attributedString key=\"attributedText\"/>", ""),
+               "<attributedString");
+  checkRefused(make("", "<mutableString key=\"text\">a</mutableString>", ""),
+               "<mutableString");
+  checkRefused(make(" clearsOnInsertion=\"YES\"", "", ""),
+               "\"clearsOnInsertion\"");
+  const std::string traits = "<textInputTraits key=\"textInputTraits\" ";
+  checkRefused(make("", traits + "secureTextEntry=\"YES\"/>", ""),
+               "\"secureTextEntry\"");
+  checkRefused(
+      make("", traits + "keyboardType=\"asciiCapableNumberPad\"/>", ""),
+      "\"keyboardType\"");
+  std::string faces;
+  for (int i = 0; i < 129; ++i)
+    faces += "\xf0\x9f\x98\x80";
+  checkRefused(make("", "<string key=\"text\">" + faces + "</string>", ""),
+               "outside of the basic plane");
+}
