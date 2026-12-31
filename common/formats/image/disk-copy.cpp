@@ -616,6 +616,12 @@ bool getUdifDisk(const archive::Source &file, const UdifImage &image,
                  error))
     return false;
 
+  if (udif::getSegmentCount(trailer) > 1 ||
+      udif::getSegmentNumber(trailer) > 1) {
+    error = "segmented images are not supported";
+    return false;
+  }
+
   const std::vector<UdifTable> &tables = image.tables();
   const std::vector<UdifBlock> &blocks = image.blocks();
   std::vector<size_t> order;

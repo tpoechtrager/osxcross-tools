@@ -30,13 +30,9 @@ namespace {
 
 // Checks the checksums of the image in 'file'.
 // A missing checksum is an error unless 'note' takes why.
-bool checkImage(const archive::Source &file, const std::string &name,
-                std::string *note, std::string &error) {
-  image::UdifImage reader;
-
-  if (!reader.open(file, error))
-    return false;
-
+bool checkImage(const archive::Source &file, const image::UdifImage &reader,
+                const std::string &name, std::string *note,
+                std::string &error) {
   std::string reason;
   const image::ChecksumResult result =
       image::verifyUdif(file, reader, getThreadCount(0), reason);
@@ -154,7 +150,7 @@ private:
     // share their stored data.
     if (!image::getUdifDisk(file, udif, disk, error) ||
         // The source is lost in place, so it must be known to be intact.
-        !checkImage(file, request.source,
+        !checkImage(file, udif, request.source,
                     inPlace ? nullptr : &notes.checksum, error))
       return false;
 
@@ -239,8 +235,11 @@ private:
     if (!result.open(target.getTemporaryPath(), error))
       return false;
 
-    if (!request.format.raw)
-      return checkImage(result, request.image, nullptr, error);
+    if (!request.format.raw) {
+      image::UdifImage reader;
+      return reader.open(result, error) &&
+             checkImage(result, reader, request.image, nullptr, error);
+    }
 
     if (image::checkRawDisk(disk, result, error))
       return true;
