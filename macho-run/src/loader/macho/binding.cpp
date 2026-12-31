@@ -23,9 +23,9 @@ void DynLoader::fix(Image *img) {
 
   if (img->hasChained)
     chainedFixups(img);
-  else if (img->has_info)
+  else if (img->hasInfo)
     classicFixups(img);
-  else if (img->has_dysymtab)
+  else if (img->hasDysymtab)
     relocationFixups(img);
 
   mem.writeAuthPointers(signedSlots);
@@ -74,30 +74,30 @@ void DynLoader::undefined(Image *img, const std::vector<std::string> &missing) {
 
 // The page_start entries of dyld_chained_starts_in_segment: a page without
 // chain, a page whose entry indexes a list of starts in the same array
-// (MultipleChains), and the mark of the last entry of such a list.
+// (MULTIPLE_CHAINS), and the mark of the last entry of such a list.
 enum ChainedPageStart {
-  NoChain = 0xffff,
-  MultipleChains = 0x8000,
-  LastChain = 0x8000
+  NO_CHAIN = 0xffff,
+  MULTIPLE_CHAINS = 0x8000,
+  LAST_CHAIN = 0x8000
 };
 
-enum BindSymbolFlag { WeakImport = 1, NonWeakDefinition = 8 };
+enum BindSymbolFlag { WEAK_IMPORT = 1, NON_WEAK_DEFINITION = 8 };
 
-constexpr uint32_t MH_WEAK_DEFINES = 0x8000;
+constexpr uint32_t MhWeakDefines = 0x8000;
 
-enum ImportFormat { PlainImport = 1, ImportAddend = 2, ImportAddend64 = 3 };
+enum ImportFormat { PLAIN_IMPORT = 1, IMPORT_ADDEND = 2, IMPORT_ADDEND64 = 3 };
 
 // Pointer32 is DYLD_CHAINED_PTR_32, the format of arm64_32 and other 32-bit
-// images. The formats of arm64e images: see Arm64eSlot; PointerArm64eUserland
-// and PointerArm64eUserland24 have offsets as targets, the latter binds with 24
-// bits.
+// images. The formats of arm64e images: see Arm64eSlot;
+// POINTER_ARM64E_USERLAND and POINTER_ARM64E_USERLAND24 have offsets as
+// targets, the latter binds with 24 bits.
 enum PointerFormat {
-  PointerArm64e = 1,
-  Pointer64 = 2,
-  Pointer32 = 3,
-  Pointer64Offset = 6,
-  PointerArm64eUserland = 9,
-  PointerArm64eUserland24 = 12
+  POINTER_ARM64E = 1,
+  POINTER64 = 2,
+  POINTER32 = 3,
+  POINTER64_OFFSET = 6,
+  POINTER_ARM64E_USERLAND = 9,
+  POINTER_ARM64E_USERLAND24 = 12
 };
 
 void DynLoader::chainedFixups(Image *img) {
@@ -105,13 +105,13 @@ void DynLoader::chainedFixups(Image *img) {
   uint64_t off = img->chained[0];
   const std::string &path = img->path;
   uint32_t version = get<uint32_t>(d, off),
-           starts_off = get<uint32_t>(d, off + 4),
-           imports_off = get<uint32_t>(d, off + 8),
-           symbols_off = get<uint32_t>(d, off + 12),
-           imports_count = get<uint32_t>(d, off + 16),
-           imports_format = get<uint32_t>(d, off + 20),
-           symbols_format = get<uint32_t>(d, off + 24);
-  if (version != 0 || symbols_format != 0)
+           startsOff = get<uint32_t>(d, off + 4),
+           importsOff = get<uint32_t>(d, off + 8),
+           symbolsOff = get<uint32_t>(d, off + 12),
+           importsCount = get<uint32_t>(d, off + 16),
+           importsFormat = get<uint32_t>(d, off + 20),
+           symbolsFormat = get<uint32_t>(d, off + 24);
+  if (version != 0 || symbolsFormat != 0)
     throw Fail(EXIT_BAD_IMAGE, path + ": unsupported chained fixups header");
 
   struct Target {
@@ -121,16 +121,16 @@ void DynLoader::chainedFixups(Image *img) {
   };
 
   std::vector<Target> targets;
-  targets.reserve(imports_count);
+  targets.reserve(importsCount);
   std::vector<std::string> missing;
 
-  for (uint32_t i = 0; i < imports_count; i++) {
+  for (uint32_t i = 0; i < importsCount; i++) {
     uint64_t noff;
     int64_t ordinal, addend = 0;
     bool weak;
 
-    if (imports_format == PlainImport) {
-      uint32_t v = get<uint32_t>(d, off + imports_off + 4ull * i);
+    if (importsFormat == PLAIN_IMPORT) {
+      uint32_t v = get<uint32_t>(d, off + importsOff + 4ull * i);
       noff = v >> 9;
       ordinal = v & 0xff;
       weak = v >> 8 & 1;
@@ -138,18 +138,18 @@ void DynLoader::chainedFixups(Image *img) {
       if (ordinal > 0xf0)
         ordinal -= 256;
       // dyld_chained_import_addend: the addend is an int32_t
-    } else if (imports_format == ImportAddend) {
-      uint32_t v = get<uint32_t>(d, off + imports_off + 8ull * i);
-      addend = get<int32_t>(d, off + imports_off + 8ull * i + 4);
+    } else if (importsFormat == IMPORT_ADDEND) {
+      uint32_t v = get<uint32_t>(d, off + importsOff + 8ull * i);
+      addend = get<int32_t>(d, off + importsOff + 8ull * i + 4);
       noff = v >> 9;
       ordinal = v & 0xff;
       weak = v >> 8 & 1;
 
       if (ordinal > 0xf0)
         ordinal -= 256;
-    } else if (imports_format == ImportAddend64) {
-      uint64_t v = get<uint64_t>(d, off + imports_off + 16ull * i);
-      addend = (int64_t)get<uint64_t>(d, off + imports_off + 16ull * i + 8);
+    } else if (importsFormat == IMPORT_ADDEND64) {
+      uint64_t v = get<uint64_t>(d, off + importsOff + 16ull * i);
+      addend = (int64_t)get<uint64_t>(d, off + importsOff + 16ull * i + 8);
       noff = v >> 32;
       ordinal = v & 0xffff;
       weak = v >> 16 & 1;
@@ -159,10 +159,10 @@ void DynLoader::chainedFixups(Image *img) {
     } else {
       throw Fail(EXIT_BAD_IMAGE,
                  fmt("%s: unsupported chained imports format %u", path.c_str(),
-                     imports_format));
+                     importsFormat));
     }
 
-    std::string name = cstrAt(d, off + symbols_off + noff);
+    std::string name = cstrAt(d, off + symbolsOff + noff);
     uint64_t v;
 
     if (!lookup(img, ordinal, name, v)) {
@@ -179,27 +179,27 @@ void DynLoader::chainedFixups(Image *img) {
   if (!missing.empty())
     undefined(img, missing);
 
-  uint64_t starts = off + starts_off;
+  uint64_t starts = off + startsOff;
   uint64_t base = img->base + img->slide;
-  uint32_t seg_count = get<uint32_t>(d, starts);
+  uint32_t segCount = get<uint32_t>(d, starts);
 
-  for (uint32_t si = 0; si < seg_count; si++) {
+  for (uint32_t si = 0; si < segCount; si++) {
     uint32_t so = get<uint32_t>(d, starts + 4 + 4ull * si);
 
     if (!so)
       continue;
 
-    uint16_t page_size = get<uint16_t>(d, starts + so + 4),
+    uint16_t pageSize = get<uint16_t>(d, starts + so + 4),
              fmtp = get<uint16_t>(d, starts + so + 6),
-             page_count = get<uint16_t>(d, starts + so + 20);
-    uint64_t seg_off = get<uint64_t>(d, starts + so + 8);
+             pageCount = get<uint16_t>(d, starts + so + 20);
+    uint64_t segOff = get<uint64_t>(d, starts + so + 8);
 
-    const bool arm64e = fmtp == PointerArm64e ||
-                        fmtp == PointerArm64eUserland ||
-                        fmtp == PointerArm64eUserland24;
+    const bool arm64e = fmtp == POINTER_ARM64E ||
+                        fmtp == POINTER_ARM64E_USERLAND ||
+                        fmtp == POINTER_ARM64E_USERLAND24;
 
-    if (!arm64e && fmtp != Pointer64 && fmtp != Pointer32 &&
-        fmtp != Pointer64Offset) {
+    if (!arm64e && fmtp != POINTER64 && fmtp != POINTER32 &&
+        fmtp != POINTER64_OFFSET) {
       throw Fail(
           EXIT_BAD_IMAGE,
           fmt("%s: unsupported chained pointer format %u", path.c_str(), fmtp));
@@ -208,22 +208,22 @@ void DynLoader::chainedFixups(Image *img) {
     // The entries are 4 bytes in the 32-bit format and 8 bytes in the 64-bit
     // formats. Both link their next entry in units of 4 bytes, those of arm64e
     // in units of 8 bytes.
-    uint64_t width = fmtp == Pointer32 ? 4 : 8, stride = arm64e ? 8 : 4;
-    uint32_t max_valid = get<uint32_t>(d, starts + so + 16),
-             starts_size = get<uint32_t>(d, starts + so);
+    uint64_t width = fmtp == POINTER32 ? 4 : 8, stride = arm64e ? 8 : 4;
+    uint32_t maxValid = get<uint32_t>(d, starts + so + 16),
+             startsSize = get<uint32_t>(d, starts + so);
 
-    for (uint32_t pi = 0; pi < page_count; pi++) {
+    for (uint32_t pi = 0; pi < pageCount; pi++) {
       uint16_t ps = get<uint16_t>(d, starts + so + 22 + 2ull * pi);
 
-      if (ps == NoChain)
+      if (ps == NO_CHAIN)
         continue;
 
       // One chain start, or the list that the entry indexes.
-      std::vector<uint16_t> chain_starts;
+      std::vector<uint16_t> chainStarts;
 
-      if (ps & MultipleChains) {
-        for (uint32_t k = ps & ~MultipleChains;; k++) {
-          if (22 + 2ull * k + 2 > starts_size) {
+      if (ps & MULTIPLE_CHAINS) {
+        for (uint32_t k = ps & ~MULTIPLE_CHAINS;; k++) {
+          if (22 + 2ull * k + 2 > startsSize) {
             throw Fail(
                 EXIT_BAD_IMAGE,
                 path + ": chained fixups: the list of chain starts is cut off");
@@ -231,32 +231,31 @@ void DynLoader::chainedFixups(Image *img) {
 
           uint16_t e = get<uint16_t>(d, starts + so + 22 + 2ull * k);
 
-          chain_starts.push_back(e & ~LastChain);
+          chainStarts.push_back(e & ~LAST_CHAIN);
 
-          if (e & LastChain)
+          if (e & LAST_CHAIN)
             break;
         }
       } else {
-        chain_starts.push_back(ps);
+        chainStarts.push_back(ps);
       }
 
       // The chain stays in its page. Reading and writing through one pointer to
       // the page saves the lookup of the memory for every entry. A page that
       // has no pointer takes the slow path (rd, wr).
-      uint64_t page_addr = base + seg_off + (uint64_t)pi * page_size;
-      uint64_t page_len = 0;
+      uint64_t pageAddr = base + segOff + (uint64_t)pi * pageSize;
+      uint64_t pageLen = 0;
 
       if (si < img->segs.size() &&
-          (uint64_t)pi * page_size < img->segs[si].vmsize) {
-        page_len = std::min<uint64_t>(page_size, img->segs[si].vmsize -
-                                                     (uint64_t)pi * page_size);
+          (uint64_t)pi * pageSize < img->segs[si].vmsize) {
+        pageLen = std::min<uint64_t>(pageSize, img->segs[si].vmsize -
+                                                   (uint64_t)pi * pageSize);
       }
 
-      uint8_t *page =
-          page_len ? mem.hostPtr(page_addr, page_len, true) : nullptr;
+      uint8_t *page = pageLen ? mem.hostPtr(pageAddr, pageLen, true) : nullptr;
 
-      for (uint16_t cs : chain_starts) {
-        uint64_t addr = page_addr + cs;
+      for (uint16_t cs : chainStarts) {
+        uint64_t addr = pageAddr + cs;
 
         for (;;) {
           uint64_t rel = addr - img->slide -
@@ -270,19 +269,18 @@ void DynLoader::chainedFixups(Image *img) {
                            (unsigned long long)(addr - img->slide), si));
           }
 
-          uint64_t in_page = addr - page_addr;
+          uint64_t inPage = addr - pageAddr;
 
-          if (in_page >= page_size) {
+          if (inPage >= pageSize) {
             throw Fail(EXIT_BAD_IMAGE,
                        fmt("%s: a chain of fixups leaves its page at 0x%llx",
                            path.c_str(),
                            (unsigned long long)(addr - img->slide)));
           }
 
-          uint8_t *slot =
-              page && in_page <= page_len && width <= page_len - in_page
-                  ? page + in_page
-                  : nullptr;
+          uint8_t *slot = page && inPage <= pageLen && width <= pageLen - inPage
+                              ? page + inPage
+                              : nullptr;
           uint64_t raw = 0;
 
           if (slot)
@@ -292,23 +290,23 @@ void DynLoader::chainedFixups(Image *img) {
 
           const Arm64eSlot slot64e(raw);
           uint64_t nxt = arm64e              ? slot64e.next()
-                         : fmtp == Pointer32 ? (raw >> 26) & 0x1f
+                         : fmtp == POINTER32 ? (raw >> 26) & 0x1f
                                              : (raw >> 51) & 0xfff,
                    val;
           bool bind = arm64e              ? slot64e.bind()
-                      : fmtp == Pointer32 ? raw >> 31
+                      : fmtp == POINTER32 ? raw >> 31
                                           : raw >> 63;
 
           if (bind) {
             uint64_t ordinal =
-                         fmtp == Pointer32 ? raw & 0xfffff : raw & 0xffffff,
-                     inline_addend = fmtp == Pointer32 ? (raw >> 20) & 0x3f
-                                                       : (raw >> 24) & 0xff;
+                         fmtp == POINTER32 ? raw & 0xfffff : raw & 0xffffff,
+                     inlineAddend = fmtp == POINTER32 ? (raw >> 20) & 0x3f
+                                                      : (raw >> 24) & 0xff;
 
             if (arm64e) {
               ordinal =
-                  slot64e.ordinal(fmtp == PointerArm64eUserland24 ? 24 : 16);
-              inline_addend = slot64e.auth() ? 0 : (uint64_t)slot64e.addend();
+                  slot64e.ordinal(fmtp == POINTER_ARM64E_USERLAND24 ? 24 : 16);
+              inlineAddend = slot64e.auth() ? 0 : (uint64_t)slot64e.addend();
             }
 
             if (ordinal >= targets.size()) {
@@ -320,21 +318,21 @@ void DynLoader::chainedFixups(Image *img) {
             }
 
             const Target &t = targets[ordinal];
-            val = t.none ? 0 : t.v + (uint64_t)t.addend + inline_addend;
+            val = t.none ? 0 : t.v + (uint64_t)t.addend + inlineAddend;
           } else if (arm64e) {
-            val = slot64e.target(base, img->slide, fmtp != PointerArm64e);
-          } else if (fmtp == Pointer32) {
+            val = slot64e.target(base, img->slide, fmtp != POINTER_ARM64E);
+          } else if (fmtp == POINTER32) {
             uint32_t target = raw & 0x3ffffff;
 
-            // A target above max_valid is not an address: dyld stores target -
-            // (0x04000000 + max_valid) / 2 (a small integer in a pointer slot),
+            // A target above maxValid is not an address: dyld stores target -
+            // (0x04000000 + maxValid) / 2 (a small integer in a pointer slot),
             // unrelocated.
-            val = target > max_valid
-                      ? (uint32_t)(target - (0x04000000u + max_valid) / 2)
+            val = target > maxValid
+                      ? (uint32_t)(target - (0x04000000u + maxValid) / 2)
                       : target + img->slide;
           } else {
             uint64_t target = raw & 0xfffffffffull, high8 = (raw >> 36) & 0xff;
-            val = (target + (fmtp == Pointer64Offset ? base : img->slide)) |
+            val = (target + (fmtp == POINTER64_OFFSET ? base : img->slide)) |
                   (high8 << 56);
           }
 
@@ -371,22 +369,22 @@ typedef std::function<void(uint64_t segi, uint64_t off)> ThreadFn;
 
 // The high nibble selects the operation. The low nibble carries its immediate
 // operand.
-enum class BindMode { Regular, Lazy, Weak };
+enum class BindMode { REGULAR, LAZY, WEAK };
 enum class BindOpcode : uint8_t {
-  Done = 0x00,
-  SetOrdinal = 0x10,
-  SetOrdinalUleb = 0x20,
-  SetSpecialOrdinal = 0x30,
-  SetSymbol = 0x40,
-  SetType = 0x50,
-  SetAddend = 0x60,
-  SetSegmentOffset = 0x70,
-  AddAddress = 0x80,
-  Bind = 0x90,
-  BindAddAddress = 0xa0,
-  BindAddScaled = 0xb0,
-  BindSkipping = 0xc0,
-  Threaded = 0xd0,
+  DONE = 0x00,
+  SET_ORDINAL = 0x10,
+  SET_ORDINAL_ULEB = 0x20,
+  SET_SPECIAL_ORDINAL = 0x30,
+  SET_SYMBOL = 0x40,
+  SET_TYPE = 0x50,
+  SET_ADDEND = 0x60,
+  SET_SEGMENT_OFFSET = 0x70,
+  ADD_ADDRESS = 0x80,
+  BIND = 0x90,
+  BIND_ADD_ADDRESS = 0xa0,
+  BIND_ADD_SCALED = 0xb0,
+  BIND_SKIPPING = 0xc0,
+  THREADED = 0xd0,
 };
 
 static void walkBinds(Image *img, uint64_t off, uint64_t size, BindMode mode,
@@ -395,7 +393,7 @@ static void walkBinds(Image *img, uint64_t off, uint64_t size, BindMode mode,
   uint64_t i = off, end = off + size;
   uint64_t w = img->w, a = 0, segi = 0;
   std::string name;
-  int flags = 0, typ = PointerFixup;
+  int flags = 0, typ = POINTER_FIXUP;
   int64_t addend = 0, ordinal = 0;
   bool table = false;
   uint64_t tableSize = 0, tableUsed = 0;
@@ -407,51 +405,51 @@ static void walkBinds(Image *img, uint64_t off, uint64_t size, BindMode mode,
 
     switch (op) {
     // DONE ends the entry of a lazy bind and the whole stream of the others
-    case BindOpcode::Done:
-      if (mode != BindMode::Lazy)
+    case BindOpcode::DONE:
+      if (mode != BindMode::LAZY)
         return;
 
       addend = 0;
-      typ = PointerFixup;
+      typ = POINTER_FIXUP;
       break;
 
-    case BindOpcode::SetOrdinal:
+    case BindOpcode::SET_ORDINAL:
       ordinal = imm;
       break;
 
-    case BindOpcode::SetOrdinalUleb:
+    case BindOpcode::SET_ORDINAL_ULEB:
       ordinal = (int64_t)uleb(d, i);
       break;
 
-    case BindOpcode::SetSpecialOrdinal:
+    case BindOpcode::SET_SPECIAL_ORDINAL:
       ordinal = imm ? (int64_t)(imm | 0xf0) - 256 : 0;
       break;
 
-    case BindOpcode::SetSymbol:
+    case BindOpcode::SET_SYMBOL:
       name = cstrAt(d, i);
       i += name.size() + 1;
       flags = imm;
       break;
 
-    case BindOpcode::SetType:
+    case BindOpcode::SET_TYPE:
       typ = imm;
       break;
 
-    case BindOpcode::SetAddend:
+    case BindOpcode::SET_ADDEND:
       addend = sleb(d, i);
       break;
 
-    case BindOpcode::SetSegmentOffset:
+    case BindOpcode::SET_SEGMENT_OFFSET:
       segi = imm;
       a = uleb(d, i);
       break;
 
-    case BindOpcode::AddAddress:
+    case BindOpcode::ADD_ADDRESS:
       a += uleb(d, i);
       break;
 
-    case BindOpcode::Threaded:
-      if (!img->arm64e() || mode != BindMode::Regular) {
+    case BindOpcode::THREADED:
+      if (!img->arm64e() || mode != BindMode::REGULAR) {
         throw Fail(EXIT_BAD_IMAGE,
                    img->path +
                        ": threaded binds outside the binds of an arm64e image");
@@ -470,31 +468,31 @@ static void walkBinds(Image *img, uint64_t off, uint64_t size, BindMode mode,
 
       break;
 
-    case BindOpcode::Bind:
-    case BindOpcode::BindAddAddress:
-    case BindOpcode::BindAddScaled:
-    case BindOpcode::BindSkipping: {
+    case BindOpcode::BIND:
+    case BindOpcode::BIND_ADD_ADDRESS:
+    case BindOpcode::BIND_ADD_SCALED:
+    case BindOpcode::BIND_SKIPPING: {
       uint64_t times = 1, skip = 0;
 
       if (table) {
-        if (op != BindOpcode::Bind || tableUsed++ >= tableSize) {
+        if (op != BindOpcode::BIND || tableUsed++ >= tableSize) {
           throw Fail(EXIT_BAD_IMAGE,
                      fmt("%s: bind opcode 0x%x does not fit the table of %llu "
                          "threaded binds",
                          img->path.c_str(), b, (unsigned long long)tableSize));
         }
 
-        fn(NoSegment, 0, name, ordinal, addend, flags, PointerFixup);
+        fn(NoSegment, 0, name, ordinal, addend, flags, POINTER_FIXUP);
         break;
       }
 
-      if (op == BindOpcode::BindSkipping) {
+      if (op == BindOpcode::BIND_SKIPPING) {
         times = uleb(d, i);
         skip = uleb(d, i);
       }
 
       for (uint64_t t = 0; t < times; t++) {
-        if (!(mode == BindMode::Weak && (flags & NonWeakDefinition))) {
+        if (!(mode == BindMode::WEAK && (flags & NON_WEAK_DEFINITION))) {
           // 8: a definition of the image itself
           fn(segi, a, name, ordinal, addend, flags, typ);
         }
@@ -502,9 +500,9 @@ static void walkBinds(Image *img, uint64_t off, uint64_t size, BindMode mode,
         a += w + skip;
       }
 
-      if (op == BindOpcode::BindAddAddress)
+      if (op == BindOpcode::BIND_ADD_ADDRESS)
         a += uleb(d, i);
-      else if (op == BindOpcode::BindAddScaled)
+      else if (op == BindOpcode::BIND_ADD_SCALED)
         a += imm * w;
 
       break;
@@ -563,7 +561,7 @@ void DynLoader::classicFixups(Image *img) {
     rebase(img, info[0], info[1]);
 
   std::vector<std::string> missing;
-  std::unordered_set<std::string> seen_missing;
+  std::unordered_set<std::string> seenMissing;
   std::vector<uint64_t> threadTargets;
 
   struct BindStream {
@@ -571,18 +569,18 @@ void DynLoader::classicFixups(Image *img) {
     BindMode mode;
   };
 
-  for (BindStream m : {BindStream{info[2], info[3], BindMode::Regular},
-                       BindStream{info[6], info[7], BindMode::Lazy},
-                       BindStream{info[4], info[5], BindMode::Weak}}) {
+  for (BindStream m : {BindStream{info[2], info[3], BindMode::REGULAR},
+                       BindStream{info[6], info[7], BindMode::LAZY},
+                       BindStream{info[4], info[5], BindMode::WEAK}}) {
     if (!m.size)
       continue;
 
     // Only images marked MH_WEAK_DEFINES participate in weak coalescing.
-    if (m.mode == BindMode::Weak) {
+    if (m.mode == BindMode::WEAK) {
       bool others = false;
 
       for (Image *o : images)
-        if (o->flags & MH_WEAK_DEFINES)
+        if (o->flags & MhWeakDefines)
           others = true;
 
       if (!others)
@@ -593,10 +591,10 @@ void DynLoader::classicFixups(Image *img) {
         img, m.off, m.size, m.mode,
         [&](uint64_t segi, uint64_t o, const std::string &name, int64_t ordinal,
             int64_t addend, int flags, int typ) {
-          if (m.mode == BindMode::Weak)
-            ordinal = SpecialOrdinal::WeakLookup;
+          if (m.mode == BindMode::WEAK)
+            ordinal = SpecialOrdinal::WEAK_LOOKUP;
 
-          if (typ != PointerFixup) {
+          if (typ != POINTER_FIXUP) {
             throw Fail(EXIT_BAD_IMAGE, fmt("%s: unsupported bind type %d",
                                            img->path.c_str(), typ));
           }
@@ -606,11 +604,11 @@ void DynLoader::classicFixups(Image *img) {
             // A weak bind without a definition elsewhere keeps the
             // image's own pointer. A missing weak import (or an import
             // from a missing weak dylib) is 0, whatever the addend.
-            if (m.mode == BindMode::Weak)
+            if (m.mode == BindMode::WEAK)
               return;
 
-            if (!((flags & WeakImport) || missingDylib(img, ordinal)) &&
-                seen_missing.insert(name).second) {
+            if (!((flags & WEAK_IMPORT) || missingDylib(img, ordinal)) &&
+                seenMissing.insert(name).second) {
               missing.push_back(name);
             }
 

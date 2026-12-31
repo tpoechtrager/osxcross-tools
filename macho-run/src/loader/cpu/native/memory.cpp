@@ -241,7 +241,7 @@ bool NativeCpu::reserve(uint64_t addr, uint64_t size) {
   r.end = addr + size;
   regions[addr] = r;
   ops.push_back(
-      {MappingOp::MapSharedPages, addr, size, 0, mem->fd, false, mem, false});
+      {MappingOp::MAP_SHARED_PAGES, addr, size, 0, mem->fd, false, mem, false});
   return true;
 }
 
@@ -315,7 +315,7 @@ bool NativeCpu::protect(uint64_t addr, uint64_t size, int prot) {
   // mapPrivateFile must fault.
   auto change = [&](uint64_t to) {
     if (to > a) {
-      ops.push_back({MappingOp::Protect, a, to - a, (uint64_t)now, -1, false,
+      ops.push_back({MappingOp::PROTECT, a, to - a, (uint64_t)now, -1, false,
                      nullptr, false});
     }
 
@@ -376,20 +376,20 @@ bool NativeCpu::unmap(uint64_t addr, uint64_t size) {
   if (keep)
     return true;
 
-  ops.push_back({MappingOp::Unmap, addr, size, 0, -1, false, nullptr, false});
+  ops.push_back({MappingOp::UNMAP, addr, size, 0, -1, false, nullptr, false});
   return true;
 }
 
 bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
-                        uint64_t off, uint64_t filesize, bool guest_writes) {
+                        uint64_t off, uint64_t filesize, bool guestWrites) {
   uint64_t fp = filesize & ~(PageSize - 1);
 
-  if (guest_writes && filesize)
+  if (guestWrites && filesize)
     return mapInit(addr, size, prot, d.data() + off, filesize);
 
-  if (guest_writes || !fp || size % PageSize || addr % PageSize ||
+  if (guestWrites || !fp || size % PageSize || addr % PageSize ||
       (d.fileOff() + off) % PageSize) {
-    return Memory::mapFile(addr, size, prot, d, off, filesize, guest_writes);
+    return Memory::mapFile(addr, size, prot, d, off, filesize, guestWrites);
   }
 
   uint64_t end = addr + size;
@@ -408,7 +408,7 @@ bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
   }
 
   if (!p)
-    return Memory::mapFile(addr, size, prot, d, off, filesize, guest_writes);
+    return Memory::mapFile(addr, size, prot, d, off, filesize, guestWrites);
 
   Region r;
   r.start = addr;
@@ -435,7 +435,7 @@ bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
   }
 
   regions[addr] = r;
-  ops.push_back({MappingOp::MapPrivatePages, addr, fp,
+  ops.push_back({MappingOp::MAP_PRIVATE_PAGES, addr, fp,
                  (uint64_t)prot | (d.fileOff() + off) / PageSize << 8, ffd,
                  true, nullptr, false});
 
@@ -513,7 +513,7 @@ bool NativeCpu::mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd,
   r.local = (uint8_t *)p;
   regions[addr] = r;
   // The program's own descriptor, as in mapBacked.
-  ops.push_back({MappingOp::MapPrivatePages, addr, size,
+  ops.push_back({MappingOp::MAP_PRIVATE_PAGES, addr, size,
                  (uint64_t)(prot & ~MEM_W) | off / PageSize << 8, fd, false,
                  nullptr, false});
   return true;
@@ -586,11 +586,11 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd,
     r.readOnly = !shm && !writable;
     regions[addr] = r;
     if (shm) {
-      ops.push_back({MappingOp::MapShm, addr, fb,
+      ops.push_back({MappingOp::MAP_SHM, addr, fb,
                      (uint64_t)prot | (uint64_t)fd << 8, -1, false, nullptr,
                      false});
     } else {
-      ops.push_back({MappingOp::MapSharedPages, addr, fb,
+      ops.push_back({MappingOp::MAP_SHARED_PAGES, addr, fb,
                      (uint64_t)prot | off / PageSize << 8, ffd, false, nullptr,
                      false});
     }
@@ -827,7 +827,7 @@ bool NativeCpu::vacate(uint64_t start, uint64_t end) {
 
   if (found) {
     ops.push_back(
-        {MappingOp::Unmap, start, end - start, 0, -1, false, nullptr, false});
+        {MappingOp::UNMAP, start, end - start, 0, -1, false, nullptr, false});
   }
 
   return found;
@@ -938,7 +938,7 @@ bool NativeCpu::mapLocal(const Region &r) {
 
 // The helper maps the memory of R.
 void NativeCpu::pushMap(const Region &r) {
-  ops.push_back({MappingOp::MapSharedPages, r.start, r.end - r.start,
+  ops.push_back({MappingOp::MAP_SHARED_PAGES, r.start, r.end - r.start,
                  (uint64_t)r.prot | r.off / PageSize << 8, r.mem->fd, false,
                  r.mem, r.shared});
 }
@@ -1095,7 +1095,7 @@ bool NativeCpu::fixFault(Chan &c) {
             access = (int)c.fault[3];
   const uint64_t addr = c.fault[2] & wmask, pc = c.regs[slots->pc];
   // so much is copied at a write to a page of a file
-  const uint64_t Chunk = 0x10000;
+  const uint64_t chunk = 0x10000;
   bool ok = false;
 
   // Another thread can have changed the mapping since the access. An access
@@ -1123,8 +1123,8 @@ bool NativeCpu::fixFault(Chan &c) {
     }
 
     if (r->lazy) {
-      const uint64_t a = std::max(r->start, addr & ~(Chunk - 1)),
-                     e = std::min(r->end, (addr & ~(Chunk - 1)) + Chunk);
+      const uint64_t a = std::max(r->start, addr & ~(chunk - 1)),
+                     e = std::min(r->end, (addr & ~(chunk - 1)) + chunk);
 
       if (!fileHas(r->local + (addr - r->start)))
         coverTail(addr);
@@ -1142,7 +1142,7 @@ bool NativeCpu::fixFault(Chan &c) {
   if (ok && real && ops.empty()) {
     const Region *r = find(addr);
     const int access = r->lazy ? r->prot & ~(MEM_W | MEM_X) : r->prot;
-    ops.push_back({MappingOp::Protect, addr & ~(PageSize - 1), PageSize,
+    ops.push_back({MappingOp::PROTECT, addr & ~(PageSize - 1), PageSize,
                    (uint64_t)access, -1, false, nullptr, false});
   }
 
@@ -1192,10 +1192,10 @@ bool NativeCpu::showFile(uint64_t addr, uint64_t size) {
   r->readOnly = before->readOnly;
   r->mem = nullptr;
   ops.push_back(
-      {MappingOp::FileAgain, addr, size, 0, -1, false, nullptr, false});
+      {MappingOp::FILE_AGAIN, addr, size, 0, -1, false, nullptr, false});
 
   if (r->prot != before->prot) {
-    ops.push_back({MappingOp::Protect, addr, size, (uint64_t)r->prot, -1, false,
+    ops.push_back({MappingOp::PROTECT, addr, size, (uint64_t)r->prot, -1, false,
                    nullptr, false});
   }
 

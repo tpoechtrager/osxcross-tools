@@ -162,11 +162,11 @@ void GdbStub::setupRegs() {
       const char *n;
       int dwarf;
       const char *gen;
-    } core[] = {{"rax", 0, nullptr}, {"rbx", 3, nullptr}, {"rcx", 2, nullptr},
+    } Core[] = {{"rax", 0, nullptr}, {"rbx", 3, nullptr}, {"rcx", 2, nullptr},
                 {"rdx", 1, nullptr}, {"rsi", 4, nullptr}, {"rdi", 5, nullptr},
                 {"rbp", 6, "fp"},    {"rsp", 7, "sp"}};
 
-    for (auto &r : core) {
+    for (auto &r : Core) {
       add(r.n, 64, r.dwarf == 7 ? "data_ptr" : "int", r.gen, r.dwarf, r.dwarf,
           0);
     }
@@ -177,10 +177,10 @@ void GdbStub::setupRegs() {
     add("rip", 64, "code_ptr", "pc", 16, 16, 0);
     add("eflags", 32, "int", "flags", 49, 49, 0);
     static const char *segs[] = {"cs", "ss", "ds", "es", "fs", "gs"};
-    static const int segDwarf[] = {51, 52, 53, 50, 54, 55};
+    static const int SegDwarf[] = {51, 52, 53, 50, 54, 55};
 
     for (int i = 0; i < 6; i++)
-      add(segs[i], 32, "int", nullptr, segDwarf[i], segDwarf[i], 0);
+      add(segs[i], 32, "int", nullptr, SegDwarf[i], SegDwarf[i], 0);
 
     for (int i = 0; i < 8; i++)
       add("st" + std::to_string(i), 80, "i387_ext", nullptr, 33 + i, 33 + i, 0);
@@ -202,13 +202,13 @@ void GdbStub::setupRegs() {
       const char *n;
       int dwarf, eh;
       const char *gen;
-    } core[] = {{"eax", 0, 0, nullptr}, {"ecx", 1, 1, nullptr},
+    } Core[] = {{"eax", 0, 0, nullptr}, {"ecx", 1, 1, nullptr},
                 {"edx", 2, 2, nullptr}, {"ebx", 3, 3, nullptr},
                 {"esp", 4, 5, "sp"},    {"ebp", 5, 4, "fp"},
                 {"esi", 6, 6, nullptr}, {"edi", 7, 7, nullptr},
                 {"eip", 8, 8, "pc"},    {"eflags", 9, 9, "flags"}};
 
-    for (auto &r : core) {
+    for (auto &r : Core) {
       add(r.n, 32,
           r.dwarf == 8   ? "code_ptr"
           : r.dwarf == 4 ? "data_ptr"
@@ -367,8 +367,8 @@ std::string GdbStub::imagesJson(const std::vector<uint64_t> &only) {
         // LLDB never reads inside __PAGEZERO, but macho-run keeps the stacks
         // and part of the heap below 4 GB, inside the __PAGEZERO of a 64-bit
         // program: report only the part that stays unmapped.
-        if (!strcmp(name, "__PAGEZERO") && v[0] + v[1] > HEAP_BASE)
-          v[1] = v[0] < HEAP_BASE ? HEAP_BASE - v[0] : 0;
+        if (!strcmp(name, "__PAGEZERO") && v[0] + v[1] > HeapBase)
+          v[1] = v[0] < HeapBase ? HeapBase - v[0] : 0;
 
         segs += fmt("%s{\"name\":\"%s\",\"vmaddr\":%llu,\"vmsize\":%llu,"
                     "\"fileoff\":%llu,\"filesize\":%llu,"

@@ -42,7 +42,7 @@ inline void *reserveArena() {
 const size_t CodeSize = 256 << 20, CodeReserve = 8 << 20;
 const HaltReason CodeFull = HaltReason::UserDefined8; // it is nearly full
 
-enum Access { Read = 1, Write = 2, Fetch = 3 }; // Fault::access
+enum Access { READ = 1, WRITE = 2, FETCH = 3 }; // Fault::access
 
 // With real threads every guest thread is a host thread with a Jit of its own,
 // and all of them share the translations. The state of the loader is protected
@@ -175,15 +175,15 @@ public:
 private:
   // Why the code of a guest thread stopped.
   enum class Stop {
-    None,
-    Call,
-    Undefined,
-    Breakpoint,
-    Faulted,
-    Interrupted,
-    Held,
-    CacheFull,
-    Exited
+    NONE,
+    CALL,
+    UNDEFINED,
+    BREAKPOINT,
+    FAULTED,
+    INTERRUPTED,
+    HELD,
+    CACHE_FULL,
+    EXITED
   };
 
   // A thread of the guest, and its host thread.
@@ -207,7 +207,7 @@ private:
 
     // Of the current run, by the callbacks:
     std::optional<Fault> fault;
-    Stop trap = Stop::None;
+    Stop trap = Stop::NONE;
 
     // Other threads read and write these without the lock of the loader.
     std::atomic<uint32_t> reading{0}; // it looks at the regions, see Reading

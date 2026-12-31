@@ -164,7 +164,7 @@ void onInterrupt(int) { signalInCall = 1; }
 thread_local bool inHostCall;
 thread_local Signals::FdWait *fdWait;
 
-// -NetRetry of net.cpp: the runtime repeats the call.
+// -NET_RETRY of net.cpp: the runtime repeats the call.
 const int64_t RETRY = 0x4000;
 
 // Darwin's layouts (64-bit / 32-bit guests).
@@ -176,14 +176,14 @@ struct Layout {
 };
 
 const Layout &layout(const ArchInfo &ai) {
-  static const Layout a64 = {104, 24, 32, 56, 8, 32, 40, 48, 816, 16, 34};
-  static const Layout a64_32 = {64, 24, 28, 32, 8, 20, 24, 28, 816, 16, 34};
-  static const Layout x64 = {104, 24, 32, 56, 8, 32, 40, 48, 712, 16, 21};
-  static const Layout a32 = {64, 24, 28, 32, 8, 20, 24, 28, 340, 12, 17};
-  static const Layout x86_32 = {64, 24, 28, 32, 8, 20, 24, 28, 600, 12, 16};
-  return ai.x86   ? (ai.ws == 8 ? x64 : x86_32)
-         : ai.a64 ? (ai.ws == 8 ? a64 : a64_32)
-                  : a32;
+  static const Layout Arm64 = {104, 24, 32, 56, 8, 32, 40, 48, 816, 16, 34};
+  static const Layout Arm64Ilp32 = {64, 24, 28, 32, 8, 20, 24, 28, 816, 16, 34};
+  static const Layout X64 = {104, 24, 32, 56, 8, 32, 40, 48, 712, 16, 21};
+  static const Layout Arm32 = {64, 24, 28, 32, 8, 20, 24, 28, 340, 12, 17};
+  static const Layout I386 = {64, 24, 28, 32, 8, 20, 24, 28, 600, 12, 16};
+  return ai.x86   ? (ai.ws == 8 ? X64 : I386)
+         : ai.a64 ? (ai.ws == 8 ? Arm64 : Arm64Ilp32)
+                  : Arm32;
 }
 
 // The width of a register in the thread state of the mcontext (arm64 and
@@ -273,18 +273,18 @@ int Signals::darwinStatus(int st) {
 
 bool Signals::isCall(uint64_t num) {
   switch (num) {
-  case guest::Call::Kill:
-  case guest::Call::SigAction:
-  case guest::Call::SigProcMask:
-  case guest::Call::SigPending:
-  case guest::Call::SigAltStack:
-  case guest::Call::SetITimer:
-  case guest::Call::GetITimer:
-  case guest::Call::SigSuspend:
-  case guest::Call::SigReturn:
-  case guest::Call::PthreadKill:
-  case guest::Call::PthreadSigMask:
-  case guest::Call::SigWait:
+  case guest::Call::KILL:
+  case guest::Call::SIG_ACTION:
+  case guest::Call::SIG_PROC_MASK:
+  case guest::Call::SIG_PENDING:
+  case guest::Call::SIG_ALT_STACK:
+  case guest::Call::SET_ITIMER:
+  case guest::Call::GET_ITIMER:
+  case guest::Call::SIG_SUSPEND:
+  case guest::Call::SIG_RETURN:
+  case guest::Call::PTHREAD_KILL:
+  case guest::Call::PTHREAD_SIG_MASK:
+  case guest::Call::SIG_WAIT:
     return true;
   }
 
@@ -325,14 +325,14 @@ Signals::Signals(Machine &m) : m(m) {
   if (pthread_sigmask(SIG_SETMASK, nullptr, &blocked) != 0)
     return;
 
-  for (int s = 1; s < SignalCount; s++)
+  for (int s = 1; s < SIGNAL_COUNT; s++)
     if (toHost(s) && sigismember(&blocked, toHost(s)) == 1)
       startMask |= bit(s);
 
   sigemptyset(&blocked);
   pthread_sigmask(SIG_SETMASK, &blocked, nullptr);
 
-  for (int s = 1; s < SignalCount; s++) {
+  for (int s = 1; s < SIGNAL_COUNT; s++) {
     struct sigaction old;
 
     if (s == D_PIPE ? m.options().ignoresSigpipe
@@ -496,15 +496,15 @@ bool Signals::asyncOk(uint64_t pc) {
   if (!afterStubCall(pc, num))
     return false;
 
-  // A wait that a handler with SA_RESTART interrupted is repeated (-NetRetry):
+  // A wait that a handler with SA_RESTART interrupted is repeated (-NET_RETRY):
   // the repeated call takes the signal and ends with EINTR, or restarts after
   // the handler.
-  if (num == guest::Call::Wait &&
+  if (num == guest::Call::WAIT &&
       (int32_t)m.reg(Reg::RESULT) == -(int32_t)RETRY)
     return false;
 
-  return num == guest::Call::ThreadWait ||
-         num == guest::Call::ThreadWaitSignal || num == guest::Call::Wait;
+  return num == guest::Call::THREAD_WAIT ||
+         num == guest::Call::THREAD_WAIT_SIGNAL || num == guest::Call::WAIT;
 }
 
 // Where the system call stub returns to: the caller, which tells whether the
@@ -898,13 +898,13 @@ void Signals::masksChanged() {
   const uint32_t changed = (all ^ heldBack) & ~terminal;
   heldBack = all;
 
-  for (int sig = 1; changed && sig < SignalCount; sig++)
+  for (int sig = 1; changed && sig < SIGNAL_COUNT; sig++)
     if ((changed & bit(sig)) && act[sig].handler == 0 && acts(sig))
       setHostAction(sig);
 }
 
 void Signals::watchSignal(int sig) {
-  if (sig > 0 && sig < SignalCount && !(kqWatched & bit(sig))) {
+  if (sig > 0 && sig < SIGNAL_COUNT && !(kqWatched & bit(sig))) {
     kqWatched |= bit(sig);
     setHostAction(sig);
   }
@@ -919,7 +919,7 @@ void Signals::collectHost() {
   uint32_t b = hostPending.exchange(0);
   dropReaped();
 
-  for (int s = 1; s < SignalCount; s++) {
+  for (int s = 1; s < SIGNAL_COUNT; s++) {
     // xnu sends no SIGCHLD to a parent with SA_NOCLDWAIT; Linux does.
     if (b & bit(s) && !discarded(s) &&
         !(s == D_CHLD && (chldFlags & D_SA_NOCLDWAIT))) {
@@ -1134,7 +1134,7 @@ bool Signals::deliverPending(Thread &t, bool async, uint64_t pc,
 // them as on Darwin: handler(sig, info, uc).
 bool Signals::deliver(Thread &t, int sig, const Info &i) {
   const ArchInfo &ai = m.arch();
-  const Layout &L = layout(ai);
+  const Layout &offsets = layout(ai);
   Cpu &c = m.cpu();
   const Action a = act[sig];
   const int ws = ai.ws;
@@ -1142,7 +1142,7 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
 
   if (ai.a64) {
     // a function may have signed it already; sigreturn restores the signature
-    st[Lr] = c.stripPointer(st[Lr]);
+    st[LR] = c.stripPointer(st[LR]);
   }
 
   uint64_t sp = c.reg(Reg::SP) & ai.mask;
@@ -1156,10 +1156,11 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
     onAlt = switched = true;
   }
 
-  uint64_t mc = (top - L.mcSize) & ~15ull;
-  uint64_t uc = (mc - L.ucSize) & ~15ull;
-  uint64_t info = (uc - L.infoSize) & ~15ull;
-  std::vector<uint8_t> bi(L.infoSize), bu(L.ucSize), bm(L.mcSize);
+  uint64_t mc = (top - offsets.mcSize) & ~15ull;
+  uint64_t uc = (mc - offsets.ucSize) & ~15ull;
+  uint64_t info = (uc - offsets.infoSize) & ~15ull;
+  std::vector<uint8_t> bi(offsets.infoSize), bu(offsets.ucSize),
+      bm(offsets.mcSize);
 
   // xnu's sendsig: si_addr is the pc for a signal that is not a fault, and
   // si_status the signal number for one that kill, raise, a timer or a write to
@@ -1176,8 +1177,8 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
   put(bi, 12, i.pid, 4);
   put(bi, 16, i.uid, 4);
   put(bi, 20, status, 4);
-  put(bi, L.infoAddr, i.fault ? i.addr : pc, ws);
-  put(bi, L.infoValue, i.value, ws);
+  put(bi, offsets.infoAddr, i.fault ? i.addr : pc, ws);
+  put(bi, offsets.infoValue, i.value, ws);
 
   // The handler runs with the current mask (that of sigsuspend) and the
   // handler's; uc_sigmask is the one to return to.
@@ -1191,11 +1192,11 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
   // xnu).
   put(bu, 0, wasOnAlt, 4);
   put(bu, 4, saved, 4);
-  put(bu, L.ucStack, info, ws);
-  put(bu, L.ucStack + ws, switched ? t.altSize : 0, ws);
-  put(bu, L.ucStack + 2 * ws, wasOnAlt ? D_SS_ONSTACK : 0, 4);
-  put(bu, L.ucMcsize, L.mcSize, ws);
-  put(bu, L.ucMcontext, mc, ws);
+  put(bu, offsets.ucStack, info, ws);
+  put(bu, offsets.ucStack + ws, switched ? t.altSize : 0, ws);
+  put(bu, offsets.ucStack + 2 * ws, wasOnAlt ? D_SS_ONSTACK : 0, 4);
+  put(bu, offsets.ucMcsize, offsets.mcSize, ws);
+  put(bu, offsets.ucMcontext, mc, ws);
 
   // The exception state: the fault address in far (arm64: __far at 0; ARM:
   // __far at 8; x86: __faultvaddr at 8).
@@ -1221,16 +1222,16 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
     }
   }
 
-  for (int r = 0; r < L.nregs && r < (int)st.size(); r++) {
+  for (int r = 0; r < offsets.nregs && r < (int)st.size(); r++) {
     // cpsr is 4 bytes
-    put(bm, L.ssOff + rw * r, st[r], ai.a64 && r == 33 ? 4 : rw);
+    put(bm, offsets.ssOff + rw * r, st[r], ai.a64 && r == 33 ? 4 : rw);
   }
 
   // __opaque_flags behind cpsr: __DARWIN_ARM_THREAD_STATE64_FLAGS_NO_PTRAUTH,
   // fp, lr, sp and pc are not signed for the accessors of
   // <mach/arm/_structs.h>.
   if (m.arm64e())
-    put(bm, L.ssOff + 33 * 8 + 4, 1, 4);
+    put(bm, offsets.ssOff + 33 * 8 + 4, 1, 4);
 
   if (!c.write(info, bi.data(), bi.size()) ||
       !c.write(uc, bu.data(), bu.size()) ||
@@ -1276,7 +1277,7 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
 
 void Signals::sigreturn(Thread &t) {
   const ArchInfo &ai = m.arch();
-  const Layout &L = layout(ai);
+  const Layout &offsets = layout(ai);
   Cpu &c = m.cpu();
   uint64_t uc = t.returnUc;
   t.returnUc = 0;
@@ -1295,23 +1296,23 @@ void Signals::sigreturn(Thread &t) {
     }
   }
 
-  std::vector<uint8_t> bu(L.ucSize), bm(L.mcSize);
+  std::vector<uint8_t> bu(offsets.ucSize), bm(offsets.mcSize);
 
   if (!c.read(uc, bu.data(), bu.size()) ||
-      !c.read(get(bu, L.ucMcontext, ai.ws), bm.data(), bm.size())) {
+      !c.read(get(bu, offsets.ucMcontext, ai.ws), bm.data(), bm.size())) {
     throw Fail(EXIT_READ_FAULT, fmt("sigreturn: no context at 0x%llx, ",
                                     (unsigned long long)uc) +
                                     m.where());
   }
 
-  std::vector<uint64_t> st(L.nregs);
+  std::vector<uint64_t> st(offsets.nregs);
   const int rw = regWidth(ai);
 
-  for (int r = 0; r < L.nregs; r++)
-    st[r] = get(bm, L.ssOff + rw * r, ai.a64 && r == 33 ? 4 : rw);
+  for (int r = 0; r < offsets.nregs; r++)
+    st[r] = get(bm, offsets.ssOff + rw * r, ai.a64 && r == 33 ? 4 : rw);
 
   if (ai.a64 && restored)
-    st[Lr] = keepSignature(c, c.threadState()[Lr], st[Lr]);
+    st[LR] = keepSignature(c, c.threadState()[LR], st[LR]);
 
   c.setThreadState(st);
   t.mask = (uint32_t)get(bu, 4, 4) & ~UNBLOCKABLE;
@@ -1537,7 +1538,7 @@ void Signals::sysSigsuspend(Thread &t, uint32_t mask) {
 
   if (ready()) {
     // the handler runs with MASK; its sigreturn restores the mask from before
-    m.setRet(-darwin::Interrupted);
+    m.setRet(-darwin::INTERRUPTED);
     t.sync = true;
     return;
   }
@@ -1559,12 +1560,12 @@ void Signals::syscall(uint64_t num) {
 
   switch (num) {
   // sigaction(sig, act, oact, trampoline): struct sigaction of Darwin
-  case guest::Call::SigAction: {
+  case guest::Call::SIG_ACTION: {
     int sig = (int)r0;
 
     // also a query, as xnu
-    if (sig <= 0 || sig >= SignalCount || sig == D_KILL || sig == D_STOP) {
-      m.setRet(-darwin::InvalidArgument);
+    if (sig <= 0 || sig >= SIGNAL_COUNT || sig == D_KILL || sig == D_STOP) {
+      m.setRet(-darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -1584,14 +1585,14 @@ void Signals::syscall(uint64_t num) {
       memcpy(b + ws + 4, &fl, 4);
 
       if (!mem.store(r2, b, ws + 8)) {
-        m.setRet(-darwin::BadAddress);
+        m.setRet(-darwin::BAD_ADDRESS);
         return;
       }
     }
 
     if (r1) {
       if (!mem.read(r1, b, ws + 8)) {
-        m.setRet(-darwin::BadAddress);
+        m.setRet(-darwin::BAD_ADDRESS);
         return;
       }
 
@@ -1626,14 +1627,14 @@ void Signals::syscall(uint64_t num) {
     return;
   }
 
-  case guest::Call::SigProcMask:
+  case guest::Call::SIG_PROC_MASK:
   // (how, set, oset): SIG_BLOCK 1, SIG_UNBLOCK 2, SIG_SETMASK 3
-  case guest::Call::PthreadSigMask: {
+  case guest::Call::PTHREAD_SIG_MASK: {
     uint32_t old = t.mask, s = 0;
 
     if (r1) {
       if (!mem.read(r1, &s, 4)) {
-        m.setRet(-darwin::BadAddress);
+        m.setRet(-darwin::BAD_ADDRESS);
         return;
       }
 
@@ -1644,7 +1645,7 @@ void Signals::syscall(uint64_t num) {
       } else if (r0 == 3) {
         t.mask = s;
       } else {
-        m.setRet(-darwin::InvalidArgument);
+        m.setRet(-darwin::INVALID_ARGUMENT);
         return;
       }
 
@@ -1664,22 +1665,22 @@ void Signals::syscall(uint64_t num) {
     return;
   }
 
-  case guest::Call::SigPending: { // sigpending(set)
+  case guest::Call::SIG_PENDING: { // sigpending(set)
     uint32_t s = procPending | t.pending;
 
     collectHost();
     s = procPending | t.pending;
-    m.setRet(mem.store(r0, &s, 4) ? 0 : -darwin::BadAddress);
+    m.setRet(mem.store(r0, &s, 4) ? 0 : -darwin::BAD_ADDRESS);
     return;
   }
 
   // kill(pid, sig): the own process, or another one on the host
-  case guest::Call::Kill: {
+  case guest::Call::KILL: {
     int32_t pid = (int32_t)r0;
     int sig = (int)r1;
 
-    if (sig < 0 || sig >= SignalCount) {
-      m.setRet(-darwin::InvalidArgument);
+    if (sig < 0 || sig >= SIGNAL_COUNT) {
+      m.setRet(-darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -1700,7 +1701,7 @@ void Signals::syscall(uint64_t num) {
     int hs = toHost(sig);
 
     if (sig && !hs) {
-      m.setRet(-darwin::InvalidArgument);
+      m.setRet(-darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -1708,11 +1709,11 @@ void Signals::syscall(uint64_t num) {
     return;
   }
 
-  case guest::Call::PthreadKill: { // pthread_kill(thread number, sig)
+  case guest::Call::PTHREAD_KILL: { // pthread_kill(thread number, sig)
     int sig = (int)r1;
 
-    if (sig < 0 || sig >= SignalCount) {
-      m.setRet(-darwin::InvalidArgument);
+    if (sig < 0 || sig >= SIGNAL_COUNT) {
+      m.setRet(-darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -1720,7 +1721,7 @@ void Signals::syscall(uint64_t num) {
       auto it = threads.find(r0);
 
       if (it == threads.end()) { // it has just ended
-        m.setRet(-darwin::NoProcess);
+        m.setRet(-darwin::NO_PROCESS);
         return;
       }
 
@@ -1750,12 +1751,12 @@ void Signals::syscall(uint64_t num) {
   }
 
   // sigreturn(uc): runLoopPoint or threadPoint restores the registers
-  case guest::Call::SigReturn:
+  case guest::Call::SIG_RETURN:
     t.returnUc = r0;
     return;
 
   // sigaltstack(ss, oss): stack_t of Darwin (ss_sp, ss_size, ss_flags)
-  case guest::Call::SigAltStack: {
+  case guest::Call::SIG_ALT_STACK: {
     uint64_t sp = m.reg(Reg::SP) & ai.mask;
     bool onAlt =
         t.altSize && !(t.altFlags & D_SS_DISABLE) && sp - t.altSp < t.altSize;
@@ -1768,7 +1769,7 @@ void Signals::syscall(uint64_t num) {
       memcpy(b + 2 * ws, &fl, 4);
 
       if (!mem.store(r1, b, 2 * ws + 4)) {
-        m.setRet(-darwin::BadAddress);
+        m.setRet(-darwin::BAD_ADDRESS);
         return;
       }
     }
@@ -1778,7 +1779,7 @@ void Signals::syscall(uint64_t num) {
       uint32_t fl = 0;
 
       if (!mem.read(r0, b, 2 * ws + 4)) {
-        m.setRet(-darwin::BadAddress);
+        m.setRet(-darwin::BAD_ADDRESS);
         return;
       }
 
@@ -1787,17 +1788,17 @@ void Signals::syscall(uint64_t num) {
       memcpy(&fl, b + 2 * ws, 4);
 
       if (onAlt) {
-        m.setRet(-darwin::NotPermitted);
+        m.setRet(-darwin::NOT_PERMITTED);
         return;
       }
 
       if (fl & ~(uint32_t)D_SS_DISABLE) {
-        m.setRet(-darwin::InvalidArgument);
+        m.setRet(-darwin::INVALID_ARGUMENT);
         return;
       }
 
       if (!(fl & D_SS_DISABLE) && size < D_MINSIGSTKSZ) {
-        m.setRet(-darwin::NoMemory);
+        m.setRet(-darwin::NO_MEMORY);
         return;
       }
 
@@ -1810,12 +1811,12 @@ void Signals::syscall(uint64_t num) {
     return;
   }
 
-  case guest::Call::SetITimer:
+  case guest::Call::SET_ITIMER:
   // (which, new, old) and (which, cur): ITIMER_REAL, ITIMER_VIRTUAL,
   // ITIMER_PROF
-  case guest::Call::GetITimer: {
+  case guest::Call::GET_ITIMER: {
     if (r0 > 2) {
-      m.setRet(-darwin::InvalidArgument);
+      m.setRet(-darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -1823,7 +1824,7 @@ void Signals::syscall(uint64_t num) {
     // and system time. struct itimerval: it_interval, it_value; struct timeval:
     // tv_sec (a word), tv_usec (4 bytes).
     const uint64_t tv = ws == 8 ? 16 : 8;
-    uint64_t outAddr = num == guest::Call::GetITimer ? r1 : r2;
+    uint64_t outAddr = num == guest::Call::GET_ITIMER ? r1 : r2;
     std::lock_guard<std::mutex> l(tmu);
 
     if (r0 != 0)
@@ -1845,16 +1846,16 @@ void Signals::syscall(uint64_t num) {
       memcpy(b + tv + ws, &lu, 4);
 
       if (!mem.store(outAddr, b, 2 * tv)) {
-        m.setRet(-darwin::BadAddress);
+        m.setRet(-darwin::BAD_ADDRESS);
         return;
       }
     }
 
-    if (num == guest::Call::SetITimer && r1) {
+    if (num == guest::Call::SET_ITIMER && r1) {
       uint8_t b[32] = {};
 
       if (!mem.read(r1, b, 2 * tv)) {
-        m.setRet(-darwin::BadAddress);
+        m.setRet(-darwin::BAD_ADDRESS);
         return;
       }
 
@@ -1871,7 +1872,7 @@ void Signals::syscall(uint64_t num) {
       }
 
       if (isec < 0 || vsec < 0 || iu >= 1000000 || vu >= 1000000) {
-        m.setRet(-darwin::InvalidArgument);
+        m.setRet(-darwin::INVALID_ARGUMENT);
         return;
       }
 
@@ -1893,11 +1894,11 @@ void Signals::syscall(uint64_t num) {
   }
 
   // sigsuspend(mask): -EINTR after a handler, 1: nothing arrived, ask again
-  case guest::Call::SigSuspend:
+  case guest::Call::SIG_SUSPEND:
     sysSigsuspend(t, (uint32_t)r0);
     return;
 
-  case guest::Call::SigWait:
+  case guest::Call::SIG_WAIT:
     sysSigwait(t, (uint32_t)r0);
     return;
   }
@@ -1907,7 +1908,7 @@ void Signals::syscall(uint64_t num) {
 void Signals::threadCall(uint64_t num, uint64_t r0) {
   const ArchInfo &ai = m.arch();
 
-  if (num == guest::Call::ThreadCreate) {
+  if (num == guest::Call::THREAD_CREATE) {
     uint64_t id = m.mem().readWord(r0 + 5 * ai.ws, ai.ws);
     const uint32_t mask = cur().mask;
 
@@ -2075,7 +2076,7 @@ int Signals::interruptingSignal(Thread &t) {
   collectHost();
   uint32_t ready = (procPending | t.pending) & ~t.mask;
 
-  for (int sig = 1; sig < SignalCount; sig++) {
+  for (int sig = 1; sig < SIGNAL_COUNT; sig++) {
     if (!(ready & bit(sig)))
       continue;
 
@@ -2121,7 +2122,7 @@ int64_t Signals::interruptCall(bool restartable) {
   t.sync = true;
   return restartable && act[sig].handler > 1 && (act[sig].flags & D_SA_RESTART)
              ? -RETRY
-             : -darwin::Interrupted;
+             : -darwin::INTERRUPTED;
 }
 
 void Signals::waitMaskBegin(uint32_t mask) {
@@ -2178,7 +2179,7 @@ void Signals::fireTimer() {
 }
 
 bool Signals::hostSignalsPossible() {
-  for (int sig = 1; sig < SignalCount; sig++)
+  for (int sig = 1; sig < SIGNAL_COUNT; sig++)
     if (forwarded(sig) && act[sig].handler > 1)
       return true;
 
@@ -2186,7 +2187,7 @@ bool Signals::hostSignalsPossible() {
 }
 
 bool Signals::canArrive(uint32_t set) {
-  for (int sig = 1; sig < SignalCount; sig++) {
+  for (int sig = 1; sig < SIGNAL_COUNT; sig++) {
     // The host ignores SIGPIPE, and blocks SIGTTIN and SIGTTOU while the
     // program does.
     if ((set & bit(sig)) && forwarded(sig) && acts(sig) &&

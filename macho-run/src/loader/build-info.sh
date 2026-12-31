@@ -78,7 +78,7 @@ mkdir -p "$(dirname "$out")" && cat > "$out.tmp" <<END && mv "$out.tmp" "$out"
 $stamp
 #include "support/build-info.h"
 
-const char* const BUILD_COMMIT = "$commit";
-const bool BUILD_MODIFIED = $modified;
-const char* const BUILD_DATE = "$date";
+const char* const BuildCommit = "$commit";
+const bool BuildModified = $modified;
+const char* const BuildDate = "$date";
 END

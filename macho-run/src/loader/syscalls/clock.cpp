@@ -1,5 +1,5 @@
 // The clocks and the host information of the guest: Call::Clock and
-// Call::HostInfo.
+// Call::HOST_INFO.
 #include "core/machine.h"
 #include "host.h"
 #include <ctime>
@@ -66,7 +66,7 @@ void Syscalls::sysClock(uint64_t kind) {
   }
 }
 
-// Call::HostInfo(what): 0 the number of CPUs, 1 whether --fixed-clock is set.
+// Call::HOST_INFO(what): 0 the number of CPUs, 1 whether --fixed-clock is set.
 // The number of CPUs is that of the host threads that the program may run on:
 // the CPUs of the loader (its affinity) with real threads, else 1.
 void Syscalls::sysHostInfo(uint64_t what) {

@@ -8,13 +8,13 @@
 
 void printVersion() {
   printf("macho-run %s (%sbuilt %s)\n",
-         *BUILD_COMMIT ? std::string(BUILD_COMMIT, 0, 8).c_str()
-                       : "unknown commit",
-         BUILD_MODIFIED ? "modified; " : "", BUILD_DATE);
+         *BuildCommit ? std::string(BuildCommit, 0, 8).c_str()
+                      : "unknown commit",
+         BuildModified ? "modified; " : "", BuildDate);
 
-  if (*BUILD_COMMIT) {
+  if (*BuildCommit) {
     printf("https://github.com/tpoechtrager/osxcross-tools/commit/%s\n",
-           BUILD_COMMIT);
+           BuildCommit);
   }
 
 #if HAVE_UNICORN

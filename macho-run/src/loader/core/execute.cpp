@@ -59,7 +59,7 @@ int Machine::threadsResult(int r) {
   if (exitStatus >= 0)
     return exitStatus;
 
-  if (r == Cpu::AllThreadsEnded)
+  if (r == Cpu::ALL_THREADS_ENDED)
     return 0;
 
   throw Fail(EXIT_TIMEOUT,

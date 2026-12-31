@@ -11,7 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-const char *const SYSTEM_VERSION_PATH =
+const char *const SystemVersionPath =
     "/System/Library/CoreServices/SystemVersion.plist";
 
 namespace {
@@ -127,7 +127,7 @@ bool isSystemVersionPath(const char *path, bool *slash) {
   if (slash)
     *slash = trailing;
 
-  return normal == SYSTEM_VERSION_PATH;
+  return normal == SystemVersionPath;
 }
 
 int systemVersionDescriptor() {

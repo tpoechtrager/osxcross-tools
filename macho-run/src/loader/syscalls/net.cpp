@@ -7,7 +7,7 @@
 // (with sa_len, AF_INET6 is 30), msghdr and cmsghdr (SCM_RIGHTS), the numbers
 // of options and flags, the errno values, struct pollfd events, addrinfo.
 //
-// A negative result is -errno of Darwin, or -NetRetry when a handler with
+// A negative result is -errno of Darwin, or -NET_RETRY when a handler with
 // SA_RESTART interrupted the call and the runtime has to call again
 // (macho-runtime/include/mrunnet.h).
 // IPV6_RECVPKTINFO and IPV6_PKTINFO with struct in6_pktinfo on a macOS host.
@@ -75,43 +75,43 @@ namespace {
 
 // Keep in sync with macho-runtime/include/mrunnet.h.
 enum class NetOp : uint64_t {
-  Socket = 0,
-  SocketPair = 1,
-  Bind = 2,
-  Listen = 3,
-  Accept = 4,
-  Connect = 5,
-  SendTo = 6,
-  RecvFrom = 7,
-  SendMsg = 8,
-  RecvMsg = 9,
-  Shutdown = 10,
-  GetSockName = 11,
-  GetPeerName = 12,
-  SetSockOpt = 13,
-  GetSockOpt = 14,
-  Poll = 15,
-  // 16 was fcntl, which libc/file/file-fs.c and FileOp handle
-  Ioctl = 17,
-  GetAddrInfo = 18,
-  GetNameInfo = 19,
-  FdTableSize = 20,
-  Interfaces = 21,
+  SOCKET = 0,
+  SOCKET_PAIR = 1,
+  BIND = 2,
+  LISTEN = 3,
+  ACCEPT = 4,
+  CONNECT = 5,
+  SEND_TO = 6,
+  RECV_FROM = 7,
+  SEND_MSG = 8,
+  RECV_MSG = 9,
+  SHUTDOWN = 10,
+  GET_SOCK_NAME = 11,
+  GET_PEER_NAME = 12,
+  SET_SOCK_OPT = 13,
+  GET_SOCK_OPT = 14,
+  POLL = 15,
+  // 16 was fcntl, which libc/file/file-fs.c and FILE_OP handle
+  IOCTL = 17,
+  GET_ADDR_INFO = 18,
+  GET_NAME_INFO = 19,
+  FD_TABLE_SIZE = 20,
+  INTERFACES = 21,
 };
 
 enum Darwin {
-  DarwinAfUnspec = 0,
-  DarwinAfUnix = 1,
-  DarwinAfInet = 2,
-  DarwinAfInet6 = 30,
-  DarwinSolSocket = 0xffff,
-  DarwinScmRights = 1,
+  DARWIN_AF_UNSPEC = 0,
+  DARWIN_AF_UNIX = 1,
+  DARWIN_AF_INET = 2,
+  DARWIN_AF_INET6 = 30,
+  DARWIN_SOL_SOCKET = 0xffff,
+  DARWIN_SCM_RIGHTS = 1,
   // struct cmsghdr: u32 length, int level, int type; data and padding follow in
   // 4 byte units
-  CmsgHeader = 12,
-  MaxSockaddr = 255,
-  NetRetry = 0x4000, // not an errno: the runtime calls again
-  MaxIov = 1024,
+  CMSG_HEADER = 12,
+  MAX_SOCKADDR = 255,
+  NET_RETRY = 0x4000, // not an errno: the runtime calls again
+  MAX_IOV = 1024,
 };
 
 // The errno values of Darwin for the errors of the host's network calls.
@@ -119,69 +119,69 @@ int hostToDarwinError(int e) {
 #ifndef __APPLE__
   switch (e) {
   case EAGAIN:
-    return darwin::WouldBlock;
+    return darwin::WOULD_BLOCK;
   case EINPROGRESS:
-    return darwin::InProgress;
+    return darwin::IN_PROGRESS;
   case EALREADY:
-    return darwin::AlreadyInProgress;
+    return darwin::ALREADY_IN_PROGRESS;
   case ENOTSOCK:
-    return darwin::NotSocket;
+    return darwin::NOT_SOCKET;
   case EDESTADDRREQ:
-    return darwin::NoDestinationAddress;
+    return darwin::NO_DESTINATION_ADDRESS;
   case EMSGSIZE:
-    return darwin::MessageTooLong;
+    return darwin::MESSAGE_TOO_LONG;
   case EPROTOTYPE:
-    return darwin::WrongProtocolType;
+    return darwin::WRONG_PROTOCOL_TYPE;
   case ENOPROTOOPT:
-    return darwin::NoProtocolOption;
+    return darwin::NO_PROTOCOL_OPTION;
   case EPROTONOSUPPORT:
-    return darwin::ProtocolNotSupported;
+    return darwin::PROTOCOL_NOT_SUPPORTED;
   case ESOCKTNOSUPPORT:
-    return darwin::SocketTypeNotSupported;
+    return darwin::SOCKET_TYPE_NOT_SUPPORTED;
   case EOPNOTSUPP:
-    return darwin::NotSupportedOnSocket;
+    return darwin::NOT_SUPPORTED_ON_SOCKET;
   case EPFNOSUPPORT:
-    return darwin::ProtocolFamilyNotSupported;
+    return darwin::PROTOCOL_FAMILY_NOT_SUPPORTED;
   case EAFNOSUPPORT:
-    return darwin::AddressFamilyNotSupported;
+    return darwin::ADDRESS_FAMILY_NOT_SUPPORTED;
   case EADDRINUSE:
-    return darwin::AddressInUse;
+    return darwin::ADDRESS_IN_USE;
   case EADDRNOTAVAIL:
-    return darwin::AddressNotAvailable;
+    return darwin::ADDRESS_NOT_AVAILABLE;
   case ENETDOWN:
-    return darwin::NetworkDown;
+    return darwin::NETWORK_DOWN;
   case ENETUNREACH:
-    return darwin::NetworkUnreachable;
+    return darwin::NETWORK_UNREACHABLE;
   case ENETRESET:
-    return darwin::NetworkReset;
+    return darwin::NETWORK_RESET;
   case ECONNABORTED:
-    return darwin::ConnectionAborted;
+    return darwin::CONNECTION_ABORTED;
   case ECONNRESET:
-    return darwin::ConnectionReset;
+    return darwin::CONNECTION_RESET;
   case ENOBUFS:
-    return darwin::NoBufferSpace;
+    return darwin::NO_BUFFER_SPACE;
   case EISCONN:
-    return darwin::AlreadyConnected;
+    return darwin::ALREADY_CONNECTED;
   case ENOTCONN:
-    return darwin::NotConnected;
+    return darwin::NOT_CONNECTED;
   case ESHUTDOWN:
-    return darwin::SocketShutDown;
+    return darwin::SOCKET_SHUT_DOWN;
   case ETOOMANYREFS:
-    return darwin::TooManyReferences;
+    return darwin::TOO_MANY_REFERENCES;
   case ETIMEDOUT:
-    return darwin::TimedOut;
+    return darwin::TIMED_OUT;
   case ECONNREFUSED:
-    return darwin::ConnectionRefused;
+    return darwin::CONNECTION_REFUSED;
   case EHOSTDOWN:
-    return darwin::HostDown;
+    return darwin::HOST_DOWN;
   case EHOSTUNREACH:
-    return darwin::HostUnreachable;
+    return darwin::HOST_UNREACHABLE;
   case EPROTO:
-    return darwin::ProtocolError;
+    return darwin::PROTOCOL_ERROR;
   case ENOSYS:
-    return darwin::NotImplemented;
+    return darwin::NOT_IMPLEMENTED;
   case EDEADLK:
-    return darwin::Deadlock;
+    return darwin::DEADLOCK;
   }
 #endif
   return fileError(e);
@@ -189,13 +189,13 @@ int hostToDarwinError(int e) {
 
 int hostFamily(int darwin) {
   switch (darwin) {
-  case DarwinAfUnspec:
+  case DARWIN_AF_UNSPEC:
     return AF_UNSPEC;
-  case DarwinAfUnix:
+  case DARWIN_AF_UNIX:
     return AF_UNIX;
-  case DarwinAfInet:
+  case DARWIN_AF_INET:
     return AF_INET;
-  case DarwinAfInet6:
+  case DARWIN_AF_INET6:
     return AF_INET6;
   }
 
@@ -205,13 +205,13 @@ int hostFamily(int darwin) {
 int darwinFamily(int host) {
   switch (host) {
   case AF_UNSPEC:
-    return DarwinAfUnspec;
+    return DARWIN_AF_UNSPEC;
   case AF_UNIX:
-    return DarwinAfUnix;
+    return DARWIN_AF_UNIX;
   case AF_INET:
-    return DarwinAfInet;
+    return DARWIN_AF_INET;
   case AF_INET6:
-    return DarwinAfInet6;
+    return DARWIN_AF_INET6;
   }
 
   return -1;
@@ -238,7 +238,7 @@ int mapBits(const FlagBit *table, size_t n, int in, bool toHost) {
 
 // MSG_NOSIGNAL (0x80000 in the newer SDKs): SIGPIPE is ignored by the loader,
 // so the host flag is always set.
-const FlagBit MSG_FLAGS[] = {
+const FlagBit MsgFlags[] = {
     {0x1, MSG_OOB},          {0x2, MSG_PEEK},      {0x4, MSG_DONTROUTE},
     {0x8, MSG_EOR},          {0x10, MSG_TRUNC},    {0x20, MSG_CTRUNC},
     {0x40, MSG_WAITALL},     {0x80, MSG_DONTWAIT},
@@ -249,14 +249,14 @@ const FlagBit MSG_FLAGS[] = {
 
 // A flag of the C library (libc/mach/mach-ipc.c) for calls with MSG_DONTWAIT
 // that it makes with a lock held: no signal handler may run before they return.
-const int GUEST_MSG_LOCKED = 0x40000000;
+const int GuestMsgLocked = 0x40000000;
 
 // flags that recvmsg reports in msg_flags
-const int MSG_RECEIVED = 0x1 | 0x8 | 0x10 | 0x20;
+const int MsgReceived = 0x1 | 0x8 | 0x10 | 0x20;
 
 int toHostMsg(int flags) {
   int out =
-      mapBits(MSG_FLAGS, sizeof MSG_FLAGS / sizeof MSG_FLAGS[0], flags, true);
+      mapBits(MsgFlags, sizeof MsgFlags / sizeof MsgFlags[0], flags, true);
 #ifdef MSG_NOSIGNAL
   out |= MSG_NOSIGNAL;
 #endif
@@ -264,18 +264,17 @@ int toHostMsg(int flags) {
 }
 
 int toDarwinMsg(int flags) {
-  return mapBits(MSG_FLAGS, sizeof MSG_FLAGS / sizeof MSG_FLAGS[0], flags,
-                 false) &
-         MSG_RECEIVED;
+  return mapBits(MsgFlags, sizeof MsgFlags / sizeof MsgFlags[0], flags, false) &
+         MsgReceived;
 }
 
-const FlagBit POLL_EVENTS[] = {
+const FlagBit PollEvents[] = {
     {0x1, POLLIN},      {0x2, POLLPRI},     {0x4, POLLOUT},
     {0x8, POLLERR},     {0x10, POLLHUP},    {0x20, POLLNVAL},
     {0x40, POLLRDNORM}, {0x80, POLLRDBAND}, {0x100, POLLWRBAND},
 };
 
-const FlagBit AI_FLAGS[] = {
+const FlagBit AiFlags[] = {
     {0x1, AI_PASSIVE},        {0x2, AI_CANONNAME},    {0x4, AI_NUMERICHOST},
     {0x1000, AI_NUMERICSERV}, {0x400, AI_ADDRCONFIG},
 #ifdef AI_V4MAPPED // not on OpenBSD, neither is AI_ALL
@@ -283,7 +282,7 @@ const FlagBit AI_FLAGS[] = {
 #endif
 };
 
-const FlagBit NI_FLAGS[] = {
+const FlagBit NiFlags[] = {
     {0x1, NI_NOFQDN},      {0x2, NI_NUMERICHOST}, {0x4, NI_NAMEREQD},
     {0x8, NI_NUMERICSERV}, {0x10, NI_DGRAM},
 };
@@ -335,12 +334,12 @@ int toHostAddr(const uint8_t *g, size_t len, sockaddr_storage &ss,
   memset(&ss, 0, sizeof ss);
 
   if (len < 2)
-    return darwin::InvalidArgument;
+    return darwin::INVALID_ARGUMENT;
 
   switch (g[1]) {
-  case DarwinAfInet: {
+  case DARWIN_AF_INET: {
     if (len < 8)
-      return darwin::InvalidArgument;
+      return darwin::INVALID_ARGUMENT;
 
     sockaddr_in *in = (sockaddr_in *)&ss;
     in->sin_family = AF_INET;
@@ -350,9 +349,9 @@ int toHostAddr(const uint8_t *g, size_t len, sockaddr_storage &ss,
     return 0;
   }
 
-  case DarwinAfInet6: {
+  case DARWIN_AF_INET6: {
     if (len < 24)
-      return darwin::InvalidArgument;
+      return darwin::INVALID_ARGUMENT;
 
     sockaddr_in6 *in6 = (sockaddr_in6 *)&ss;
     in6->sin6_family = AF_INET6;
@@ -367,7 +366,7 @@ int toHostAddr(const uint8_t *g, size_t len, sockaddr_storage &ss,
     return 0;
   }
 
-  case DarwinAfUnix: {
+  case DARWIN_AF_UNIX: {
     sockaddr_un *un = (sockaddr_un *)&ss;
     size_t max =
         len - 2 < sizeof(un->sun_path) - 1 ? len - 2 : sizeof(un->sun_path) - 1;
@@ -385,13 +384,13 @@ int toHostAddr(const uint8_t *g, size_t len, sockaddr_storage &ss,
     return 0;
   }
 
-  case DarwinAfUnspec:
+  case DARWIN_AF_UNSPEC:
     ss.ss_family = AF_UNSPEC;
     hostLen = sizeof(sockaddr);
     return 0;
   }
 
-  return darwin::AddressFamilyNotSupported;
+  return darwin::ADDRESS_FAMILY_NOT_SUPPORTED;
 }
 
 // The Darwin form of a host address. Empty when the family is not one the guest
@@ -407,7 +406,7 @@ std::vector<uint8_t> toGuestAddr(const sockaddr *sa, socklen_t len) {
     const sockaddr_in *in = (const sockaddr_in *)sa;
     out.assign(16, 0);
     out[0] = 16;
-    out[1] = DarwinAfInet;
+    out[1] = DARWIN_AF_INET;
     memcpy(&out[2], &in->sin_port, 2);
     memcpy(&out[4], &in->sin_addr, 4);
     break;
@@ -417,7 +416,7 @@ std::vector<uint8_t> toGuestAddr(const sockaddr *sa, socklen_t len) {
     const sockaddr_in6 *in6 = (const sockaddr_in6 *)sa;
     out.assign(28, 0);
     out[0] = 28;
-    out[1] = DarwinAfInet6;
+    out[1] = DARWIN_AF_INET6;
     memcpy(&out[2], &in6->sin6_port, 2);
     memcpy(&out[4], &in6->sin6_flowinfo, 4);
     memcpy(&out[8], &in6->sin6_addr, 16);
@@ -436,7 +435,7 @@ std::vector<uint8_t> toGuestAddr(const sockaddr *sa, socklen_t len) {
 
     out.assign(2 + n + 1, 0);
     out[0] = (uint8_t)out.size();
-    out[1] = DarwinAfUnix;
+    out[1] = DARWIN_AF_UNIX;
     memcpy(&out[2], un->sun_path, n);
     break;
   }
@@ -446,17 +445,17 @@ std::vector<uint8_t> toGuestAddr(const sockaddr *sa, socklen_t len) {
 }
 
 enum class OptKind {
-  Int,
-  Timeval,
-  Linger,
-  Raw,
-  NoSigpipe,
-  SourceMreq,
-  GroupReq,
-  GroupSourceReq,
-  Bytes,
-  PeerCred,
-  PeerPid
+  INT,
+  TIMEVAL,
+  LINGER,
+  RAW,
+  NO_SIGPIPE,
+  SOURCE_MREQ,
+  GROUP_REQ,
+  GROUP_SOURCE_REQ,
+  BYTES,
+  PEER_CRED,
+  PEER_PID
 };
 
 struct OptInfo {
@@ -468,24 +467,24 @@ struct OptInfo {
 // The options that a program of Darwin sets. 0 when the host has no such
 // option.
 bool mapOption(int level, int name, OptInfo &o) {
-  o.kind = OptKind::Int;
+  o.kind = OptKind::INT;
 
 #ifdef MCAST_JOIN_SOURCE_GROUP
   // The multicast options of RFC 3678, the same for both IP levels.
   if ((level == IPPROTO_IP || level == IPPROTO_IPV6) && name >= 80 &&
       name <= 85) {
-    static const int host[] = {
+    static const int Host[] = {
         MCAST_JOIN_GROUP,         MCAST_LEAVE_GROUP,  MCAST_JOIN_SOURCE_GROUP,
         MCAST_LEAVE_SOURCE_GROUP, MCAST_BLOCK_SOURCE, MCAST_UNBLOCK_SOURCE};
     o.level = level;
-    o.name = host[name - 80];
-    o.kind = name <= 81 ? OptKind::GroupReq : OptKind::GroupSourceReq;
+    o.name = Host[name - 80];
+    o.kind = name <= 81 ? OptKind::GROUP_REQ : OptKind::GROUP_SOURCE_REQ;
     return true;
   }
 #endif
 
   switch (level) {
-  case DarwinSolSocket:
+  case DARWIN_SOL_SOCKET:
     o.level = SOL_SOCKET;
 
     switch (name) {
@@ -511,7 +510,7 @@ bool mapOption(int level, int name, OptInfo &o) {
     case 0x0080:
     case 0x1080:
       o.name = SO_LINGER;
-      o.kind = OptKind::Linger;
+      o.kind = OptKind::LINGER;
       return true;
     case 0x0100:
       o.name = SO_OOBINLINE;
@@ -535,11 +534,11 @@ bool mapOption(int level, int name, OptInfo &o) {
       return true;
     case 0x1005:
       o.name = SO_SNDTIMEO;
-      o.kind = OptKind::Timeval;
+      o.kind = OptKind::TIMEVAL;
       return true;
     case 0x1006:
       o.name = SO_RCVTIMEO;
-      o.kind = OptKind::Timeval;
+      o.kind = OptKind::TIMEVAL;
       return true;
     case 0x1007:
       o.name = SO_ERROR;
@@ -549,7 +548,7 @@ bool mapOption(int level, int name, OptInfo &o) {
       return true;
     case 0x1022:
       o.name = 0;
-      o.kind = OptKind::NoSigpipe;
+      o.kind = OptKind::NO_SIGPIPE;
       return true;
     }
 
@@ -586,16 +585,16 @@ bool mapOption(int level, int name, OptInfo &o) {
 
   case IPPROTO_IP:
     o.level = IPPROTO_IP;
-    o.kind = OptKind::Raw;
+    o.kind = OptKind::RAW;
 
     switch (name) {
     case 3:
       o.name = IP_TOS;
-      o.kind = OptKind::Int;
+      o.kind = OptKind::INT;
       return true;
     case 4:
       o.name = IP_TTL;
-      o.kind = OptKind::Int;
+      o.kind = OptKind::INT;
       return true;
     case 9:
       o.name = IP_MULTICAST_IF;
@@ -615,25 +614,25 @@ bool mapOption(int level, int name, OptInfo &o) {
 #ifdef IP_PKTINFO
     case 26:
       o.name = IP_PKTINFO;
-      o.kind = OptKind::Int;
+      o.kind = OptKind::INT;
       return true;
 #endif
 #ifdef IP_ADD_SOURCE_MEMBERSHIP
     case 70:
       o.name = IP_ADD_SOURCE_MEMBERSHIP;
-      o.kind = OptKind::SourceMreq;
+      o.kind = OptKind::SOURCE_MREQ;
       return true;
     case 71:
       o.name = IP_DROP_SOURCE_MEMBERSHIP;
-      o.kind = OptKind::SourceMreq;
+      o.kind = OptKind::SOURCE_MREQ;
       return true;
     case 72:
       o.name = IP_BLOCK_SOURCE;
-      o.kind = OptKind::SourceMreq;
+      o.kind = OptKind::SOURCE_MREQ;
       return true;
     case 73:
       o.name = IP_UNBLOCK_SOURCE;
-      o.kind = OptKind::SourceMreq;
+      o.kind = OptKind::SOURCE_MREQ;
       return true;
 #endif
     }
@@ -642,12 +641,12 @@ bool mapOption(int level, int name, OptInfo &o) {
 
   case IPPROTO_IPV6:
     o.level = IPPROTO_IPV6;
-    o.kind = OptKind::Raw;
+    o.kind = OptKind::RAW;
 
     switch (name) {
     case 4:
       o.name = IPV6_UNICAST_HOPS;
-      o.kind = OptKind::Int;
+      o.kind = OptKind::INT;
       return true;
     case 9:
       o.name = IPV6_MULTICAST_IF;
@@ -666,12 +665,12 @@ bool mapOption(int level, int name, OptInfo &o) {
       return true;
     case 27:
       o.name = IPV6_V6ONLY;
-      o.kind = OptKind::Int;
+      o.kind = OptKind::INT;
       return true;
 #ifdef IPV6_RECVPKTINFO
     case 61:
       o.name = IPV6_RECVPKTINFO;
-      o.kind = OptKind::Int;
+      o.kind = OptKind::INT;
       return true;
 #endif
     }
@@ -691,7 +690,7 @@ bool mapLocalOption(int fd, int level, int name, OptInfo &o) {
   if (level == 0 && name >= 1 && name <= 3 &&
       getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) == 0 &&
       domain == AF_UNIX) {
-    o.kind = name == 1 ? OptKind::PeerCred : OptKind::PeerPid;
+    o.kind = name == 1 ? OptKind::PEER_CRED : OptKind::PEER_PID;
     return true;
   }
 #else
@@ -791,7 +790,7 @@ private:
     int e = errno;
 
     if (neverConnected(fd))
-      return -darwin::NotConnected;
+      return -darwin::NOT_CONNECTED;
 
     errno = e;
 
@@ -826,14 +825,14 @@ private:
     uint32_t room;
 
     if (!readU32(lenp, room))
-      return -darwin::BadAddress;
+      return -darwin::BAD_ADDRESS;
 
     std::vector<uint8_t> g = toGuestAddr(sa, hostLen);
     uint32_t n = (uint32_t)(g.size() < room ? g.size() : room);
 
     if ((n && !mem.store(buf, g.data(), n)) ||
         !writeU32(lenp, (uint32_t)g.size())) {
-      return -darwin::BadAddress;
+      return -darwin::BAD_ADDRESS;
     }
 
     return 0;
@@ -841,13 +840,13 @@ private:
 
   int64_t loadAddr(uint64_t addr, uint64_t len, sockaddr_storage &ss,
                    socklen_t &hostLen) {
-    if (len < 2 || len > MaxSockaddr)
-      return -darwin::InvalidArgument;
+    if (len < 2 || len > MAX_SOCKADDR)
+      return -darwin::INVALID_ARGUMENT;
 
-    uint8_t g[MaxSockaddr];
+    uint8_t g[MAX_SOCKADDR];
 
     if (!mem.read(addr, g, len))
-      return -darwin::BadAddress;
+      return -darwin::BAD_ADDRESS;
 
     return -toHostAddr(g, len, ss, hostLen);
   }
@@ -877,13 +876,13 @@ int64_t NetCall::run(NetOp op) {
   int fd = (int)(int32_t)a[0];
 
   switch (op) {
-  case NetOp::Socket:
+  case NetOp::SOCKET:
     return doSocket();
-  case NetOp::SocketPair:
+  case NetOp::SOCKET_PAIR:
     return doSocketPair();
-  case NetOp::Poll:
+  case NetOp::POLL:
     return doPoll();
-  case NetOp::FdTableSize: {
+  case NetOp::FD_TABLE_SIZE: {
     // The size of the descriptor table on Darwin: 25 entries, doubled from 50
     // whenever a descriptor does not fit.
     int top = files.empty() ? 2 : std::max(2, *files.rbegin());
@@ -894,21 +893,21 @@ int64_t NetCall::run(NetOp op) {
 
     return size;
   }
-  case NetOp::GetAddrInfo:
+  case NetOp::GET_ADDR_INFO:
     return doGetAddrInfo();
-  case NetOp::GetNameInfo:
+  case NetOp::GET_NAME_INFO:
     return doGetNameInfo();
-  case NetOp::Interfaces:
+  case NetOp::INTERFACES:
     return hostInterfaces(mem, a[0], a[1]);
   default:
     break;
   }
 
   if (!known(fd))
-    return -darwin::BadDescriptor;
+    return -darwin::BAD_DESCRIPTOR;
 
   switch (op) {
-  case NetOp::Bind: {
+  case NetOp::BIND: {
     sockaddr_storage ss;
     socklen_t hl;
 
@@ -922,7 +921,7 @@ int64_t NetCall::run(NetOp op) {
     if (a[2] >= 2 && mem.read(a[1] + 1, &fam, 1) &&
         getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &dl) == 0 &&
         hostFamily(fam) != domain) {
-      return -darwin::AddressFamilyNotSupported;
+      return -darwin::ADDRESS_FAMILY_NOT_SUPPORTED;
     }
 #endif
 
@@ -934,25 +933,25 @@ int64_t NetCall::run(NetOp op) {
     return bind(fd, (sockaddr *)&ss, hl) == 0 ? 0 : fail(errno);
   }
 
-  case NetOp::Listen:
+  case NetOp::LISTEN:
     return listen(fd, (int)(int32_t)a[1]) == 0 ? 0 : fail(errno);
-  case NetOp::Accept:
+  case NetOp::ACCEPT:
     return doAccept();
-  case NetOp::Connect:
+  case NetOp::CONNECT:
     return doConnect();
-  case NetOp::SendTo:
+  case NetOp::SEND_TO:
     return doSendTo();
-  case NetOp::RecvFrom:
+  case NetOp::RECV_FROM:
     return doRecvFrom();
-  case NetOp::SendMsg:
+  case NetOp::SEND_MSG:
     return doSendMsg();
-  case NetOp::RecvMsg:
+  case NetOp::RECV_MSG:
     return doRecvMsg();
-  case NetOp::Shutdown: {
+  case NetOp::SHUTDOWN: {
     int how = (int)(int32_t)a[1];
 
     if (how < 0 || how > 2)
-      return -darwin::InvalidArgument;
+      return -darwin::INVALID_ARGUMENT;
 
 #ifdef __APPLE__
     return shutdown(fd, how) != 0 ? fail(errno) : 0;
@@ -960,7 +959,7 @@ int64_t NetCall::run(NetOp op) {
     // Linux accepts the shutdown of an unconnected TCP socket in part
     // (ENOTCONN, but later reads see the end of the stream).
     if (unconnected(fd))
-      return -darwin::NotConnected;
+      return -darwin::NOT_CONNECTED;
 
     // Darwin refuses a side that is shut already, and a read side that the
     // peer's FIN has shut. Linux accepts every shutdown of a connected socket.
@@ -974,7 +973,7 @@ int64_t NetCall::run(NetOp op) {
     }
 
     if (have & need)
-      return -darwin::NotConnected;
+      return -darwin::NOT_CONNECTED;
 
     if (shutdown(fd, how) != 0)
       return fail(errno);
@@ -984,18 +983,18 @@ int64_t NetCall::run(NetOp op) {
 #endif
   }
 
-  case NetOp::GetSockName:
+  case NetOp::GET_SOCK_NAME:
     return doName(false);
-  case NetOp::GetPeerName:
+  case NetOp::GET_PEER_NAME:
     return doName(true);
-  case NetOp::SetSockOpt:
+  case NetOp::SET_SOCK_OPT:
     return doSetOpt();
-  case NetOp::GetSockOpt:
+  case NetOp::GET_SOCK_OPT:
     return doGetOpt();
-  case NetOp::Ioctl:
+  case NetOp::IOCTL:
     return doIoctl();
   default:
-    return -darwin::InvalidArgument;
+    return -darwin::INVALID_ARGUMENT;
   }
 }
 
@@ -1017,23 +1016,23 @@ int64_t NetCall::doSocket() {
   int type = (int)(int32_t)a[1];
 
   if (family < 0 || family == AF_UNSPEC)
-    return -darwin::AddressFamilyNotSupported;
+    return -darwin::ADDRESS_FAMILY_NOT_SUPPORTED;
 
   int proto = (int)(int32_t)a[2];
 
   if (type < 1 || type > 5)
-    return -darwin::ProtocolNotSupported;
+    return -darwin::PROTOCOL_NOT_SUPPORTED;
 
   // Darwin has no sequenced packets or reliable datagrams on AF_UNIX and no
   // protocol numbers there, and tells apart a protocol that does not fit the
   // type (EPROTOTYPE) from one it does not know.
   if (family == AF_UNIX && (type > 3 || proto))
-    return -darwin::ProtocolNotSupported;
+    return -darwin::PROTOCOL_NOT_SUPPORTED;
 
   if ((family == AF_INET || family == AF_INET6) &&
       ((type == SOCK_DGRAM && proto == IPPROTO_TCP) ||
        (type == SOCK_STREAM && proto == IPPROTO_UDP))) {
-    return -darwin::WrongProtocolType;
+    return -darwin::WRONG_PROTOCOL_TYPE;
   }
 
   int fd = hostSocket(family, type, proto);
@@ -1050,10 +1049,10 @@ int64_t NetCall::doSocketPair() {
   int type = (int)(int32_t)a[1];
 
   if (family != AF_UNIX) // the only family Darwin has a socket pair for
-    return -darwin::NotSupportedOnSocket;
+    return -darwin::NOT_SUPPORTED_ON_SOCKET;
 
   if (type < 1 || type > 5)
-    return -darwin::InvalidArgument;
+    return -darwin::INVALID_ARGUMENT;
 
   int sv[2];
 #ifdef SOCK_CLOEXEC
@@ -1075,7 +1074,7 @@ int64_t NetCall::doSocketPair() {
   if (!mem.store(a[3], out, 8)) {
     close(sv[0]);
     close(sv[1]);
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
   }
 
   adopt(sv[0]);
@@ -1168,7 +1167,7 @@ template <class F>
 int64_t NetCall::transfer(ssize_t &n, int guestFlags, size_t total, F call) {
   if (toHostMsg(guestFlags) & MSG_DONTWAIT) {
     machine.promptCall(
-        n, [&] { return call(0); }, !(guestFlags & GUEST_MSG_LOCKED));
+        n, [&] { return call(0); }, !(guestFlags & GuestMsgLocked));
     return 0;
   }
 
@@ -1201,7 +1200,7 @@ int64_t NetCall::doSendTo() {
   socklen_t hl = 0;
 
   if (len > INT_MAX) // as Darwin
-    return -darwin::InvalidArgument;
+    return -darwin::INVALID_ARGUMENT;
 
   if (a[4]) {
     int64_t r = loadAddr(a[4], a[5], ss, hl);
@@ -1213,7 +1212,7 @@ int64_t NetCall::doSendTo() {
   Machine::HostBuffer data(mem, a[1], len, false);
 
   if (len && !data.valid())
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   if (a[4]) { // a datagram socket with a peer does not take another address
     int type = 0;
@@ -1223,7 +1222,7 @@ int64_t NetCall::doSendTo() {
 
     if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 &&
         type == SOCK_DGRAM && getpeername(fd, (sockaddr *)&ps, &pl) == 0) {
-      return -darwin::AlreadyConnected;
+      return -darwin::ALREADY_CONNECTED;
     }
   }
 
@@ -1264,7 +1263,7 @@ int64_t NetCall::doRecvFrom() {
   uint64_t len = a[2];
 
   if (len > INT_MAX)
-    return -darwin::InvalidArgument;
+    return -darwin::INVALID_ARGUMENT;
 
   if (!(flags & MSG_DONTWAIT))
     calls.beforeTransfer(fd, false, len, receivesAll(fd, flags));
@@ -1291,7 +1290,7 @@ int64_t NetCall::doRecvFrom() {
     return fail(errno);
 
   if (n && !data.filled(std::min<uint64_t>(n, len)))
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   int64_t r = hl ? storeAddr(a[4], a[5], (sockaddr *)&ss, hl) : 0;
 
@@ -1313,28 +1312,28 @@ const MsgLayout MSG32 = {0, 4, 8, 12, 16, 20, 24};
 
 int64_t NetCall::doSendMsg() {
   int fd = (int)(int32_t)a[0];
-  const MsgLayout &L = ws == 8 ? MSG64 : MSG32;
+  const MsgLayout &offsets = ws == 8 ? MSG64 : MSG32;
   uint8_t h[48];
 
   if (!mem.read(a[1], h, ws == 8 ? 48 : 28))
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   uint64_t name = 0, control = 0, iov = 0;
   uint32_t namelen, iovlen, controllen;
-  memcpy(&name, h + L.name, ws);
-  memcpy(&iov, h + L.iov, ws);
-  memcpy(&control, h + L.control, ws);
-  namelen = get32(h + L.namelen);
-  iovlen = get32(h + L.iovlen);
-  controllen = get32(h + L.controllen);
+  memcpy(&name, h + offsets.name, ws);
+  memcpy(&iov, h + offsets.iov, ws);
+  memcpy(&control, h + offsets.control, ws);
+  namelen = get32(h + offsets.namelen);
+  iovlen = get32(h + offsets.iovlen);
+  controllen = get32(h + offsets.controllen);
 
-  if (iovlen > MaxIov)
-    return -darwin::MessageTooLong;
+  if (iovlen > MAX_IOV)
+    return -darwin::MESSAGE_TOO_LONG;
 
   HostIov data;
 
   if (!data.load(machine, iov, iovlen, false))
-    return data.fault ? -darwin::BadAddress : -darwin::InvalidArgument;
+    return data.fault ? -darwin::BAD_ADDRESS : -darwin::INVALID_ARGUMENT;
 
   sockaddr_storage ss;
   socklen_t hl = 0;
@@ -1353,27 +1352,27 @@ int64_t NetCall::doSendMsg() {
     std::vector<uint8_t> g(controllen > 65536 ? 65536 : controllen);
 
     if (!mem.read(control, g.data(), g.size()))
-      return -darwin::BadAddress;
+      return -darwin::BAD_ADDRESS;
 
     size_t off = 0;
     std::vector<HostCmsg> messages;
 
-    while (off + CmsgHeader <= g.size()) {
+    while (off + CMSG_HEADER <= g.size()) {
       uint32_t clen = get32(&g[off]);
       int level = (int)get32(&g[off + 4]);
       int type = (int)get32(&g[off + 8]);
 
-      if (clen < CmsgHeader || off + clen > g.size())
-        return -darwin::InvalidArgument;
+      if (clen < CMSG_HEADER || off + clen > g.size())
+        return -darwin::INVALID_ARGUMENT;
 
       HostCmsg m;
 
-      if (level == DarwinSolSocket && type == DarwinScmRights) {
-        for (size_t i = off + CmsgHeader; i + 4 <= off + clen; i += 4) {
+      if (level == DARWIN_SOL_SOCKET && type == DARWIN_SCM_RIGHTS) {
+        for (size_t i = off + CMSG_HEADER; i + 4 <= off + clen; i += 4) {
           int f = (int)get32(&g[i]);
 
           if (!known(f))
-            return -darwin::BadDescriptor;
+            return -darwin::BAD_DESCRIPTOR;
 
           m.data.insert(m.data.end(), (uint8_t *)&f, (uint8_t *)&f + sizeof f);
         }
@@ -1384,15 +1383,16 @@ int64_t NetCall::doSendMsg() {
         const PktInfo *p = nullptr;
 
         for (const PktInfo &k : PktInfos)
-          if (k.level == level && k.type == type && clen == CmsgHeader + k.size)
+          if (k.level == level && k.type == type &&
+              clen == CMSG_HEADER + k.size)
             p = &k;
 
         if (!p)
-          return -darwin::InvalidArgument;
+          return -darwin::INVALID_ARGUMENT;
 
         m.level = p->level;
         m.type = p->hostType;
-        m.data.assign(&g[off + CmsgHeader], &g[off + CmsgHeader] + p->size);
+        m.data.assign(&g[off + CMSG_HEADER], &g[off + CMSG_HEADER] + p->size);
       }
 
       messages.push_back(m);
@@ -1472,22 +1472,22 @@ int64_t NetCall::doSendMsg() {
 
 int64_t NetCall::doRecvMsg() {
   int fd = (int)(int32_t)a[0];
-  const MsgLayout &L = ws == 8 ? MSG64 : MSG32;
+  const MsgLayout &offsets = ws == 8 ? MSG64 : MSG32;
   uint8_t h[48];
 
   if (!mem.read(a[1], h, ws == 8 ? 48 : 28))
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   uint64_t name = 0, control = 0, iov = 0;
-  memcpy(&name, h + L.name, ws);
-  memcpy(&iov, h + L.iov, ws);
-  memcpy(&control, h + L.control, ws);
-  uint32_t namelen = get32(h + L.namelen);
-  uint32_t iovlen = get32(h + L.iovlen);
-  uint32_t controllen = get32(h + L.controllen);
+  memcpy(&name, h + offsets.name, ws);
+  memcpy(&iov, h + offsets.iov, ws);
+  memcpy(&control, h + offsets.control, ws);
+  uint32_t namelen = get32(h + offsets.namelen);
+  uint32_t iovlen = get32(h + offsets.iovlen);
+  uint32_t controllen = get32(h + offsets.controllen);
 
-  if (iovlen > MaxIov)
-    return -darwin::MessageTooLong;
+  if (iovlen > MAX_IOV)
+    return -darwin::MESSAGE_TOO_LONG;
 
   int flags = toHostMsg((int)(int32_t)a[2]);
 
@@ -1497,7 +1497,7 @@ int64_t NetCall::doRecvMsg() {
   HostIov data;
 
   if (!data.load(machine, iov, iovlen, true))
-    return data.fault ? -darwin::BadAddress : -darwin::InvalidArgument;
+    return data.fault ? -darwin::BAD_ADDRESS : -darwin::INVALID_ARGUMENT;
 
   const size_t total = data.total();
   std::vector<iovec> rest;
@@ -1558,7 +1558,7 @@ int64_t NetCall::doRecvMsg() {
     for (int nf : received)
       close(nf);
 
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
   };
 
   if (!data.filled(std::min<size_t>(n, total)))
@@ -1593,16 +1593,16 @@ int64_t NetCall::doRecvMsg() {
     if (info) {
       size_t at = gc.size();
 
-      if (controllen < at + CmsgHeader + info->size) {
+      if (controllen < at + CMSG_HEADER + info->size) {
         outFlags |= 0x20;
         continue;
       }
 
-      gc.resize(at + CmsgHeader + info->size, 0);
-      put32(&gc[at], (uint32_t)(CmsgHeader + info->size));
+      gc.resize(at + CMSG_HEADER + info->size, 0);
+      put32(&gc[at], (uint32_t)(CMSG_HEADER + info->size));
       put32(&gc[at + 4], (uint32_t)info->level);
       put32(&gc[at + 8], (uint32_t)info->type);
-      memcpy(&gc[at + CmsgHeader], CMSG_DATA(c), info->size);
+      memcpy(&gc[at + CMSG_HEADER], CMSG_DATA(c), info->size);
       continue;
     }
 
@@ -1613,8 +1613,8 @@ int64_t NetCall::doRecvMsg() {
 
     size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
     const uint8_t *d = CMSG_DATA(c);
-    size_t room = controllen > gc.size() + CmsgHeader
-                      ? (controllen - gc.size() - CmsgHeader) / 4
+    size_t room = controllen > gc.size() + CMSG_HEADER
+                      ? (controllen - gc.size() - CMSG_HEADER) / 4
                       : 0;
     size_t keep = count < room ? count : room;
 
@@ -1632,26 +1632,26 @@ int64_t NetCall::doRecvMsg() {
       continue;
 
     size_t at2 = gc.size();
-    gc.resize(at2 + ((CmsgHeader + keep * 4 + 3) & ~3u), 0);
-    put32(&gc[at2], (uint32_t)(CmsgHeader + keep * 4));
-    put32(&gc[at2 + 4], DarwinSolSocket);
-    put32(&gc[at2 + 8], DarwinScmRights);
+    gc.resize(at2 + ((CMSG_HEADER + keep * 4 + 3) & ~3u), 0);
+    put32(&gc[at2], (uint32_t)(CMSG_HEADER + keep * 4));
+    put32(&gc[at2 + 4], DARWIN_SOL_SOCKET);
+    put32(&gc[at2 + 8], DARWIN_SCM_RIGHTS);
 
     for (size_t i = 0; i < keep; i++)
-      memcpy(&gc[at2 + CmsgHeader + i * 4], d + i * sizeof(int), 4);
+      memcpy(&gc[at2 + CMSG_HEADER + i * 4], d + i * sizeof(int), 4);
   }
 
   if (!gc.empty() && !mem.store(control, gc.data(), gc.size()))
     return fault();
 
   // Write back msg_namelen, msg_controllen and msg_flags.
-  put32(h + L.namelen, outNameLen);
-  put32(h + L.controllen, (uint32_t)gc.size());
-  put32(h + L.flags, (uint32_t)outFlags);
+  put32(h + offsets.namelen, outNameLen);
+  put32(h + offsets.controllen, (uint32_t)gc.size());
+  put32(h + offsets.flags, (uint32_t)outFlags);
 
-  if (!mem.store(a[1] + L.namelen, h + L.namelen, 4) ||
-      !mem.store(a[1] + L.controllen, h + L.controllen, 4) ||
-      !mem.store(a[1] + L.flags, h + L.flags, 4)) {
+  if (!mem.store(a[1] + offsets.namelen, h + offsets.namelen, 4) ||
+      !mem.store(a[1] + offsets.controllen, h + offsets.controllen, 4) ||
+      !mem.store(a[1] + offsets.flags, h + offsets.flags, 4)) {
     return fault();
   }
 
@@ -1674,15 +1674,15 @@ int64_t NetCall::doRecvMsg() {
 // EINVAL (no such protocol).
 static int64_t badOption(int level) {
   switch (level) {
-  case DarwinSolSocket:
+  case DARWIN_SOL_SOCKET:
   case 0:  // IPPROTO_IP
   case 6:  // IPPROTO_TCP
   case 17: // IPPROTO_UDP
   case 41: // IPPROTO_IPV6
-    return -darwin::NoProtocolOption;
+    return -darwin::NO_PROTOCOL_OPTION;
   }
 
-  return -darwin::InvalidArgument;
+  return -darwin::INVALID_ARGUMENT;
 }
 
 int64_t NetCall::doName(bool peer) {
@@ -1704,10 +1704,10 @@ int64_t NetCall::doSetOpt() {
   uint8_t in[260]; // struct group_source_req
 
   if (len > sizeof in)
-    return -darwin::InvalidArgument;
+    return -darwin::INVALID_ARGUMENT;
 
   if (len && !mem.read(a[3], in, len))
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   if (!mapOption((int)(int32_t)a[1], (int)(int32_t)a[2], o))
     return badOption((int)(int32_t)a[1]);
@@ -1715,9 +1715,9 @@ int64_t NetCall::doSetOpt() {
   int rc;
 
   switch (o.kind) {
-  case OptKind::NoSigpipe: {
+  case OptKind::NO_SIGPIPE: {
     if (len < 4)
-      return -darwin::InvalidArgument;
+      return -darwin::INVALID_ARGUMENT;
 
     int32_t v = (int32_t)get32(in);
 
@@ -1729,9 +1729,9 @@ int64_t NetCall::doSetOpt() {
     return 0;
   }
 
-  case OptKind::Int: {
+  case OptKind::INT: {
     if (len < 1 || len > 4 || (o.level == SOL_SOCKET && len < 4))
-      return -darwin::InvalidArgument;
+      return -darwin::INVALID_ARGUMENT;
 
     int32_t v = 0;
 
@@ -1744,9 +1744,9 @@ int64_t NetCall::doSetOpt() {
     break;
   }
 
-  case OptKind::Timeval: {
+  case OptKind::TIMEVAL: {
     if (len < (uint64_t)(ws == 8 ? 16 : 8))
-      return -darwin::InvalidArgument;
+      return -darwin::INVALID_ARGUMENT;
 
     int64_t sec = 0;
     int32_t usec;
@@ -1758,7 +1758,7 @@ int64_t NetCall::doSetOpt() {
     usec = (int32_t)get32(in + (ws == 8 ? 8 : 4));
 
     if (sec < 0 || usec < 0 || usec >= 1000000)
-      return -darwin::InvalidArgument;
+      return -darwin::INVALID_ARGUMENT;
 
     timeval tv;
     tv.tv_sec = (time_t)sec;
@@ -1767,9 +1767,9 @@ int64_t NetCall::doSetOpt() {
     break;
   }
 
-  case OptKind::Linger: {
+  case OptKind::LINGER: {
     if (len < 8)
-      return -darwin::InvalidArgument;
+      return -darwin::INVALID_ARGUMENT;
 
     linger l;
     l.l_onoff = (int)get32(in);
@@ -1779,11 +1779,11 @@ int64_t NetCall::doSetOpt() {
   }
 
 #ifdef IP_ADD_SOURCE_MEMBERSHIP
-  case OptKind::SourceMreq: {
+  case OptKind::SOURCE_MREQ: {
     // struct ip_mreq_source: Darwin has group, source, interface; Linux group,
     // interface, source.
     if (len != 12)
-      return -darwin::InvalidArgument;
+      return -darwin::INVALID_ARGUMENT;
 
     ip_mreq_source m = {};
     memcpy(&m.imr_multiaddr, in, 4);
@@ -1795,14 +1795,14 @@ int64_t NetCall::doSetOpt() {
 #endif
 
 #ifdef MCAST_JOIN_SOURCE_GROUP
-  case OptKind::GroupReq:
-  case OptKind::GroupSourceReq: {
+  case OptKind::GROUP_REQ:
+  case OptKind::GROUP_SOURCE_REQ: {
     // struct group_req and group_source_req: the interface index, then one or
     // two sockaddr_storage, without the padding of the host.
-    bool source = o.kind == OptKind::GroupSourceReq;
+    bool source = o.kind == OptKind::GROUP_SOURCE_REQ;
 
     if (len != (source ? 260u : 132u))
-      return -darwin::InvalidArgument;
+      return -darwin::INVALID_ARGUMENT;
 
     group_source_req g = {};
     g.gsr_interface = get32(in);
@@ -1844,7 +1844,7 @@ int64_t NetCall::doGetOpt() {
   uint32_t room;
 
   if (!readU32(a[4], room))
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   if (!mapLocalOption(fd, (int)(int32_t)a[1], (int)(int32_t)a[2], o) &&
       !mapOption((int)(int32_t)a[1], (int)(int32_t)a[2], o)) {
@@ -1857,13 +1857,13 @@ int64_t NetCall::doGetOpt() {
   int rc;
 
   switch (o.kind) {
-  case OptKind::NoSigpipe:
+  case OptKind::NO_SIGPIPE:
     put32(out, noSigpipe.count(fd) ? 1 : 0);
     outLen = 4;
     rc = 0;
     break;
 
-  case OptKind::Int: {
+  case OptKind::INT: {
     int32_t v = 0;
     socklen_t l = sizeof v;
     rc = getsockopt(fd, o.level, o.name, &v, &l);
@@ -1879,7 +1879,7 @@ int64_t NetCall::doGetOpt() {
     break;
   }
 
-  case OptKind::Timeval: {
+  case OptKind::TIMEVAL: {
     timeval tv;
     socklen_t l = sizeof tv;
     rc = getsockopt(fd, o.level, o.name, &tv, &l);
@@ -1894,7 +1894,7 @@ int64_t NetCall::doGetOpt() {
     break;
   }
 
-  case OptKind::Linger: {
+  case OptKind::LINGER: {
     linger lg;
     socklen_t l = sizeof lg;
     rc = getsockopt(fd, o.level, o.name, &lg, &l);
@@ -1909,8 +1909,8 @@ int64_t NetCall::doGetOpt() {
   }
 
 #if defined(__linux__) && defined(SO_PEERCRED)
-  case OptKind::PeerCred:
-  case OptKind::PeerPid: {
+  case OptKind::PEER_CRED:
+  case OptKind::PEER_PID: {
     ucred cred;
     socklen_t l = sizeof cred;
     rc = getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &l);
@@ -1918,7 +1918,7 @@ int64_t NetCall::doGetOpt() {
     if (rc == 0 && cred.uid == (uid_t)-1) { // no peer
       rc = -1;
       errno = ENOTCONN;
-    } else if (rc == 0 && o.kind == OptKind::PeerPid) {
+    } else if (rc == 0 && o.kind == OptKind::PEER_PID) {
       put32(out, (uint32_t)cred.pid);
       outLen = 4;
     } else if (rc == 0) {
@@ -1947,7 +1947,7 @@ int64_t NetCall::doGetOpt() {
   uint32_t n = outLen < room ? outLen : room;
 
   if ((n && !mem.store(a[3], out, n)) || !writeU32(a[4], n))
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   return 0;
 }
@@ -1963,12 +1963,12 @@ int64_t NetCall::doPoll() {
   rlimit rl;
 
   if (getrlimit(RLIMIT_NOFILE, &rl) != 0 || nfds > rl.rlim_cur)
-    return -darwin::InvalidArgument;
+    return -darwin::INVALID_ARGUMENT;
 
   std::vector<uint8_t> raw(nfds * 8);
 
   if (nfds && !mem.read(a[0], raw.data(), raw.size()))
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   std::vector<pollfd> hp(nfds);
   std::vector<int> invalid(nfds, 0);
@@ -1986,7 +1986,7 @@ int64_t NetCall::doPoll() {
 
     hp[i].fd = fd;
     hp[i].events = (short)mapBits(
-        POLL_EVENTS, sizeof POLL_EVENTS / sizeof POLL_EVENTS[0], ev, true);
+        PollEvents, sizeof PollEvents / sizeof PollEvents[0], ev, true);
     hp[i].revents = 0;
   }
 
@@ -2082,9 +2082,8 @@ int64_t NetCall::doPoll() {
   int count = 0;
 
   for (uint64_t i = 0; i < nfds; i++) {
-    int ev =
-        (int)mapBits(POLL_EVENTS, sizeof POLL_EVENTS / sizeof POLL_EVENTS[0],
-                     (unsigned short)hp[i].revents, false);
+    int ev = (int)mapBits(PollEvents, sizeof PollEvents / sizeof PollEvents[0],
+                          (unsigned short)hp[i].revents, false);
 
     if (invalid[i])
       ev = 0x20;
@@ -2104,7 +2103,7 @@ int64_t NetCall::doPoll() {
   }
 
   if (nfds && !mem.store(a[0], raw.data(), raw.size()))
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   return count;
 }
@@ -2119,7 +2118,7 @@ int64_t NetCall::doIoctl() {
 
   if (a[1] == 0) {
     if (!mem.read(a[2], &v, 4))
-      return -darwin::BadAddress;
+      return -darwin::BAD_ADDRESS;
 
     int fl = fcntl(fd, F_GETFL);
 
@@ -2133,7 +2132,7 @@ int64_t NetCall::doIoctl() {
   if (ioctl(fd, a[1] == 2 ? SIOCATMARK : FIONREAD, &v) < 0)
     return fail(errno);
 
-  return mem.store(a[2], &v, 4) ? 0 : -darwin::BadAddress;
+  return mem.store(a[2], &v, 4) ? 0 : -darwin::BAD_ADDRESS;
 }
 
 // Runs a call of the resolver of the host, which opens sockets and files,
@@ -2180,15 +2179,15 @@ int64_t NetCall::doGetAddrInfo() {
     uint32_t h[4];
 
     if (!mem.read(a[2], h, 16))
-      return -darwin::BadAddress;
+      return -darwin::BAD_ADDRESS;
 
     memset(&hints, 0, sizeof hints);
 
     if (h[0] & ~0x1f07u)
       return 3; // EAI_BADFLAGS
 
-    hints.ai_flags = mapBits(AI_FLAGS, sizeof AI_FLAGS / sizeof AI_FLAGS[0],
-                             (int)h[0], true);
+    hints.ai_flags =
+        mapBits(AiFlags, sizeof AiFlags / sizeof AiFlags[0], (int)h[0], true);
     int fam = hostFamily((int)h[1]);
 
     if (fam < 0)
@@ -2278,7 +2277,7 @@ int64_t NetCall::doGetAddrInfo() {
     return 8; // EAI_NONAME: nothing the guest can use
 
   put32(out.data(), count);
-  return mem.store(a[3], out.data(), out.size()) ? 0 : -darwin::BadAddress;
+  return mem.store(a[3], out.data(), out.size()) ? 0 : -darwin::BAD_ADDRESS;
 }
 
 // getnameinfo(addr, addrlen, host, hostlen, serv, servlen, flags)
@@ -2288,7 +2287,7 @@ int64_t NetCall::doGetNameInfo() {
   int64_t r = loadAddr(a[0], a[1], ss, hl);
 
   if (r < 0)
-    return r == -darwin::AddressFamilyNotSupported ? 5 : 3;
+    return r == -darwin::ADDRESS_FAMILY_NOT_SUPPORTED ? 5 : 3;
 
   uint32_t hostLen = (uint32_t)a[3] > 1025 ? 1025 : (uint32_t)a[3];
   uint32_t servLen = (uint32_t)a[5] > 64 ? 64 : (uint32_t)a[5];
@@ -2303,7 +2302,7 @@ int64_t NetCall::doGetNameInfo() {
     rc = getnameinfo(
         (sockaddr *)&ss, hl, a[2] ? host : nullptr, a[2] ? hostLen : 0,
         a[4] ? serv : nullptr, a[4] ? servLen : 0,
-        mapBits(NI_FLAGS, sizeof NI_FLAGS / sizeof NI_FLAGS[0], flags, true));
+        mapBits(NiFlags, sizeof NiFlags / sizeof NiFlags[0], flags, true));
   };
 
   // An IPv4 address and a port as numbers need no file.
@@ -2318,10 +2317,10 @@ int64_t NetCall::doGetNameInfo() {
     return darwinGaiError(rc);
 
   if (a[2] && !mem.store(a[2], host, strlen(host) + 1))
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   if (a[4] && !mem.store(a[4], serv, strlen(serv) + 1))
-    return -darwin::BadAddress;
+    return -darwin::BAD_ADDRESS;
 
   return 0;
 }
@@ -2407,7 +2406,7 @@ void Syscalls::sysNet(uint64_t op, uint64_t block) {
   uint64_t a[8];
 
   if (!machine.mem().read(block, a, sizeof a)) {
-    machine.setRet(-darwin::BadAddress);
+    machine.setRet(-darwin::BAD_ADDRESS);
     return;
   }
 
@@ -2416,7 +2415,7 @@ void Syscalls::sysNet(uint64_t op, uint64_t block) {
   const NetOp kind = static_cast<NetOp>(op);
   const int64_t r = call.run(kind);
 
-  if (r > 0 && (kind == NetOp::SendTo || kind == NetOp::SendMsg))
+  if (r > 0 && (kind == NetOp::SEND_TO || kind == NetOp::SEND_MSG))
     kqueues.wrote((int)(int32_t)a[0]);
 
   machine.setRet(r);

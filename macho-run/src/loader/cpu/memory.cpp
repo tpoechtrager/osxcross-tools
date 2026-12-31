@@ -102,7 +102,7 @@ uint8_t *hostBlock(const Bytes &d, uint64_t off, uint64_t filesize,
 }
 
 bool Memory::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
-                     uint64_t off, uint64_t filesize, bool guest_writes) {
+                     uint64_t off, uint64_t filesize, bool guestWrites) {
   if (!map(addr, size, prot))
     return false;
 
@@ -110,12 +110,12 @@ bool Memory::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
 }
 
 bool Memory::discard(uint64_t addr, uint64_t size) {
-  static const uint8_t zeros[65536] = {};
+  static const uint8_t Zeros[65536] = {};
 
   for (uint64_t done = 0; done < size;) {
-    size_t n = (size_t)std::min<uint64_t>(sizeof zeros, size - done);
+    size_t n = (size_t)std::min<uint64_t>(sizeof Zeros, size - done);
 
-    if (!write(addr + done, zeros, n))
+    if (!write(addr + done, Zeros, n))
       return false;
 
     done += n;
@@ -130,7 +130,7 @@ void Memory::writeAuthPointers(const std::vector<AuthPointer> &pointers) {
 }
 
 size_t Memory::hostMappings() {
-  static const size_t count = [] {
+  static const size_t Count = [] {
     unsigned long n = 65530;
 
     if (FILE *f = fopen("/proc/sys/vm/max_map_count", "re")) {
@@ -142,7 +142,7 @@ size_t Memory::hostMappings() {
 
     return (size_t)n;
   }();
-  return count;
+  return Count;
 }
 
 void Memory::tooManyMappings() {

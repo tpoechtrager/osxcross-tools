@@ -1,4 +1,4 @@
-// Call::RenameFlags: renameatx_np. The block is {fromfd, from, tofd, to,
+// Call::RENAME_FLAGS: renameatx_np. The block is {fromfd, from, tofd, to,
 // flags}; a negative result is -errno of Darwin.
 #include "core/machine.h"
 #include "host.h"
@@ -82,12 +82,12 @@ void Syscalls::sysRenameFlags(uint64_t block) {
 
   if ((flags & ~(Secluded | Swap | Exclusive | NoFollowAny | ResolveBeneath)) ||
       (flags & (Swap | Exclusive)) == (Swap | Exclusive)) {
-    machine.setRet(-darwin::InvalidArgument);
+    machine.setRet(-darwin::INVALID_ARGUMENT);
     return;
   }
 
   if (flags & (Secluded | NoFollowAny | ResolveBeneath)) {
-    machine.setRet(-darwin::NotSupported);
+    machine.setRet(-darwin::NOT_SUPPORTED);
     return;
   }
 
@@ -97,7 +97,7 @@ void Syscalls::sysRenameFlags(uint64_t block) {
   // A directory descriptor does not matter for an absolute path.
   if ((from[0] != '/' && !hostFd(a[0], dirfd)) ||
       (to[0] != '/' && !hostFd(a[2], dirfd2))) {
-    machine.setRet(-darwin::BadDescriptor);
+    machine.setRet(-darwin::BAD_DESCRIPTOR);
     return;
   }
 
@@ -122,7 +122,7 @@ void Syscalls::sysRenameFlags(uint64_t block) {
     if (errno == ENOSYS ||
         (!movesIntoItself(dirfd, from, dirfd2, to) &&
          !((flags & Swap) && movesIntoItself(dirfd2, to, dirfd, from)))) {
-      machine.setRet(-darwin::NotSupported);
+      machine.setRet(-darwin::NOT_SUPPORTED);
       return;
     }
 
@@ -130,7 +130,7 @@ void Syscalls::sysRenameFlags(uint64_t block) {
   }
 #else
   if (flags) {
-    machine.setRet(-darwin::NotSupported);
+    machine.setRet(-darwin::NOT_SUPPORTED);
     return;
   }
 

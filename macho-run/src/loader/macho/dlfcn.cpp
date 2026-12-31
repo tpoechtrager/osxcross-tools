@@ -1,4 +1,4 @@
-// dlopen, dlsym, dlclose and dladdr of the running program, for Call::Dyld
+// dlopen, dlsym, dlclose and dladdr of the running program, for Call::DYLD
 // (syscalls/dyld.cpp).
 #include "support/path.h"
 #include "macho/loader.h"
@@ -13,20 +13,19 @@ enum : uint64_t {
   RTLD_NOLOAD = 0x10,
   RTLD_NODELETE = 0x80
 };
-const int64_t RTLD_NEXT = -1, RTLD_DEFAULT = -2, RTLD_SELF = -3,
-              RTLD_MAIN_ONLY = -5;
+const int64_t RtldNext = -1, RtldDefault = -2, RtldSelf = -3, RtldMainOnly = -5;
 // The handle of the C library image. Handles of images are multiples of 16.
-const uint64_t LIBSYSTEM_HANDLE = 8;
+const uint64_t LibsystemHandle = 8;
 
 std::string handleName(int64_t h) {
   switch (h) {
-  case RTLD_NEXT:
+  case RtldNext:
     return "RTLD_NEXT";
-  case RTLD_DEFAULT:
+  case RtldDefault:
     return "RTLD_DEFAULT";
-  case RTLD_SELF:
+  case RtldSelf:
     return "RTLD_SELF";
-  case RTLD_MAIN_ONLY:
+  case RtldMainOnly:
     return "RTLD_MAIN_ONLY";
   }
 
@@ -161,7 +160,7 @@ uint64_t DynLoader::dlopen(const std::string &path, uint64_t mode,
     }
 
     if (img == STANDIN)
-      return LIBSYSTEM_HANDLE;
+      return LibsystemHandle;
 
     if (images.size() > before) {
       loadDeps(img);
@@ -251,15 +250,15 @@ uint64_t DynLoader::dlsym(uint64_t handle, const std::string &sym,
   const int64_t h = (int64_t)handle;
   std::vector<Image *> order;
 
-  if (h == RTLD_DEFAULT) {
+  if (h == RtldDefault) {
     for (Image *k : images)
       if (k->global)
         order.push_back(k);
 
     order.push_back(STANDIN);
-  } else if (h == RTLD_MAIN_ONLY) {
+  } else if (h == RtldMainOnly) {
     order.push_back(images[0]);
-  } else if (h == RTLD_NEXT || h == RTLD_SELF) {
+  } else if (h == RtldNext || h == RtldSelf) {
     // The images after the caller's (RTLD_NEXT) or from it on (RTLD_SELF), in
     // load order. The C library image counts as the last one.
     Image *from = imageAt(caller);
@@ -267,15 +266,15 @@ uint64_t DynLoader::dlsym(uint64_t handle, const std::string &sym,
     if (from) {
       auto it = std::find(images.begin(), images.end(), from);
 
-      if (h == RTLD_NEXT)
+      if (h == RtldNext)
         ++it;
 
       order.assign(it, images.end());
       order.push_back(STANDIN);
-    } else if (h == RTLD_SELF) {
+    } else if (h == RtldSelf) {
       order.push_back(STANDIN);
     }
-  } else if (handle == LIBSYSTEM_HANDLE) {
+  } else if (handle == LibsystemHandle) {
     order.push_back(STANDIN);
   } else {
     Image *k = fromHandle(handle);
@@ -318,7 +317,7 @@ uint64_t DynLoader::dlsym(uint64_t handle, const std::string &sym,
 bool DynLoader::dlclose(uint64_t handle,
                         std::vector<std::array<uint64_t, 5>> &gone,
                         std::string &err) {
-  if (handle == LIBSYSTEM_HANDLE)
+  if (handle == LibsystemHandle)
     return true;
 
   Image *k = fromHandle(handle);
@@ -423,7 +422,7 @@ void DynLoader::unloadPending() {
 // address and the guest address of its name, 0 when __LINKEDIT is not mapped.
 bool DynLoader::symbolNear(const Bytes &d, uint64_t slide, uint64_t addr,
                            uint64_t &symAddr, uint64_t &nameAddr) {
-  bool w64 = get<uint32_t>(d, 0) == MH_MAGIC_64;
+  bool w64 = get<uint32_t>(d, 0) == MhMagic64;
   LoadCommands commands(d, w64 ? 32 : 28);
   uint32_t cmd;
   uint64_t o, symoff = 0, nsyms = 0, stroff = 0, strsize = 0;

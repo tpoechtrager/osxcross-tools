@@ -12,13 +12,13 @@ Image::Image(const std::string &p, Bytes data, bool is64Bit)
   flags = get<uint32_t>(d, 24);
   sub = rawSubtype & 0xffffff;
 
-  if (magic != (wide ? MH_MAGIC_64 : MH_MAGIC)) {
+  if (magic != (wide ? MhMagic64 : MhMagic)) {
     throw Fail(EXIT_BAD_IMAGE,
                path + ": not a Mach-O file of this architecture");
   }
 
   thumb = cpu == CpuTypeArm;
-  bool have_base = false;
+  bool haveBase = false;
   LoadCommands commands(d, wide ? 32 : 28);
   uint32_t cmd;
   uint64_t o;
@@ -49,11 +49,11 @@ Image::Image(const std::string &p, Bytes data, bool is64Bit)
       segs.push_back(s);
       if (s.name == "__TEXT") {
         base = s.vmaddr;
-        have_base = true;
+        haveBase = true;
       }
     } else if (cmd == LC_MAIN) {
       entryoff = get<uint64_t>(d, o + 8);
-      has_entryoff = true;
+      hasEntryoff = true;
     } else if (cmd == LC_UNIXTHREAD) {
       // programs for iOS before 6.0 start in crt1.o of the SDK; the loader
       // starts main itself
@@ -67,7 +67,7 @@ Image::Image(const std::string &p, Bytes data, bool is64Bit)
       for (int k = 0; k < 10; k++)
         info[k] = get<uint32_t>(d, o + 8 + 4 * k);
 
-      has_info = true;
+      hasInfo = true;
       trie[0] = info[8];
       trie[1] = info[9];
     } else if (cmd == LC_DYLD_EXPORTS_TRIE) {
@@ -81,12 +81,12 @@ Image::Image(const std::string &p, Bytes data, bool is64Bit)
       for (int k = 0; k < 4; k++)
         symtab[k] = get<uint32_t>(d, o + 8 + 4 * k);
 
-      has_symtab = true;
+      hasSymtab = true;
     } else if (cmd == LC_DYSYMTAB) {
       for (int k = 0; k < 18; k++)
         dysymtab[k] = get<uint32_t>(d, o + 8 + 4 * k);
 
-      has_dysymtab = true;
+      hasDysymtab = true;
     } else if (cmd == LC_LOAD_DYLIB || cmd == LC_LOAD_WEAK_DYLIB ||
                cmd == LC_REEXPORT_DYLIB || cmd == LC_LOAD_UPWARD_DYLIB ||
                cmd == LC_ID_DYLIB) {
@@ -109,7 +109,7 @@ Image::Image(const std::string &p, Bytes data, bool is64Bit)
     }
   }
 
-  if (!have_base)
+  if (!haveBase)
     throw Fail(EXIT_BAD_IMAGE, path + ": no __TEXT segment");
 }
 
@@ -236,7 +236,7 @@ const SymMap &Image::exports() {
     return exportList;
 
   haveExports = true;
-  if (has_symtab) {
+  if (hasSymtab) {
     uint32_t symoff = symtab[0], nsyms = symtab[1], stroff = symtab[2];
     uint64_t step = wide ? 16 : 12;
     exportList.reserve(nsyms / 2 + 16);

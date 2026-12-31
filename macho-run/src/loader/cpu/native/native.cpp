@@ -43,15 +43,15 @@ namespace native {
 // Up to 4 GB: a 64-bit kernel puts the stack and the vdso of the helper there.
 const Area AREA32 = {Helper32Base, 1ull << 32};
 const Area AREA64 = {0x4000000000ull, 0x4001000000ull};
-const Slots SLOTS_A32 = {18, 4, 15, 14, 13, 7, 12, {0, 1, 2, 3, 4, 5}, 0};
-const Slots SLOTS_A64 = {34, 8, 32, 30, 31, 29, 16, {0, 1, 2, 3, 4, 5}, 0};
+const Slots SlotsA32 = {18, 4, 15, 14, 13, 7, 12, {0, 1, 2, 3, 4, 5}, 0};
+const Slots SlotsA64 = {34, 8, 32, 30, 31, 29, 16, {0, 1, 2, 3, 4, 5}, 0};
 
 // x86_64: rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, rbx, rbp,
 // r12-r15, rflags; the role LR is the stack pointer.
-const Slots SLOTS_X86 = {18, 8, 10, 7, 7, 12, 0, {1, 2, 3, 4, 5, 6}, 0};
+const Slots SlotsX86 = {18, 8, 10, 7, 7, 12, 0, {1, 2, 3, 4, 5, 6}, 0};
 
 // i386: eax, ecx, edx, ebx, esi, edi, ebp, esp, eip, eflags.
-const Slots SLOTS_I386 = {10, 4, 8, 7, 7, 6, 0, {1, 2, 3, 4, 5, 6}, 0};
+const Slots SlotsI386 = {10, 4, 8, 7, 7, 6, 0, {1, 2, 3, 4, 5, 6}, 0};
 
 // A detached thread that runs BODY. A 32-bit loader has 3 or 4 GB of addresses,
 // which the usual stacks of 8 MB fill with a few hundred threads of the
@@ -128,19 +128,19 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string> &argv,
 #endif
 
   if (arch == ARCH_X86_64) {
-    slots = &SLOTS_X86;
+    slots = &SlotsX86;
     helper = "x86_64";
     area = AREA64;
   } else if (arch == ARCH_I386) {
-    slots = &SLOTS_I386;
+    slots = &SlotsI386;
     helper = "i386";
     area = AREA32;
   } else if (arch == ARCH_ARM32) {
-    slots = &SLOTS_A32;
+    slots = &SlotsA32;
     helper = "arm";
     area = AREA32;
   } else {
-    slots = &SLOTS_A64;
+    slots = &SlotsA64;
     helper = "arm64";
     area = AREA64;
   }
@@ -151,7 +151,7 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string> &argv,
   guestWord = arch == ARCH_ARM64_32 ? 4 : slots->wsize;
 
   if (arch == ARCH_ARM64_32)
-    ops.push_back({Addr32, 0, 0, 0, -1, false, nullptr, false});
+    ops.push_back({ADDR32, 0, 0, 0, -1, false, nullptr, false});
 
   startPatches();
   startCounters();
@@ -165,7 +165,7 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string> &argv,
   }
 }
 
-const Slots *NativeCpu::a64Slots() { return &SLOTS_A64; }
+const Slots *NativeCpu::a64Slots() { return &SlotsA64; }
 
 NativeCpu::~NativeCpu() {
   killHelper();
@@ -278,16 +278,16 @@ void NativeCpu::holdSignal(uint64_t id, uint32_t number) {
 // Cpu::threadState); -1: not in the block (the helper keeps it in the context).
 static int stateSlot(bool x86, bool i386, int i) {
   if (x86) {
-    static const int s[21] = {0, 11, 8,  3,  1,  2,  12, 7,  5,  6, 4,
-                              9, 13, 14, 15, 16, 10, 17, -1, -1, -1};
-    return s[i];
+    static const int SlotOfState[21] = {0, 11, 8,  3,  1,  2,  12, 7,  5,  6, 4,
+                                        9, 13, 14, 15, 16, 10, 17, -1, -1, -1};
+    return SlotOfState[i];
   }
 
   // eax, ebx, ecx, edx, edi, esi, ebp, esp, ss, eflags, eip, cs, ds, es, fs, gs
   if (i386) {
-    static const int s[16] = {0,  3, 1, 2,  5,  4,  6,  7,
-                              -1, 9, 8, -1, -1, -1, -1, -1};
-    return s[i];
+    static const int SlotOfState[16] = {0,  3, 1, 2,  5,  4,  6,  7,
+                                        -1, 9, 8, -1, -1, -1, -1, -1};
+    return SlotOfState[i];
   }
 
   return i; // ARM and arm64: the same order
@@ -334,7 +334,7 @@ void NativeCpu::changeState(std::vector<uint64_t> &regs,
     regs[15] = (v[15] & ~1ull) | (v[16] >> 5 & 1);
 }
 
-// The fault of a TrapFault message as Darwin reports it: SEGV_ACCERR (a
+// The fault of a TRAP_FAULT message as Darwin reports it: SEGV_ACCERR (a
 // protected page) is SIGBUS there.
 Fault NativeCpu::faultOf(const Chan &c) {
   int sig = (int)c.fault[0], code = (int)c.fault[1];
@@ -365,10 +365,10 @@ Fault NativeCpu::faultOf(const Chan &c) {
   // FPE_INTDIV 1 -> 7, FPE_INTOVF 2 -> 8, FPE_FLTDIV ... FPE_FLTSUB 3 ... 8 ->
   // 1 ... 6
   case SIGFPE: {
-    static const int map[9] = {0, 7, 8, 1, 2, 3, 4, 5, 6};
+    static const int Map[9] = {0, 7, 8, 1, 2, 3, 4, 5, 6};
     f.code = EXIT_OTHER_EXCEPTION;
     f.sig = 8;
-    f.sigCode = code >= 1 && code <= 8 ? map[code] : 0;
+    f.sigCode = code >= 1 && code <= 8 ? Map[code] : 0;
     break;
   }
 
@@ -382,10 +382,10 @@ Fault NativeCpu::faultOf(const Chan &c) {
   return f;
 }
 
-bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us,
+bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeoutUs,
                     uint64_t count, Fault &fault) {
   // Instruction counts do not exist natively; the time limit does.
-  double deadline = timeout_us ? nowS() + timeout_us * 1e-6 : 0;
+  double deadline = timeoutUs ? nowS() + timeoutUs * 1e-6 : 0;
   stopped = false;
   started = true;
 
@@ -394,7 +394,7 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us,
 
   if (count != sliceUs) {
     sliceUs = count;
-    ops.push_back({SetSlice, count, 0, 0, -1, false, nullptr, false});
+    ops.push_back({SET_SLICE, count, 0, 0, -1, false, nullptr, false});
   }
 
   mainChan.regs[slots->pc] = start & wmask;
@@ -408,23 +408,23 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us,
 
       RecvResult rr = recvBlock(mainChan, deadline, kind);
 
-      if (rr == HelperEnded)
+      if (rr == HELPER_ENDED)
         helperEnded();
 
-      if (rr == TimedOut) {
+      if (rr == TIMED_OUT) {
         killHelper(false);
         return true;
       } // time limit: the caller reports it
 
-      if (kind == TrapSliceEnd)
+      if (kind == TRAP_SLICE_END)
         return true; // the scheduler decides which thread goes on
 
-      if (kind == TrapFault && fixFault(mainChan)) {
+      if (kind == TRAP_FAULT && fixFault(mainChan)) {
         sendBlock(mainChan);
         continue;
       }
 
-      if (kind == TrapFault) {
+      if (kind == TRAP_FAULT) {
         fault = faultOf(mainChan);
         return false; // the helper waits for the registers of a signal handler
       }
@@ -468,7 +468,7 @@ Cpu::Context NativeCpu::contextSave() {
 
   slotUsed[s] = true;
   c->slot = (int)s;
-  ops.push_back({CtxSave, s, 0, 0, -1, false, nullptr, false});
+  ops.push_back({CTX_SAVE, s, 0, 0, -1, false, nullptr, false});
   return c;
 }
 
@@ -476,7 +476,7 @@ void NativeCpu::contextRestore(Context ctx) {
   Ctx *c = static_cast<Ctx *>(ctx);
   channel().regs = c->regs;
   ops.push_back(
-      {CtxRestore, (uint64_t)c->slot, 0, 0, -1, false, nullptr, false});
+      {CTX_RESTORE, (uint64_t)c->slot, 0, 0, -1, false, nullptr, false});
 }
 
 void NativeCpu::contextFree(Context ctx) {
@@ -537,7 +537,7 @@ void NativeCpu::pushName() {
   uint64_t w[3] = {};
 
   memcpy(w, name.data(), name.size());
-  ops.push_back({SetName, w[0], w[1], w[2], -1, false, nullptr, false});
+  ops.push_back({SET_NAME, w[0], w[1], w[2], -1, false, nullptr, false});
 }
 
 // The interface number of the helper PATH, -1 if it has none. helper.ld puts it
@@ -670,25 +670,26 @@ void NativeCpu::sendBlock(Chan &ch, bool go) {
     noteChanges(pending);
 
   size_t i = 0;
-  const size_t CHUNK = 128;
+  const size_t chunk = 128;
   // The helper has the hard limit of the loader and cannot go on without a
   // descriptor of the message.
   rlimit limit;
   const size_t fdMax =
-      getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_max < 4 * CHUNK
+      getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_max < 4 * chunk
           ? 8
-          : CHUNK;
+          : chunk;
   auto withFd = [](const Op &o) {
-    return o.kind == MappingOp::MapSharedPages ||
-           o.kind == MappingOp::MapPrivatePages || o.kind == MappingOp::Spawn ||
-           o.kind == MappingOp::RealThreads || o.kind == MappingOp::ForkLife ||
-           o.kind == MappingOp::Fork || o.kind == MappingOp::InsnCounts;
+    return o.kind == MappingOp::MAP_SHARED_PAGES ||
+           o.kind == MappingOp::MAP_PRIVATE_PAGES ||
+           o.kind == MappingOp::SPAWN || o.kind == MappingOp::REAL_THREADS ||
+           o.kind == MappingOp::FORK_LIFE || o.kind == MappingOp::FORK ||
+           o.kind == MappingOp::INSN_COUNTS;
   };
   const size_t rb = (size_t)slots->nregs * slots->wsize;
   do {
     size_t k = 0;
 
-    for (size_t n = 0; k < CHUNK && i + k < pending.size(); k++)
+    for (size_t n = 0; k < chunk && i + k < pending.size(); k++)
       if (withFd(pending[i + k]) && ++n > fdMax)
         break;
 
@@ -772,7 +773,7 @@ void NativeCpu::sendBlock(Chan &ch, bool go) {
 // 1.53 s with 200 polls, so only x86_64 polls. None with one CPU either, where
 // the helper cannot run during them.
 static int spinTries() {
-  static const int tries = [] {
+  static const int Tries = [] {
 #if defined(__x86_64__)
     cpu_set_t set;
 
@@ -783,7 +784,7 @@ static int spinTries() {
     return 0;
 #endif
   }();
-  return tries;
+  return Tries;
 }
 
 // Most calls hold the lock for a few microseconds, and to sleep and wake up
@@ -883,7 +884,7 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan &ch, double deadline,
       double left = deadline - nowS();
 
       if (left <= 0)
-        return TimedOut;
+        return TIMED_OUT;
 
       ms = (int)(left * 1000) + 1;
     }
@@ -925,9 +926,9 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan &ch, double deadline,
 
     if (called) {
       takeDirect(ch);
-      kind = TrapSyscall;
+      kind = TRAP_SYSCALL;
       memset(ch.fault, 0, sizeof ch.fault);
-      return Received;
+      return RECEIVED;
     }
 
     if (again) {
@@ -946,13 +947,13 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan &ch, double deadline,
       continue;
 
     if (n != (ssize_t)rb + 48)
-      return HelperEnded;
+      return HELPER_ENDED;
 
     memcpy(&kind, &buf[rb], 8);
     memcpy(ch.fault, &buf[rb + 8], 32);
 
     loadBlock(ch.regs, buf.data());
-    return Received;
+    return RECEIVED;
   }
 }
 
@@ -1020,29 +1021,35 @@ Fail NativeCpu::helperFailure() {
   int ex = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 
   // The helper reports setup failures before it can return a register block.
-  enum HelperStatus { NoNewPrivilegesFailed = 122, InstallFilterFailed = 123 };
+  enum HelperStatus {
+    NO_NEW_PRIVILEGES_FAILED = 122,
+    INSTALL_FILTER_FAILED = 123
+  };
 
-  if (ex == NoNewPrivilegesFailed || ex == InstallFilterFailed) {
+  if (ex == NO_NEW_PRIVILEGES_FAILED || ex == INSTALL_FILTER_FAILED) {
     return Fail(EXIT_INTERNAL, "the helper cannot install its seccomp filter "
                                "(the kernel needs CONFIG_SECCOMP_FILTER)");
   }
 
-  const int NoDescriptorLeft = 117;
+  const int noDescriptorLeft = 117;
 
-  if (ex == NoDescriptorLeft) {
+  if (ex == noDescriptorLeft) {
     return Fail(EXIT_INTERNAL,
                 "the hard limit for open files is too low (ulimit -Hn)");
   }
 
-  enum PtrauthStatus { NoPtrauthInstructions = 118, PtrauthKeysStuck = 119 };
+  enum PtrauthStatus {
+    NO_PTRAUTH_INSTRUCTIONS = 118,
+    PTRAUTH_KEYS_STUCK = 119
+  };
 
-  if (ex == NoPtrauthInstructions) {
+  if (ex == NO_PTRAUTH_INSTRUCTIONS) {
     return Fail(EXIT_BAD_IMAGE, "this CPU lacks the pointer authentication "
                                 "instructions of arm64e code (FEAT_PAuth, "
                                 "ARMv8.3): use --unicorn");
   }
 
-  if (ex == PtrauthKeysStuck) {
+  if (ex == PTRAUTH_KEYS_STUCK) {
     return Fail(EXIT_BAD_IMAGE,
                 "the kernel cannot switch pointer authentication off for "
                 "arm64e code (Linux 5.13 "
@@ -1302,30 +1309,30 @@ int NativeCpu::suspendThread(uint64_t id) {
   Chan *ch = findThread(id);
 
   if (!ch)
-    return darwin::MachInvalidArgument;
+    return darwin::MACH_INVALID_ARGUMENT;
 
   ch->suspended++;
   setStop(*ch);
 
   if (ch == tc)
-    return darwin::MachSuccess; // serve() keeps the answer to this call
+    return darwin::MACH_SUCCESS; // serve() keeps the answer to this call
 
-  return waitStopped(*ch) ? darwin::MachSuccess : darwin::MachTerminated;
+  return waitStopped(*ch) ? darwin::MACH_SUCCESS : darwin::MACH_TERMINATED;
 }
 
 int NativeCpu::resumeThread(uint64_t id) {
   Chan *ch = findThread(id);
 
   if (!ch)
-    return darwin::MachInvalidArgument;
+    return darwin::MACH_INVALID_ARGUMENT;
 
   if (!ch->suspended)
-    return darwin::MachFailure;
+    return darwin::MACH_FAILURE;
 
   ch->suspended--;
   setStop(*ch);
   ch->cv.notify_all();
-  return darwin::MachSuccess;
+  return darwin::MACH_SUCCESS;
 }
 
 int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
@@ -1333,7 +1340,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
   Chan *ch = findThread(id);
 
   if (!ch)
-    return darwin::MachInvalidArgument;
+    return darwin::MACH_INVALID_ARGUMENT;
 
   if (ch == tc) {
     if (write)
@@ -1341,7 +1348,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
     else
       state = threadState();
 
-    return darwin::MachSuccess;
+    return darwin::MACH_SUCCESS;
   }
 
   // As xnu, hold a thread that is not suspended meanwhile.
@@ -1374,7 +1381,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
     ch->cv.notify_all();
   }
 
-  return alive ? darwin::MachSuccess : darwin::MachTerminated;
+  return alive ? darwin::MACH_SUCCESS : darwin::MACH_TERMINATED;
 }
 
 void NativeCpu::serve(Chan &ch, std::unique_lock<std::mutex> &l) {
@@ -1403,13 +1410,13 @@ void NativeCpu::serve(Chan &ch, std::unique_lock<std::mutex> &l) {
     if (ch.held())
       ch.cv.notify_all();
 
-    if (rr == TimedOut) {
+    if (rr == TIMED_OUT) {
       timedOut = true;
       endProgram(nullptr);
       return;
     }
 
-    if (rr == HelperEnded) {
+    if (rr == HELPER_ENDED) {
       if (!ch.started) { // the helper could not start the thread
         threadEnded(ch);
         return;
@@ -1422,12 +1429,12 @@ void NativeCpu::serve(Chan &ch, std::unique_lock<std::mutex> &l) {
     ch.started = true;
 
     // another thread of the parent of a vfork may have mapped the address
-    if (kind == TrapFault && syncMemory()) {
+    if (kind == TRAP_FAULT && syncMemory()) {
       answer(ch, l);
       continue;
     }
 
-    if (kind == TrapThreadExit) {
+    if (kind == TRAP_THREAD_EXIT) {
       close(ch.sock);
       ch.sock = -1;
       threadEnded(ch);
@@ -1435,12 +1442,12 @@ void NativeCpu::serve(Chan &ch, std::unique_lock<std::mutex> &l) {
     }
 
     try {
-      if (kind == TrapFault && fixFault(ch)) {
+      if (kind == TRAP_FAULT && fixFault(ch)) {
         answer(ch, l);
         continue;
       }
 
-      if (kind == TrapSyscall)
+      if (kind == TRAP_SYSCALL)
         trapped();
 
       if (!ended) {
@@ -1452,15 +1459,15 @@ void NativeCpu::serve(Chan &ch, std::unique_lock<std::mutex> &l) {
       if (ended)
         return;
 
-      if (kind == TrapFault) {
+      if (kind == TRAP_FAULT) {
         Fault f = faultOf(ch);
 
         if (!handler->trapFault(f))
           throw Fail(f.code, handler->faultMessage(f), f.sig);
-      } else if (kind == TrapSliceEnd) {
+      } else if (kind == TRAP_SLICE_END) {
         // the loader interrupted the thread for a signal
         handler->trapPoint(false);
-      } else if (kind == TrapSyscall) {
+      } else if (kind == TRAP_SYSCALL) {
         handler->trapPoint(true);
       }
     } catch (...) {
@@ -1479,8 +1486,8 @@ void NativeCpu::serve(Chan &ch, std::unique_lock<std::mutex> &l) {
   }
 }
 
-void NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
-  limit = timeout_us ? nowS() + timeout_us * 1e-6 : 0;
+void NativeCpu::runThreads(uint64_t start, uint64_t timeoutUs) {
+  limit = timeoutUs ? nowS() + timeoutUs * 1e-6 : 0;
   std::unique_lock<std::mutex> l(lock);
   started = true;
   mainChan.started = true; // an end of the channel is the end of the helper
@@ -1491,7 +1498,7 @@ void NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   mainChan.regs[slots->pc] = start & wmask;
   pushName();
 
-  const size_t sharedBytes = (size_t)SharedCount * SharedSize;
+  const size_t sharedBytes = (size_t)SHARED_COUNT * SHARED_SIZE;
   int fd;
   {
     LoaderFdLimit raised;
@@ -1510,7 +1517,7 @@ void NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   *lastSignal() = 1;
   setProgramPid();
   record(mainChan)->mask = handler->signalMask();
-  ops.push_back({RealThreads, (uint64_t)guestWord, libStart, libSize, fd, true,
+  ops.push_back({REAL_THREADS, (uint64_t)guestWord, libStart, libSize, fd, true,
                  nullptr, false});
   sendBlock(mainChan);
   serve(mainChan, l);
@@ -1543,9 +1550,9 @@ int NativeCpu::threadsResult() const {
     std::rethrow_exception(error);
 
   if (timedOut)
-    return TimeLimit;
+    return TIME_LIMIT;
 
-  return exited ? ProgramExit : AllThreadsEnded;
+  return exited ? PROGRAM_EXIT : ALL_THREADS_ENDED;
 }
 
 // After serve(). The thread that ended the program ends the process as well. It
@@ -1580,9 +1587,10 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
 
   LoaderFdLimit raised;
 
-  if (!helperHasRoom() || (freeRecords.empty() && usedRecords == SharedCount) ||
+  if (!helperHasRoom() ||
+      (freeRecords.empty() && usedRecords == SHARED_COUNT) ||
       socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
-    return darwin::WouldBlock;
+    return darwin::WOULD_BLOCK;
   }
 
   sv[0] = loaderFd(sv[0]);
@@ -1606,7 +1614,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
   } catch (const std::system_error &) {
     close(sv[0]);
     close(sv[1]);
-    return darwin::WouldBlock;
+    return darwin::WOULD_BLOCK;
   }
 
   if (freeRecords.empty()) {
@@ -1621,9 +1629,9 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
   setRecord(id, ch->record);
   ch->running = true; // it runs when the helper has the request
   chans[id] = raw;
-  ops.push_back({Spawn, pc, sp, 0, sv[1], true, nullptr, false});
+  ops.push_back({SPAWN, pc, sp, 0, sv[1], true, nullptr, false});
   ops.push_back(
-      {SpawnArgs, a0, a1, (uint64_t)raw->record, -1, false, nullptr, false});
+      {SPAWN_ARGS, a0, a1, (uint64_t)raw->record, -1, false, nullptr, false});
   workers.push_back(std::move(ch));
   live++;
   return 0;
@@ -1631,7 +1639,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
 } // namespace native
 
 uint64_t hostLowestAddress() {
-  static const uint64_t lowest = [] {
+  static const uint64_t Lowest = [] {
     unsigned long long v = 0;
     FILE *f = fopen("/proc/sys/vm/mmap_min_addr", "r");
 
@@ -1644,7 +1652,7 @@ uint64_t hostLowestAddress() {
 
     return (uint64_t)v;
   }();
-  return lowest;
+  return Lowest;
 }
 
 std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch,

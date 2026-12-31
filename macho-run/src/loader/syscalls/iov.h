@@ -13,7 +13,7 @@
 class HostIov {
 public:
   // Darwin's UIO_MAXIOV.
-  enum : uint64_t { MaxCount = 1024 };
+  enum : uint64_t { MAX_COUNT = 1024 };
 
   // WRITE: the host call fills the memory. False: COUNT or a length is out of
   // range (EINVAL, FAULT false) or the program has no such memory (EFAULT).
@@ -22,7 +22,7 @@ public:
     const unsigned ws = machine.arch().ws;
     fault = false;
 
-    if (count > MaxCount) // also a negative one
+    if (count > MAX_COUNT) // also a negative one
       return false;
 
     std::vector<std::pair<uint64_t, uint64_t>> entries;

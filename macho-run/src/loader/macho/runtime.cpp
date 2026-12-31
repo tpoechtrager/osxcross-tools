@@ -5,13 +5,13 @@
 #include <cstdlib>
 #include <functional>
 
-static const size_t IMAGE_NAME =
+static const size_t ImageName =
     200; // bytes of a name in mrun_images (macho-runtime/dyld/dyld-images.c)
 // The tables of the C library image (macho-runtime/dyld/dyld-images.c,
 // macho-runtime/crt/mod-init.c, macho-runtime/tls/tlv.c) hold 256 entries
 // (mrun_images 256 plus an empty one). The loader itself has no limit; entries
 // beyond these are not published.
-static const size_t RT_TABLE_ENTRIES = 256;
+static const size_t RtTableEntries = 256;
 
 // (__mod_init_func address, count, __init_offsets address, count, mach header)
 // of IMG, slid.
@@ -42,7 +42,7 @@ static void packWords(Bytes &b, const uint64_t *v, int n, int w) {
 // __unwind_info, slide and name.
 static void writeImage(Memory &mem, const SymMap &lsyms, int k, const Bytes &d,
                        const std::string &path, uint64_t slide) {
-  int w = get<uint32_t>(d, 0) == MH_MAGIC ? 4 : 8;
+  int w = get<uint32_t>(d, 0) == MhMagic ? 4 : 8;
   uint64_t mh = 0, end = 0, eh[2] = {0, 0}, ui[2] = {0, 0};
 
   for (auto &seg : machoSegments(d)) {
@@ -63,15 +63,15 @@ static void writeImage(Memory &mem, const SymMap &lsyms, int k, const Bytes &d,
     }
   }
 
-  std::string name = abspath(path).substr(0, IMAGE_NAME - 1);
+  std::string name = abspath(path).substr(0, ImageName - 1);
   uint64_t rec[7] = {mh + slide, end + slide, eh[0], eh[1],
                      ui[0],      ui[1],       slide};
   Bytes b;
   packWords(b, rec, 7, w);
   b.insert(b.end(), (const uint8_t *)name.data(),
            (const uint8_t *)name.data() + name.size());
-  b.resize(7 * w + IMAGE_NAME, 0);
-  mem.mustWrite(lsyms.at("_mrun_images") + (7 * w + IMAGE_NAME) * (uint64_t)k,
+  b.resize(7 * w + ImageName, 0);
+  mem.mustWrite(lsyms.at("_mrun_images") + (7 * w + ImageName) * (uint64_t)k,
                 b.data(), b.size());
 }
 
@@ -85,10 +85,9 @@ bool setTls(Memory &mem, const Bytes &d, const SymMap &syms, int idx,
   auto it = syms.find("_mrun_tls_info");
   if (it != syms.end()) {
     // runtime words: pointer size
-    int w = get<uint32_t>(d, 0) == MH_MAGIC ? 4 : 8;
-    uint64_t v[6] = {r.vars_lo + slide, r.vars_hi + slide,
-                     r.lo + slide,      r.init,
-                     r.total,           r.align};
+    int w = get<uint32_t>(d, 0) == MhMagic ? 4 : 8;
+    uint64_t v[6] = {r.varsLo + slide, r.varsHi + slide, r.lo + slide,
+                     r.init,           r.total,          r.align};
     Bytes b;
     packWords(b, v, 6, w);
     mem.mustWrite(it->second + 6ull * w * idx, b.data(), b.size());
@@ -112,7 +111,7 @@ void DynLoader::publish(const Bytes &ldImage, const SymMap &ldSyms) {
   ld = ldImage;
   lsyms = ldSyms;
   int w = images[0]->w;
-  bool table_full = false;
+  bool tableFull = false;
   auto dep = lsyms.find("_mrun_dep_init");
 
   if (dep != lsyms.end()) {
@@ -122,8 +121,8 @@ void DynLoader::publish(const Bytes &ldImage, const SymMap &ldSyms) {
       uint64_t r[5];
       initRanges(img, r);
 
-      if ((size_t)k >= RT_TABLE_ENTRIES) {
-        table_full = true;
+      if ((size_t)k >= RtTableEntries) {
+        tableFull = true;
         break;
       }
 
@@ -146,18 +145,18 @@ void DynLoader::publish(const Bytes &ldImage, const SymMap &ldSyms) {
   // images: the program, its dylibs, the C library image last
   if (lsyms.count("_mrun_images")) {
     // the C library image goes last, but at most into the last entry
-    for (size_t k = 0; k < images.size() && k < RT_TABLE_ENTRIES - 1; k++) {
+    for (size_t k = 0; k < images.size() && k < RtTableEntries - 1; k++) {
       writeImage(mem, lsyms, (int)k, images[k]->d, images[k]->realPath,
                  images[k]->slide);
       images[k]->slot = (int)k;
       slots.push_back(images[k]);
     }
 
-    if (images.size() > RT_TABLE_ENTRIES - 1)
-      table_full = true;
+    if (images.size() > RtTableEntries - 1)
+      tableFull = true;
 
-    writeImage(mem, lsyms, (int)std::min(images.size(), RT_TABLE_ENTRIES - 1),
-               ld, "/usr/lib/libSystem.B.dylib", 0);
+    writeImage(mem, lsyms, (int)std::min(images.size(), RtTableEntries - 1), ld,
+               "/usr/lib/libSystem.B.dylib", 0);
     slots.push_back(nullptr);
     standinSlot = (int)slots.size() - 1;
   }
@@ -167,8 +166,8 @@ void DynLoader::publish(const Bytes &ldImage, const SymMap &ldSyms) {
 
   for (Image *img : images) {
     if (tlsIn(img->d)) {
-      if ((size_t)t >= RT_TABLE_ENTRIES - 1) {
-        table_full = true;
+      if ((size_t)t >= RtTableEntries - 1) {
+        tableFull = true;
         continue;
       }
 
@@ -178,14 +177,13 @@ void DynLoader::publish(const Bytes &ldImage, const SymMap &ldSyms) {
 
   setTls(mem, ld, lsyms, t, 0);
   tlsNext = t + 1;
-  if (table_full) {
+  if (tableFull) {
     fprintf(
         stderr,
         "%s the tables of the C library hold %zu images; the others are not "
         "listed for dyld_image_count, the unwinder, thread-local variables and "
         "initializers\n",
-        color::Style().warning("macho-run: warning:").c_str(),
-        RT_TABLE_ENTRIES);
+        color::Style().warning("macho-run: warning:").c_str(), RtTableEntries);
   }
 }
 
@@ -193,7 +191,7 @@ void DynLoader::publish(const Bytes &ldImage, const SymMap &ldSyms) {
 // a mach header of 1 and an end of 0, so that the list goes on (dyld-images.c
 // skips it).
 void DynLoader::writeSlot(size_t k) {
-  if (!lsyms.count("_mrun_images") || k >= RT_TABLE_ENTRIES - 1)
+  if (!lsyms.count("_mrun_images") || k >= RtTableEntries - 1)
     return;
 
   if ((int)k == standinSlot) {
@@ -206,8 +204,8 @@ void DynLoader::writeSlot(size_t k) {
     Bytes b;
     uint64_t rec[7] = {1, 0, 0, 0, 0, 0, 0};
     packWords(b, rec, 7, w);
-    b.resize(7 * w + IMAGE_NAME, 0);
-    mem.mustWrite(lsyms.at("_mrun_images") + (7 * w + IMAGE_NAME) * (uint64_t)k,
+    b.resize(7 * w + ImageName, 0);
+    mem.mustWrite(lsyms.at("_mrun_images") + (7 * w + ImageName) * (uint64_t)k,
                   b.data(), b.size());
   }
 }
@@ -222,7 +220,7 @@ void DynLoader::writeTls(Image *img) {
 
   img->pinned = true;
 
-  if ((size_t)tlsNext >= RT_TABLE_ENTRIES) {
+  if ((size_t)tlsNext >= RtTableEntries) {
     fprintf(stderr, "%s no entry for the thread-local variables of %s\n",
             color::Style().warning("macho-run: warning:").c_str(),
             img->path.c_str());
@@ -244,9 +242,9 @@ std::array<uint64_t, 5> DynLoader::initEntry(Image *img) {
 uint64_t DynLoader::slotName(int slot) {
   auto it = lsyms.find("_mrun_images");
 
-  if (slot < 0 || (size_t)slot >= RT_TABLE_ENTRIES - 1 || it == lsyms.end())
+  if (slot < 0 || (size_t)slot >= RtTableEntries - 1 || it == lsyms.end())
     return 0;
 
   int w = images[0]->w;
-  return it->second + (7ull * w + IMAGE_NAME) * slot + 7ull * w;
+  return it->second + (7ull * w + ImageName) * slot + 7ull * w;
 }

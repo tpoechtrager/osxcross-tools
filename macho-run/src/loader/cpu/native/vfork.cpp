@@ -28,18 +28,18 @@
 #endif
 
 namespace native {
-enum { MaxRegs = 34 };
+enum { MAX_REGS = 34 };
 
 struct NativeCpu::Request {
   enum Kind : uint32_t {
-    Call,
-    Ranges,
-    Changes,
-    Promote
+    CALL,
+    RANGES,
+    CHANGES,
+    PROMOTE
   } kind; // Promote: address and size in REGS
   // the descriptor of the file to map comes with the message
   bool file;
-  uint64_t regs[MaxRegs];
+  uint64_t regs[MAX_REGS];
 };
 
 // One change of the mappings, or the last message of an answer.
@@ -55,7 +55,7 @@ struct NativeCpu::Reply {
   // the call ended the program: the exit status, and the message in TEXT
   int failed;
   char text[256];
-  uint64_t regs[MaxRegs];
+  uint64_t regs[MAX_REGS];
 };
 
 // FD: goes with the message unless it is -1.
@@ -117,7 +117,7 @@ static bool receiveWithFd(int sock, void *msg, size_t n, int &fd) {
 // The parent needs a pidfd to wait for the end of the new helper. A child of
 // vfork copies: its mappings belong to its parent.
 bool NativeCpu::canVfork() const {
-  static const bool pidfds = [] {
+  static const bool Pidfds = [] {
     LoaderFdLimit raised;
     int fd = (int)syscall(SYS_pidfd_open, getpid(), 0);
 
@@ -126,7 +126,7 @@ bool NativeCpu::canVfork() const {
 
     return fd >= 0;
   }();
-  return pidfds && !isVforkChild();
+  return Pidfds && !isVforkChild();
 }
 
 pid_t NativeCpu::vforkProcess(const std::function<pid_t()> &hostFork) {
@@ -173,9 +173,9 @@ pid_t NativeCpu::vforkProcess(const std::function<pid_t()> &hostFork) {
 // repeat.
 void NativeCpu::noteChanges(const std::vector<Op> &done) {
   for (const Op &o : done) {
-    if (o.kind != MapSharedPages && o.kind != MapPrivatePages &&
-        o.kind != MapShm && o.kind != MappingOp::Protect &&
-        o.kind != MappingOp::Unmap) {
+    if (o.kind != MAP_SHARED_PAGES && o.kind != MAP_PRIVATE_PAGES &&
+        o.kind != MAP_SHM && o.kind != MappingOp::PROTECT &&
+        o.kind != MappingOp::UNMAP) {
       continue;
     }
 
@@ -251,10 +251,10 @@ bool NativeCpu::applyOps(Chan &ch, const Vfork &v) {
 
   const std::vector<uint64_t> regs = ch.regs;
   uint64_t kind = 0;
-  ops.push_back({Confirm, 0, 0, 0, -1, false, nullptr, false});
+  ops.push_back({CONFIRM, 0, 0, 0, -1, false, nullptr, false});
   sendBlock(ch, false);
   const bool ok =
-      recvBlock(ch, limitOf(ch), kind) == Received && kind == TrapApplied;
+      recvBlock(ch, limitOf(ch), kind) == RECEIVED && kind == TRAP_APPLIED;
   ch.regs = regs;
   return ok;
 }
@@ -268,7 +268,7 @@ bool NativeCpu::answer(Chan &ch, Vfork &v, const Request &q, int fd) {
   while (real && ch.held() && !ended)
     ch.cv.wait(*tlk);
 
-  if (q.kind == Request::Call) {
+  if (q.kind == Request::CALL) {
     std::vector<uint64_t> own = ch.regs;
     std::copy(q.regs, q.regs + slots->nregs, ch.regs.begin());
 
@@ -282,10 +282,10 @@ bool NativeCpu::answer(Chan &ch, Vfork &v, const Request &q, int fd) {
 
     std::copy(ch.regs.begin(), ch.regs.end(), last.regs);
     ch.regs = own;
-  } else if (q.kind == Request::Promote) {
+  } else if (q.kind == Request::PROMOTE) {
     promote(q.regs[0], q.regs[1]);
     promoteLazy(q.regs[0], q.regs[1]);
-  } else if (q.kind == Request::Ranges) {
+  } else if (q.kind == Request::RANGES) {
     std::vector<uint64_t> words = handler->saveRanges();
     size_t n = words.size() * sizeof(uint64_t);
     FileSizeLimit raisedSize;
@@ -406,7 +406,7 @@ bool NativeCpu::askParent(Request &q, int fd, Reply &r, int *ranges) {
 void NativeCpu::parentCall(int fd) {
   Request q = {};
   Reply r;
-  q.kind = Request::Call;
+  q.kind = Request::CALL;
   std::copy(channel().regs.begin(), channel().regs.end(), q.regs);
 
   if (!askParent(q, fd, r, nullptr)) {
@@ -425,7 +425,7 @@ bool NativeCpu::parentRanges(std::vector<uint64_t> &words) {
   Reply r;
   int fd = -1;
   struct stat st;
-  q.kind = Request::Ranges;
+  q.kind = Request::RANGES;
 
   if (!askParent(q, -1, r, &fd) || fd < 0)
     return false;
@@ -447,7 +447,7 @@ bool NativeCpu::syncMemory() {
 
   Request q = {};
   Reply r;
-  q.kind = Request::Changes;
+  q.kind = Request::CHANGES;
   return askParent(q, -1, r, nullptr);
 }
 
@@ -456,7 +456,7 @@ bool NativeCpu::syncMemory() {
 bool NativeCpu::promoteInParent(uint64_t addr, uint64_t n) {
   Request q = {};
   Reply r;
-  q.kind = Request::Promote;
+  q.kind = Request::PROMOTE;
   q.regs[0] = addr;
   q.regs[1] = n;
   return askParent(q, -1, r, nullptr);
@@ -482,7 +482,7 @@ void NativeCpu::dropLocal(uint64_t a, uint64_t e) {
 void NativeCpu::takeChange(Op o) {
   const uint64_t end = o.addr + o.size;
 
-  if (o.kind == MappingOp::Protect) {
+  if (o.kind == MappingOp::PROTECT) {
     split(o.addr);
     split(end);
 
@@ -497,7 +497,7 @@ void NativeCpu::takeChange(Op o) {
 
   dropLocal(o.addr, end);
 
-  if (o.kind == MappingOp::Unmap) {
+  if (o.kind == MappingOp::UNMAP) {
     ops.push_back(o);
     return;
   }
@@ -513,19 +513,19 @@ void NativeCpu::takeChange(Op o) {
   }
 
   r.prot = (int)(o.prot & 0xff);
-  r.file = !o.mem && o.kind != MapPrivatePages;
+  r.file = !o.mem && o.kind != MAP_PRIVATE_PAGES;
   r.shared = o.shared;
   r.mem = o.mem;
   r.off = o.mem ? (o.prot >> 8) * PageSize : 0;
   void *p = MAP_FAILED;
 
-  if (o.kind == MapShm) {
+  if (o.kind == MAP_SHM) {
     p = shmat((int)(o.prot >> 8), nullptr, 0);
     p = p == MAP_FAILED ? shmat((int)(o.prot >> 8), nullptr, SHM_RDONLY) : p;
   } else if (o.fd >= 0) {
     const off_t off = (off_t)((o.prot >> 8) * PageSize);
 
-    if (o.kind == MapSharedPages)
+    if (o.kind == MAP_SHARED_PAGES)
       p = mmap(nullptr, o.size, PROT_READ | PROT_WRITE, MAP_SHARED, o.fd, off);
 
     // a file that is not open for writing: see mapBacked
@@ -538,14 +538,14 @@ void NativeCpu::takeChange(Op o) {
       close(o.fd);
 
     ops.push_back(
-        {MappingOp::Unmap, o.addr, o.size, 0, -1, false, nullptr, false});
+        {MappingOp::UNMAP, o.addr, o.size, 0, -1, false, nullptr, false});
     return;
   }
 
   r.local = (uint8_t *)p;
   regions[r.start] = r;
 
-  if (o.kind == MapPrivatePages)
+  if (o.kind == MAP_PRIVATE_PAGES)
     fileback[r.start] = r.end;
 
   ops.push_back(o);

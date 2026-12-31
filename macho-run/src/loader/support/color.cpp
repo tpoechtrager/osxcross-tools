@@ -32,17 +32,17 @@ std::string Style::markup(const std::string &s) const {
     return s;
 
   // The first group is what precedes the name, the second the name.
-  static const std::regex options("(^|[ (])(--[a-z][a-z-]*|-pagezero_size)");
-  static const std::regex names(
+  static const std::regex Options("(^|[ (])(--[a-z][a-z-]*|-pagezero_size)");
+  static const std::regex Names(
       "(^|[ (])(SIG[A-Z]+|instruction (?:bytes(?: "
       "[0-9a-f]{2}){4}|0x[0-9a-f]+(?: 0x[0-9a-f]+)?))");
-  static const std::regex features("(needs |lacks |\\()([A-Z][A-Z0-9]+(?:(?:, "
+  static const std::regex Features("(needs |lacks |\\()([A-Z][A-Z0-9]+(?:(?:, "
                                    "| and )[A-Z][A-Z0-9]+)*)(?=[ ,)])");
 
   const std::string bold = "$1" + strong("$2");
   return std::regex_replace(
-      std::regex_replace(std::regex_replace(s, names, bold), features, bold),
-      options, "$1" + option("$2"));
+      std::regex_replace(std::regex_replace(s, Names, bold), Features, bold),
+      Options, "$1" + option("$2"));
 }
 
 } // namespace color

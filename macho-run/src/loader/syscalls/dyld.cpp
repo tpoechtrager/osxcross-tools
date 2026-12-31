@@ -10,24 +10,24 @@ namespace {
 // of 8). Sym sets the last one to 1 when the symbol is code: an arm64e program
 // gets a signed pointer to it.
 enum Word {
-  Op,
-  Arg1,
-  Arg2,
-  Arg3,
-  Result,
-  ErrBuf,
-  ErrSize,
-  Entries,
-  EntryCap,
-  EntryCount
+  OP,
+  ARG1,
+  ARG2,
+  ARG3,
+  RESULT,
+  ERR_BUF,
+  ERR_SIZE,
+  ENTRIES,
+  ENTRY_CAP,
+  ENTRY_COUNT
 };
 enum Op : uint64_t {
-  Open = 1,
-  Sym = 2,
-  Close = 3,
-  Unload = 4,
-  Addr = 5,
-  Preflight = 6
+  OPEN = 1,
+  SYM = 2,
+  CLOSE = 3,
+  UNLOAD = 4,
+  ADDR = 5,
+  PREFLIGHT = 6
 };
 } // namespace
 
@@ -61,8 +61,8 @@ void Syscalls::sysDyld(uint64_t req) {
   const char *const notShared =
       "not possible in the child of vfork before exec";
 
-  switch (word(Op)) {
-  case Open:
+  switch (word(OP)) {
+  case OPEN:
     if (sharedMemory) {
       err = notShared;
       ok = false;
@@ -70,40 +70,40 @@ void Syscalls::sysDyld(uint64_t req) {
     }
 
     result =
-        dl->dlopen(m.path(word(Arg1)), word(Arg2), word(Arg3), entries, err);
+        dl->dlopen(m.path(word(ARG1)), word(ARG2), word(ARG3), entries, err);
     ok = result != 0;
     break;
 
-  case Preflight:
-    ok = dl->dlopen(m.path(word(Arg1)), word(Arg2), word(Arg3), entries, err,
+  case PREFLIGHT:
+    ok = dl->dlopen(m.path(word(ARG1)), word(ARG2), word(ARG3), entries, err,
                     true) != 0;
     break;
 
-  case Sym:
-    result = dl->dlsym(word(Arg1), m.cstring(word(Arg2)), word(Arg3), err);
+  case SYM:
+    result = dl->dlsym(word(ARG1), m.cstring(word(ARG2)), word(ARG3), err);
     ok = err.empty();
     code = ok && machine.arm64e() && dl->isCode(result);
     break;
 
-  case Close:
+  case CLOSE:
     if (sharedMemory) {
       err = notShared;
       ok = false;
       break;
     }
 
-    ok = dl->dlclose(word(Arg1), entries, err);
+    ok = dl->dlclose(word(ARG1), entries, err);
     break;
 
-  case Unload:
+  case UNLOAD:
     if (!sharedMemory)
       dl->unloadPending();
 
     break;
 
-  case Addr: {
+  case ADDR: {
     uint64_t out[4];
-    ok = dl->dladdr(m.stripPointer(word(Arg1)), out);
+    ok = dl->dladdr(m.stripPointer(word(ARG1)), out);
 
     if (ok)
       entries.push_back({{out[0], out[1], out[2], out[3], 0}});
@@ -116,22 +116,22 @@ void Syscalls::sysDyld(uint64_t req) {
     return;
   }
 
-  set(Result, result);
-  uint64_t cap = word(EntryCap), buf = word(Entries);
+  set(RESULT, result);
+  uint64_t cap = word(ENTRY_CAP), buf = word(ENTRIES);
 
   for (size_t i = 0; i < entries.size() && i < cap; i++)
     for (int j = 0; j < 5; j++)
       m.writeWord(buf + (uint64_t)w * (5 * i + j), entries[i][j], w);
 
-  set(EntryCount, code ? 1 : entries.size());
+  set(ENTRY_COUNT, code ? 1 : entries.size());
 
-  if (!err.empty() && word(ErrSize)) {
-    std::string e = err.substr(0, word(ErrSize) - 1);
-    m.mustWrite(word(ErrBuf), e.c_str(), e.size() + 1);
+  if (!err.empty() && word(ERR_SIZE)) {
+    std::string e = err.substr(0, word(ERR_SIZE) - 1);
+    m.mustWrite(word(ERR_BUF), e.c_str(), e.size() + 1);
   }
 
   machine.setRet(ok ? 0 : -1);
 
-  if (machine.gdb && (word(Op) == Open || word(Op) == Unload))
+  if (machine.gdb && (word(OP) == OPEN || word(OP) == UNLOAD))
     machine.gdb->imagesChanged();
 }

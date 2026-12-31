@@ -6,7 +6,7 @@
 #include <memory>
 
 // A user address of Darwin has 47 bits.
-const int PTRAUTH_ADDRESS_BITS = 47;
+const int PtrauthAddressBits = 47;
 
 // Makes the engine UC (AArch64, CPU model "max") check signatures. False when
 // it does not take the registers.

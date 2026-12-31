@@ -69,9 +69,9 @@ static void startHostThread(std::function<void()> body) {
 // Takes the lock of the loader. Most calls hold it for about a microsecond:
 // look at it for a while before sleeping.
 static void acquire(std::unique_lock<std::mutex> &l) {
-  static const bool alone = std::thread::hardware_concurrency() < 2;
+  static const bool Alone = std::thread::hardware_concurrency() < 2;
 
-  for (int i = 0; i < 200 && !alone; i++) {
+  for (int i = 0; i < 200 && !Alone; i++) {
     if (l.try_lock())
       return;
 
@@ -196,25 +196,25 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread &t) {
   };
   const uint64_t number = jit.GetRegister(16), a0 = arg(0), a1 = arg(1);
 
-  t.waited = number == guest::Call::ThreadWait ||
-                     number == guest::Call::ThreadWaitSignal ||
-                     number == guest::Call::Wait
+  t.waited = number == guest::Call::THREAD_WAIT ||
+                     number == guest::Call::THREAD_WAIT_SIGNAL ||
+                     number == guest::Call::WAIT
                  ? jit.GetPC()
                  : 0;
 
   switch (number) {
   // mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 other
   // value
-  case guest::Call::ThreadWait:
+  case guest::Call::THREAD_WAIT:
   // the same, and a signal ends it. The loader then says whether the program
   // has one.
-  case guest::Call::ThreadWaitSignal: {
+  case guest::Call::THREAD_WAIT_SIGNAL: {
     if (a0 >= ArenaSize) {
       jit.SetRegister(0, 0);
-      return Stop::None;
+      return Stop::NONE;
     }
 
-    const bool bySignal = number == guest::Call::ThreadWaitSignal;
+    const bool bySignal = number == guest::Call::THREAD_WAIT_SIGNAL;
     // -1 means no time limit, also as a 32-bit number.
     const uint64_t us = ilp32 && arg(2) == 0xffffffff ? ~0ull : arg(2);
     long k;
@@ -249,7 +249,7 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread &t) {
     t.waiting = false;
 
     if (bySignal && k == -EINTR)
-      return Stop::Call;
+      return Stop::CALL;
 
     // a bad address ends the wait as well
     const uint64_t result = k == -ETIMEDOUT ? 1 : k == -EAGAIN ? 2 : 0;
@@ -257,15 +257,15 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread &t) {
     if (t.stopped) { // another thread looks at the registers now
       t.result = result;
       t.hasResult = true;
-      return Stop::Held;
+      return Stop::HELD;
     }
 
     jit.SetRegister(0, result);
-    return Stop::None;
+    return Stop::NONE;
   }
 
   // mrun_fwake(address, n or -1): the number woken
-  case guest::Call::ThreadWake: {
+  case guest::Call::THREAD_WAKE: {
     const int64_t n = ilp32 ? (int32_t)a1 : (int64_t)a1;
     const long k = a0 >= ArenaSize
                        ? 0
@@ -273,27 +273,27 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread &t) {
                                  n < 0 || n > 0x7fffffff ? 0x7fffffff : (int)n,
                                  nullptr, nullptr, 0);
     jit.SetRegister(0, k < 0 ? 0 : (uint64_t)k);
-    return Stop::None;
+    return Stop::NONE;
   }
 
-  case guest::Call::ThreadYield:
+  case guest::Call::THREAD_YIELD:
     sched_yield();
-    return Stop::None;
+    return Stop::NONE;
 
   // mrun_clock(kind): nanoseconds of the Linux clock KIND
-  case guest::Call::Clock: {
+  case guest::Call::CLOCK: {
     timespec ts;
     const bool ok = a0 < 4 && clock_gettime((clockid_t)a0, &ts) == 0;
     jit.SetRegister(
         0, ok ? (uint64_t)ts.tv_sec * 1000000000 + (uint64_t)ts.tv_nsec : 0);
-    return Stop::None;
+    return Stop::NONE;
   }
 
-  case guest::Call::ThreadExit:
-    return Stop::Exited;
+  case guest::Call::THREAD_EXIT:
+    return Stop::EXITED;
   }
 
-  return Stop::Call;
+  return Stop::CALL;
 }
 
 // Runs code of the program until the loader is needed, without the lock.
@@ -301,26 +301,26 @@ DynarmicCpu::Stop DynarmicCpu::go(Thread &t) {
   A64::Jit &jit = t.jit();
 
   for (;;) {
-    t.trap = Stop::None;
+    t.trap = Stop::NONE;
     const HaltReason why = jit.Run();
 
     if (t.fault)
-      return Stop::Faulted;
+      return Stop::FAULTED;
 
-    if (t.trap == Stop::Call) {
+    if (t.trap == Stop::CALL) {
       const Stop s = localCall(t);
 
-      if (s != Stop::None)
+      if (s != Stop::NONE)
         return s;
-    } else if (t.trap != Stop::None) {
+    } else if (t.trap != Stop::NONE) {
       return t.trap;
     }
 
     if (Dynarmic::Has(why, CodeFull))
-      return Stop::CacheFull;
+      return Stop::CACHE_FULL;
 
     if (Dynarmic::Has(why, Interruption) && !leaveAlone(t))
-      return Stop::Interrupted;
+      return Stop::INTERRUPTED;
   }
 }
 
@@ -346,15 +346,15 @@ void DynarmicCpu::serve(Thread &t, std::unique_lock<std::mutex> &l) {
     if (t.isHeld())
       t.cv.notify_all();
 
-    if (why == Stop::Exited) {
+    if (why == Stop::EXITED) {
       threadEnded(t);
       break;
     }
 
     try {
-      if (why == Stop::Call)
+      if (why == Stop::CALL)
         handler->interrupt(2);
-      else if (why == Stop::CacheFull)
+      else if (why == Stop::CACHE_FULL)
         resetCode();
 
       if (!ended) {
@@ -366,17 +366,17 @@ void DynarmicCpu::serve(Thread &t, std::unique_lock<std::mutex> &l) {
       if (ended)
         break;
 
-      if (why == Stop::Faulted) {
+      if (why == Stop::FAULTED) {
         Fault f = *t.fault;
         t.fault.reset();
         firstOfPair(f);
         handler->threadFault(f);
-      } else if (why == Stop::Undefined || why == Stop::Breakpoint) {
+      } else if (why == Stop::UNDEFINED || why == Stop::BREAKPOINT) {
         // the exception numbers of Machine::interrupt
-        handler->interrupt(why == Stop::Breakpoint ? 7 : 1);
+        handler->interrupt(why == Stop::BREAKPOINT ? 7 : 1);
         handler->trapPoint(false);
       } else {
-        handler->trapPoint(why == Stop::Call);
+        handler->trapPoint(why == Stop::CALL);
       }
     } catch (...) {
       endProgram(std::current_exception());
@@ -492,9 +492,9 @@ int DynarmicCpu::threadsResult() const {
     std::rethrow_exception(error);
 
   if (timedOut)
-    return TimeLimit;
+    return TIME_LIMIT;
 
-  return exited ? ProgramExit : AllThreadsEnded;
+  return exited ? PROGRAM_EXIT : ALL_THREADS_ENDED;
 }
 
 // After serve(). The thread that ended the program ends the process as well. It
@@ -581,7 +581,7 @@ int DynarmicCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
       dropEnded();
     });
   } catch (std::system_error &) {
-    return darwin::WouldBlock;
+    return darwin::WOULD_BLOCK;
   }
 
   // The lock is held: the thread has not looked at anything yet.
@@ -657,32 +657,32 @@ int DynarmicCpu::suspendThread(uint64_t id) {
   Thread *t = findThread(id);
 
   if (!t)
-    return darwin::MachInvalidArgument;
+    return darwin::MACH_INVALID_ARGUMENT;
 
   t->suspended++;
   setStopped(*t);
 
   if (t == tc)
-    return darwin::MachSuccess; // serve() keeps the answer to this call
+    return darwin::MACH_SUCCESS; // serve() keeps the answer to this call
 
   const bool alive = waitStopped(*t);
   dropEnded(); // T may be gone now
-  return alive ? darwin::MachSuccess : darwin::MachTerminated;
+  return alive ? darwin::MACH_SUCCESS : darwin::MACH_TERMINATED;
 }
 
 int DynarmicCpu::resumeThread(uint64_t id) {
   Thread *t = findThread(id);
 
   if (!t)
-    return darwin::MachInvalidArgument;
+    return darwin::MACH_INVALID_ARGUMENT;
 
   if (!t->suspended)
-    return darwin::MachFailure;
+    return darwin::MACH_FAILURE;
 
   t->suspended--;
   setStopped(*t);
   t->cv.notify_all();
-  return darwin::MachSuccess;
+  return darwin::MACH_SUCCESS;
 }
 
 int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
@@ -690,7 +690,7 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
   Thread *t = findThread(id);
 
   if (!t)
-    return darwin::MachInvalidArgument;
+    return darwin::MACH_INVALID_ARGUMENT;
 
   // The program sees lr without a signature, which stays unless the program
   // changes lr.
@@ -700,12 +700,12 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
 
     if (!write) {
       state = now;
-      state[Lr] = stripPointer(state[Lr]);
+      state[LR] = stripPointer(state[LR]);
       return;
     }
 
-    if (state.size() > Lr && state[Lr] == stripPointer(now[Lr]))
-      state[Lr] = now[Lr];
+    if (state.size() > LR && state[LR] == stripPointer(now[LR]))
+      state[LR] = now[LR];
 
     if (t == tc) {
       changeState(t->jit(), state);
@@ -718,7 +718,7 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
 
   if (t == tc) {
     access();
-    return darwin::MachSuccess;
+    return darwin::MACH_SUCCESS;
   }
 
   // As xnu, hold a thread that is not suspended meanwhile.
@@ -737,7 +737,7 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
   }
 
   dropEnded(); // T may be gone now
-  return alive ? darwin::MachSuccess : darwin::MachTerminated;
+  return alive ? darwin::MACH_SUCCESS : darwin::MACH_TERMINATED;
 }
 
 // ---- fork ----

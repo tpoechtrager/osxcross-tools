@@ -27,65 +27,65 @@ struct Slots { // slots of the register block per role
 
 // Each operation occupies four words in the message read by
 // native-runner/helper.c.
-// MapSharedPages and MapPrivatePages also consume one descriptor in the
-// ancillary data. CtxSave and CtxRestore (address = slot) and SetSlice (address
-// = microseconds) take no descriptor. With real threads: Spawn (address = pc,
-// size = sp) takes the descriptor of the new thread's channel, SpawnArgs
-// follows it (address and size = the two arguments, prot = the number of its
-// record in the shared table), RealThreads (address = size of a guest word,
-// with the descriptor of the shared table) switches the helper to this mode.
-// Addr32 (arm64_32): the program takes 32-bit addresses, and the helper
-// continues a branch to an address above 4 GB at its lower half.
+// MAP_SHARED_PAGES and MAP_PRIVATE_PAGES also consume one descriptor in the
+// ancillary data. CTX_SAVE and CTX_RESTORE (address = slot) and SET_SLICE
+// (address = microseconds) take no descriptor. With real threads: SPAWN
+// (address = pc, size = sp) takes the descriptor of the new thread's channel,
+// SPAWN_ARGS follows it (address and size = the two arguments, prot = the
+// number of its record in the shared table), REAL_THREADS (address = size of a
+// guest word, with the descriptor of the shared table) switches the helper to
+// this mode. ADDR32 (arm64_32): the program takes 32-bit addresses, and the
+// helper continues a branch to an address above 4 GB at its lower half.
 enum MappingOp : uint64_t {
-  MapSharedPages = 0,
-  Protect = 1,
-  Unmap = 2,
-  MapPrivatePages = 3,
-  CtxSave = 4,
-  CtxRestore = 5,
-  SetSlice = 6,
-  Spawn = 7,
-  SpawnArgs = 8,
-  RealThreads = 9,
-  SetName = 10, // address, size, prot hold the 24 bytes of the name
-  Addr32 = 11,
+  MAP_SHARED_PAGES = 0,
+  PROTECT = 1,
+  UNMAP = 2,
+  MAP_PRIVATE_PAGES = 3,
+  CTX_SAVE = 4,
+  CTX_RESTORE = 5,
+  SET_SLICE = 6,
+  SPAWN = 7,
+  SPAWN_ARGS = 8,
+  REAL_THREADS = 9,
+  SET_NAME = 10, // address, size, prot hold the 24 bytes of the name
+  ADDR32 = 11,
   // address, size, prot | the segment id in the bits above: shmat
-  MapShm = 12,
-  ForkLife = 13, // the descriptor of the lifeline for the next Fork
+  MAP_SHM = 12,
+  FORK_LIFE = 13, // the descriptor of the lifeline for the next FORK
   // the descriptor of the channel for the child; the helper answers with
-  // TrapForked
-  Fork = 14,
-  SetGroup = 15, // address: the process group, 0 for a new session
+  // TRAP_FORKED
+  FORK = 14,
+  SET_GROUP = 15, // address: the process group, 0 for a new session
   // arm64e: switch the keys of the thread off (new threads inherit that); ends
   // the helper if it cannot
-  PtrauthOff = 16,
+  PTRAUTH_OFF = 16,
   // address, size: text in which the helper may replace instructions; prot: the
   // area for its stubs, with the size of the area in units of 64 KB in the low
   // 12 bits
-  PatchText = 17,
-  InsnCounts = 18, // the descriptor of the memory for InsnCounters
+  PATCH_TEXT = 17,
+  INSN_COUNTS = 18, // the descriptor of the memory for InsnCounters
   // address, size: pages of the shared file mapping that has the page before
   // them (see showFileAgain)
-  FileAgain = 19,
-  // the helper answers with TrapApplied: all operations up to this one are
+  FILE_AGAIN = 19,
+  // the helper answers with TRAP_APPLIED: all operations up to this one are
   // applied
-  Confirm = 20
+  CONFIRM = 20
 };
 
 // The kind of a message of the helper after the register block.
-// TrapFault: a fault of the program; the message then also holds the Linux
-// signal, its si_code and si_addr. TrapStop: the thread has finished a futex
-// wait of its own and must not go on (Shared::stop). TrapForked: the answer to
+// TRAP_FAULT: a fault of the program; the message then also holds the Linux
+// signal, its si_code and si_addr. TRAP_STOP: the thread has finished a futex
+// wait of its own and must not go on (Shared::stop). TRAP_FORKED: the answer to
 // Fork, with the pid of the child or a negative errno in the place of the
 // signal.
 enum TrapKind : uint64_t {
-  TrapSyscall = 0,
-  TrapSliceEnd = 1,
-  TrapThreadExit = 2,
-  TrapFault = 3,
-  TrapStop = 4,
-  TrapForked = 5,
-  TrapApplied = 6 // the answer to Confirm
+  TRAP_SYSCALL = 0,
+  TRAP_SLICE_END = 1,
+  TRAP_THREAD_EXIT = 2,
+  TRAP_FAULT = 3,
+  TRAP_STOP = 4,
+  TRAP_FORKED = 5,
+  TRAP_APPLIED = 6 // the answer to CONFIRM
 };
 
 // The record of a thread in the memory shared with the helper (struct shared in
@@ -123,8 +123,8 @@ struct InsnCounters {
 };
 
 enum {
-  SharedCount = 8192,
-  SharedSize = 512
+  SHARED_COUNT = 8192,
+  SHARED_SIZE = 512
 }; // NSHARED and SHARED_SIZE of the helper
 
 // With real threads every guest thread has a thread of the helper, a channel to
@@ -152,7 +152,7 @@ public:
   // so does this process (the host block); a page that is written becomes a
   // memfd page in both (promote). The rest of the range is a memfd.
   bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
-               uint64_t off, uint64_t filesize, bool guest_writes) override;
+               uint64_t off, uint64_t filesize, bool guestWrites) override;
 
   bool mapCopy(uint64_t addr, uint64_t size, int prot, const uint8_t *init,
                size_t n) override {
@@ -216,7 +216,7 @@ public:
   void setReg(Reg r, uint64_t v) override;
 
   void disablePtrauth() override {
-    ops.push_back({PtrauthOff, 0, 0, 0, -1, false, nullptr, false});
+    ops.push_back({PTRAUTH_OFF, 0, 0, 0, -1, false, nullptr, false});
   }
 
   // the host CPU starts the program with FP and SIMD enabled
@@ -247,7 +247,7 @@ public:
   uint32_t signalNumber() const override;
   void holdSignal(uint64_t id, uint32_t number) override;
 
-  [[noreturn]] void runThreads(uint64_t start, uint64_t timeout_us) override;
+  [[noreturn]] void runThreads(uint64_t start, uint64_t timeoutUs) override;
 
   int spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
                   uint64_t id) override;
@@ -289,13 +289,13 @@ public:
   void signalHelper(int sig) override;
 
   void setGroup(int pgid) override {
-    ops.push_back({SetGroup, (uint64_t)pgid, 0, 0, -1, false, nullptr});
+    ops.push_back({SET_GROUP, (uint64_t)pgid, 0, 0, -1, false, nullptr});
   }
 
   // COUNT is the time slice in microseconds for the threads (0: no preemption);
   // run() returns when it ends, like Unicorn when it has executed COUNT
   // instructions.
-  bool run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t count,
+  bool run(uint64_t start, uint64_t, uint64_t timeoutUs, uint64_t count,
            Fault &) override;
 
   // A thread's context: the register block (here) and the rest of the
@@ -429,7 +429,7 @@ private:
     bool direct = false;
     std::vector<uint64_t> asked; // its registers
     bool started = false;        // the helper thread has sent a message
-    // TrapFault: Linux signal, si_code, si_addr, access (as Fault::access)
+    // TRAP_FAULT: Linux signal, si_code, si_addr, access (as Fault::access)
     uint64_t fault[4] = {};
     // pc and address of the last fault that fixFault has handled, and how often
     // in a row
@@ -458,23 +458,23 @@ private:
 
   // The threads that have not ended, by the number of the guest thread.
   std::map<uint64_t, Chan *> chans;
-  uint8_t *shared = nullptr; // SharedCount records of SharedSize bytes
+  uint8_t *shared = nullptr; // SHARED_COUNT records of SHARED_SIZE bytes
   std::vector<int> freeRecords;
   // records that were given out at least once; 0 is that of the first thread
   int usedRecords = 1;
 
   uint32_t *lastSignal() const {
-    return reinterpret_cast<uint32_t *>(shared + SharedSize) - 1;
+    return reinterpret_cast<uint32_t *>(shared + SHARED_SIZE) - 1;
   }
 
   // The process id of the program, which getpid reads. Every process has a
   // table of its own, the child of vfork too.
   void setProgramPid() {
-    reinterpret_cast<int32_t *>(shared + SharedSize)[-2] = getpid();
+    reinterpret_cast<int32_t *>(shared + SHARED_SIZE)[-2] = getpid();
   }
 
   Shared *record(int number) const {
-    return reinterpret_cast<Shared *>(shared + (size_t)number * SharedSize);
+    return reinterpret_cast<Shared *>(shared + (size_t)number * SHARED_SIZE);
   }
 
   DirectAsk *directAsk(const Chan &c) const {
@@ -676,9 +676,9 @@ private:
   void loadBlock(std::vector<uint64_t> &regs, const uint8_t *p) const;
   void storeBlock(uint8_t *p, const std::vector<uint64_t> &regs) const;
 
-  enum RecvResult { Received, TimedOut, HelperEnded };
+  enum RecvResult { RECEIVED, TIMED_OUT, HELPER_ENDED };
 
-  // KIND is how the program stopped. HelperEnded: the helper ended (see
+  // KIND is how the program stopped. HELPER_ENDED: the helper ended (see
   // helperFailure). DIRECT: also take a call that comes without the socket.
   RecvResult recvBlock(Chan &c, double deadline, uint64_t &kind,
                        bool direct = false);

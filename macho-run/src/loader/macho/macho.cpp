@@ -9,7 +9,7 @@ std::string machoRunDir;
 std::string runtimeDir;
 
 static std::string lcName(uint32_t cmd) {
-  static const std::unordered_map<uint32_t, const char *> names = {
+  static const std::unordered_map<uint32_t, const char *> Names = {
       {LC_SEGMENT, "LC_SEGMENT"},
       {LC_SYMTAB, "LC_SYMTAB"},
       {LC_THREAD, "LC_THREAD"},
@@ -46,8 +46,8 @@ static std::string lcName(uint32_t cmd) {
       {LC_MAIN, "LC_MAIN"},
       {LC_DYLD_EXPORTS_TRIE, "LC_DYLD_EXPORTS_TRIE"},
       {LC_DYLD_CHAINED_FIXUPS, "LC_DYLD_CHAINED_FIXUPS"}};
-  auto it = names.find(cmd);
-  return it != names.end() ? it->second : fmt("0x%x", cmd);
+  auto it = Names.find(cmd);
+  return it != Names.end() ? it->second : fmt("0x%x", cmd);
 }
 
 Fail unsupportedCmd(const std::string &path, uint32_t cmd) {
@@ -196,7 +196,7 @@ struct ArchName {
   const char *model; // the CPU model of --arch NAME without --cpu
 };
 
-static const ArchName ARCH_NAMES[] = {
+static const ArchName ArchNames[] = {
     {"armv6", CpuTypeArm, ARM_V6, "1176"},
     {"armv7", CpuTypeArm, ARM_V7, "a8"},
     {"armv7s", CpuTypeArm, ARM_V7S, "a15"},
@@ -210,7 +210,7 @@ static const ArchName ARCH_NAMES[] = {
 };
 
 const char *archCpuModel(const std::string &name) {
-  for (const auto &a : ARCH_NAMES)
+  for (const auto &a : ArchNames)
     if (name == a.name)
       return a.model;
 
@@ -220,7 +220,7 @@ const char *archCpuModel(const std::string &name) {
 static std::string sliceName(uint32_t cpu, uint32_t sub) {
   sub &= 0xffffff;
 
-  for (const auto &a : ARCH_NAMES)
+  for (const auto &a : ArchNames)
     if (cpu == a.cpu && sub == a.sub)
       return a.name;
 
@@ -239,8 +239,8 @@ std::string imageArchs(const std::string &path) {
     forEachSlice(d, [&](uint32_t ct, uint32_t st, const Bytes &) {
       s += (s.empty() ? "" : ", ") + sliceName(ct, st);
     });
-  } else if (d.size() >= 12 && (get<uint32_t>(d, 0) == MH_MAGIC ||
-                                get<uint32_t>(d, 0) == MH_MAGIC_64)) {
+  } else if (d.size() >= 12 && (get<uint32_t>(d, 0) == MhMagic ||
+                                get<uint32_t>(d, 0) == MhMagic64)) {
     s = sliceName(get<uint32_t>(d, 4), get<uint32_t>(d, 8));
   }
 
@@ -250,7 +250,7 @@ std::string imageArchs(const std::string &path) {
 Bytes readArchImage(const std::string &path, const std::string &arch) {
   const ArchName *an = nullptr;
 
-  for (const auto &a : ARCH_NAMES)
+  for (const auto &a : ArchNames)
     if (arch == a.name)
       an = &a;
 
@@ -430,7 +430,7 @@ static bool header2(const Bytes &d, uint32_t &magic, uint32_t &cpu) {
 
 bool imageIs64(const Bytes &d) {
   uint32_t m, c;
-  return header2(d, m, c) && m == MH_MAGIC_64 && c == CpuTypeArm64;
+  return header2(d, m, c) && m == MhMagic64 && c == CpuTypeArm64;
 }
 
 bool imageIsArm64e(const Bytes &d) {
@@ -439,30 +439,30 @@ bool imageIsArm64e(const Bytes &d) {
 
 bool imageIsX86(const Bytes &d) {
   uint32_t m, c;
-  return header2(d, m, c) && m == MH_MAGIC_64 && c == CpuTypeX64;
+  return header2(d, m, c) && m == MhMagic64 && c == CpuTypeX64;
 }
 
 bool imageIsA32(const Bytes &d) {
   uint32_t m, c;
-  return header2(d, m, c) && m == MH_MAGIC && c == CpuTypeArm64Ilp32;
+  return header2(d, m, c) && m == MhMagic && c == CpuTypeArm64Ilp32;
 }
 
 bool imageIsI386(const Bytes &d) {
   uint32_t m, c;
-  return header2(d, m, c) && m == MH_MAGIC && c == CpuTypeI386;
+  return header2(d, m, c) && m == MhMagic && c == CpuTypeI386;
 }
 
 bool isDynamic(const Bytes &d) {
   if (imageIs64(d) || imageIsX86(d))
-    return get<uint32_t>(d, 24) & MH_DYLDLINK;
+    return get<uint32_t>(d, 24) & MhDyldlink;
 
   uint32_t m, c;
-  if (d.size() < 28 || !header2(d, m, c) || m != MH_MAGIC ||
+  if (d.size() < 28 || !header2(d, m, c) || m != MhMagic ||
       (c != CpuTypeArm && c != CpuTypeArm64Ilp32 && c != CpuTypeI386)) {
     return false;
   }
 
-  return get<uint32_t>(d, 24) & MH_DYLDLINK;
+  return get<uint32_t>(d, 24) & MhDyldlink;
 }
 
 std::string defaultCpu(const std::string &path, bool native) {
@@ -496,19 +496,19 @@ std::string defaultCpu(const std::string &path, bool native) {
 #endif
   }
 
-  if (magic == MH_MAGIC_64 && cpu == CpuTypeArm64)
+  if (magic == MhMagic64 && cpu == CpuTypeArm64)
     return "max";
 
-  if (magic == MH_MAGIC_64 && cpu == CpuTypeX64)
+  if (magic == MhMagic64 && cpu == CpuTypeX64)
     return "haswell";
 
-  if (magic == MH_MAGIC && cpu == CpuTypeArm64Ilp32)
+  if (magic == MhMagic && cpu == CpuTypeArm64Ilp32)
     return "max";
 
-  if (magic == MH_MAGIC && cpu == CpuTypeI386)
+  if (magic == MhMagic && cpu == CpuTypeI386)
     return "penryn";
 
-  if (magic != MH_MAGIC || cpu != CpuTypeArm)
+  if (magic != MhMagic || cpu != CpuTypeArm)
     return "a8";
 
   switch (sub & 0xffffff) {
@@ -534,9 +534,8 @@ static std::string name16(const Bytes &d, uint64_t o) {
 // The segments of an image that the loader cannot move: none for a dyld-linked
 // PIE image.
 static std::vector<SegInfo> fixedSegments(const Bytes &d) {
-  if (get<uint32_t>(d, 12) == MH_EXECUTE &&
-      (get<uint32_t>(d, 24) & (MH_PIE | MH_DYLDLINK)) ==
-          (MH_PIE | MH_DYLDLINK)) {
+  if (get<uint32_t>(d, 12) == MhExecute &&
+      (get<uint32_t>(d, 24) & (MhPie | MhDyldlink)) == (MhPie | MhDyldlink)) {
     return {};
   }
 
@@ -568,10 +567,10 @@ uint64_t fixedHighest(const Bytes &d) {
 }
 
 // S_ATTR_PURE_INSTRUCTIONS and S_ATTR_SOME_INSTRUCTIONS.
-static const uint32_t SECTION_INSTRUCTIONS = 0x80000400;
+static const uint32_t SectionInstructions = 0x80000400;
 
 std::vector<SegInfo> machoSegments(const Bytes &d) {
-  bool a32 = get<uint32_t>(d, 0) == MH_MAGIC;
+  bool a32 = get<uint32_t>(d, 0) == MhMagic;
 
   LoadCommands commands(d, a32 ? 28 : 32);
   uint32_t cmd;
@@ -609,13 +608,13 @@ std::vector<SegInfo> machoSegments(const Bytes &d) {
           sec.size = get<uint32_t>(d, sp + 36);
           sec.align = get<uint32_t>(d, sp + 44);
           sec.type = get<uint32_t>(d, sp + 56) & 0xff;
-          sec.code = get<uint32_t>(d, sp + 56) & SECTION_INSTRUCTIONS;
+          sec.code = get<uint32_t>(d, sp + 56) & SectionInstructions;
         } else {
           sec.addr = get<uint64_t>(d, sp + 32);
           sec.size = get<uint64_t>(d, sp + 40);
           sec.align = get<uint32_t>(d, sp + 52);
           sec.type = get<uint32_t>(d, sp + 64) & 0xff;
-          sec.code = get<uint32_t>(d, sp + 64) & SECTION_INSTRUCTIONS;
+          sec.code = get<uint32_t>(d, sp + 64) & SectionInstructions;
         }
 
         s.secs.push_back(sec);
@@ -690,7 +689,7 @@ static SymMap symbolsOf(const Bytes &d, bool wide, bool thumb) {
 }
 
 SymMap machoSymbols(const Bytes &d) {
-  if (get<uint32_t>(d, 0) == MH_MAGIC)
+  if (get<uint32_t>(d, 0) == MhMagic)
     return symbolsOf(d, false, false);
 
   return symbolsOf(d, true, false);
@@ -701,37 +700,37 @@ SymMap machoSymbols32(const Bytes &d, bool thumb) {
 }
 
 bool tlsRange(const Bytes &d, TlsRange &r) {
-  bool have_lo = false, have_vars = false, have_init = false;
+  bool haveLo = false, haveVars = false, haveInit = false;
   uint64_t lo = 0, hi = 0, init = 0, vlo = 0, vhi = 0, align = 1;
 
   for (auto &seg : machoSegments(d)) {
     for (auto &s : seg.secs) {
       if (s.type == S_THREAD_LOCAL_REGULAR ||
           s.type == S_THREAD_LOCAL_ZEROFILL) {
-        if (!have_lo || s.addr < lo)
+        if (!haveLo || s.addr < lo)
           lo = s.addr;
 
-        if (!have_lo || s.addr + s.size > hi)
+        if (!haveLo || s.addr + s.size > hi)
           hi = s.addr + s.size;
 
-        have_lo = true;
+        haveLo = true;
         if (s.align < 32 && ((uint64_t)1 << s.align) > align)
           align = (uint64_t)1 << s.align;
 
         if (s.type == S_THREAD_LOCAL_REGULAR) {
           init += s.size;
-          have_init = true;
+          haveInit = true;
         }
       } else if (s.type == S_THREAD_LOCAL_VARIABLES) {
         vlo = s.addr;
         vhi = s.addr + s.size;
-        have_vars = true;
+        haveVars = true;
       }
     }
   }
 
-  (void)have_init;
-  if (!have_lo || !have_vars)
+  (void)haveInit;
+  if (!haveLo || !haveVars)
     return false;
 
   r = TlsRange{vlo, vhi, lo, init, hi - lo, align};
@@ -740,7 +739,7 @@ bool tlsRange(const Bytes &d, TlsRange &r) {
 
 std::string systemDir64(const Bytes &d, const std::string &arch,
                         std::string *missing) {
-  static const std::unordered_map<uint32_t, const char *> plat = {
+  static const std::unordered_map<uint32_t, const char *> Plat = {
       {1, "macos"},       {3, "tvos"},    {4, "watchos"},
       {6, "macabi"},      {7, "ios-sim"}, {8, "tvos-sim"},
       {9, "watchos-sim"}, {11, "xros"},   {12, "xros-sim"}};
@@ -768,9 +767,9 @@ std::string systemDir64(const Bytes &d, const std::string &arch,
       return arch + "-macos";
     }
 
-    auto it = plat.find(platform);
+    auto it = Plat.find(platform);
 
-    if (it != plat.end() && it->second != basePlatform) {
+    if (it != Plat.end() && it->second != basePlatform) {
       std::string dir = arch + "-" + it->second;
       struct stat st;
 
@@ -789,7 +788,7 @@ std::string systemDir64(const Bytes &d, const std::string &arch,
 }
 
 bool forSimulatorOrDevice(const Bytes &d) {
-  LoadCommands commands(d, get<uint32_t>(d, 0) == MH_MAGIC_64 ? 32 : 28);
+  LoadCommands commands(d, get<uint32_t>(d, 0) == MhMagic64 ? 32 : 28);
   uint32_t cmd;
   uint64_t o;
 
@@ -830,7 +829,7 @@ bool forEmbeddedDevice(const Bytes &d) {
 }
 
 bool forMacOS(const Bytes &d) {
-  LoadCommands commands(d, get<uint32_t>(d, 0) == MH_MAGIC_64 ? 32 : 28);
+  LoadCommands commands(d, get<uint32_t>(d, 0) == MhMagic64 ? 32 : 28);
   uint32_t cmd;
   uint64_t o;
 
@@ -846,7 +845,7 @@ bool forMacOS(const Bytes &d) {
 }
 
 bool forMacOrSimulator(const Bytes &d) {
-  LoadCommands commands(d, get<uint32_t>(d, 0) == MH_MAGIC_64 ? 32 : 28);
+  LoadCommands commands(d, get<uint32_t>(d, 0) == MhMagic64 ? 32 : 28);
   uint32_t cmd;
   uint64_t o;
 
@@ -911,11 +910,11 @@ uint64_t stubSizeOf(const Memory &mem, const Bytes &d) {
 
 uint64_t findStubs(Memory &mem, uint64_t lo, uint64_t hi, uint64_t size) {
   // What the loader maps later: the heap, the stack and the dylibs of a 32-bit
-  // program lie from HEAP_BASE to 2 GB, the dylibs of a 64-bit program from 12
+  // program lie from HeapBase to 2 GB, the dylibs of a 64-bit program from 12
   // GB up.
   auto usable = [&](uint64_t a) {
     if (a < mem.lowestAddress() ||
-        (a + size > HEAP_BASE && (a < 1ull << 31 || a + size > 3ull << 32))) {
+        (a + size > HeapBase && (a < 1ull << 31 || a + size > 3ull << 32))) {
       return false;
     }
 
@@ -952,10 +951,10 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
   uint32_t magic = get<uint32_t>(d, 0), cpu = get<uint32_t>(d, 4),
            ftype = get<uint32_t>(d, 12), flags = get<uint32_t>(d, 24);
   if (bits == 64) {
-    if (magic != MH_MAGIC_64 || (cpu != CpuTypeArm64 && cpu != CpuTypeX64))
+    if (magic != MhMagic64 || (cpu != CpuTypeArm64 && cpu != CpuTypeX64))
       throw Fail(EXIT_BAD_IMAGE, path + ": not an arm64 or x86_64 Mach-O file");
 
-  } else if (magic != MH_MAGIC ||
+  } else if (magic != MhMagic ||
              (cpu != CpuTypeArm && cpu != CpuTypeArm64Ilp32 &&
               cpu != CpuTypeI386)) {
     throw Fail(EXIT_BAD_IMAGE,
@@ -963,17 +962,17 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
   }
 
   bool a32 = bits == 32 && cpu == CpuTypeArm64Ilp32;
-  if (ftype != MH_EXECUTE) {
+  if (ftype != MhExecute) {
     throw Fail(EXIT_BAD_IMAGE,
                fmt("%s: not an executable (filetype %d)", path.c_str(), ftype));
   }
 
-  if (flags & MH_PIE) {
+  if (flags & MhPie) {
     throw Fail(EXIT_BAD_IMAGE,
                path + ": PIE images are not supported (link with -no_pie)");
   }
 
-  if (flags & MH_DYLDLINK) {
+  if (flags & MhDyldlink) {
     throw Fail(EXIT_BAD_IMAGE,
                path + ": dyld-linked image (link with -static)");
   }
@@ -981,7 +980,7 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
   LoadCommands commands(d, bits == 32 ? 28 : 32);
   uint32_t cmd;
   uint64_t o;
-  bool have_entry = false;
+  bool haveEntry = false;
   uint64_t entry = 0;
 
   struct Seg {
@@ -1022,7 +1021,7 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
       }
 
       entry = get<uint64_t>(d, o + 16 + 8 * 16);
-      have_entry = true;
+      haveEntry = true;
     } else if (cmd == LC_UNIXTHREAD && (bits == 64 || a32)) {
       uint32_t flavor = get<uint32_t>(d, o + 8),
                count = get<uint32_t>(d, o + 12);
@@ -1033,7 +1032,7 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
       }
 
       entry = get<uint64_t>(d, o + 16 + 8 * 32);
-      have_entry = true;
+      haveEntry = true;
     } else if (cmd == LC_UNIXTHREAD && cpu == CpuTypeI386) {
       uint32_t flavor = get<uint32_t>(d, o + 8),
                count = get<uint32_t>(d, o + 12);
@@ -1044,7 +1043,7 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
       }
 
       entry = get<uint32_t>(d, o + 16 + 4 * 10); // eip of i386_thread_state_t
-      have_entry = true;
+      haveEntry = true;
     } else if (cmd == LC_UNIXTHREAD) {
       uint32_t flavor = get<uint32_t>(d, o + 8),
                count = get<uint32_t>(d, o + 12);
@@ -1058,13 +1057,13 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
       if (get<uint32_t>(d, o + 16 + 4 * 16) & 0x20)
         entry |= 1;
 
-      have_entry = true;
+      haveEntry = true;
     } else if (!isHarmlessCmd(cmd)) {
       throw unsupportedCmd(path, cmd);
     }
   }
 
-  if (!have_entry)
+  if (!haveEntry)
     throw Fail(EXIT_BAD_IMAGE, path + ": no LC_UNIXTHREAD");
 
   for (auto &s : segs) {
@@ -1081,8 +1080,8 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
                  path + ": segment " + s.name + " exceeds the file");
     }
 
-    if (s.vmaddr + s.vmsize >= STACK_TOP - stackSize &&
-        s.vmaddr < STACK_TOP + PageSize) {
+    if (s.vmaddr + s.vmsize >= StackTop - stackSize &&
+        s.vmaddr < StackTop + PageSize) {
       throw Fail(EXIT_BAD_IMAGE,
                  path + ": segment " + s.name + " overlaps the stack");
     }

@@ -13,8 +13,8 @@ static const uint64_t Dylib64Base = 0x300000000ull;
 // dylibs of a 32-bit program, above the stack
 static const uint64_t Dylib32Base = 0x78000000ull;
 
-static char standin_obj;
-Image *const STANDIN = reinterpret_cast<Image *>(&standin_obj);
+static char standinObj;
+Image *const STANDIN = reinterpret_cast<Image *>(&standinObj);
 
 DynLoader::DynLoader(Memory &m, const SymMap &s, const ArchInfo &arch,
                      const CpuModel &model,
@@ -41,13 +41,15 @@ DynLoader::DynLoader(Memory &m, const SymMap &s, const ArchInfo &arch,
 
 // ---- finding and mapping ----
 std::string DynLoader::expand(const std::string &p, Image *img) {
-  static const std::string lp = "@loader_path", ep = "@executable_path";
+  static const std::string LoaderPathPrefix = "@loader_path",
+                           ExecutablePathPrefix = "@executable_path";
 
-  if (p.compare(0, lp.size(), lp) == 0)
-    return dirnameOf(img->realPath) + p.substr(lp.size());
+  if (p.compare(0, LoaderPathPrefix.size(), LoaderPathPrefix) == 0)
+    return dirnameOf(img->realPath) + p.substr(LoaderPathPrefix.size());
 
-  if (p.compare(0, ep.size(), ep) == 0)
-    return dirnameOf(images[0]->realPath) + p.substr(ep.size());
+  if (p.compare(0, ExecutablePathPrefix.size(), ExecutablePathPrefix) == 0)
+    return dirnameOf(images[0]->realPath) +
+           p.substr(ExecutablePathPrefix.size());
 
   return p;
 }
@@ -249,7 +251,7 @@ Image *DynLoader::loadDylib(const std::string &path, const std::string &real,
   uint32_t magic = get<uint32_t>(d, 0), cpu = get<uint32_t>(d, 4),
            sub = get<uint32_t>(d, 8) & 0xffffff;
 
-  if (cpu != main->cpu || magic != (wide ? MH_MAGIC_64 : MH_MAGIC)) {
+  if (cpu != main->cpu || magic != (wide ? MhMagic64 : MhMagic)) {
     throw Fail(EXIT_BAD_IMAGE,
                path + ": not a dylib of the architecture of " + main->path);
   }
@@ -303,7 +305,7 @@ Image *DynLoader::loadDylib(const std::string &path, const std::string &real,
   owned.emplace_back(new Image(path, std::move(d), wide));
   Image *img = owned.back().get();
 
-  if (img->ftype != MH_DYLIB && !(img->ftype == MH_BUNDLE && openingBundle)) {
+  if (img->ftype != MhDylib && !(img->ftype == MhBundle && openingBundle)) {
     throw Fail(EXIT_BAD_IMAGE,
                fmt("%s: not a dylib (filetype %u)", path.c_str(), img->ftype));
   }
@@ -378,8 +380,8 @@ void DynLoader::map(Image *img) {
     }
 
     if (((inHeap(addr) || inHeap(addr + s.vmsize - 1)) ||
-         (addr + s.vmsize >= STACK_TOP - stackSize &&
-          addr < STACK_TOP + PageSize)) &&
+         (addr + s.vmsize >= StackTop - stackSize &&
+          addr < StackTop + PageSize)) &&
         img->isMain()) {
       throw Fail(EXIT_BAD_IMAGE, img->path + ": segment " + s.name +
                                      " overlaps the heap or the stack");
@@ -422,11 +424,11 @@ static std::string buildOption(const std::string &name, bool armv6) {
 }
 
 static bool isGraphicalFramework(const std::string &name) {
-  static const char *const frameworks[] = {"AppKit",     "Cocoa",   "MetalKit",
+  static const char *const Frameworks[] = {"AppKit",     "Cocoa",   "MetalKit",
                                            "QuartzCore", "SwiftUI", "UIKit",
                                            "WebKit"};
-  return std::find(std::begin(frameworks), std::end(frameworks), name) !=
-         std::end(frameworks);
+  return std::find(std::begin(Frameworks), std::end(Frameworks), name) !=
+         std::end(Frameworks);
 }
 
 // A library or framework of the system that the runtime does not have.
@@ -593,7 +595,7 @@ bool DynLoader::lookupDefinition(Image *img, int64_t ordinal,
   uint64_t a;
   bool weak;
 
-  if (ordinal == SpecialOrdinal::FlatLookup) {
+  if (ordinal == SpecialOrdinal::FLAT_LOOKUP) {
     for (size_t i = 0; i <= images.size(); i++) {
       if (i < images.size() && !images[i]->global && images[i] != img)
         continue; // RTLD_LOCAL
@@ -607,7 +609,7 @@ bool DynLoader::lookupDefinition(Image *img, int64_t ordinal,
     return false;
   }
 
-  if (ordinal == SpecialOrdinal::WeakLookup) {
+  if (ordinal == SpecialOrdinal::WEAK_LOOKUP) {
     bool first = false;
 
     for (size_t i = 0; i <= images.size(); i++) {
@@ -628,9 +630,9 @@ bool DynLoader::lookupDefinition(Image *img, int64_t ordinal,
   }
 
   Image *k;
-  if (ordinal == SpecialOrdinal::Self) {
+  if (ordinal == SpecialOrdinal::SELF) {
     k = img;
-  } else if (ordinal == SpecialOrdinal::MainExecutable) {
+  } else if (ordinal == SpecialOrdinal::MAIN_EXECUTABLE) {
     k = images[0];
   } else if (ordinal > 0 && (uint64_t)ordinal <= img->depImages.size()) {
     k = img->depImages[ordinal - 1];
@@ -659,17 +661,17 @@ void DynLoader::load(const Bytes &d, const std::string &path) {
   owned.emplace_back(new Image(path, d, wide));
   Image *mainimg = owned.back().get();
 
-  if (mainimg->ftype != MH_EXECUTE) {
+  if (mainimg->ftype != MhExecute) {
     throw Fail(EXIT_BAD_IMAGE, fmt("%s: not an executable (filetype %u)",
                                    path.c_str(), mainimg->ftype));
   }
 
-  uint64_t main_sym = 0;
-  bool main_weak;
-  bool has_main = mainimg->findExport("_main", main_sym, main_weak);
+  uint64_t mainSym = 0;
+  bool mainWeak;
+  bool hasMain = mainimg->findExport("_main", mainSym, mainWeak);
 
-  if (!mainimg->has_entryoff &&
-      !(mainimg->unixthread && (has_main || mainimg->threadEntry))) {
+  if (!mainimg->hasEntryoff &&
+      !(mainimg->unixthread && (hasMain || mainimg->threadEntry))) {
     throw Fail(EXIT_BAD_IMAGE, path + ": no LC_MAIN");
   }
 
@@ -682,7 +684,7 @@ void DynLoader::load(const Bytes &d, const std::string &path) {
     if (s.name != "__PAGEZERO" && s.vmsize)
       lo = std::min(lo, s.vmaddr);
 
-  if ((mainimg->flags & MH_PIE) && lo < lowest)
+  if ((mainimg->flags & MhPie) && lo < lowest)
     mainimg->slide = roundup(lowest, 0x10000) - lo;
 
   images.push_back(mainimg);
@@ -699,7 +701,7 @@ void DynLoader::load(const Bytes &d, const std::string &path) {
   }
 
   loadDeps(mainimg);
-  mainAddress = main_sym;
+  mainAddress = mainSym;
 
   for (Image *img : images)
     img->pinned = true; // dyld never unloads the images of the launch
@@ -762,7 +764,7 @@ uint64_t DynLoader::bind() {
 
   mapDyldHeader();
 
-  if (!mainimg->has_entryoff) {
+  if (!mainimg->hasEntryoff) {
     // The start code of crt1.o needs functions of an old libSystem. A program
     // without main, such as one of Go's own linker, begins in its start code.
     startsLikeKernel = !mainAddress;
@@ -849,7 +851,7 @@ void DynLoader::mapDyldHeader() {
   pushWord(seg, w == 8 ? 72 : 56, 4);
 
   for (char c : text)
-    seg.push_back((uint8_t)c);
+    seg.pushBack((uint8_t)c);
 
   // vmaddr, vmsize, fileoff, filesize
   for (uint64_t v : {addr, page, (uint64_t)0, page})
@@ -864,7 +866,7 @@ void DynLoader::mapDyldHeader() {
   pushWord(id, 12, 4); // offset of the name
 
   for (char c : name)
-    id.push_back((uint8_t)c);
+    id.pushBack((uint8_t)c);
 
   id.resize(32);
   const Bytes &m = images[0]->d;

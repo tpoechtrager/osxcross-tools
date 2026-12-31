@@ -60,13 +60,13 @@ static bool regularFile(int fd) {
 // The calls that take pointers of the program straight to the kernel on Darwin.
 static bool failsWithEfault(uint64_t num) {
   switch (num) {
-  case guest::Call::OpenWithErrno:
-  case guest::Call::Unlink:
-  case guest::Call::FileInfo:
-  case guest::Call::FileOp:
-  case guest::Call::RenameFlags:
-  case guest::Call::Net:
-  case guest::Call::Entropy:
+  case guest::Call::OPEN_WITH_ERRNO:
+  case guest::Call::UNLINK:
+  case guest::Call::FILE_INFO:
+  case guest::Call::FILE_OP:
+  case guest::Call::RENAME_FLAGS:
+  case guest::Call::NET:
+  case guest::Call::ENTROPY:
     return true;
   }
 
@@ -81,8 +81,8 @@ void Syscalls::dispatchCall() {
   } catch (const ProgramAddressFault &) {
     if (!failsWithEfault(num))
       throw;
-    // FileInfo and FileOp return the positive error.
-    machine.setRet(num == guest::Call::FileInfo || num == guest::Call::FileOp
+    // FILE_INFO and FILE_OP return the positive error.
+    machine.setRet(num == guest::Call::FILE_INFO || num == guest::Call::FILE_OP
                        ? EFAULT
                        : -EFAULT);
   }
@@ -109,12 +109,12 @@ void Syscalls::serveCall(uint64_t num) {
     return;
 
   switch (num) {
-  case guest::Call::Exit: // exit(status)
+  case guest::Call::EXIT: // exit(status)
     machine.exitStatus = (int)(r0 & 0xff);
     machine.cpu().stop();
     return;
 
-  case guest::Call::Abort: { // abort
+  case guest::Call::ABORT: { // abort
     if (machine.traceOut) {
       FILE *out = machine.traceOut;
       fprintf(out, "abort %s\n", machine.where().c_str());
@@ -155,18 +155,18 @@ void Syscalls::serveCall(uint64_t num) {
 
   // write(fd, buf, len): the standard descriptors and the files the program
   // opened
-  case guest::Call::Write:
-  case guest::Call::Writev: { // writev(fd, iov, count)
-    const bool vectored = num == guest::Call::Writev;
+  case guest::Call::WRITE:
+  case guest::Call::WRITEV: { // writev(fd, iov, count)
+    const bool vectored = num == guest::Call::WRITEV;
 
     if ((int)r0 > 2 && !files.count((int)r0)) {
-      machine.setRet(-darwin::BadDescriptor);
+      machine.setRet(-darwin::BAD_DESCRIPTOR);
       return;
     }
 
     // as Darwin; size_t of a 32-bit macho-run would also cut it off
     if (!vectored && r2 > INT_MAX) {
-      machine.setRet(-darwin::InvalidArgument);
+      machine.setRet(-darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -176,7 +176,8 @@ void Syscalls::serveCall(uint64_t num) {
 
     if (vectored ? !r2 || !iov.load(machine, r1, r2, false)
                  : !iov.add(m, r1, r2, false)) {
-      machine.setRet(iov.fault ? -fileError(EFAULT) : -darwin::InvalidArgument);
+      machine.setRet(iov.fault ? -fileError(EFAULT)
+                               : -darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -227,7 +228,7 @@ void Syscalls::serveCall(uint64_t num) {
 
     if (n < 0 && errno == EPIPE) {
       if (socket && neverConnected((int)r0)) {
-        machine.setRet(-darwin::NotConnected);
+        machine.setRet(-darwin::NOT_CONNECTED);
         return;
       }
 
@@ -242,18 +243,18 @@ void Syscalls::serveCall(uint64_t num) {
   }
 
   // read(fd, buf, len): the standard descriptors and the opened files
-  case guest::Call::Read:
-  case guest::Call::Readv: { // readv(fd, iov, count)
-    const bool vectored = num == guest::Call::Readv;
+  case guest::Call::READ:
+  case guest::Call::READV: { // readv(fd, iov, count)
+    const bool vectored = num == guest::Call::READV;
 
     if ((int)r0 > 2 && !files.count((int)r0)) {
-      machine.setRet(-darwin::BadDescriptor);
+      machine.setRet(-darwin::BAD_DESCRIPTOR);
       return;
     }
 
     // as Darwin; size_t of a 32-bit macho-run would also cut it off
     if (!vectored && r2 > INT_MAX) {
-      machine.setRet(-darwin::InvalidArgument);
+      machine.setRet(-darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -265,7 +266,8 @@ void Syscalls::serveCall(uint64_t num) {
 
     if (vectored ? !r2 || !iov.load(machine, r1, r2, true)
                  : !iov.add(m, r1, r2, true)) {
-      machine.setRet(iov.fault ? -fileError(EFAULT) : -darwin::InvalidArgument);
+      machine.setRet(iov.fault ? -fileError(EFAULT)
+                               : -darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -298,14 +300,15 @@ void Syscalls::serveCall(uint64_t num) {
     return;
   }
 
-  case guest::Call::Open:
+  case guest::Call::OPEN:
   // open(path, flags, mode): Darwin flag values, host file system
-  case guest::Call::OpenWithErrno: {
+  case guest::Call::OPEN_WITH_ERRNO: {
     std::string path = m.path(r0);
     int fd = openHost(AT_FDCWD, path.c_str(), r1, r2);
 
     if (fd < 0) {
-      machine.setRet(num == guest::Call::OpenWithErrno ? -fileError(-fd) : -1);
+      machine.setRet(num == guest::Call::OPEN_WITH_ERRNO ? -fileError(-fd)
+                                                         : -1);
       return;
     }
 
@@ -313,7 +316,7 @@ void Syscalls::serveCall(uint64_t num) {
     return;
   }
 
-  case guest::Call::Close: // close(fd)
+  case guest::Call::CLOSE: // close(fd)
     // The standard descriptors are not in `files`, but the guest may close them
     // (minigzip does).
     if (files.count((int)r0) ||
@@ -331,11 +334,11 @@ void Syscalls::serveCall(uint64_t num) {
       // reaches the guest.
       machine.setRet(close((int)r0) == 0 ? 0 : -fileError(errno));
     } else {
-      machine.setRet(-darwin::BadDescriptor);
+      machine.setRet(-darwin::BAD_DESCRIPTOR);
     }
 
     return;
-  case guest::Call::Unlink: // unlink(path)
+  case guest::Call::UNLINK: // unlink(path)
     if (unlink(m.path(r0).c_str()) == 0) {
       machine.setRet(0);
     } else {
@@ -345,15 +348,15 @@ void Syscalls::serveCall(uint64_t num) {
 
     return;
 
-  case guest::Call::GetPid:
+  case guest::Call::GET_PID:
     machine.setRet(getpid());
     return;
 
-  case guest::Call::GetPpid:
+  case guest::Call::GET_PPID:
     machine.setRet(getppid());
     return;
 
-  case guest::Call::Entropy: {
+  case guest::Call::ENTROPY: {
     uint8_t b[256];
 
     if (r1 > sizeof b) {
@@ -371,9 +374,9 @@ void Syscalls::serveCall(uint64_t num) {
     return;
   }
 
-  case guest::Call::Seek: { // lseek(fd, offset, whence)
+  case guest::Call::SEEK: { // lseek(fd, offset, whence)
     if ((int)r0 > 2 && !files.count((int)r0)) {
-      machine.setRet(-darwin::BadDescriptor);
+      machine.setRet(-darwin::BAD_DESCRIPTOR);
 
       if (!machine.arch().reg64)
         machine.cpu().setReg(Reg::ARG1, 0xffffffff);
@@ -412,15 +415,15 @@ void Syscalls::serveCall(uint64_t num) {
     return;
   }
 
-  case guest::Call::FileInfo:
+  case guest::Call::FILE_INFO:
     sysStat(r0, r1, r2);
     return;
 
-  case guest::Call::FileOp:
+  case guest::Call::FILE_OP:
     sysFileops(r0);
     return;
 
-  case guest::Call::Dup2: { // dup2, including redirection before exec
+  case guest::Call::DUP2: { // dup2, including redirection before exec
     // int arguments: the upper half of an arm64 register that carries one is
     // undefined.
     const int from = (int)r0, to = (int)r1;
@@ -480,7 +483,7 @@ void Syscalls::serveCall(uint64_t num) {
   }
 
   // pipe(int[2]): both ends are host descriptors, closed on exec as for open
-  case guest::Call::Pipe: {
+  case guest::Call::PIPE: {
     int fds[2];
 #ifdef __APPLE__ // no pipe2
     int rc = pipe(fds);
@@ -515,88 +518,88 @@ void Syscalls::serveCall(uint64_t num) {
     return;
   }
 
-  case guest::Call::Spawn:
+  case guest::Call::SPAWN:
     sysSpawn(r0);
     return;
 
-  case guest::Call::Clock:
+  case guest::Call::CLOCK:
     sysClock(r0);
     return;
 
-  case guest::Call::Direct:
+  case guest::Call::DIRECT:
     machine.setRet(0);
     return;
 
-  case guest::Call::HostInfo:
+  case guest::Call::HOST_INFO:
     sysHostInfo(r0);
     return;
 
-  case guest::Call::TerminalInfo:
+  case guest::Call::TERMINAL_INFO:
     sysTerminalInfo(r0);
     return;
 
-  case guest::Call::Net:
+  case guest::Call::NET:
     sysNet(r0, r1);
     return;
 
-  case guest::Call::SemOpen:
+  case guest::Call::SEM_OPEN:
     sysSemOpen(r0, r1, r2, machine.reg(Reg::ARG3));
     return;
 
-  case guest::Call::Sem:
+  case guest::Call::SEM:
     sysSem(r0, r1);
     return;
 
-  case guest::Call::Kqueue:
+  case guest::Call::KQUEUE:
     machine.setRet(kqueues.call(r0, r1));
     return;
 
-  case guest::Call::ThreadPointer: // the native helper does it itself
+  case guest::Call::THREAD_POINTER: // the native helper does it itself
     machine.setRet(machine.cpu().setThreadPointer(r0) ? 0 : -ENOSYS);
     return;
 
-  case guest::Call::SysInfo:
+  case guest::Call::SYS_INFO:
     sysSysInfo(r0, r1, r2);
     return;
 
   // mrun_thread_ctl(op, thread, buffer, size): see Scheduler::control
-  case guest::Call::ThreadControl:
+  case guest::Call::THREAD_CONTROL:
     machine.sched.control(r0, r1, r2, machine.reg(Reg::ARG3));
     return;
 
-  case guest::Call::Extras:
+  case guest::Call::EXTRAS:
     sysExtras(r0, r1);
     return;
 
-  case guest::Call::Dyld:
+  case guest::Call::DYLD:
     sysDyld(r0);
     return;
 
-  case guest::Call::RenameFlags:
+  case guest::Call::RENAME_FLAGS:
     sysRenameFlags(r0);
     return;
 
-  case guest::Call::MachSession:
+  case guest::Call::MACH_SESSION:
     sysMachSession(r0, r1);
     return;
 
-  case guest::Call::SysvIpc:
+  case guest::Call::SYSV_IPC:
     sysIpc(r0, r1);
     return;
 
-  case guest::Call::Wait:
+  case guest::Call::WAIT:
     sysWait(r0, r1, r2);
     return;
 
-  case guest::Call::Process:
+  case guest::Call::PROCESS:
     sysProcess(r0, r1, r2);
     return;
 
-  case guest::Call::Fork:
+  case guest::Call::FORK:
     sysFork(false);
     return;
 
-  case guest::Call::Vfork:
+  case guest::Call::VFORK:
     // The one place that decides whether vfork shares the memory. Green
     // threads: the other threads of the parent could not run meanwhile, and the
     // child could not wait for a lock that one of them holds.
@@ -604,22 +607,22 @@ void Syscalls::serveCall(uint64_t num) {
         (machine.cpu().realThreads() || !machine.sched.multi())) {
       sysFork(true);
     } else {
-      machine.setRet(-darwin::NotSupported);
+      machine.setRet(-darwin::NOT_SUPPORTED);
     }
 
     return;
 
-  case guest::Call::LegacySpawn:
+  case guest::Call::LEGACY_SPAWN:
     sysSpawnLegacy(r0, r1, r2);
     return;
 
-  case guest::Call::Execv:
+  case guest::Call::EXECV:
   // execv (the original guest environment) and execve(path, argv, envp)
-  case guest::Call::Execve: {
+  case guest::Call::EXECVE: {
     try {
       std::vector<std::string> env;
 
-      if (num == guest::Call::Execv) {
+      if (num == guest::Call::EXECV) {
         for (auto &kv : machine.options().env)
           if (kv.find('=') != std::string::npos)
             env.push_back(kv);
@@ -632,14 +635,14 @@ void Syscalls::serveCall(uint64_t num) {
       SpawnAttr attr;
       uint32_t sig[2];
 
-      if (num == guest::Call::Execve && machine.reg(Reg::ARG3) &&
+      if (num == guest::Call::EXECVE && machine.reg(Reg::ARG3) &&
           m.read(machine.reg(Reg::ARG3), sig, 8)) {
         attr.sigmask = sig[0];
         attr.sigignored = sig[1];
       }
 
       startProcess(true, m.path(r0), pointerVector(r1), env, nullptr,
-                   num == guest::Call::Execve ? &attr : nullptr);
+                   num == guest::Call::EXECVE ? &attr : nullptr);
     } catch (std::system_error &e) {
       machine.setRet(-processError(e.code().value()));
     }

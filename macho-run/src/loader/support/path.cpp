@@ -18,17 +18,17 @@
 // On macOS /etc, /tmp and /var are links into /private, and programs have paths
 // such as /private/etc/ssl/cert.pem built in.
 std::string hostPath(const std::string &path) {
-  static const std::string prefix = "/private";
-  static const bool hostHasPrivate = access(prefix.c_str(), F_OK) == 0;
+  static const std::string Prefix = "/private";
+  static const bool HostHasPrivate = access(Prefix.c_str(), F_OK) == 0;
   std::string p = path;
 
-  if (!hostHasPrivate) {
+  if (!HostHasPrivate) {
     for (const char *dir : {"/etc", "/tmp", "/var"}) {
-      const std::string d = prefix + dir;
+      const std::string d = Prefix + dir;
 
       if (p.compare(0, d.size(), d) == 0 &&
           (p.size() == d.size() || p[d.size()] == '/')) {
-        p.erase(0, prefix.size());
+        p.erase(0, Prefix.size());
         break;
       }
     }
@@ -37,18 +37,18 @@ std::string hostPath(const std::string &path) {
   return p;
 }
 
-const char *const FRAMEWORKS_PATH = "/System/Library/Frameworks";
+const char *const FrameworksPath = "/System/Library/Frameworks";
 static std::string frameworksDir;
 
 void provideFrameworksDirectory(const std::string &dir) {
-  if (access(FRAMEWORKS_PATH, F_OK) != 0 && access(dir.c_str(), F_OK) == 0)
+  if (access(FrameworksPath, F_OK) != 0 && access(dir.c_str(), F_OK) == 0)
     frameworksDir = dir;
 }
 
 bool isFrameworksPath(const std::string &path) {
   return !frameworksDir.empty() && path[0] == '/' &&
          path.find("Frameworks") != std::string::npos &&
-         abspath(path) == FRAMEWORKS_PATH;
+         abspath(path) == FrameworksPath;
 }
 
 std::string hostPathToRead(const std::string &path) {

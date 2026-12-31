@@ -67,7 +67,7 @@ void NativeCpu::patchText(uint64_t addr, uint64_t size, uint64_t stubs,
     if (!r || r->end < it->second || r->prot != (MEM_R | MEM_X))
       continue;
 
-    ops.push_back({PatchText, it->first, it->second - it->first,
+    ops.push_back({PATCH_TEXT, it->first, it->second - it->first,
                    stubs | stubSize >> 16, -1, false, nullptr, false});
     stubAreas[stubs] = stubs + stubSize;
   }
@@ -95,7 +95,7 @@ void NativeCpu::startCounters() {
     throw Fail(EXIT_INTERNAL, "cannot create the memory for the counters");
 
   counters = static_cast<InsnCounters *>(p);
-  ops.push_back({InsnCounts, 0, 0, 0, fd, true, nullptr, false});
+  ops.push_back({INSN_COUNTS, 0, 0, 0, fd, true, nullptr, false});
 }
 
 // One line for each process of the program, so that a script can add them up.

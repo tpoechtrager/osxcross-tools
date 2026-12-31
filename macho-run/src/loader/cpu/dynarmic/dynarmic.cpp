@@ -870,26 +870,26 @@ void DynarmicCpu::raise(uint64_t bad, Access access) {
   if (t.fault)
     return;
 
-  static const char *const unmapped[] = {
+  static const char *const Unmapped[] = {
       "read from unmapped memory", "write to unmapped memory",
       "instruction fetch from unmapped memory"};
-  static const char *const denied[] = {
+  static const char *const Denied[] = {
       "read from protected memory", "write to read-only memory",
       "instruction fetch from non-executable memory"};
-  static const int codes[] = {EXIT_READ_FAULT, EXIT_WRITE_FAULT,
+  static const int Codes[] = {EXIT_READ_FAULT, EXIT_WRITE_FAULT,
                               EXIT_FETCH_FAULT};
   const auto it = find(bad);
   const bool mapped = it != regions.end();
-  const int need = access == Read    ? MEM_R | MEM_W
-                   : access == Write ? MEM_W
+  const int need = access == READ    ? MEM_R | MEM_W
+                   : access == WRITE ? MEM_W
                                      : MEM_X;
 
   // The signals of xnu: SIGSEGV (SEGV_MAPERR), SIGBUS (BUS_ADRERR).
   Fault &f = t.fault.emplace();
-  f.code = mapped ? EXIT_PROT_FAULT : codes[access - 1];
-  f.text = !mapped                  ? unmapped[access - 1]
+  f.code = mapped ? EXIT_PROT_FAULT : Codes[access - 1];
+  f.text = !mapped                  ? Unmapped[access - 1]
            : it->second.prot & need ? "access to a mapped file behind its end"
-                                    : denied[access - 1];
+                                    : Denied[access - 1];
   f.sig = mapped ? 10 : 11;
   f.sigCode = mapped ? 2 : 1;
   f.addr = bad;
@@ -905,7 +905,7 @@ void DynarmicCpu::firstOfPair(Fault &f) {
   uint32_t insn;
 
   // ldp, stp, ldnp, stnp of general or vector registers
-  if (f.access == Fetch || f.code == EXIT_ALIGN_FAULT ||
+  if (f.access == FETCH || f.code == EXIT_ALIGN_FAULT ||
       !read(jit.GetPC(), &insn, 4) || (insn >> 25 & 0x1d) != 0x14) {
     return;
   }
@@ -919,7 +919,7 @@ void DynarmicCpu::firstOfPair(Fault &f) {
   uint64_t bad;
 
   if (!allowed(addr, 2 * (uint64_t)size,
-               f.access == Write ? MEM_W : MEM_R | MEM_W, &bad) &&
+               f.access == WRITE ? MEM_W : MEM_R | MEM_W, &bad) &&
       bad != f.addr) {
     t.fault.reset();
     raise(bad, (Access)f.access);
@@ -978,9 +978,9 @@ template <class T> T DynarmicCpu::load(uint64_t tagged) {
   uint64_t bad;
 
   if (!allowed(addr, sizeof v, MEM_R | MEM_W, &bad))
-    raise(bad | (tagged & ptrauth::Tag), Read);
+    raise(bad | (tagged & ptrauth::Tag), READ);
   else if (!access(addr, &v, false))
-    raise(lostByte(addr, sizeof v) | (tagged & ptrauth::Tag), Read);
+    raise(lostByte(addr, sizeof v) | (tagged & ptrauth::Tag), READ);
 
   return v;
 }
@@ -991,9 +991,9 @@ template <class T> void DynarmicCpu::store(uint64_t tagged, const T &v) {
   uint64_t bad;
 
   if (!allowed(addr, sizeof v, MEM_W, &bad))
-    raise(bad | (tagged & ptrauth::Tag), Write);
+    raise(bad | (tagged & ptrauth::Tag), WRITE);
   else if (!access(addr, const_cast<T *>(&v), true))
-    raise(lostByte(addr, sizeof v) | (tagged & ptrauth::Tag), Write);
+    raise(lostByte(addr, sizeof v) | (tagged & ptrauth::Tag), WRITE);
 }
 
 // T is an integer: also the 16 bytes of a casp go through cmpxchg16b in one
@@ -1005,7 +1005,7 @@ bool DynarmicCpu::exchange(uint64_t tagged, T &expected, T desired) {
   uint64_t bad;
 
   if (!allowed(addr, sizeof(T), MEM_W, &bad)) {
-    raise(bad | (tagged & ptrauth::Tag), Write);
+    raise(bad | (tagged & ptrauth::Tag), WRITE);
     return false;
   }
 
@@ -1025,7 +1025,7 @@ bool DynarmicCpu::exchange(uint64_t tagged, T &expected, T desired) {
     swap();
   } else if (!guarded(swap) &&
              !(coverRange(addr, sizeof(T)) && guarded(swap))) {
-    raise(tagged, Write);
+    raise(tagged, WRITE);
     return false;
   }
 
@@ -1033,7 +1033,7 @@ bool DynarmicCpu::exchange(uint64_t tagged, T &expected, T desired) {
 }
 
 void DynarmicCpu::misaligned(uint64_t addr) {
-  raise(addr, Write);
+  raise(addr, WRITE);
   Fault &f = *self().fault;
   f.code = EXIT_ALIGN_FAULT;
   f.text = "data abort (alignment fault of an exclusive or ordered access)";
@@ -1080,13 +1080,13 @@ std::optional<uint32_t> DynarmicCpu::readCode(uint64_t addr) {
 // bytes: Clang writes a load as ldp and dmb ishld, and a store as dmb ish and
 // stp. dynarmic makes two accesses of every pair.
 bool DynarmicCpu::isAtomicPair(uint64_t pc, uint32_t insn) {
-  const uint32_t DmbIshld = 0xd50339bf, DmbIsh = 0xd5033bbf;
+  const uint32_t dmbIshld = 0xd50339bf, dmbIsh = 0xd5033bbf;
 
   switch (insn & 0xffc00000) {
   case 0xa9400000: // ldp with an offset
-    return readCode(pc + 4) == DmbIshld;
+    return readCode(pc + 4) == dmbIshld;
   case 0xa9000000: // stp with an offset
-    return readCode(pc - 4) == DmbIsh;
+    return readCode(pc - 4) == dmbIsh;
   }
 
   return false;
@@ -1122,7 +1122,7 @@ bool DynarmicCpu::atomicPair(uint64_t pc) {
     Reading lock(*this);
 
     if (!allowed(addr, 16, write ? MEM_W : MEM_R | MEM_W)) {
-      raise(tagged, write ? Write : Read);
+      raise(tagged, write ? WRITE : READ);
     } else {
       // CPUs with AVX, which the loads of vectors rely on as well, make one
       // access of an aligned vector.
@@ -1137,7 +1137,7 @@ bool DynarmicCpu::atomicPair(uint64_t pc) {
       };
 
       if (!guarded(go) && !(coverRange(addr, 16) && guarded(go)))
-        raise(tagged, write ? Write : Read);
+        raise(tagged, write ? WRITE : READ);
     }
   }
 
@@ -1251,9 +1251,9 @@ DynarmicCpu::MemoryAtomicCompareExchange(uint64_t addr, size_t size,
 void DynarmicCpu::interrupt(int number) {
   if (real) {
     Thread &t = self();
-    t.trap = number == 2   ? Stop::Call
-             : number == 7 ? Stop::Breakpoint
-                           : Stop::Undefined;
+    t.trap = number == 2   ? Stop::CALL
+             : number == 7 ? Stop::BREAKPOINT
+                           : Stop::UNDEFINED;
     t.jit().HaltExecution(HaltReason::UserDefined1);
     return;
   }
@@ -1287,7 +1287,7 @@ void DynarmicCpu::ExceptionRaised(uint64_t pc, A64::Exception e) {
       return;
     }
 
-    raise(pc, Fetch);
+    raise(pc, FETCH);
   } else {
     interrupt(e == A64::Exception::Breakpoint ? 7 : 1);
   }

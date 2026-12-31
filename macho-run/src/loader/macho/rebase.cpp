@@ -1,28 +1,28 @@
 #include "loader.h"
 
 enum class RebaseOpcode : uint8_t {
-  Done = 0x00,
-  SetType = 0x10,
-  SetSegmentOffset = 0x20,
-  AddAddress = 0x30,
-  AddScaled = 0x40,
-  RebaseImmediate = 0x50,
-  RebaseUleb = 0x60,
-  RebaseAddAddress = 0x70,
-  RebaseSkipping = 0x80,
+  DONE = 0x00,
+  SET_TYPE = 0x10,
+  SET_SEGMENT_OFFSET = 0x20,
+  ADD_ADDRESS = 0x30,
+  ADD_SCALED = 0x40,
+  REBASE_IMMEDIATE = 0x50,
+  REBASE_ULEB = 0x60,
+  REBASE_ADD_ADDRESS = 0x70,
+  REBASE_SKIPPING = 0x80,
 };
 
 void DynLoader::rebase(Image *img, uint64_t off, uint64_t size) {
   const Bytes &d = img->d;
   uint64_t i = off, end = off + size, w = img->w, segi = 0, a = 0;
   uint64_t mask = img->w == 8 ? ~0ull : 0xffffffffull;
-  int typ = PointerFixup;
+  int typ = POINTER_FIXUP;
   // i386 has text relocations: the stubs of a dylib load the lazy pointer with
   // an absolute address (REBASE_TYPE_TEXT_ABSOLUTE32), which is rebased like a
   // pointer.
-  const int TextAbsolute32 = 2;
+  const int textAbsolute32 = 2;
   auto rebasePointer = [&]() {
-    if (typ != PointerFixup && !(typ == TextAbsolute32 && w == 4)) {
+    if (typ != POINTER_FIXUP && !(typ == textAbsolute32 && w == 4)) {
       throw Fail(EXIT_BAD_IMAGE,
                  fmt("%s: unsupported rebase type %d", img->path.c_str(), typ));
     }
@@ -36,35 +36,35 @@ void DynLoader::rebase(Image *img, uint64_t off, uint64_t size) {
     const auto op = static_cast<RebaseOpcode>(b & 0xf0);
     const int imm = b & 0x0f;
 
-    if (op == RebaseOpcode::Done)
+    if (op == RebaseOpcode::DONE)
       break;
 
     switch (op) {
-    case RebaseOpcode::SetType:
+    case RebaseOpcode::SET_TYPE:
       typ = imm;
       break;
 
-    case RebaseOpcode::SetSegmentOffset:
+    case RebaseOpcode::SET_SEGMENT_OFFSET:
       segi = imm;
       a = uleb(d, i);
       break;
 
-    case RebaseOpcode::AddAddress:
+    case RebaseOpcode::ADD_ADDRESS:
       a += uleb(d, i);
       break;
 
-    case RebaseOpcode::AddScaled:
+    case RebaseOpcode::ADD_SCALED:
       a += imm * w;
       break;
 
-    case RebaseOpcode::RebaseImmediate:
+    case RebaseOpcode::REBASE_IMMEDIATE:
       for (int k = 0; k < imm; k++) {
         rebasePointer();
         a += w;
       }
 
       break;
-    case RebaseOpcode::RebaseUleb: {
+    case RebaseOpcode::REBASE_ULEB: {
       uint64_t n = uleb(d, i);
 
       for (uint64_t k = 0; k < n; k++) {
@@ -75,13 +75,13 @@ void DynLoader::rebase(Image *img, uint64_t off, uint64_t size) {
       break;
     }
 
-    case RebaseOpcode::RebaseAddAddress: {
+    case RebaseOpcode::REBASE_ADD_ADDRESS: {
       rebasePointer();
       a += w + uleb(d, i);
       break;
     }
 
-    case RebaseOpcode::RebaseSkipping: {
+    case RebaseOpcode::REBASE_SKIPPING: {
       uint64_t n = uleb(d, i), skip = uleb(d, i);
 
       for (uint64_t k = 0; k < n; k++) {

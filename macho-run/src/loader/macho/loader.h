@@ -4,13 +4,13 @@
 
 // Positive ordinals index LC_LOAD_DYLIB commands, starting at one.
 enum SpecialOrdinal : int64_t {
-  Self = 0,
-  MainExecutable = -1,
-  FlatLookup = -2,
-  WeakLookup = -3
+  SELF = 0,
+  MAIN_EXECUTABLE = -1,
+  FLAT_LOOKUP = -2,
+  WEAK_LOOKUP = -3
 };
 
-enum FixupType { PointerFixup = 1 };
+enum FixupType { POINTER_FIXUP = 1 };
 
 // The C library image in the list of dependencies of an image: a sentinel,
 // never dereferenced.
@@ -54,7 +54,7 @@ public:
   void publish(const Bytes &ld, const SymMap &lsyms);
 
   // The dyld functions of the running program (dlopen and friends,
-  // macho/dlfcn.cpp, called through Call::Dyld). Handles are (index in owned +
+  // macho/dlfcn.cpp, called through Call::DYLD). Handles are (index in owned +
   // 1) << 4. On failure they return 0 and set ERR. dlopen: the handle; INITS
   // gets the initializer ranges of every new image (5 words each, as in
   // mrun_dep_init, the last one the mach header), dependencies first.

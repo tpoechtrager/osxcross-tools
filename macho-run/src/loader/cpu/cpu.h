@@ -102,7 +102,7 @@ struct CpuOptions {
 };
 
 // The index of lr in Cpu::threadState of arm64 and arm64_32.
-enum { Lr = 30 };
+enum { LR = 30 };
 
 class Cpu : public Memory {
 public:
@@ -110,7 +110,7 @@ public:
   virtual uint64_t reg(Reg r) = 0;
   virtual void setReg(Reg r, uint64_t v) = 0;
 
-  virtual uint64_t reg_raw_lr() { return reg(Reg::LR); }
+  virtual uint64_t regRawLr() { return reg(Reg::LR); }
 
   // start state of the architecture: enable FP and SIMD and so on
   virtual void initState() = 0;
@@ -158,7 +158,7 @@ public:
   // Run from START until UNTIL, at most TIMEOUT_US microseconds (0: no limit)
   // and COUNT instructions (0: no limit). Returns false with F filled when a
   // fault ended the run. A Fail of the handler is rethrown.
-  virtual bool run(uint64_t start, uint64_t until, uint64_t timeout_us,
+  virtual bool run(uint64_t start, uint64_t until, uint64_t timeoutUs,
                    uint64_t count, Fault &f) = 0;
 
   // Code in [LO, HI) is not to be interrupted by the end of COUNT: a run that
@@ -189,7 +189,7 @@ public:
   // (the helper of --native), or 0.
   virtual int hostPid() const { return 0; }
 
-  enum ThreadsResult { ProgramExit, AllThreadsEnded, TimeLimit };
+  enum ThreadsResult { PROGRAM_EXIT, ALL_THREADS_ENDED, TIME_LIMIT };
 
   // Real threads: the C library, inside which a thread takes no signal from
   // outside. After holdSignal with the number of the last signal, an
@@ -209,11 +209,11 @@ public:
     (void)number;
   }
 
-  // Run the program from START. ProgramExit: it called exit or abort
+  // Run the program from START. PROGRAM_EXIT: it called exit or abort
   // (Machine::exitStatus is set).
-  [[noreturn]] virtual void runThreads(uint64_t start, uint64_t timeout_us) {
+  [[noreturn]] virtual void runThreads(uint64_t start, uint64_t timeoutUs) {
     (void)start;
-    (void)timeout_us;
+    (void)timeoutUs;
     throw Fail(EXIT_INTERNAL, "runThreads is not supported");
   }
 
@@ -226,7 +226,7 @@ public:
     (void)a0;
     (void)a1;
     (void)id;
-    return darwin::NotSupported;
+    return darwin::NOT_SUPPORTED;
   }
 
   // of the thread of the loader that handles a call; 0: not known
@@ -238,12 +238,12 @@ public:
   // itself stops when its call returns.
   virtual int suspendThread(uint64_t id) {
     (void)id;
-    return darwin::MachFailure;
+    return darwin::MACH_FAILURE;
   }
 
   virtual int resumeThread(uint64_t id) {
     (void)id;
-    return darwin::MachFailure;
+    return darwin::MACH_FAILURE;
   }
 
   virtual int accessThread(uint64_t id, std::vector<uint64_t> &state,
@@ -251,7 +251,7 @@ public:
     (void)id;
     (void)state;
     (void)write;
-    return darwin::MachFailure;
+    return darwin::MACH_FAILURE;
   }
 
   // Around a host call that can block: BEGIN releases the lock of the loader

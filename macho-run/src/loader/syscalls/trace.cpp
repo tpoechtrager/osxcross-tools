@@ -14,13 +14,13 @@ namespace {
 // How a call reports an error. Check the call in the dispatcher before adding a
 // row.
 enum class Result {
-  Plain,           // the value is the result
-  Minus1,          // -1 on error, no errno
-  NegErrno,        // -errno on error
-  PosErrno,        // 0 or a Darwin errno
-  Kern,            // 0 or a Mach kern_return_t
-  Address,         // an address, or -1
-  AddressNegErrno, // an address, or -errno
+  PLAIN,             // the value is the result
+  MINUS1,            // -1 on error, no errno
+  NEG_ERRNO,         // -errno on error
+  POS_ERRNO,         // 0 or a Darwin errno
+  KERN,              // 0 or a Mach kern_return_t
+  ADDRESS,           // an address, or -1
+  ADDRESS_NEG_ERRNO, // an address, or -errno
 };
 
 struct CallInfo {
@@ -31,82 +31,82 @@ struct CallInfo {
 };
 
 const CallInfo CALLS[] = {
-    {guest::Call::Exit, "Exit", Result::Plain, false},
-    {guest::Call::Read, "Read", Result::NegErrno, true},
-    {guest::Call::Write, "Write", Result::NegErrno, true},
-    {guest::Call::Readv, "Readv", Result::NegErrno, true},
-    {guest::Call::Writev, "Writev", Result::NegErrno, true},
-    {guest::Call::Open, "Open", Result::Minus1, true},
-    {guest::Call::Close, "Close", Result::NegErrno, true},
-    {guest::Call::Unlink, "Unlink", Result::NegErrno, true},
-    {guest::Call::GetPid, "GetPid", Result::Plain, true},
-    {guest::Call::GetPpid, "GetPpid", Result::Plain, true},
-    {guest::Call::Mmap, "Mmap", Result::Address, true},
-    {guest::Call::Munmap, "Munmap", Result::NegErrno, true},
-    {guest::Call::Madvise, "Madvise", Result::NegErrno, true},
-    {guest::Call::Mprotect, "Mprotect", Result::NegErrno, true},
-    {guest::Call::Msync, "Msync", Result::NegErrno, true},
-    {guest::Call::Mincore, "Mincore", Result::NegErrno, true},
-    {guest::Call::Mlock, "Mlock", Result::NegErrno, true},
-    {guest::Call::Munlock, "Munlock", Result::NegErrno, true},
-    {guest::Call::Minherit, "Minherit", Result::NegErrno, true},
-    {guest::Call::MmapBlock, "MmapBlock", Result::AddressNegErrno, true},
-    {guest::Call::CacheFlush, "CacheFlush", Result::Plain, true},
-    {guest::Call::Discard, "Discard", Result::NegErrno, true},
-    {guest::Call::SemOpen, "SemOpen", Result::NegErrno, true},
-    {guest::Call::Sem, "Sem", Result::NegErrno, true},
-    {guest::Call::MmapLow, "MmapLow", Result::Address, true},
-    {guest::Call::Seek, "Seek", Result::Minus1, true},
-    {guest::Call::Abort, "Abort", Result::Plain, false},
-    {guest::Call::VmAllocate, "VmAllocate", Result::Kern, true},
-    {guest::Call::VmDeallocate, "VmDeallocate", Result::Kern, true},
-    {guest::Call::VmRemap, "VmRemap", Result::Kern, true},
-    {guest::Call::FileInfo, "FileInfo", Result::PosErrno, true},
-    {guest::Call::FileOp, "FileOp", Result::PosErrno, true},
-    {guest::Call::OpenWithErrno, "OpenWithErrno", Result::NegErrno, true},
-    {guest::Call::Spawn, "Spawn", Result::PosErrno, true},
-    {guest::Call::Wait, "Wait", Result::NegErrno, true},
-    {guest::Call::Fork, "Fork", Result::NegErrno, true},
-    {guest::Call::Vfork, "Vfork", Result::NegErrno, true},
-    {guest::Call::Execve, "Execve", Result::NegErrno, false},
-    {guest::Call::LegacySpawn, "LegacySpawn", Result::PosErrno, true},
-    {guest::Call::Execv, "Execv", Result::NegErrno, false},
-    {guest::Call::Dup2, "Dup2", Result::NegErrno, true},
-    {guest::Call::Entropy, "Entropy", Result::NegErrno, true},
-    {guest::Call::Pipe, "Pipe", Result::NegErrno, true},
-    {guest::Call::ThreadCreate, "ThreadCreate", Result::NegErrno, true},
-    {guest::Call::ThreadWait, "FutexWait", Result::Plain, false},
-    {guest::Call::ThreadWaitSignal, "FutexWaitSig", Result::Plain, false},
-    {guest::Call::ThreadWake, "FutexWake", Result::Plain, true},
-    {guest::Call::ThreadYield, "ThreadYield", Result::Plain, false},
-    {guest::Call::ThreadExit, "ThreadExit", Result::Plain, false},
-    {guest::Call::Clock, "Clock", Result::Plain, true},
-    {guest::Call::HostInfo, "HostInfo", Result::Plain, true},
-    {guest::Call::Direct, "Direct", Result::Plain, true},
-    {guest::Call::TerminalInfo, "TerminalInfo", Result::Plain, true},
-    {guest::Call::Process, "Process", Result::NegErrno, true},
-    {guest::Call::Net, "Net", Result::NegErrno, true},
-    {guest::Call::Kqueue, "Kqueue", Result::NegErrno, true},
-    {guest::Call::Kill, "Kill", Result::NegErrno, true},
-    {guest::Call::SigAction, "SigAction", Result::NegErrno, true},
-    {guest::Call::SigProcMask, "SigProcMask", Result::NegErrno, true},
-    {guest::Call::SigPending, "SigPending", Result::NegErrno, true},
-    {guest::Call::SigAltStack, "SigAltStack", Result::NegErrno, true},
-    {guest::Call::SetITimer, "SetITimer", Result::NegErrno, true},
-    {guest::Call::GetITimer, "GetITimer", Result::NegErrno, true},
-    {guest::Call::SigSuspend, "SigSuspend", Result::NegErrno, true},
-    {guest::Call::SigWait, "SigWait", Result::NegErrno, true},
-    {guest::Call::SigReturn, "SigReturn", Result::Plain, false},
-    {guest::Call::PthreadKill, "PthreadKill", Result::NegErrno, true},
-    {guest::Call::PthreadSigMask, "PthreadSigMask", Result::NegErrno, true},
-    {guest::Call::Dyld, "Dyld", Result::Plain, true},
-    {guest::Call::SysInfo, "SysInfo", Result::Plain, true},
-    {guest::Call::Extras, "Extras", Result::NegErrno, true},
-    {guest::Call::SysvIpc, "SysvIpc", Result::NegErrno, true},
-    {guest::Call::ThreadPointer, "ThreadPointer", Result::Plain, true},
-    {guest::Call::ThreadControl, "ThreadControl", Result::Plain, true},
-    {guest::Call::VmQuery, "VmQuery", Result::Plain, true},
-    {guest::Call::RenameFlags, "RenameFlags", Result::NegErrno, true},
+    {guest::Call::EXIT, "Exit", Result::PLAIN, false},
+    {guest::Call::READ, "Read", Result::NEG_ERRNO, true},
+    {guest::Call::WRITE, "Write", Result::NEG_ERRNO, true},
+    {guest::Call::READV, "Readv", Result::NEG_ERRNO, true},
+    {guest::Call::WRITEV, "Writev", Result::NEG_ERRNO, true},
+    {guest::Call::OPEN, "Open", Result::MINUS1, true},
+    {guest::Call::CLOSE, "Close", Result::NEG_ERRNO, true},
+    {guest::Call::UNLINK, "Unlink", Result::NEG_ERRNO, true},
+    {guest::Call::GET_PID, "GetPid", Result::PLAIN, true},
+    {guest::Call::GET_PPID, "GetPpid", Result::PLAIN, true},
+    {guest::Call::MMAP, "Mmap", Result::ADDRESS, true},
+    {guest::Call::MUNMAP, "Munmap", Result::NEG_ERRNO, true},
+    {guest::Call::MADVISE, "Madvise", Result::NEG_ERRNO, true},
+    {guest::Call::MPROTECT, "Mprotect", Result::NEG_ERRNO, true},
+    {guest::Call::MSYNC, "Msync", Result::NEG_ERRNO, true},
+    {guest::Call::MINCORE, "Mincore", Result::NEG_ERRNO, true},
+    {guest::Call::MLOCK, "Mlock", Result::NEG_ERRNO, true},
+    {guest::Call::MUNLOCK, "Munlock", Result::NEG_ERRNO, true},
+    {guest::Call::MINHERIT, "Minherit", Result::NEG_ERRNO, true},
+    {guest::Call::MMAP_BLOCK, "MmapBlock", Result::ADDRESS_NEG_ERRNO, true},
+    {guest::Call::CACHE_FLUSH, "CacheFlush", Result::PLAIN, true},
+    {guest::Call::DISCARD, "Discard", Result::NEG_ERRNO, true},
+    {guest::Call::SEM_OPEN, "SemOpen", Result::NEG_ERRNO, true},
+    {guest::Call::SEM, "Sem", Result::NEG_ERRNO, true},
+    {guest::Call::MMAP_LOW, "MmapLow", Result::ADDRESS, true},
+    {guest::Call::SEEK, "Seek", Result::MINUS1, true},
+    {guest::Call::ABORT, "Abort", Result::PLAIN, false},
+    {guest::Call::VM_ALLOCATE, "VmAllocate", Result::KERN, true},
+    {guest::Call::VM_DEALLOCATE, "VmDeallocate", Result::KERN, true},
+    {guest::Call::VM_REMAP, "VmRemap", Result::KERN, true},
+    {guest::Call::FILE_INFO, "FileInfo", Result::POS_ERRNO, true},
+    {guest::Call::FILE_OP, "FileOp", Result::POS_ERRNO, true},
+    {guest::Call::OPEN_WITH_ERRNO, "OpenWithErrno", Result::NEG_ERRNO, true},
+    {guest::Call::SPAWN, "Spawn", Result::POS_ERRNO, true},
+    {guest::Call::WAIT, "Wait", Result::NEG_ERRNO, true},
+    {guest::Call::FORK, "Fork", Result::NEG_ERRNO, true},
+    {guest::Call::VFORK, "Vfork", Result::NEG_ERRNO, true},
+    {guest::Call::EXECVE, "Execve", Result::NEG_ERRNO, false},
+    {guest::Call::LEGACY_SPAWN, "LegacySpawn", Result::POS_ERRNO, true},
+    {guest::Call::EXECV, "Execv", Result::NEG_ERRNO, false},
+    {guest::Call::DUP2, "Dup2", Result::NEG_ERRNO, true},
+    {guest::Call::ENTROPY, "Entropy", Result::NEG_ERRNO, true},
+    {guest::Call::PIPE, "Pipe", Result::NEG_ERRNO, true},
+    {guest::Call::THREAD_CREATE, "ThreadCreate", Result::NEG_ERRNO, true},
+    {guest::Call::THREAD_WAIT, "FutexWait", Result::PLAIN, false},
+    {guest::Call::THREAD_WAIT_SIGNAL, "FutexWaitSig", Result::PLAIN, false},
+    {guest::Call::THREAD_WAKE, "FutexWake", Result::PLAIN, true},
+    {guest::Call::THREAD_YIELD, "ThreadYield", Result::PLAIN, false},
+    {guest::Call::THREAD_EXIT, "ThreadExit", Result::PLAIN, false},
+    {guest::Call::CLOCK, "Clock", Result::PLAIN, true},
+    {guest::Call::HOST_INFO, "HostInfo", Result::PLAIN, true},
+    {guest::Call::DIRECT, "Direct", Result::PLAIN, true},
+    {guest::Call::TERMINAL_INFO, "TerminalInfo", Result::PLAIN, true},
+    {guest::Call::PROCESS, "Process", Result::NEG_ERRNO, true},
+    {guest::Call::NET, "Net", Result::NEG_ERRNO, true},
+    {guest::Call::KQUEUE, "Kqueue", Result::NEG_ERRNO, true},
+    {guest::Call::KILL, "Kill", Result::NEG_ERRNO, true},
+    {guest::Call::SIG_ACTION, "SigAction", Result::NEG_ERRNO, true},
+    {guest::Call::SIG_PROC_MASK, "SigProcMask", Result::NEG_ERRNO, true},
+    {guest::Call::SIG_PENDING, "SigPending", Result::NEG_ERRNO, true},
+    {guest::Call::SIG_ALT_STACK, "SigAltStack", Result::NEG_ERRNO, true},
+    {guest::Call::SET_ITIMER, "SetITimer", Result::NEG_ERRNO, true},
+    {guest::Call::GET_ITIMER, "GetITimer", Result::NEG_ERRNO, true},
+    {guest::Call::SIG_SUSPEND, "SigSuspend", Result::NEG_ERRNO, true},
+    {guest::Call::SIG_WAIT, "SigWait", Result::NEG_ERRNO, true},
+    {guest::Call::SIG_RETURN, "SigReturn", Result::PLAIN, false},
+    {guest::Call::PTHREAD_KILL, "PthreadKill", Result::NEG_ERRNO, true},
+    {guest::Call::PTHREAD_SIG_MASK, "PthreadSigMask", Result::NEG_ERRNO, true},
+    {guest::Call::DYLD, "Dyld", Result::PLAIN, true},
+    {guest::Call::SYS_INFO, "SysInfo", Result::PLAIN, true},
+    {guest::Call::EXTRAS, "Extras", Result::NEG_ERRNO, true},
+    {guest::Call::SYSV_IPC, "SysvIpc", Result::NEG_ERRNO, true},
+    {guest::Call::THREAD_POINTER, "ThreadPointer", Result::PLAIN, true},
+    {guest::Call::THREAD_CONTROL, "ThreadControl", Result::PLAIN, true},
+    {guest::Call::VM_QUERY, "VmQuery", Result::PLAIN, true},
+    {guest::Call::RENAME_FLAGS, "RenameFlags", Result::NEG_ERRNO, true},
 };
 
 const CallInfo *findCall(uint64_t num) {
@@ -132,15 +132,15 @@ const char *errnoName(int64_t e) {
     return NAMES[e];
 
   switch (e) {
-  case darwin::NotSupported:
+  case darwin::NOT_SUPPORTED:
     return "ENOTSUP";
-  case darwin::TooManySymbolicLinks:
+  case darwin::TOO_MANY_SYMBOLIC_LINKS:
     return "ELOOP";
-  case darwin::NameTooLong:
+  case darwin::NAME_TOO_LONG:
     return "ENAMETOOLONG";
-  case darwin::NotEmpty:
+  case darwin::NOT_EMPTY:
     return "ENOTEMPTY";
-  case darwin::ValueTooLarge:
+  case darwin::VALUE_TOO_LARGE:
     return "EOVERFLOW";
   }
 
@@ -155,7 +155,7 @@ std::string errnoText(int64_t e) {
 
 // A string argument: quoted, escaped, cut after 48 characters.
 std::string quoted(Memory &m, uint64_t addr) {
-  const size_t LIMIT = 48;
+  const size_t limit = 48;
   std::string out = "\"";
   bool cut = false;
 
@@ -168,7 +168,7 @@ std::string quoted(Memory &m, uint64_t addr) {
     if (!c)
       break;
 
-    if (i == LIMIT) {
+    if (i == limit) {
       cut = true;
       break;
     }
@@ -202,13 +202,13 @@ std::string openFlags(uint64_t f) {
   const struct {
     uint64_t bit;
     const char *name;
-  } BITS[] = {{darwin::Append, "O_APPEND"},
-              {darwin::Create, "O_CREAT"},
-              {darwin::Truncate, "O_TRUNC"},
-              {darwin::Exclusive, "O_EXCL"}};
+  } bits[] = {{darwin::APPEND, "O_APPEND"},
+              {darwin::CREATE, "O_CREAT"},
+              {darwin::TRUNCATE, "O_TRUNC"},
+              {darwin::EXCLUSIVE, "O_EXCL"}};
   uint64_t rest = f & ~3ull;
 
-  for (auto &b : BITS) {
+  for (auto &b : bits) {
     if (rest & b.bit) {
       s += std::string("|") + b.name;
       rest &= ~b.bit;
@@ -218,25 +218,25 @@ std::string openFlags(uint64_t f) {
   return rest ? s + "|" + hex(rest) : s;
 }
 
-// The selectors of FileInfo and FileOp: keep in sync with syscalls/files.cpp.
-const char *const INFO_NAMES[] = {
+// The selectors of FILE_INFO and FILE_OP: keep in sync with syscalls/files.cpp.
+const char *const InfoNames[] = {
     "Stat",  "Lstat",          "Fstat",          "Access", "Realpath", "GetCwd",
     "Pread", "ExecutablePath", "DescriptorPath", "Math",   "Gmtime"};
-const char *const OP_NAMES[] = {
+const char *const OpNames[] = {
     "Pread",        "Pwrite",   "Ftruncate",  "Rename",  "Chmod",
     "Fchmod",       "Truncate", "Utimensat",  "Rmdir",   "Mkdir",
     "MemAvailable", "Chdir",    "ListDir",    "Symlink", "Readlink",
     "Link",         "ReadDir",  "AdvanceDir", "Preadv",  "Pwritev"};
 
 // The operations from 32 on are those of files-at.cpp.
-const char *const AT_NAMES[] = {
+const char *const AtNames[] = {
     "Openat", "Mkdirat",  "Unlinkat", "Renameat",  "Symlinkat", "Readlinkat",
     "Linkat", "Fchmodat", "Fchownat", "Utimensat", "Faccessat", "Fcntl",
     "Flock",  "Fsync",    "Statfs",   "Fchdir",    "Umask"};
 
-template <size_t N>
-std::string selector(const char *const (&names)[N], uint64_t v) {
-  return v < N ? names[v] : hex(v);
+template <size_t n>
+std::string selector(const char *const (&names)[n], uint64_t v) {
+  return v < n ? names[v] : hex(v);
 }
 
 } // namespace
@@ -273,51 +273,51 @@ void Syscalls::dispatchTraced() {
   name = info->name;
 
   switch (num) {
-  case guest::Call::Exit:
+  case guest::Call::EXIT:
     args = fd(r0);
     break;
 
-  case guest::Call::Read:
-  case guest::Call::Write:
-  case guest::Call::Readv:
-  case guest::Call::Writev:
+  case guest::Call::READ:
+  case guest::Call::WRITE:
+  case guest::Call::READV:
+  case guest::Call::WRITEV:
     args = fd(r0) + ", " + ptr(r1) + ", " + size(r2);
     break;
 
-  case guest::Call::Open:
-  case guest::Call::OpenWithErrno:
+  case guest::Call::OPEN:
+  case guest::Call::OPEN_WITH_ERRNO:
     args = path(r0) + ", " + openFlags(r1) + ", " +
            fmt("%#o", (unsigned)(r2 & 0777));
     break;
 
-  case guest::Call::Close:
+  case guest::Call::CLOSE:
     args = fd(r0);
     break;
 
-  case guest::Call::Unlink:
+  case guest::Call::UNLINK:
     args = path(r0);
     break;
 
-  case guest::Call::Mmap:
-  case guest::Call::MmapLow:
+  case guest::Call::MMAP:
+  case guest::Call::MMAP_LOW:
     args = ptr(r0) + ", " + size(r1);
     break;
 
-  case guest::Call::Madvise:
-  case guest::Call::Mprotect:
-  case guest::Call::Msync:
-  case guest::Call::Minherit:
+  case guest::Call::MADVISE:
+  case guest::Call::MPROTECT:
+  case guest::Call::MSYNC:
+  case guest::Call::MINHERIT:
     args = ptr(r0) + ", " + size(r1) + ", " + std::to_string(r2);
     break;
 
-  case guest::Call::Mlock:
-  case guest::Call::Munlock:
-  case guest::Call::CacheFlush:
-  case guest::Call::Discard:
+  case guest::Call::MLOCK:
+  case guest::Call::MUNLOCK:
+  case guest::Call::CACHE_FLUSH:
+  case guest::Call::DISCARD:
     args = ptr(r0) + ", " + size(r1);
     break;
 
-  case guest::Call::MmapBlock: { // addr, len, prot, flags, fd, offset
+  case guest::Call::MMAP_BLOCK: { // addr, len, prot, flags, fd, offset
     int64_t b[6];
 
     if (machine.mem().read(r0, b, sizeof b)) {
@@ -331,28 +331,28 @@ void Syscalls::dispatchTraced() {
     break;
   }
 
-  case guest::Call::Munmap:
+  case guest::Call::MUNMAP:
     args = ptr(r0) + ", " + size(r1);
     break;
 
-  case guest::Call::Seek: {
+  case guest::Call::SEEK: {
     uint64_t off = ai.reg64 ? r1 : (r2 | (machine.reg(Reg::ARG3) << 32));
     uint64_t whence = ai.reg64 ? r2 : r1;
     args = fd(r0) + ", " + dec((int64_t)off) + ", " + dec((int64_t)whence);
     break;
   }
 
-  case guest::Call::FileInfo: {
-    args = selector(INFO_NAMES, r2);
+  case guest::Call::FILE_INFO: {
+    args = selector(InfoNames, r2);
 
     switch (r2) {
-    case 0: // Stat, Lstat
+    case 0: // STAT, LSTAT
     case 1:
       args += ", " + path(r0) + ", " + ptr(r1);
       break;
 
     case 2: // Fstat
-    case 8: // DescriptorPath
+    case 8: // DESCRIPTOR_PATH
       args += ", " + fd(r0) + ", " + ptr(r1);
       break;
 
@@ -381,11 +381,11 @@ void Syscalls::dispatchTraced() {
       args += ", " + dec(r0);
       break;
 
-    case 32: // StatAt: block of dirfd, path and flags
+    case 32: // STAT_AT: block of dirfd, path and flags
       args = "StatAt, " + ptr(r0) + ", " + ptr(r1);
       break;
 
-    default: // GetCwd, ExecutablePath, Gmtime
+    default: // GET_CWD, EXECUTABLE_PATH, GMTIME
       args += ", " + ptr(r0) + ", " + ptr(r1);
       break;
     }
@@ -393,7 +393,7 @@ void Syscalls::dispatchTraced() {
     break;
   }
 
-  case guest::Call::FileOp: {
+  case guest::Call::FILE_OP: {
     int64_t b[6];
 
     if (!m.read(r0, b, 48)) {
@@ -402,12 +402,12 @@ void Syscalls::dispatchTraced() {
     }
 
     if (b[0] >= 32) {
-      args = selector(AT_NAMES, (uint64_t)b[0] - 32) + ", " + dec(b[1]) + ", " +
+      args = selector(AtNames, (uint64_t)b[0] - 32) + ", " + dec(b[1]) + ", " +
              hex(b[2]) + ", " + hex(b[3]) + ", " + hex(b[4]) + ", " + hex(b[5]);
       break;
     }
 
-    args = selector(OP_NAMES, (uint64_t)b[0]);
+    args = selector(OpNames, (uint64_t)b[0]);
 
     switch (b[0]) {
     case 0:  // Pread
@@ -453,121 +453,121 @@ void Syscalls::dispatchTraced() {
     break;
   }
 
-  case guest::Call::Spawn: { // block: path, argv, envp, actions, pid pointer
+  case guest::Call::SPAWN: { // block: path, argv, envp, actions, pid pointer
     uint64_t q[5];
     args = m.read(r0, q, 40) ? path(q[0]) + ", " + ptr(q[1]) : ptr(r0);
     break;
   }
 
-  case guest::Call::LegacySpawn: // (pid*, path, actions)
+  case guest::Call::LEGACY_SPAWN: // (pid*, path, actions)
     args = ptr(r0) + ", " + path(r1) + ", " + ptr(r2);
     break;
 
-  case guest::Call::Execv:
+  case guest::Call::EXECV:
     args = path(r0) + ", " + ptr(r1);
     break;
 
-  case guest::Call::Execve:
+  case guest::Call::EXECVE:
     args = path(r0) + ", " + ptr(r1) + ", " + ptr(r2);
     break;
 
-  case guest::Call::Wait:
+  case guest::Call::WAIT:
     args = fd(r0) + ", " + ptr(r1) + ", " + dec(r2 & 0xffffffffull);
     break;
 
-  case guest::Call::Dup2:
+  case guest::Call::DUP2:
     args = fd(r0) + ", " + fd(r1);
     break;
 
-  case guest::Call::Process: // operation, two arguments
+  case guest::Call::PROCESS: // operation, two arguments
     args = dec(r0) + ", " + dec(r1) + ", " + dec(r2);
     break;
 
-  case guest::Call::Pipe:
+  case guest::Call::PIPE:
     args = ptr(r0);
     break;
 
-  case guest::Call::VmAllocate:
+  case guest::Call::VM_ALLOCATE:
     args = ptr(r0) + ", " + size(r1);
     break;
 
-  case guest::Call::VmDeallocate:
+  case guest::Call::VM_DEALLOCATE:
     args = ptr(r0) + ", " + size(r1);
     break;
 
-  case guest::Call::VmRemap:
-  case guest::Call::ThreadCreate:
-  case guest::Call::Dyld: // the request (syscalls/dyld.cpp)
+  case guest::Call::VM_REMAP:
+  case guest::Call::THREAD_CREATE:
+  case guest::Call::DYLD: // the request (syscalls/dyld.cpp)
     args = ptr(r0);
     break;
 
-  case guest::Call::ThreadWait: // address, expected value, microseconds or -1
-  case guest::Call::ThreadWaitSignal:
+  case guest::Call::THREAD_WAIT: // address, expected value, microseconds or -1
+  case guest::Call::THREAD_WAIT_SIGNAL:
     args = ptr(r0) + ", " + sint(r1) + ", " + sint(r2);
     break;
 
-  case guest::Call::ThreadWake: // address, number of threads or -1
+  case guest::Call::THREAD_WAKE: // address, number of threads or -1
     args = ptr(r0) + ", " + sint(r1);
     break;
 
-  case guest::Call::Kill: // pid or thread number, signal
-  case guest::Call::PthreadKill:
+  case guest::Call::KILL: // pid or thread number, signal
+  case guest::Call::PTHREAD_KILL:
     args = sint(r0) + ", " + dec(r1);
     break;
 
-  case guest::Call::SigAction:   // signal, act, oact
-  case guest::Call::SigProcMask: // how, set, oset
-  case guest::Call::PthreadSigMask:
-  case guest::Call::SetITimer: // which, new, old
+  case guest::Call::SIG_ACTION:    // signal, act, oact
+  case guest::Call::SIG_PROC_MASK: // how, set, oset
+  case guest::Call::PTHREAD_SIG_MASK:
+  case guest::Call::SET_ITIMER: // which, new, old
     args = dec(r0) + ", " + ptr(r1) + ", " + ptr(r2);
     break;
 
-  case guest::Call::SigSuspend: // mask
+  case guest::Call::SIG_SUSPEND: // mask
     args = hex(r0 & 0xffffffff);
     break;
 
-  case guest::Call::SigPending:
-  case guest::Call::SigReturn:
+  case guest::Call::SIG_PENDING:
+  case guest::Call::SIG_RETURN:
     args = ptr(r0);
     break;
 
-  case guest::Call::SigAltStack: // ss, oss
-  case guest::Call::GetITimer:   // which, value
+  case guest::Call::SIG_ALT_STACK: // ss, oss
+  case guest::Call::GET_ITIMER:    // which, value
     args = ptr(r0) + ", " + ptr(r1);
     break;
 
   // 0 realtime, 1 monotonic, 2 CPU time of the process, 3 of the thread
-  case guest::Call::Clock:
-  case guest::Call::Direct:
-  case guest::Call::HostInfo:     // 0 number of CPUs, 1 fixed clock
-  case guest::Call::TerminalInfo: // fd
+  case guest::Call::CLOCK:
+  case guest::Call::DIRECT:
+  case guest::Call::HOST_INFO:     // 0 number of CPUs, 1 fixed clock
+  case guest::Call::TERMINAL_INFO: // fd
     args = dec(r0);
     break;
 
-  case guest::Call::RenameFlags: // block of arguments (files-rename.cpp)
+  case guest::Call::RENAME_FLAGS: // block of arguments (files-rename.cpp)
     args = ptr(r0);
     break;
 
-  case guest::Call::Extras:  // operation (extras.cpp), block of arguments
-  case guest::Call::Net:     // operation (net.cpp), block of arguments
-  case guest::Call::Kqueue:  // operation (kqueue.cpp), block of arguments
-  case guest::Call::SysvIpc: // operation (ipc.cpp), block of arguments
+  case guest::Call::EXTRAS:   // operation (extras.cpp), block of arguments
+  case guest::Call::NET:      // operation (net.cpp), block of arguments
+  case guest::Call::KQUEUE:   // operation (kqueue.cpp), block of arguments
+  case guest::Call::SYSV_IPC: // operation (ipc.cpp), block of arguments
     args = dec(r0) + ", " + ptr(r1);
     break;
 
-  case guest::Call::SysInfo: // what, buffer, size
+  case guest::Call::SYS_INFO: // what, buffer, size
     args = dec(r0) + ", " + ptr(r1) + ", " + size(r2);
     break;
 
-  case guest::Call::VmQuery: // what, address, block
+  case guest::Call::VM_QUERY: // what, address, block
     args = dec(r0) + ", " + ptr(r1) + ", " + ptr(r2);
     break;
 
-  case guest::Call::Entropy:
+  case guest::Call::ENTROPY:
     args = ptr(r0) + ", " + dec(r1);
     break;
 
-  default: // Abort, GetPid, GetPpid, Fork, ThreadYield, ThreadExit
+  default: // ABORT, GET_PID, GET_PPID, FORK, THREAD_YIELD, THREAD_EXIT
     break;
   }
 
@@ -581,44 +581,44 @@ void Syscalls::dispatchTraced() {
 
   dispatchCall();
 
-  if (info->returns || num == guest::Call::Execv ||
-      num == guest::Call::Execve) {
+  if (info->returns || num == guest::Call::EXECV ||
+      num == guest::Call::EXECVE) {
     // An exec that comes back has failed.
     int64_t v = (int64_t)machine.reg(Reg::RESULT);
     std::string res;
 
-    if (ai.ws == 4 && num != guest::Call::Seek)
+    if (ai.ws == 4 && num != guest::Call::SEEK)
       v = (int32_t)v;
 
     switch (info->result) {
-    case Result::Minus1:
-      if (num == guest::Call::Seek && !ai.reg64)
+    case Result::MINUS1:
+      if (num == guest::Call::SEEK && !ai.reg64)
         v = (int64_t)((uint32_t)v | (machine.reg(Reg::ARG1) << 32));
 
       res = dec(v);
       break;
 
-    case Result::Address:
+    case Result::ADDRESS:
       res = v == -1 ? dec(v) : hex((uint64_t)v);
       break;
 
-    case Result::AddressNegErrno:
+    case Result::ADDRESS_NEG_ERRNO:
       res = v < 0 && v > -4096 ? "-1 " + errnoText(-v) : hex((uint64_t)v);
       break;
 
-    case Result::NegErrno:
+    case Result::NEG_ERRNO:
       res = v < 0 ? "-1 " + errnoText(-v) : dec(v);
       break;
 
-    case Result::PosErrno:
+    case Result::POS_ERRNO:
       res = v == 0 ? "0" : dec(-1) + " " + errnoText(v);
       break;
 
-    case Result::Kern:
-      res = v == 0                             ? "0"
-            : v == darwin::MachNoSpace         ? "KERN_NO_SPACE (3)"
-            : v == darwin::MachInvalidArgument ? "KERN_INVALID_ARGUMENT (4)"
-                                               : dec(v);
+    case Result::KERN:
+      res = v == 0                               ? "0"
+            : v == darwin::MACH_NO_SPACE         ? "KERN_NO_SPACE (3)"
+            : v == darwin::MACH_INVALID_ARGUMENT ? "KERN_INVALID_ARGUMENT (4)"
+                                                 : dec(v);
       break;
 
     default:
@@ -627,12 +627,12 @@ void Syscalls::dispatchTraced() {
     }
 
     // Results that carry a value in memory.
-    if (v == 0 && num == guest::Call::VmAllocate) {
+    if (v == 0 && num == guest::Call::VM_ALLOCATE) {
       uint64_t addr = 0;
 
       if (m.read(r0, &addr, ai.ws))
         res += " (" + hex(addr) + ")";
-    } else if (v == 0 && num == guest::Call::FileOp) {
+    } else if (v == 0 && num == guest::Call::FILE_OP) {
       // pread and pwrite: the byte count
       int64_t b[6], n;
 

@@ -62,7 +62,7 @@ public:
   // runner that keeps the file pages apart from this process, as the native
   // one, then copies them). The default maps and writes; runners map the file.
   virtual bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
-                       uint64_t off, uint64_t filesize, bool guest_writes);
+                       uint64_t off, uint64_t filesize, bool guestWrites);
 
   // map, with the N bytes at INIT as the contents and zeros after them.
   virtual bool mapCopy(uint64_t addr, uint64_t size, int prot,

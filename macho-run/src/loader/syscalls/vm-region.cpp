@@ -62,7 +62,7 @@ uint64_t hostLimit() {
 // GB).
 uint64_t Syscalls::darwinMax() {
   const ArchInfo &a = machine.arch();
-  return a.x86 ? DarwinMaxX86 : deviceLayout ? DEVICE_VM_MAX : DarwinMaxArm64;
+  return a.x86 ? DarwinMaxX86 : deviceLayout ? DeviceVmMax : DarwinMaxArm64;
 }
 
 // The end of the address space that the program can map: 4 GB for 32-bit
@@ -194,7 +194,7 @@ void Syscalls::releaseFar(uint64_t a, uint64_t e) {
   }
 }
 
-// Call::VmQuery(what, addr, block). WHAT 0: the first region that ends above
+// Call::VM_QUERY(what, addr, block). WHAT 0: the first region that ends above
 // ADDR; the block gets its start, end and protection (three 64-bit words);
 // returns 0, or -1 when there is none. WHAT 1: the block gets the lowest mapped
 // address and the end of the address space (task_info TASK_VM_INFO min_address

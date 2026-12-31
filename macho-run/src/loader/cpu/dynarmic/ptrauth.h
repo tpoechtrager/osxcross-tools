@@ -23,16 +23,16 @@ enum Key { IA, IB, DA, DB }; // as AuthPointer::key
 // The keys are constants: a signature stays valid in the child of a fork, and
 // every run gives the same values.
 inline uint64_t hash(uint64_t pointer, uint64_t modifier, Key key) {
-  static const uint64_t keys[4][2] = {
+  static const uint64_t Keys[4][2] = {
       {0x243f6a8885a308d3ull, 0x13198a2e03707344ull},
       {0x9216d5d98979fb1bull, 0xd1310ba698dfb5acull},
       {0x2ffd72dbd01adfb7ull, 0xb8e1afed6a267e96ull},
       {0xba7c9045f12c7f99ull, 0x24a19947b3916cf7ull}};
-  const unsigned __int128 a = (unsigned __int128)(pointer ^ keys[key][0]) *
-                              ((modifier ^ keys[key][1]) | 1);
+  const unsigned __int128 a = (unsigned __int128)(pointer ^ Keys[key][0]) *
+                              ((modifier ^ Keys[key][1]) | 1);
   const uint64_t m = (uint64_t)a ^ (uint64_t)(a >> 64);
   const unsigned __int128 b =
-      (unsigned __int128)(m ^ modifier ^ keys[key][1]) * 0x9e3779b97f4a7c15ull;
+      (unsigned __int128)(m ^ modifier ^ Keys[key][1]) * 0x9e3779b97f4a7c15ull;
   return (uint64_t)b ^ (uint64_t)(b >> 64);
 }
 

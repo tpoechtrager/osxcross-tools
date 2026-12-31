@@ -68,13 +68,13 @@ static void requireMachO(const std::string &program) {
   exit(EXIT_BAD_IMAGE);
 }
 
-static const char *const VALUE_OPTS[] = {
+static const char *const ValueOpts[] = {
     "--cpu",        "--timeout", "--max-insns",     "--env",
     "--stack-mb",   "--lib-dir", "--slice",         "--slice-us",
     "--arch",       "--gdb",     "--terminal-fd",   "--child",
     "--old-helper", "--argv0",   "--runtimes-noted"};
 
-static const char *USAGE =
+static const char *usage =
     "usage: macho-run [-h] [--version] [--arch ARCH] [--cpu CPU] [--timeout "
     "TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--clean-env] "
     "[--check-align]\n"
@@ -85,7 +85,7 @@ static const char *USAGE =
     "                   program ...\n";
 
 [[noreturn]] static void usageError(const std::string &msg) {
-  fputs(USAGE, stderr);
+  fputs(usage, stderr);
   const color::Style style;
   fprintf(stderr, "%s %s\n", style.error("macho-run: error:").c_str(),
           style.markup(msg).c_str());
@@ -303,7 +303,7 @@ Options parseOptions(int argc, char **argv) {
       break;
 
     if (a == "-h" || a == "--help") {
-      fputs(USAGE, stdout);
+      fputs(usage, stdout);
       exit(0);
     }
 
@@ -313,32 +313,32 @@ Options parseOptions(int argc, char **argv) {
     }
 
     std::string val;
-    bool has_val = false;
+    bool hasVal = false;
     size_t eq = a.find('=');
 
     if (a.compare(0, 2, "--") == 0 && eq != std::string::npos) {
       val = a.substr(eq + 1);
       a = a.substr(0, eq);
-      has_val = true;
+      hasVal = true;
     }
 
     bool takes = false;
 
-    for (const char *v : VALUE_OPTS)
+    for (const char *v : ValueOpts)
       if (a == v)
         takes = true;
 
-    if (takes && !has_val) {
+    if (takes && !hasVal) {
       if (i + 1 >= argc)
         usageError("argument " + a + ": expected one argument");
 
       val = argv[++i];
     }
 
-    static const char *const UNICORN_OPTS[] = {
-        "--gdb", "--check-align", "--cpu", "--max-insns", "--slice"};
+    static const char *const UnicornOpts[] = {"--gdb", "--check-align", "--cpu",
+                                              "--max-insns", "--slice"};
 
-    for (const char *u : UNICORN_OPTS)
+    for (const char *u : UnicornOpts)
       if (!unicornOption && a == u)
         unicornOption = u;
 
@@ -372,7 +372,7 @@ Options parseOptions(int argc, char **argv) {
     } else if (a == "--env") {
       o.env.push_back(val);
     } else if (a == "--clean-env") {
-      if (has_val)
+      if (hasVal)
         usageError("argument --clean-env: expected no value");
 
       cleanEnv = true;
@@ -387,19 +387,19 @@ Options parseOptions(int argc, char **argv) {
     } else if (a == "--check-align") {
       o.checkAlign = true;
     } else if (a == "--trace") {
-      if (has_val && val.empty())
+      if (hasVal && val.empty())
         usageError("argument --trace: expected a file name");
 
       o.trace = true;
       o.traceFile = val;
     } else if (a == "--unicorn") {
-      if (has_val)
+      if (hasVal)
         usageError("argument --unicorn: expected no value");
 
       o.unicornForced = true;
     } else if (a == "--dynarmic") {
       // not in the usage text: see Options::dynarmic
-      if (has_val)
+      if (hasVal)
         usageError("argument --dynarmic: expected no value");
 
 #if !HAVE_DYNARMIC
@@ -424,12 +424,12 @@ Options parseOptions(int argc, char **argv) {
       o.codeCacheDir = val.substr(colon + 1);
 #endif
     } else if (a == "--fixed-clock") {
-      if (has_val)
+      if (hasVal)
         usageError("argument --fixed-clock: expected no value");
 
       o.fixedClock = true;
     } else if (a == "--no-ptrauth") {
-      if (has_val)
+      if (hasVal)
         usageError("argument --no-ptrauth: expected no value");
 
       o.ptrauth = false;
@@ -460,7 +460,7 @@ Options parseOptions(int argc, char **argv) {
       o.argv0 = val;
       argv0Given = true;
     } else if (a == "--green-threads") {
-      if (has_val)
+      if (hasVal)
         usageError("argument --green-threads: expected no value");
 
       o.greenThreads = true;

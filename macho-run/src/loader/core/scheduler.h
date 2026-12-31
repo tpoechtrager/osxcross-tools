@@ -30,12 +30,12 @@ public:
   // preempted (section
   // __mrunlibc), the clrex page. LIB_IMG is the image of the C library (or of
   // the static program).
-  void setup(const Bytes &lib_img);
+  void setup(const Bytes &libImg);
 
   static bool isThreadCall(uint64_t num) {
-    return (num >= guest::Call::ThreadCreate &&
-            num <= guest::Call::ThreadExit) ||
-           num == guest::Call::ThreadWaitSignal;
+    return (num >= guest::Call::THREAD_CREATE &&
+            num <= guest::Call::THREAD_EXIT) ||
+           num == guest::Call::THREAD_WAIT_SIGNAL;
   }
 
   // The child of a fork has only the thread that called it.

@@ -10,7 +10,7 @@ std::string hostPath(const std::string &path);
 std::string hostPathToRead(const std::string &path);
 // /System/Library/Frameworks exists on every Mac, and programs look for it. DIR
 // stands in for it from now on, unless the host has the directory.
-extern const char *const FRAMEWORKS_PATH;
+extern const char *const FrameworksPath;
 void provideFrameworksDirectory(const std::string &dir);
 bool isFrameworksPath(const std::string &path);
 std::string abspath(const std::string &p); // like Python's os.path.abspath

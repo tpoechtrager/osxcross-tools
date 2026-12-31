@@ -22,14 +22,14 @@ Scheduler::~Scheduler() {
       m.cpu().contextFree(t->ctx);
 }
 
-void Scheduler::setup(const Bytes &lib_img) {
+void Scheduler::setup(const Bytes &libImg) {
   const ArchInfo &ai = m.arch();
   mainThread = new Thread(1);
   order.emplace_back(mainThread);
   cur = mainThread;
 
-  if (!lib_img.empty()) {
-    for (const SegInfo &seg : machoSegments(lib_img)) {
+  if (!libImg.empty()) {
+    for (const SegInfo &seg : machoSegments(libImg)) {
       for (const Section &s : seg.secs) {
         if (s.name == "__mrunlibc") {
           libcLo = s.addr;
@@ -42,10 +42,10 @@ void Scheduler::setup(const Bytes &lib_img) {
   // The native runner needs no clrex page: it interrupts the program with a
   // signal, and the return from it clears the exclusive monitor.
   if (!ai.x86 && !m.args.native) {
-    static const uint8_t clrex_a64[4] = {0x5f, 0x30, 0x03, 0xd5};
-    static const uint8_t clrex_arm[4] = {0x1f, 0xf0, 0x7f, 0xf5};
-    m.mem().mmapOrDie(CLREX_STUB, 0x4000, MEM_R | MEM_X);
-    m.mem().mustWrite(CLREX_STUB, ai.a64 ? clrex_a64 : clrex_arm, 4);
+    static const uint8_t ClrexA64[4] = {0x5f, 0x30, 0x03, 0xd5};
+    static const uint8_t ClrexArm[4] = {0x1f, 0xf0, 0x7f, 0xf5};
+    m.mem().mmapOrDie(ClrexStub, 0x4000, MEM_R | MEM_X);
+    m.mem().mustWrite(ClrexStub, ai.a64 ? ClrexA64 : ClrexArm, 4);
   }
 
   initial = m.cpu().contextSave();
@@ -310,9 +310,9 @@ void Scheduler::clearMonitor() {
 
   if (ai.a64) {
     do { // Cpu::kick can end a run before the instruction
-      c.setReg(Reg::PC, CLREX_STUB);
-      c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
-    } while (c.reg(Reg::PC) == CLREX_STUB);
+      c.setReg(Reg::PC, ClrexStub);
+      c.run(ClrexStub, ClrexStub + 4, 0, 1, f);
+    } while (c.reg(Reg::PC) == ClrexStub);
 
     c.setReg(Reg::PC, pc);
   } else {
@@ -320,8 +320,8 @@ void Scheduler::clearMonitor() {
     c.setReg(Reg::CPSR, cpsr & ~0x0600fc20ull); // ARM state, no IT block
 
     do {
-      c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
-    } while (c.reg(Reg::PC) == CLREX_STUB);
+      c.run(ClrexStub, ClrexStub + 4, 0, 1, f);
+    } while (c.reg(Reg::PC) == ClrexStub);
 
     // Reg::PC carries the Thumb bit; this also clears the IT state of the CPSR
     c.setReg(Reg::PC, pc);
@@ -423,7 +423,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
   switch (num) {
   // mrun_tnew(block): block = entry, fn, arg, stack base, stack size, number of
   // the thread
-  case guest::Call::ThreadCreate: {
+  case guest::Call::THREAD_CREATE: {
     uint64_t b[6];
 
     for (int i = 0; i < 6; i++)
@@ -467,7 +467,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
 
   // mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 the
   // word was not equal to the value
-  case guest::Call::ThreadWait: {
+  case guest::Call::THREAD_WAIT: {
     if ((uint32_t)mem.readWord(r0, 4) != (uint32_t)r1) {
       m.setRet(2);
       break;
@@ -479,7 +479,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
 
   // mrun_fwait_sig(address, value, microseconds or -1): as mrun_fwait; 3: a
   // signal of the guest ended the wait (or came before it)
-  case guest::Call::ThreadWaitSignal: {
+  case guest::Call::THREAD_WAIT_SIGNAL: {
     // the helper waited, and a host signal ended the wait: 4 waits again
     if (m.cpu().realThreads()) {
       m.setRet(m.sigs.interruptCall(false) ? 3 : 4);
@@ -502,13 +502,13 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
   }
 
   // mrun_fwake(address, n or -1): the number woken
-  case guest::Call::ThreadWake: {
+  case guest::Call::THREAD_WAKE: {
     int64_t n = ai.ws == 4 ? (int64_t)(int32_t)r1 : (int64_t)r1;
     m.setRet(wake(r0, n));
     break;
   }
 
-  case guest::Call::ThreadYield:
+  case guest::Call::THREAD_YIELD:
     if (m.cpu().realThreads())
       break; // the helper yields itself; not reached
 
@@ -518,7 +518,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
 
   // mrun_texit(tid): the thread ends; the word TID becomes 0 and its waiters
   // wake (like CLONE_CHILD_CLEARTID)
-  case guest::Call::ThreadExit:
+  case guest::Call::THREAD_EXIT:
     cur->state = DONE;
     switchAsked = true;
     m.cpu().stop();
@@ -549,7 +549,7 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
 
   if (op == 3) {
     if (size > 64) {
-      m.setRet(darwin::MachInvalidArgument);
+      m.setRet(darwin::MACH_INVALID_ARGUMENT);
       return;
     }
 
@@ -570,11 +570,11 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
     int k = op == 0   ? c.suspendThread(id)
             : op == 1 ? c.resumeThread(id)
             : op <= 3 ? c.accessThread(id, v, op == 3)
-                      : darwin::MachInvalidArgument;
+                      : darwin::MACH_INVALID_ARGUMENT;
 
     if (op != 2)
       m.setRet(k);
-    else if (k != darwin::MachSuccess)
+    else if (k != darwin::MACH_SUCCESS)
       m.setRet(-(int64_t)k);
     else
       returnState();
@@ -589,15 +589,15 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
       th = t.get();
 
   if (!th) {
-    m.setRet(op == 2 ? -(int64_t)darwin::MachInvalidArgument
-                     : darwin::MachInvalidArgument);
+    m.setRet(op == 2 ? -(int64_t)darwin::MACH_INVALID_ARGUMENT
+                     : darwin::MACH_INVALID_ARGUMENT);
     return;
   }
 
   switch (op) {
   case 0: // thread_suspend
     th->suspended++;
-    m.setRet(darwin::MachSuccess);
+    m.setRet(darwin::MACH_SUCCESS);
 
     if (th == cur) { // it stops until another thread resumes it
       switchAsked = true;
@@ -608,12 +608,12 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
 
   case 1: // thread_resume
     if (!th->suspended) {
-      m.setRet(darwin::MachFailure);
+      m.setRet(darwin::MACH_FAILURE);
       return;
     }
 
     th->suspended--;
-    m.setRet(darwin::MachSuccess);
+    m.setRet(darwin::MACH_SUCCESS);
     return;
 
   case 2:
@@ -625,15 +625,15 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
       std::vector<uint64_t> now = c.threadState();
 
       if (put) {
-        if (m.arch().a64 && v.size() > Lr)
-          v[Lr] = keepSignature(m.mem(), now[Lr], v[Lr]);
+        if (m.arch().a64 && v.size() > LR)
+          v[LR] = keepSignature(m.mem(), now[LR], v[LR]);
 
         c.setThreadState(v);
       } else {
         v = now;
 
         if (m.arch().a64)
-          v[Lr] = m.mem().stripPointer(v[Lr]);
+          v[LR] = m.mem().stripPointer(v[LR]);
       }
     };
 
@@ -669,12 +669,12 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
       return;
     }
 
-    m.setRet(darwin::MachSuccess);
+    m.setRet(darwin::MACH_SUCCESS);
     return;
   }
 
   default:
-    m.setRet(darwin::MachInvalidArgument);
+    m.setRet(darwin::MACH_INVALID_ARGUMENT);
     return;
   }
 }

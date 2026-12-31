@@ -22,54 +22,54 @@
 // argument.
 namespace {
 enum class FileInfo : uint64_t {
-  Stat = 0,
-  Lstat = 1,
-  Fstat = 2,
-  Access = 3,
-  Realpath = 4,
-  GetCwd = 5,
-  Pread = 6,
-  ExecutablePath = 7,
-  DescriptorPath = 8,
-  Math = 9,
-  Gmtime = 10,
-  StatAt = 32, // fstatat: block of dirfd, path and flags in r0
+  STAT = 0,
+  LSTAT = 1,
+  FSTAT = 2,
+  ACCESS = 3,
+  REALPATH = 4,
+  GET_CWD = 5,
+  PREAD = 6,
+  EXECUTABLE_PATH = 7,
+  DESCRIPTOR_PATH = 8,
+  MATH = 9,
+  GMTIME = 10,
+  STAT_AT = 32, // fstatat: block of dirfd, path and flags in r0
 };
 
 enum class MathOp : uint64_t {
-  Acos = 0,
-  Asin = 1,
-  Atan = 2,
-  Cos = 3,
-  Cosh = 4,
-  Erf = 5,
-  Log1p = 6,
-  Sinh = 7,
-  Tan = 8,
-  Tanh = 9,
+  ACOS = 0,
+  ASIN = 1,
+  ATAN = 2,
+  COS = 3,
+  COSH = 4,
+  ERF = 5,
+  LOG1P = 6,
+  SINH = 7,
+  TAN = 8,
+  TANH = 9,
 };
 
 enum class FileOp : uint64_t {
-  Pread = 0,
-  Pwrite = 1,
-  Ftruncate = 2,
-  Rename = 3,
-  Chmod = 4,
-  Fchmod = 5,
-  Truncate = 6,
-  Utimensat = 7,
-  Rmdir = 8,
-  Mkdir = 9,
-  MemAvailable = 10,
-  Chdir = 11,
-  ListDir = 12,
-  Symlink = 13,
-  Readlink = 14,
-  Link = 15,
-  ReadDir = 16,
-  AdvanceDir = 17,
-  Preadv = 18,
-  Pwritev = 19,
+  PREAD = 0,
+  PWRITE = 1,
+  FTRUNCATE = 2,
+  RENAME = 3,
+  CHMOD = 4,
+  FCHMOD = 5,
+  TRUNCATE = 6,
+  UTIMENSAT = 7,
+  RMDIR = 8,
+  MKDIR = 9,
+  MEM_AVAILABLE = 10,
+  CHDIR = 11,
+  LIST_DIR = 12,
+  SYMLINK = 13,
+  READLINK = 14,
+  LINK = 15,
+  READ_DIR = 16,
+  ADVANCE_DIR = 17,
+  PREADV = 18,
+  PWRITEV = 19,
 };
 
 } // namespace
@@ -153,7 +153,7 @@ static size_t recordLength(const std::vector<uint8_t> &packed, size_t at) {
   return length;
 }
 
-// MemAvailable of the host (it counts the page cache that can be freed). Where
+// MEM_AVAILABLE of the host (it counts the page cache that can be freed). Where
 // there is no /proc/meminfo, the pages that sysconf reports as free, or half of
 // the physical memory.
 static int64_t availableMemory() {
@@ -201,41 +201,41 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
   const auto query = static_cast<FileInfo>(r2);
 
   switch (query) {
-  case FileInfo::Stat:
-  case FileInfo::Lstat:
-  case FileInfo::Fstat:
-  case FileInfo::StatAt: {
+  case FileInfo::STAT:
+  case FileInfo::LSTAT:
+  case FileInfo::FSTAT:
+  case FileInfo::STAT_AT: {
     int64_t v[20];
     int64_t a[3] = {darwin::AtFdCwd, 0, 0};
     int dirfd = AT_FDCWD, e;
 
-    if (query == FileInfo::StatAt) {
+    if (query == FileInfo::STAT_AT) {
       m.mustRead(r0, a, 24);
 
       uint8_t first = 0;
       bool absolute = m.read(a[1], &first, 1) && first == '/';
 
       if ((!absolute && !hostFd(a[0], dirfd)) ||
-          (a[2] & ~(int64_t)darwin::SymlinkNoFollow)) {
-        machine.setRet(a[2] & ~(int64_t)darwin::SymlinkNoFollow
-                           ? darwin::InvalidArgument
-                           : darwin::BadDescriptor);
+          (a[2] & ~(int64_t)darwin::SYMLINK_NO_FOLLOW)) {
+        machine.setRet(a[2] & ~(int64_t)darwin::SYMLINK_NO_FOLLOW
+                           ? darwin::INVALID_ARGUMENT
+                           : darwin::BAD_DESCRIPTOR);
         return;
       }
 
       e = hostStat(absolute ? AT_FDCWD : dirfd,
                    hostPathToRead(m.path(a[1])).c_str(),
-                   (a[2] & darwin::SymlinkNoFollow) != 0, v);
-    } else if (query == FileInfo::Fstat) {
+                   (a[2] & darwin::SYMLINK_NO_FOLLOW) != 0, v);
+    } else if (query == FileInfo::FSTAT) {
       if (!files.count((int)r0) && (int)r0 > 2) {
-        machine.setRet(darwin::BadDescriptor);
+        machine.setRet(darwin::BAD_DESCRIPTOR);
         return;
       }
 
       e = hostStat((int)r0, nullptr, false, v);
     } else {
       e = hostStat(AT_FDCWD, hostPathToRead(m.path(r0)).c_str(),
-                   query == FileInfo::Lstat, v);
+                   query == FileInfo::LSTAT, v);
     }
 
     if (e) {
@@ -247,7 +247,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     break;
   }
 
-  case FileInfo::Access: { // access(path, mode)
+  case FileInfo::ACCESS: { // access(path, mode)
     std::string path = r1 & W_OK ? m.path(r0) : hostPathToRead(m.path(r0));
 
     if (isClosedFdPath(path.c_str())) {
@@ -272,15 +272,15 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     break;
   }
 
-  case FileInfo::Realpath:
-  case FileInfo::GetCwd:
-  case FileInfo::ExecutablePath:
-  case FileInfo::DescriptorPath: {
+  case FileInfo::REALPATH:
+  case FileInfo::GET_CWD:
+  case FileInfo::EXECUTABLE_PATH:
+  case FileInfo::DESCRIPTOR_PATH: {
     std::string path;
 
-    if (query == FileInfo::DescriptorPath) {
+    if (query == FileInfo::DESCRIPTOR_PATH) {
       if ((int)r0 > 2 && !files.count((int)r0)) {
-        machine.setRet(darwin::BadDescriptor);
+        machine.setRet(darwin::BAD_DESCRIPTOR);
         return;
       }
 
@@ -290,7 +290,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         fail(e);
         return;
       }
-    } else if (query == FileInfo::GetCwd) {
+    } else if (query == FileInfo::GET_CWD) {
       char buf[4096];
 
       if (!getcwd(buf, sizeof buf)) {
@@ -299,12 +299,12 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
       }
 
       path = buf;
-    } else if (query == FileInfo::Realpath &&
+    } else if (query == FileInfo::REALPATH &&
                isSystemVersionPath(m.path(r0).c_str())) {
-      path = SYSTEM_VERSION_PATH;
-    } else if (query == FileInfo::Realpath && isFrameworksPath(m.path(r0))) {
-      path = FRAMEWORKS_PATH;
-    } else if (query == FileInfo::ExecutablePath) {
+      path = SystemVersionPath;
+    } else if (query == FileInfo::REALPATH && isFrameworksPath(m.path(r0))) {
+      path = FrameworksPath;
+    } else if (query == FileInfo::EXECUTABLE_PATH) {
       path = machine.executablePath;
     } else {
       char buf[4096];
@@ -318,7 +318,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     }
 
     if (path.size() + 1 > 1024) {
-      machine.setRet(darwin::NameTooLong);
+      machine.setRet(darwin::NAME_TOO_LONG);
       return;
     }
 
@@ -327,55 +327,55 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
   }
 
   // math functions in macho-runtime/clang/clang-time-math.c
-  case FileInfo::Math: {
+  case FileInfo::MATH: {
     double xy[2];
     m.mustRead(r1, xy, 16);
 
     if (r0 >= 11) {
-      machine.setRet(darwin::InvalidArgument);
+      machine.setRet(darwin::INVALID_ARGUMENT);
       return;
     }
 
     double x = xy[0], y = xy[1], res = 0;
 
     switch (static_cast<MathOp>(r0)) {
-    case MathOp::Acos:
+    case MathOp::ACOS:
       res = acos(x);
       break;
 
-    case MathOp::Asin:
+    case MathOp::ASIN:
       res = asin(x);
       break;
 
-    case MathOp::Atan:
+    case MathOp::ATAN:
       res = atan(x);
       break;
 
-    case MathOp::Cos:
+    case MathOp::COS:
       res = cos(x);
       break;
 
-    case MathOp::Cosh:
+    case MathOp::COSH:
       res = cosh(x);
       break;
 
-    case MathOp::Erf:
+    case MathOp::ERF:
       res = erf(x);
       break;
 
-    case MathOp::Log1p:
+    case MathOp::LOG1P:
       res = log1p(x);
       break;
 
-    case MathOp::Sinh:
+    case MathOp::SINH:
       res = sinh(x);
       break;
 
-    case MathOp::Tan:
+    case MathOp::TAN:
       res = tan(x);
       break;
 
-    case MathOp::Tanh:
+    case MathOp::TANH:
       res = tanh(x);
       break;
 
@@ -388,13 +388,13 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     break;
   }
 
-  case FileInfo::Gmtime: { // UTC, independent of host timezone
+  case FileInfo::GMTIME: { // UTC, independent of host timezone
     int64_t stamp = (int64_t)m.readWord(r0, 8);
     time_t t = (time_t)stamp;
     struct tm tmv;
 
     if (!gmtime_r(&t, &tmv)) {
-      machine.setRet(darwin::ValueTooLarge);
+      machine.setRet(darwin::VALUE_TOO_LARGE);
       return;
     }
 
@@ -404,17 +404,17 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     break;
   }
 
-  case FileInfo::Pread: {
+  case FileInfo::PREAD: {
     int64_t a[3];
     m.mustRead(r0, a, 24);
 
     if (a[0] > 2 && !files.count((int)a[0])) {
-      machine.setRet(darwin::BadDescriptor);
+      machine.setRet(darwin::BAD_DESCRIPTOR);
       return;
     }
 
     if (a[2] < 0 || a[2] > (1ll << 31)) {
-      machine.setRet(darwin::InvalidArgument);
+      machine.setRet(darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -433,7 +433,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
   }
 
   default:
-    machine.setRet(darwin::InvalidArgument);
+    machine.setRet(darwin::INVALID_ARGUMENT);
     return;
   }
 
@@ -471,13 +471,13 @@ void Syscalls::sysFileops(uint64_t r0) {
     return;
   }
 
-  if ((operation == FileOp::Pread || operation == FileOp::Pwrite ||
-       operation == FileOp::Ftruncate || operation == FileOp::Fchmod ||
-       operation == FileOp::ListDir || operation == FileOp::ReadDir ||
-       operation == FileOp::AdvanceDir || operation == FileOp::Preadv ||
-       operation == FileOp::Pwritev) &&
+  if ((operation == FileOp::PREAD || operation == FileOp::PWRITE ||
+       operation == FileOp::FTRUNCATE || operation == FileOp::FCHMOD ||
+       operation == FileOp::LIST_DIR || operation == FileOp::READ_DIR ||
+       operation == FileOp::ADVANCE_DIR || operation == FileOp::PREADV ||
+       operation == FileOp::PWRITEV) &&
       fd > 2 && !files.count((int)fd)) {
-    machine.setRet(darwin::BadDescriptor);
+    machine.setRet(darwin::BAD_DESCRIPTOR);
     return;
   }
 
@@ -485,9 +485,9 @@ void Syscalls::sysFileops(uint64_t r0) {
   bool ok = true;
 
   switch (operation) {
-  case FileOp::Pread: {
+  case FileOp::PREAD: {
     if (count < 0 || count > (1ll << 31)) {
-      machine.setRet(darwin::InvalidArgument);
+      machine.setRet(darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -509,7 +509,7 @@ void Syscalls::sysFileops(uint64_t r0) {
     break;
   }
 
-  case FileOp::Pwrite: {
+  case FileOp::PWRITE: {
     Machine::HostBuffer data(m, buf, count, false);
 
     if (!data.valid()) {
@@ -530,10 +530,10 @@ void Syscalls::sysFileops(uint64_t r0) {
     break;
   }
 
-  case FileOp::Preadv:
+  case FileOp::PREADV:
   // preadv and pwritev: FD, the struct iovec array, its length, the offset
-  case FileOp::Pwritev: {
-    const bool reading = operation == FileOp::Preadv;
+  case FileOp::PWRITEV: {
+    const bool reading = operation == FileOp::PREADV;
     HostIov iov;
 
     // Darwin needs a vector
@@ -560,7 +560,7 @@ void Syscalls::sysFileops(uint64_t r0) {
     break;
   }
 
-  case FileOp::Ftruncate: {
+  case FileOp::FTRUNCATE: {
     struct stat st;
 
     if (!privateMaps.empty() && fstat((int)fd, &st) == 0)
@@ -580,7 +580,7 @@ void Syscalls::sysFileops(uint64_t r0) {
     break;
   }
 
-  case FileOp::Rename: {
+  case FileOp::RENAME: {
     std::string from = m.path(buf), to = m.path(count);
 
     ok =
@@ -588,15 +588,15 @@ void Syscalls::sysFileops(uint64_t r0) {
     break;
   }
 
-  case FileOp::Chmod:
+  case FileOp::CHMOD:
     ok = chmod(m.path(buf).c_str(), (mode_t)(off & 07777)) == 0;
     break;
 
-  case FileOp::Fchmod:
+  case FileOp::FCHMOD:
     ok = fchmod((int)fd, (mode_t)(off & 07777)) == 0;
     break;
 
-  case FileOp::Truncate: {
+  case FileOp::TRUNCATE: {
     struct stat st;
 
     if (!privateMaps.empty() && stat(m.path(buf).c_str(), &st) == 0)
@@ -608,7 +608,7 @@ void Syscalls::sysFileops(uint64_t r0) {
   }
 
   // utimensat: access and modification time in ns, -1 now, -2 unchanged
-  case FileOp::Utimensat: {
+  case FileOp::UTIMENSAT: {
     std::string path = m.path(buf);
     struct timespec ts[2];
     int64_t v[2] = {count, off};
@@ -632,21 +632,21 @@ void Syscalls::sysFileops(uint64_t r0) {
     break;
   }
 
-  case FileOp::Rmdir:
+  case FileOp::RMDIR:
     ok = rmdir(m.path(buf).c_str()) == 0;
     break;
 
-  case FileOp::Mkdir:
+  case FileOp::MKDIR:
     ok = mkdir(m.path(buf).c_str(), (mode_t)(off & 07777)) == 0;
     break;
 
-  case FileOp::Chdir:
+  case FileOp::CHDIR:
     ok = chdir(m.path(buf).c_str()) == 0;
     break;
 
   // every entry of the directory FD, packed
   // (macho-runtime/libc/file/file-extra.c); the result is the size
-  case FileOp::ListDir: {
+  case FileOp::LIST_DIR: {
     std::vector<uint8_t> packed;
 
     if (!packDirectory((int)fd, packed)) {
@@ -667,9 +667,9 @@ void Syscalls::sysFileops(uint64_t r0) {
   // the first call and stays until the descriptor is closed: the positions of a
   // host's directory can change when entries are removed (tmpfs of Linux before
   // 6.6).
-  case FileOp::ReadDir: {
+  case FileOp::READ_DIR: {
     if (count < 0 || off < 0) {
-      machine.setRet(darwin::InvalidArgument);
+      machine.setRet(darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -712,25 +712,25 @@ void Syscalls::sysFileops(uint64_t r0) {
 
   // Moves the offset of the directory FD from COUNT to OFF. The result is 0
   // when another thread moved it before.
-  case FileOp::AdvanceDir:
+  case FileOp::ADVANCE_DIR:
     result = lseek((int)fd, 0, SEEK_CUR) == (off_t)count;
     ok = !result || lseek((int)fd, (off_t)off, SEEK_SET) >= 0;
     break;
 
-  case FileOp::Symlink: // symlink(target, linkpath)
+  case FileOp::SYMLINK: // symlink(target, linkpath)
     ok = symlink(m.cstring(buf).c_str(), m.path(count).c_str()) == 0;
     break;
 
-  case FileOp::Link: // link(existing, new)
+  case FileOp::LINK: // link(existing, new)
     // Darwin links the file that a symbolic link names, Linux the symbolic link
     // itself.
     ok = linkat(AT_FDCWD, m.path(buf).c_str(), AT_FDCWD, m.path(count).c_str(),
                 AT_SYMLINK_FOLLOW) == 0;
     break;
 
-  case FileOp::Readlink: { // readlink(path, out at COUNT, size OFF); no NUL
+  case FileOp::READLINK: { // readlink(path, out at COUNT, size OFF); no NUL
     if (off < 0 || off > (1 << 20)) {
-      machine.setRet(darwin::InvalidArgument);
+      machine.setRet(darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -761,12 +761,12 @@ void Syscalls::sysFileops(uint64_t r0) {
   }
 
   // bytes of memory that a program can use, for host_statistics64
-  case FileOp::MemAvailable:
+  case FileOp::MEM_AVAILABLE:
     result = availableMemory();
     break;
 
   default:
-    machine.setRet(darwin::InvalidArgument);
+    machine.setRet(darwin::INVALID_ARGUMENT);
     return;
   }
 

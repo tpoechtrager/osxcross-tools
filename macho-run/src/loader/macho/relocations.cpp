@@ -8,27 +8,27 @@
 namespace {
 
 enum SectionTypeFlags : uint32_t {
-  SectionTypeMask = 0xff,
-  NonLazySymbolPointers = 0x6,
-  LazySymbolPointers = 0x7,
-  SymbolStubs = 0x8,
+  SECTION_TYPE_MASK = 0xff,
+  NON_LAZY_SYMBOL_POINTERS = 0x6,
+  LAZY_SYMBOL_POINTERS = 0x7,
+  SYMBOL_STUBS = 0x8,
   // the jump table of __IMPORT: 5 byte jmp instructions
-  SelfModifyingCode = 0x04000000,
+  SELF_MODIFYING_CODE = 0x04000000,
 };
 
 enum IndirectSymbol : uint32_t {
-  IndirectLocal = 0x80000000,
-  IndirectAbsolute = 0x40000000
+  INDIRECT_LOCAL = 0x80000000,
+  INDIRECT_ABSOLUTE = 0x40000000
 };
 
 enum RelocType {
-  GenericVanilla = 0,
-  GenericPair = 1,
-  GenericSectDiff = 2,
-  GenericLocalSectDiff = 4
+  GENERIC_VANILLA = 0,
+  GENERIC_PAIR = 1,
+  GENERIC_SECT_DIFF = 2,
+  GENERIC_LOCAL_SECT_DIFF = 4
 };
 
-constexpr uint32_t MH_TWOLEVEL = 0x80;
+constexpr uint32_t MhTwolevel = 0x80;
 constexpr uint32_t RelocScattered = 0x80000000;
 constexpr int NWeakRef = 0x40;
 
@@ -87,7 +87,7 @@ void DynLoader::relocationFixups(Image *img) {
   // The address of the undefined symbol SYM of the symbol table; false when it
   // is missing.
   auto resolve = [&](uint32_t sym, uint64_t &out) {
-    if (!img->has_symtab || sym >= img->symtab[1]) {
+    if (!img->hasSymtab || sym >= img->symtab[1]) {
       throw Fail(EXIT_BAD_IMAGE, fmt("%s: symbol index %u out of range",
                                      img->path.c_str(), sym));
     }
@@ -98,10 +98,10 @@ void DynLoader::relocationFixups(Image *img) {
     int64_t ordinal = (desc >> 8) & 0xff;
 
     // DYNAMIC_LOOKUP_ORDINAL
-    if (!(img->flags & MH_TWOLEVEL) || ordinal == 0xfe)
-      ordinal = SpecialOrdinal::FlatLookup;
+    if (!(img->flags & MhTwolevel) || ordinal == 0xfe)
+      ordinal = SpecialOrdinal::FLAT_LOOKUP;
     else if (ordinal == 0xff) // EXECUTABLE_ORDINAL
-      ordinal = SpecialOrdinal::MainExecutable;
+      ordinal = SpecialOrdinal::MAIN_EXECUTABLE;
 
     if (lookup(img, ordinal, name, out))
       return true;
@@ -147,12 +147,12 @@ void DynLoader::relocationFixups(Image *img) {
 
     // The differences of two addresses in the image (and their second halves)
     // do not change.
-    if (typ == GenericPair || typ == GenericSectDiff ||
-        typ == GenericLocalSectDiff) {
+    if (typ == GENERIC_PAIR || typ == GENERIC_SECT_DIFF ||
+        typ == GENERIC_LOCAL_SECT_DIFF) {
       continue;
     }
 
-    if (typ != GenericVanilla || (1u << len) != w) {
+    if (typ != GENERIC_VANILLA || (1u << len) != w) {
       throw Fail(EXIT_BAD_IMAGE,
                  fmt("%s: unsupported local relocation 0x%08x 0x%08x",
                      img->path.c_str(), a, info));
@@ -166,10 +166,11 @@ void DynLoader::relocationFixups(Image *img) {
   // The symbol pointers and the jump table: one entry of the indirect symbol
   // table each.
   for (const ClassicSection &s : classicSections(img)) {
-    uint32_t type = s.flags & SectionTypeMask;
-    bool jumps = type == SymbolStubs && (s.flags & SelfModifyingCode);
+    uint32_t type = s.flags & SECTION_TYPE_MASK;
+    bool jumps = type == SYMBOL_STUBS && (s.flags & SELF_MODIFYING_CODE);
 
-    if (type != NonLazySymbolPointers && type != LazySymbolPointers && !jumps)
+    if (type != NON_LAZY_SYMBOL_POINTERS && type != LAZY_SYMBOL_POINTERS &&
+        !jumps)
       continue;
 
     uint64_t step = jumps ? s.reserved2 : w;
@@ -190,10 +191,10 @@ void DynLoader::relocationFixups(Image *img) {
       uint32_t sym = get<uint32_t>(d, dy[12] + 4 * idx);
       uint64_t at = s.addr + k * step + img->slide, v;
 
-      if (sym & IndirectAbsolute)
+      if (sym & INDIRECT_ABSOLUTE)
         continue;
 
-      if (sym & IndirectLocal) {
+      if (sym & INDIRECT_LOCAL) {
         if (!jumps && img->slide && !rebased.count(at))
           wr(img, at, (rd(img, at, (int)w) + img->slide) & mask, (int)w);
 
@@ -220,7 +221,7 @@ void DynLoader::relocationFixups(Image *img) {
     uint32_t sym = info & 0xffffff, len = info >> 25 & 3, ext = info >> 27 & 1,
              typ = info >> 28;
 
-    if ((addr & RelocScattered) || !ext || typ != GenericVanilla ||
+    if ((addr & RelocScattered) || !ext || typ != GENERIC_VANILLA ||
         (info >> 24 & 1) || (1u << len) != w) {
       throw Fail(EXIT_BAD_IMAGE,
                  fmt("%s: unsupported external relocation 0x%08x 0x%08x",

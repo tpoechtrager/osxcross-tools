@@ -11,7 +11,7 @@
 void provideSystemVersion(unsigned version);
 // PATH names the file. SLASH is set when a slash follows the name (ENOTDIR).
 bool isSystemVersionPath(const char *path, bool *slash = nullptr);
-extern const char *const SYSTEM_VERSION_PATH;
+extern const char *const SystemVersionPath;
 // A new descriptor of the file for the host open flags HOSTFLAGS, or -errno:
 // EPERM for writing.
 int openSystemVersion(int hostFlags);

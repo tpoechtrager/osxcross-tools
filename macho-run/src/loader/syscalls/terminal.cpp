@@ -1,10 +1,10 @@
-// Call::TerminalInfo: whether a guest descriptor is a terminal of the host.
+// Call::TERMINAL_INFO: whether a guest descriptor is a terminal of the host.
 #include "core/machine.h"
 #include "host.h"
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-// Call::TerminalInfo(fd): -1 when FD is not a host descriptor of the guest
+// Call::TERMINAL_INFO(fd): -1 when FD is not a host descriptor of the guest
 // (standard input, output, error or a file that the program opened) or not a
 // terminal. Else the window size of the host terminal, rows in the high 16 bits
 // and columns in the low 16 bits. A terminal that does not report a size gets

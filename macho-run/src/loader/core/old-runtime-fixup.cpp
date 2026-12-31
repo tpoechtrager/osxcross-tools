@@ -18,7 +18,7 @@ void Machine::installProcessStubs(const SymMap &syms) {
         continue;
       }
 
-      b.push_back((uint8_t)strtol(std::string(p, 2).c_str(), nullptr, 16));
+      b.pushBack((uint8_t)strtol(std::string(p, 2).c_str(), nullptr, 16));
       p += 2;
     }
 
@@ -48,17 +48,17 @@ void Machine::installProcessStubs(const SymMap &syms) {
   static const struct {
     const char *name;
     guest::Call call;
-  } stubs[] = {
-      {"_dup2", guest::Call::Dup2},
-      {"_fork", guest::Call::Fork},
-      {"_execve", guest::Call::Execve},
-      {"_execv", guest::Call::Execv},
-      {"_wait4", guest::Call::Wait},
-      {"_wait", guest::Call::Wait},
-      {"_posix_spawn", guest::Call::LegacySpawn},
+  } Stubs[] = {
+      {"_dup2", guest::Call::DUP2},
+      {"_fork", guest::Call::FORK},
+      {"_execve", guest::Call::EXECVE},
+      {"_execv", guest::Call::EXECV},
+      {"_wait4", guest::Call::WAIT},
+      {"_wait", guest::Call::WAIT},
+      {"_posix_spawn", guest::Call::LEGACY_SPAWN},
   };
 
-  for (auto &s : stubs) {
+  for (auto &s : Stubs) {
     auto it = syms.find(s.name);
 
     if (it == syms.end() || !it->second)
@@ -81,7 +81,7 @@ void Machine::installProcessStubs(const SymMap &syms) {
 
       for (uint32_t x : w)
         for (int i = 0; i < 4; i++)
-          code.push_back((uint8_t)(x >> (8 * i)));
+          code.pushBack((uint8_t)(x >> (8 * i)));
     } else if (addr & 1) {
       addr &= ~1ull;
       Bytes pad(2);
@@ -114,7 +114,7 @@ void Machine::installProcessStubs(const SymMap &syms) {
 
       for (uint16_t x : w)
         for (int i = 0; i < 2; i++)
-          code.push_back((uint8_t)(x >> (8 * i)));
+          code.pushBack((uint8_t)(x >> (8 * i)));
     } else {
       continue;
     }

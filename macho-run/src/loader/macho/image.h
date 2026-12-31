@@ -26,7 +26,7 @@ class Image {
 public:
   Image(const std::string &path, Bytes d, bool wide);
 
-  bool isMain() const { return ftype == MH_EXECUTE; }
+  bool isMain() const { return ftype == MhExecute; }
 
   bool arm64e() const { return cpu == CpuTypeArm64 && sub == CpuSubtypeArm64e; }
 
@@ -78,19 +78,19 @@ public:
   // Image, STANDIN, or nullptr for a weak dependency that is missing
   std::vector<Image *> depImages;
   std::vector<std::string> rpaths;
-  bool has_info = false, hasChained = false;
+  bool hasInfo = false, hasChained = false;
   uint32_t info[10] = {0}; // LC_DYLD_INFO
   uint32_t chained[2] = {0};
   // export trie (LC_DYLD_INFO or LC_DYLD_EXPORTS_TRIE): offset, size
   uint32_t trie[2] = {0};
-  bool has_entryoff = false;
+  bool hasEntryoff = false;
   uint64_t entryoff = 0;
   bool unixthread = false;
   // LC_UNIXTHREAD of an x86_64 image: the linked address of the start code
   uint64_t threadEntry = 0;
-  bool has_symtab = false;
+  bool hasSymtab = false;
   uint32_t symtab[4] = {0};
-  bool has_dysymtab = false;
+  bool hasDysymtab = false;
   // LC_DYSYMTAB: indirect symbols at 12 and 13, relocations from 14
   uint32_t dysymtab[18] = {0};
   Image *loader = nullptr; // the image that loaded this one

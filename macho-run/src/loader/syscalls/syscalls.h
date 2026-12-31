@@ -155,12 +155,12 @@ private:
   std::map<int, Listing> listings;
 
   enum class Action : uint32_t {
-    Dup2 = 1,
-    Open = 2,
-    Close = 3,
-    Inherit = 4,
-    Chdir = 5,
-    Fchdir = 6
+    DUP2 = 1,
+    OPEN = 2,
+    CLOSE = 3,
+    INHERIT = 4,
+    CHDIR = 5,
+    FCHDIR = 6
   };
 
   struct SpawnAction {

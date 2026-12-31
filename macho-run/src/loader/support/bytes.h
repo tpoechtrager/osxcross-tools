@@ -87,7 +87,7 @@ public:
 
   const uint8_t *end() const { return data() + size(); }
 
-  void push_back(uint8_t c) {
+  void pushBack(uint8_t c) {
     own();
     v.push_back(c);
   }
@@ -138,7 +138,7 @@ template <class T> inline void put(uint8_t *p, T v) {
 // Append the N-byte word V (4 or 8).
 inline void pushWord(Bytes &b, uint64_t v, int n) {
   for (int i = 0; i < n; i++)
-    b.push_back((uint8_t)(v >> (8 * i)));
+    b.pushBack((uint8_t)(v >> (8 * i)));
 }
 
 // A host block of SIZE bytes (anonymous, private): the pages of the file D at

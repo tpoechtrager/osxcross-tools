@@ -28,54 +28,54 @@
 #endif
 
 namespace {
-// The operations of FileOp (files.cpp) from 32 on: request block {op, fd, a, b,
-// c, extra}, the result goes into the last word.
+// The operations of FILE_OP (files.cpp) from 32 on: request block
+// {op, fd, a, b, c, extra}, the result goes into the last word.
 enum class AtOp : int64_t {
-  Openat = 32,
-  Mkdirat = 33,
-  Unlinkat = 34,
-  Renameat = 35,
-  Symlinkat = 36,
-  Readlinkat = 37,
-  Linkat = 38,
-  Fchmodat = 39,
-  Fchownat = 40,
-  Utimensat = 41,
-  Faccessat = 42,
-  Fcntl = 43,
-  Flock = 44,
-  Fsync = 45,
-  Statfs = 46,
-  Fchdir = 47,
-  Umask = 48,
-  Mkfifoat = 49,
+  OPENAT = 32,
+  MKDIRAT = 33,
+  UNLINKAT = 34,
+  RENAMEAT = 35,
+  SYMLINKAT = 36,
+  READLINKAT = 37,
+  LINKAT = 38,
+  FCHMODAT = 39,
+  FCHOWNAT = 40,
+  UTIMENSAT = 41,
+  FACCESSAT = 42,
+  FCNTL = 43,
+  FLOCK = 44,
+  FSYNC = 45,
+  STATFS = 46,
+  FCHDIR = 47,
+  UMASK = 48,
+  MKFIFOAT = 49,
 };
 
 enum DarwinFcntl {
-  DarwinFDupFd = 0,
-  DarwinFGetFd = 1,
-  DarwinFSetFd = 2,
-  DarwinFGetFl = 3,
-  DarwinFSetFl = 4,
-  DarwinFGetOwn = 5,
-  DarwinFSetOwn = 6,
-  DarwinFGetLk = 7,
-  DarwinFSetLk = 8,
-  DarwinFSetLkW = 9,
-  DarwinFFlushData = 40,
-  DarwinFRdAhead = 45,
-  DarwinFNoCache = 48,
-  DarwinFGetPath = 50,
-  DarwinFFullFsync = 51,
-  DarwinFPreallocate = 42,
-  DarwinFGlobalNoCache = 55,
-  DarwinFNoDirect = 62,
-  DarwinFDupFdCloexec = 67,
-  DarwinFBarrierFsync = 85,
-  DarwinFOfdSetLk = 90,
-  DarwinFOfdSetLkW = 91,
-  DarwinFOfdGetLk = 92,
-  DarwinFGetPathNoFirmlink = 102,
+  DARWIN_F_DUP_FD = 0,
+  DARWIN_F_GET_FD = 1,
+  DARWIN_F_SET_FD = 2,
+  DARWIN_F_GET_FL = 3,
+  DARWIN_F_SET_FL = 4,
+  DARWIN_F_GET_OWN = 5,
+  DARWIN_F_SET_OWN = 6,
+  DARWIN_F_GETLK = 7,
+  DARWIN_F_SETLK = 8,
+  DARWIN_F_SETLKW = 9,
+  DARWIN_F_FLUSH_DATA = 40,
+  DARWIN_F_RD_AHEAD = 45,
+  DARWIN_F_NO_CACHE = 48,
+  DARWIN_F_GET_PATH = 50,
+  DARWIN_F_FULL_FSYNC = 51,
+  DARWIN_F_PREALLOCATE = 42,
+  DARWIN_F_GLOBAL_NO_CACHE = 55,
+  DARWIN_F_NO_DIRECT = 62,
+  DARWIN_F_DUP_FD_CLOEXEC = 67,
+  DARWIN_F_BARRIER_FSYNC = 85,
+  DARWIN_F_OFD_SETLK = 90,
+  DARWIN_F_OFD_SETLKW = 91,
+  DARWIN_F_OFD_GETLK = 92,
+  DARWIN_F_GET_PATH_NO_FIRMLINK = 102,
 };
 
 // Darwin's struct flock: off_t start, off_t len, pid_t pid, short type, short
@@ -97,19 +97,19 @@ int darwinLockType(int t) { return t == F_RDLCK ? 1 : t == F_WRLCK ? 3 : 2; }
 int hostAtFlags(int flags) {
   int hf = 0;
 
-  if (flags & darwin::SymlinkNoFollow)
+  if (flags & darwin::SYMLINK_NO_FOLLOW)
     hf |= AT_SYMLINK_NOFOLLOW;
 
 #ifdef AT_SYMLINK_FOLLOW
-  if (flags & darwin::SymlinkFollow)
+  if (flags & darwin::SYMLINK_FOLLOW)
     hf |= AT_SYMLINK_FOLLOW;
 #endif
 
-  if (flags & darwin::RemoveDir)
+  if (flags & darwin::REMOVE_DIR)
     hf |= AT_REMOVEDIR;
 
 #ifdef AT_EACCESS
-  if (flags & darwin::Eaccess)
+  if (flags & darwin::EACCESS)
     hf |= AT_EACCESS;
 #endif
 
@@ -302,17 +302,17 @@ int Syscalls::openHost(int dirfd, const char *path, uint64_t flags,
                        uint64_t mode) {
   int hf = hostOpenFlags(flags);
 #ifdef __linux__
-  if (flags & darwin::Symlink) // the link itself
+  if (flags & darwin::SYMLINK) // the link itself
     hf = O_PATH | O_NOFOLLOW;
 #endif
   if (isClosedFdPath(path))
     return -EBADF;
 
   // O_SHLOCK, O_EXLOCK: locked at once
-  const bool locks = flags & (darwin::SharedLock | darwin::ExclusiveLock);
+  const bool locks = flags & (darwin::SHARED_LOCK | darwin::EXCLUSIVE_LOCK);
 
   // not after the open, which may create or empty the file
-  if (locks && !(flags & darwin::NonBlock))
+  if (locks && !(flags & darwin::NON_BLOCK))
     beforeWait();
 
   std::string readable;
@@ -381,9 +381,9 @@ int Syscalls::openHost(int dirfd, const char *path, uint64_t flags,
   }
 
   if (locks) {
-    int op = (flags & darwin::ExclusiveLock) ? LOCK_EX : LOCK_SH;
+    int op = (flags & darwin::EXCLUSIVE_LOCK) ? LOCK_EX : LOCK_SH;
 
-    if (flags & darwin::NonBlock)
+    if (flags & darwin::NON_BLOCK)
       op |= LOCK_NB;
 
     // A signal can end the wait for the lock. With O_EXCL, a restarted call
@@ -406,7 +406,7 @@ int Syscalls::openHost(int dirfd, const char *path, uint64_t flags,
 
   files.insert(fd);
 
-  if (flags & darwin::CloseOnExec)
+  if (flags & darwin::CLOSE_ON_EXEC)
     cloexec.insert(fd);
   else
     cloexec.erase(fd);
@@ -422,7 +422,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
   int dirfd = AT_FDCWD, dirfd2 = AT_FDCWD;
   int64_t result = 0;
   bool ok = true;
-  auto badFd = [&] { machine.setRet(darwin::BadDescriptor); };
+  auto badFd = [&] { machine.setRet(darwin::BAD_DESCRIPTOR); };
 
   // A directory descriptor does not matter for an absolute path.
   auto dirFor = [&](int64_t fd, int64_t pathAddr, int &out) {
@@ -437,7 +437,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
   };
 
   switch (op) {
-  case AtOp::Openat: {
+  case AtOp::OPENAT: {
     if (!dirFor(fdArg, buf, dirfd))
       return badFd();
 
@@ -454,37 +454,37 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
     break;
   }
 
-  case AtOp::Mkdirat:
+  case AtOp::MKDIRAT:
     if (!dirFor(fdArg, buf, dirfd))
       return badFd();
 
     ok = mkdirat(dirfd, m.path(buf).c_str(), (mode_t)(off & 07777)) == 0;
     break;
 
-  case AtOp::Mkfifoat:
+  case AtOp::MKFIFOAT:
     if (!dirFor(fdArg, buf, dirfd))
       return badFd();
 
     ok = mkfifoat(dirfd, m.path(buf).c_str(), (mode_t)(off & 07777)) == 0;
     break;
 
-  case AtOp::Unlinkat:
+  case AtOp::UNLINKAT:
     if (!dirFor(fdArg, buf, dirfd))
       return badFd();
 
-    if (count & ~(int64_t)darwin::RemoveDir) {
+    if (count & ~(int64_t)darwin::REMOVE_DIR) {
       errno = EINVAL;
       ok = false;
     } else {
       ok = unlinkat(dirfd, m.path(buf).c_str(), hostAtFlags((int)count)) == 0;
 
-      if (!ok && errno == EISDIR && !(count & darwin::RemoveDir))
+      if (!ok && errno == EISDIR && !(count & darwin::REMOVE_DIR))
         errno = EPERM; // Darwin refuses to unlink a directory with EPERM
     }
 
     break;
 
-  case AtOp::Renameat:
+  case AtOp::RENAMEAT:
     if (!dirFor(fdArg, buf, dirfd) || !dirFor(off, count, dirfd2))
       return badFd();
 
@@ -498,7 +498,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
 
     break;
 
-  case AtOp::Symlinkat: // symlinkat(target = buf, dirfd, linkpath = count)
+  case AtOp::SYMLINKAT: // symlinkat(target = buf, dirfd, linkpath = count)
     if (!dirFor(fdArg, count, dirfd))
       return badFd();
 
@@ -506,9 +506,9 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
     break;
 
   // readlinkat(dirfd, path, out = count, size = off); no NUL
-  case AtOp::Readlinkat: {
+  case AtOp::READLINKAT: {
     if (off < 0 || off > (1 << 20)) {
-      machine.setRet(darwin::InvalidArgument);
+      machine.setRet(darwin::INVALID_ARGUMENT);
       return;
     }
 
@@ -541,11 +541,11 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
     break;
   }
 
-  case AtOp::Linkat:
+  case AtOp::LINKAT:
     if (!dirFor(fdArg, buf, dirfd) || !dirFor(off, count, dirfd2))
       return badFd();
 
-    if (extra & ~(int64_t)darwin::SymlinkFollow) {
+    if (extra & ~(int64_t)darwin::SYMLINK_FOLLOW) {
       errno = EINVAL;
       ok = false;
     } else {
@@ -555,12 +555,12 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
 
     break;
 
-  case AtOp::Fchmodat: // mode = off, flags = count; no path: fchmod
+  case AtOp::FCHMODAT: // mode = off, flags = count; no path: fchmod
     if (!buf) {
       ok = fchmod((int)fdArg, (mode_t)(off & 07777)) == 0;
     } else if (!dirFor(fdArg, buf, dirfd)) {
       return badFd();
-    } else if (count & ~(int64_t)darwin::SymlinkNoFollow) {
+    } else if (count & ~(int64_t)darwin::SYMLINK_NO_FOLLOW) {
       errno = EINVAL;
       ok = false;
     } else {
@@ -570,12 +570,12 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
 
     break;
 
-  case AtOp::Fchownat: // uid = count, gid = off, flags = extra; no path: fchown
+  case AtOp::FCHOWNAT: // uid = count, gid = off, flags = extra; no path: fchown
     if (!buf) {
       ok = fchown((int)fdArg, (uid_t)count, (gid_t)off) == 0;
     } else if (!dirFor(fdArg, buf, dirfd)) {
       return badFd();
-    } else if (extra & ~(int64_t)darwin::SymlinkNoFollow) {
+    } else if (extra & ~(int64_t)darwin::SYMLINK_NO_FOLLOW) {
       errno = EINVAL;
       ok = false;
     } else {
@@ -586,7 +586,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
     break;
 
   // access and modification time in ns, -1 now, -2 unchanged; no path: futimens
-  case AtOp::Utimensat: {
+  case AtOp::UTIMENSAT: {
     struct timespec ts[2];
     int64_t v[2] = {count, off};
 
@@ -612,7 +612,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
       ok = futimens((int)fdArg, ts) == 0;
     } else if (!dirFor(fdArg, buf, dirfd)) {
       return badFd();
-    } else if (extra & ~(int64_t)darwin::SymlinkNoFollow) {
+    } else if (extra & ~(int64_t)darwin::SYMLINK_NO_FOLLOW) {
       errno = EINVAL;
       ok = false;
     } else {
@@ -623,11 +623,11 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
     break;
   }
 
-  case AtOp::Faccessat: // mode = count, flags = off
+  case AtOp::FACCESSAT: // mode = count, flags = off
     if (!dirFor(fdArg, buf, dirfd))
       return badFd();
 
-    if (off & ~(int64_t)(darwin::Eaccess | darwin::SymlinkNoFollow)) {
+    if (off & ~(int64_t)(darwin::EACCESS | darwin::SYMLINK_NO_FOLLOW)) {
       errno = EINVAL;
       ok = false;
     } else {
@@ -651,7 +651,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
 
     break;
 
-  case AtOp::Fcntl: {
+  case AtOp::FCNTL: {
     int64_t interrupted = 0;
     fcntlCall((int)fdArg, (int)count, off, result, ok, interrupted);
 
@@ -664,7 +664,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
   }
 
   // flock(fd, operation) with the values of Darwin (the same as on Linux)
-  case AtOp::Flock: {
+  case AtOp::FLOCK: {
     int fd = (int)fdArg;
 
     if (fd < 0 || (fd > 2 && !files.count(fd)))
@@ -699,7 +699,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
   }
 
   // count: 0 fsync, 1 fdatasync, 2 fsync that asks the drive to flush
-  case AtOp::Fsync: {
+  case AtOp::FSYNC: {
     int fd = (int)fdArg;
 
     if (fd < 0 || (fd > 2 && !files.count(fd)))
@@ -726,7 +726,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
   }
 
   // fd or (fd -1) the path in buf; the record goes to the address in off
-  case AtOp::Statfs: {
+  case AtOp::STATFS: {
     struct statfs sf;
     std::string where;
     int rc;
@@ -805,7 +805,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
     break;
   }
 
-  case AtOp::Fchdir: {
+  case AtOp::FCHDIR: {
     int fd = (int)fdArg;
 
     if (fd < 0 || (fd > 2 && !files.count(fd)))
@@ -815,12 +815,12 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t *b) {
     break;
   }
 
-  case AtOp::Umask:
+  case AtOp::UMASK:
     result = umask((mode_t)(off & 0777));
     break;
 
   default:
-    machine.setRet(darwin::InvalidArgument);
+    machine.setRet(darwin::INVALID_ARGUMENT);
     return;
   }
 
@@ -846,7 +846,7 @@ void Syscalls::preallocate(int fd, uint64_t store, bool &ok) {
     int32_t mode;
     int64_t offset, length, allocated;
   } s;
-  const int FromPhysicalEnd = 3; // F_PEOFPOSMODE
+  const int fromPhysicalEnd = 3; // F_PEOFPOSMODE
   struct stat st;
   auto fail = [&](int e) {
     errno = e;
@@ -862,7 +862,7 @@ void Syscalls::preallocate(int fd, uint64_t store, bool &ok) {
   if (!S_ISREG(st.st_mode))
     return fail(S_ISCHR(st.st_mode) || S_ISBLK(st.st_mode) ? ENOTSUP : EBADF);
 
-  if (s.mode != FromPhysicalEnd || s.offset || s.length < 0)
+  if (s.mode != fromPhysicalEnd || s.offset || s.length < 0)
     return fail(EINVAL);
 
   s.allocated = s.length;
@@ -906,9 +906,9 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return fail(EBADF);
 
   switch (cmd) {
-  case DarwinFDupFd:
+  case DARWIN_F_DUP_FD:
   // the host descriptor always has close-on-exec; the guest sees its own flag
-  case DarwinFDupFdCloexec: {
+  case DARWIN_F_DUP_FD_CLOEXEC: {
     int n = fcntl(fd, F_DUPFD_CLOEXEC, (int)arg);
 
     if (n < 0)
@@ -935,7 +935,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     else
       shutSides.erase(n);
 
-    if (cmd == DarwinFDupFdCloexec)
+    if (cmd == DARWIN_F_DUP_FD_CLOEXEC)
       cloexec.insert(n);
     else
       cloexec.erase(n);
@@ -944,11 +944,11 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case DarwinFGetFd:
+  case DARWIN_F_GET_FD:
     result = cloexec.count(fd) ? 1 : 0;
     return;
 
-  case DarwinFSetFd:
+  case DARWIN_F_SET_FD:
     if (arg & 1)
       cloexec.insert(fd);
     else
@@ -956,7 +956,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
 
     return;
 
-  case DarwinFGetFl: {
+  case DARWIN_F_GET_FL: {
     int f = fcntl(fd, F_GETFL);
 
     if (f < 0)
@@ -966,7 +966,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case DarwinFSetFl: {
+  case DARWIN_F_SET_FL: {
     int f = fcntl(fd, F_GETFL);
 
     if (f < 0)
@@ -980,7 +980,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case DarwinFGetOwn:
+  case DARWIN_F_GET_OWN:
     result = fcntl(fd, F_GETOWN);
 
     if (result < 0)
@@ -988,19 +988,19 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
 
     return;
 
-  case DarwinFSetOwn:
+  case DARWIN_F_SET_OWN:
     if (fcntl(fd, F_SETOWN, (int)arg) < 0)
       return fail(errno);
 
     return;
 
-  case DarwinFGetLk:
-  case DarwinFSetLk:
-  case DarwinFSetLkW:
+  case DARWIN_F_GETLK:
+  case DARWIN_F_SETLK:
+  case DARWIN_F_SETLKW:
 #ifdef F_OFD_SETLK
-  case DarwinFOfdGetLk:
-  case DarwinFOfdSetLk:
-  case DarwinFOfdSetLkW:
+  case DARWIN_F_OFD_GETLK:
+  case DARWIN_F_OFD_SETLK:
+  case DARWIN_F_OFD_SETLKW:
 #endif
   {
     DarwinFlock d;
@@ -1018,24 +1018,24 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     int hc, tryIt = F_SETLK;
 
     switch (cmd) {
-    case DarwinFGetLk:
+    case DARWIN_F_GETLK:
       hc = F_GETLK;
       break;
 
-    case DarwinFSetLk:
+    case DARWIN_F_SETLK:
       hc = F_SETLK;
       break;
 
-    case DarwinFSetLkW:
+    case DARWIN_F_SETLKW:
       hc = F_SETLKW;
       break;
 
 #ifdef F_OFD_SETLK
-    case DarwinFOfdGetLk:
+    case DARWIN_F_OFD_GETLK:
       hc = F_OFD_GETLK;
       break;
 
-    case DarwinFOfdSetLk:
+    case DARWIN_F_OFD_SETLK:
       hc = F_OFD_SETLK;
       break;
 
@@ -1048,7 +1048,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
 
     int rc;
 
-    if (cmd == DarwinFGetLk || cmd == DarwinFSetLk) {
+    if (cmd == DARWIN_F_GETLK || cmd == DARWIN_F_SETLK) {
       rc = fcntl(fd, hc, &fl);
     } else if (int64_t g = machine.blockingCall(
                    true, rc, [&] { return fcntl(fd, hc, &fl); },
@@ -1060,9 +1060,9 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     if (rc < 0)
       return fail(errno);
 
-    if (cmd == DarwinFGetLk
+    if (cmd == DARWIN_F_GETLK
 #ifdef F_OFD_SETLK
-        || cmd == DarwinFOfdGetLk
+        || cmd == DARWIN_F_OFD_GETLK
 #endif
     ) {
       d.type = (int16_t)darwinLockType(fl.l_type);
@@ -1076,8 +1076,8 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case DarwinFGetPath:
-  case DarwinFGetPathNoFirmlink: {
+  case DARWIN_F_GET_PATH:
+  case DARWIN_F_GET_PATH_NO_FIRMLINK: {
     std::string path;
     int e = machine.unlocked([&] { return hostDescriptorPath(fd, path); });
 
@@ -1105,8 +1105,8 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case DarwinFFullFsync:
-  case DarwinFBarrierFsync:
+  case DARWIN_F_FULL_FSYNC:
+  case DARWIN_F_BARRIER_FSYNC:
 #ifdef __APPLE__
     if (fcntl(fd, F_FULLFSYNC) < 0) {
 #else
@@ -1121,11 +1121,11 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
 
     return;
 
-  case DarwinFFlushData: // hints that do not change the result
-  case DarwinFRdAhead:
-  case DarwinFNoCache:
-  case DarwinFGlobalNoCache:
-  case DarwinFNoDirect: {
+  case DARWIN_F_FLUSH_DATA: // hints that do not change the result
+  case DARWIN_F_RD_AHEAD:
+  case DARWIN_F_NO_CACHE:
+  case DARWIN_F_GLOBAL_NO_CACHE:
+  case DARWIN_F_NO_DIRECT: {
     struct stat st;
 
     if (fstat(fd, &st) == 0 && (S_ISFIFO(st.st_mode) || S_ISSOCK(st.st_mode)))
@@ -1134,7 +1134,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t &result,
     return;
   }
 
-  case DarwinFPreallocate:
+  case DARWIN_F_PREALLOCATE:
     return preallocate(fd, (uint64_t)arg, ok);
 
   default: {

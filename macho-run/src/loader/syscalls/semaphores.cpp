@@ -1,4 +1,4 @@
-// POSIX named semaphores (sem_open and the rest): Call::SemOpen and Call::Sem.
+// POSIX named semaphores (sem_open and the rest): Call::SEM_OPEN and Call::SEM.
 //
 // A guest semaphore is a named semaphore of the host, so that other guest
 // processes (and their loaders) share it. The host name is "/macho-run-sem."
@@ -7,7 +7,7 @@
 // names cannot hold. The runtime gets a number that indexes `sems`.
 //
 // The loader waits in slices, so that the program can still end (--timeout);
-// the runtime then calls again (-SemRetry, the value of -MRUN_NET_RETRY). A
+// the runtime then calls again (-SEM_RETRY, the value of -MRUN_NET_RETRY). A
 // signal of the guest ends a wait with EINTR.
 #include "core/machine.h"
 #include "host.h"
@@ -25,28 +25,28 @@
 #include <unistd.h>
 
 namespace {
-enum SemOp { Close = 0, Post = 1, TryWait = 2, Wait = 3, Unlink = 4 };
-enum { SemRetry = 0x4000, NameLimit = 30, ValueMax = 32767 };
+enum SemOp { CLOSE = 0, POST = 1, TRY_WAIT = 2, WAIT = 3, UNLINK = 4 };
+enum { SEM_RETRY = 0x4000, NAME_LIMIT = 30, VALUE_MAX = 32767 };
 // <errno.h> of Darwin.
 
 int semError(int e) {
   switch (e) {
   case ENOENT:
-    return darwin::NoEntry;
+    return darwin::NO_ENTRY;
   case EEXIST:
-    return darwin::FileExists;
+    return darwin::FILE_EXISTS;
   case EACCES:
   case EPERM:
-    return darwin::PermissionDenied;
+    return darwin::PERMISSION_DENIED;
   case EMFILE:
   case ENFILE:
-    return darwin::TooManyOpenFiles;
+    return darwin::TOO_MANY_OPEN_FILES;
   case EAGAIN:
-    return darwin::WouldBlock;
+    return darwin::WOULD_BLOCK;
   case ENAMETOOLONG:
-    return darwin::NameTooLong;
+    return darwin::NAME_TOO_LONG;
   default:
-    return darwin::InvalidArgument;
+    return darwin::INVALID_ARGUMENT;
   }
 }
 
@@ -63,12 +63,12 @@ std::string hostName(const std::string &name) {
   snprintf(host, sizeof host, "/macho-run.%016llx", (unsigned long long)hash);
   return host;
 #else
-  static const char hex[] = "0123456789abcdef";
+  static const char Hex[] = "0123456789abcdef";
   std::string h = "/macho-run-sem.";
 
   for (unsigned char c : name) {
-    h += hex[c >> 4];
-    h += hex[c & 15];
+    h += Hex[c >> 4];
+    h += Hex[c & 15];
   }
 
   return h;
@@ -80,7 +80,7 @@ std::string hostName(const std::string &name) {
 // files into this directory instead. Empty: the host has named semaphores.
 const std::string &fallbackDir() {
 #ifdef __linux__
-  static const std::string dir = [] {
+  static const std::string FallbackDirectory = [] {
     const char *tmp = getenv("TMPDIR");
 
     if (access("/dev/shm", W_OK | X_OK) == 0) {
@@ -92,9 +92,9 @@ const std::string &fallbackDir() {
         access("/tmp", W_OK | X_OK) != 0 && tmp && *tmp ? tmp : "/tmp");
   }();
 #else
-  static const std::string dir;
+  static const std::string FallbackDirectory;
 #endif
-  return dir;
+  return FallbackDirectory;
 }
 
 #ifdef __linux__
@@ -214,11 +214,11 @@ int timedWait(sem_t *s, const timespec &end) {
 bool guestName(Memory &m, uint64_t addr, std::string &name, int &error) {
   name.clear();
 
-  for (size_t i = 0; i <= NameLimit; i++) {
+  for (size_t i = 0; i <= NAME_LIMIT; i++) {
     char c;
 
     if (!m.read(addr + i, &c, 1)) {
-      error = darwin::BadAddress;
+      error = darwin::BAD_ADDRESS;
       return false;
     }
 
@@ -228,7 +228,7 @@ bool guestName(Memory &m, uint64_t addr, std::string &name, int &error) {
     name += c;
   }
 
-  error = darwin::NameTooLong;
+  error = darwin::NAME_TOO_LONG;
   return false;
 }
 } // namespace
@@ -244,11 +244,11 @@ void Syscalls::sysSemOpen(uint64_t nameAddr, uint64_t oflag, uint64_t mode,
     return;
   }
 
-  int flags = (oflag & darwin::Create ? O_CREAT : 0) |
-              (oflag & darwin::Exclusive ? O_EXCL : 0);
+  int flags = (oflag & darwin::CREATE ? O_CREAT : 0) |
+              (oflag & darwin::EXCLUSIVE ? O_EXCL : 0);
 
-  if ((flags & O_CREAT) && (uint32_t)value > ValueMax) {
-    machine.setRet(-darwin::InvalidArgument);
+  if ((flags & O_CREAT) && (uint32_t)value > VALUE_MAX) {
+    machine.setRet(-darwin::INVALID_ARGUMENT);
     return;
   }
 
@@ -275,7 +275,7 @@ void Syscalls::sysSemOpen(uint64_t nameAddr, uint64_t oflag, uint64_t mode,
 // The other calls: OP on the semaphore number ARG (sem_unlink: ARG is the
 // name).
 void Syscalls::sysSem(uint64_t op, uint64_t arg) {
-  if (op == Unlink) {
+  if (op == UNLINK) {
     std::string name;
     int error = 0;
 
@@ -288,7 +288,7 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
   }
 
   if (arg >= sems.size() || !sems[arg]) {
-    machine.setRet(-darwin::BadDescriptor);
+    machine.setRet(-darwin::BAD_DESCRIPTOR);
     return;
   }
 
@@ -296,21 +296,21 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
   int r;
 
   switch (op) {
-  case Close:
+  case CLOSE:
     closeSem(s);
     sems[arg] = nullptr;
     machine.setRet(0);
     return;
 
-  case Post:
+  case POST:
     machine.setRet(sem_post(s) == 0 ? 0 : -semError(errno));
     return;
 
-  case TryWait:
+  case TRY_WAIT:
     machine.setRet(sem_trywait(s) == 0 ? 0 : -semError(errno));
     return;
 
-  case Wait:
+  case WAIT:
     while ((r = sem_trywait(s)) != 0 && errno == EINTR) {
     }
 
@@ -342,13 +342,13 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
       if (r == 0)
         machine.setRet(0);
       else
-        machine.setRet(-SemRetry);
+        machine.setRet(-SEM_RETRY);
     }
 
     return;
 
   default:
-    machine.setRet(-darwin::InvalidArgument);
+    machine.setRet(-darwin::INVALID_ARGUMENT);
     return;
   }
 }

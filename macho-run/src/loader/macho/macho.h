@@ -4,9 +4,9 @@
 #pragma once
 #include "cpu/memory.h"
 
-const uint32_t MH_MAGIC = 0xfeedface, MH_MAGIC_64 = 0xfeedfacf;
-const uint32_t MH_EXECUTE = 2, MH_DYLIB = 6, MH_BUNDLE = 8, MH_PIE = 0x200000,
-               MH_DYLDLINK = 0x4;
+const uint32_t MhMagic = 0xfeedface, MhMagic64 = 0xfeedfacf;
+const uint32_t MhExecute = 2, MhDylib = 6, MhBundle = 8, MhPie = 0x200000,
+               MhDyldlink = 0x4;
 const uint32_t CpuTypeArm = 12, CpuTypeArm64 = 0x0100000c,
                CpuTypeArm64Ilp32 = 0x0200000c, CpuTypeX64 = 0x01000007,
                CpuTypeI386 = 7;
@@ -84,7 +84,7 @@ struct SegInfo {
 };
 
 struct TlsRange {
-  uint64_t vars_lo, vars_hi, lo, init, total, align;
+  uint64_t varsLo, varsHi, lo, init, total, align;
 };
 
 // The bytes of the image of PATH. A fat file gives its x86_64 slice if X86 is

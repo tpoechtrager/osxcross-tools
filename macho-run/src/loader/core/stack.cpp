@@ -6,7 +6,7 @@
 uint64_t Machine::buildStack(const std::vector<std::string> &argv,
                              const std::vector<std::string> &envp) {
   Memory &m = mem();
-  uint64_t top = STACK_TOP;
+  uint64_t top = StackTop;
   m.mmapOrDie(top - stackSize, stackSize, MEM_R | MEM_W);
   // Rust maps a guard page over the end of the stack
   calls.ownMapping(top - stackSize, top);

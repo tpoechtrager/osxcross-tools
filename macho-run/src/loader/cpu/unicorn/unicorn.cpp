@@ -82,7 +82,7 @@ bool faultFor(uc_err e, Fault &f) {
 }
 
 // The i386 thread state of Darwin (Cpu::threadState).
-const int I386_STATE[16] = {
+const int I386State[16] = {
     UC_X86_REG_EAX, UC_X86_REG_EBX,    UC_X86_REG_ECX, UC_X86_REG_EDX,
     UC_X86_REG_EDI, UC_X86_REG_ESI,    UC_X86_REG_EBP, UC_X86_REG_ESP,
     UC_X86_REG_SS,  UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_CS,
@@ -139,8 +139,8 @@ public:
   }
 
   static uint64_t hostPage() {
-    static const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
-    return page;
+    static const uint64_t Page = (uint64_t)sysconf(_SC_PAGESIZE);
+    return Page;
   }
 
   // The loader keeps the mappings of the program itself, in memory of its own,
@@ -743,12 +743,12 @@ public:
   }
 
   bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
-               uint64_t off, uint64_t filesize, bool guest_writes) override {
+               uint64_t off, uint64_t filesize, bool guestWrites) override {
     uint8_t *p =
         aligned(addr, size) ? hostBlock(d, off, filesize, size) : nullptr;
 
     if (!p)
-      return Memory::mapFile(addr, size, prot, d, off, filesize, guest_writes);
+      return Memory::mapFile(addr, size, prot, d, off, filesize, guestWrites);
 
     if (!addRange(addr, size,
                   {addr + size, prot, p, false, false, false, false, 0})) {
@@ -961,7 +961,7 @@ public:
   bool checksPointers() const override { return signer != nullptr; }
 
   uint64_t stripPointer(uint64_t p) const override {
-    return signer ? p & ((1ull << PTRAUTH_ADDRESS_BITS) - 1) : p;
+    return signer ? p & ((1ull << PtrauthAddressBits) - 1) : p;
   }
 
   void writeAuthPointers(const std::vector<AuthPointer> &pointers) override {
@@ -999,14 +999,14 @@ public:
     std::vector<uint64_t> v;
 
     if (arch == ARCH_X86_64) {
-      static const int r[] = {UC_X86_REG_RAX, UC_X86_REG_RBX, UC_X86_REG_RCX,
-                              UC_X86_REG_RDX, UC_X86_REG_RDI, UC_X86_REG_RSI,
-                              UC_X86_REG_RBP, UC_X86_REG_RSP, UC_X86_REG_R8,
-                              UC_X86_REG_R9,  UC_X86_REG_R10, UC_X86_REG_R11,
-                              UC_X86_REG_R12, UC_X86_REG_R13, UC_X86_REG_R14,
-                              UC_X86_REG_R15, UC_X86_REG_RIP, UC_X86_REG_RFLAGS,
-                              UC_X86_REG_CS,  UC_X86_REG_FS,  UC_X86_REG_GS};
-      for (int id : r) {
+      static const int X64Registers[] = {
+          UC_X86_REG_RAX, UC_X86_REG_RBX,    UC_X86_REG_RCX, UC_X86_REG_RDX,
+          UC_X86_REG_RDI, UC_X86_REG_RSI,    UC_X86_REG_RBP, UC_X86_REG_RSP,
+          UC_X86_REG_R8,  UC_X86_REG_R9,     UC_X86_REG_R10, UC_X86_REG_R11,
+          UC_X86_REG_R12, UC_X86_REG_R13,    UC_X86_REG_R14, UC_X86_REG_R15,
+          UC_X86_REG_RIP, UC_X86_REG_RFLAGS, UC_X86_REG_CS,  UC_X86_REG_FS,
+          UC_X86_REG_GS};
+      for (int id : X64Registers) {
         uint64_t x = 0;
         ucf->reg_read(uc, id, &x);
         v.push_back(id == UC_X86_REG_CS || id == UC_X86_REG_FS ||
@@ -1015,7 +1015,7 @@ public:
                         : x);
       }
     } else if (arch == ARCH_I386) {
-      for (int id : I386_STATE) {
+      for (int id : I386State) {
         uint32_t x = 0;
         ucf->reg_read(uc, id, &x);
         v.push_back(x);
@@ -1052,21 +1052,23 @@ public:
 
   void setThreadState(const std::vector<uint64_t> &v) override {
     if (arch == ARCH_X86_64) {
-      static const int r[] = {
+      static const int X64Registers[] = {
           UC_X86_REG_RAX, UC_X86_REG_RBX,   UC_X86_REG_RCX, UC_X86_REG_RDX,
           UC_X86_REG_RDI, UC_X86_REG_RSI,   UC_X86_REG_RBP, UC_X86_REG_RSP,
           UC_X86_REG_R8,  UC_X86_REG_R9,    UC_X86_REG_R10, UC_X86_REG_R11,
           UC_X86_REG_R12, UC_X86_REG_R13,   UC_X86_REG_R14, UC_X86_REG_R15,
           UC_X86_REG_RIP, UC_X86_REG_RFLAGS};
-      for (size_t i = 0; i < sizeof r / sizeof r[0] && i < v.size(); i++)
-        ucf->reg_write(uc, r[i], &v[i]);
+      for (size_t i = 0;
+           i < sizeof X64Registers / sizeof X64Registers[0] && i < v.size();
+           i++)
+        ucf->reg_write(uc, X64Registers[i], &v[i]);
     } else if (arch == ARCH_I386) {
       // Not the segment registers: %gs holds the thread data of the runtime.
       for (int i = 0; i < 11 && i < (int)v.size(); i++) {
         uint32_t x = (uint32_t)v[i];
 
         if (i != 8) // ss
-          ucf->reg_write(uc, I386_STATE[i], &x);
+          ucf->reg_write(uc, I386State[i], &x);
       }
     } else if (arch == ARCH_ARM32) {
       for (int i = 0; i < 15 && i < (int)v.size(); i++) {
@@ -1112,7 +1114,7 @@ public:
     return true;
   }
 
-  bool run(uint64_t start, uint64_t until, uint64_t timeout_us, uint64_t count,
+  bool run(uint64_t start, uint64_t until, uint64_t timeoutUs, uint64_t count,
            Fault &f) override {
     bool lost = false;
     pending.reset();
@@ -1143,11 +1145,11 @@ public:
 
     Timer *t = nullptr;
 
-    if (timeout_us) {
+    if (timeoutUs) {
       t = timer();
       std::lock_guard<std::mutex> lk(t->mu);
       t->deadline = std::chrono::steady_clock::now() +
-                    std::chrono::microseconds(timeout_us);
+                    std::chrono::microseconds(timeoutUs);
       t->armed = true;
       t->cv.notify_one();
     }
@@ -1734,12 +1736,13 @@ private:
       static const struct {
         const char *n;
         int id;
-      } t[] = {{"x29", UC_ARM64_REG_X29},   {"x30", UC_ARM64_REG_X30},
-               {"sp", UC_ARM64_REG_SP},     {"pc", UC_ARM64_REG_PC},
-               {"cpsr", UC_ARM64_REG_NZCV}, {"fpsr", UC_ARM64_REG_FPSR},
-               {"fpcr", UC_ARM64_REG_FPCR}};
+      } A64Registers[] = {
+          {"x29", UC_ARM64_REG_X29},   {"x30", UC_ARM64_REG_X30},
+          {"sp", UC_ARM64_REG_SP},     {"pc", UC_ARM64_REG_PC},
+          {"cpsr", UC_ARM64_REG_NZCV}, {"fpsr", UC_ARM64_REG_FPSR},
+          {"fpcr", UC_ARM64_REG_FPCR}};
 
-      for (auto &x : t)
+      for (auto &x : A64Registers)
         if (r == x.n)
           return x.id;
 
@@ -1773,17 +1776,17 @@ private:
     static const struct {
       const char *n;
       int id;
-    } t64[] = {{"rax", UC_X86_REG_RAX}, {"rbx", UC_X86_REG_RBX},
-               {"rcx", UC_X86_REG_RCX}, {"rdx", UC_X86_REG_RDX},
-               {"rsi", UC_X86_REG_RSI}, {"rdi", UC_X86_REG_RDI},
-               {"rbp", UC_X86_REG_RBP}, {"rsp", UC_X86_REG_RSP},
-               {"rip", UC_X86_REG_RIP}},
-      t32[] = {{"eax", UC_X86_REG_EAX}, {"ebx", UC_X86_REG_EBX},
-               {"ecx", UC_X86_REG_ECX}, {"edx", UC_X86_REG_EDX},
-               {"esi", UC_X86_REG_ESI}, {"edi", UC_X86_REG_EDI},
-               {"ebp", UC_X86_REG_EBP}, {"esp", UC_X86_REG_ESP},
-               {"eip", UC_X86_REG_EIP}},
-      common[] = {{"eflags", UC_X86_REG_EFLAGS}, {"cs", UC_X86_REG_CS},
+    } Registers64[] = {{"rax", UC_X86_REG_RAX}, {"rbx", UC_X86_REG_RBX},
+                       {"rcx", UC_X86_REG_RCX}, {"rdx", UC_X86_REG_RDX},
+                       {"rsi", UC_X86_REG_RSI}, {"rdi", UC_X86_REG_RDI},
+                       {"rbp", UC_X86_REG_RBP}, {"rsp", UC_X86_REG_RSP},
+                       {"rip", UC_X86_REG_RIP}},
+      Registers32[] = {{"eax", UC_X86_REG_EAX}, {"ebx", UC_X86_REG_EBX},
+                       {"ecx", UC_X86_REG_ECX}, {"edx", UC_X86_REG_EDX},
+                       {"esi", UC_X86_REG_ESI}, {"edi", UC_X86_REG_EDI},
+                       {"ebp", UC_X86_REG_EBP}, {"esp", UC_X86_REG_ESP},
+                       {"eip", UC_X86_REG_EIP}},
+      Common[] = {{"eflags", UC_X86_REG_EFLAGS}, {"cs", UC_X86_REG_CS},
                   {"ss", UC_X86_REG_SS},         {"ds", UC_X86_REG_DS},
                   {"es", UC_X86_REG_ES},         {"fs", UC_X86_REG_FS},
                   {"gs", UC_X86_REG_GS},         {"fctrl", UC_X86_REG_FPCW},
@@ -1792,11 +1795,11 @@ private:
                   {"foseg", UC_X86_REG_FDS},     {"fooff", UC_X86_REG_FDP},
                   {"fop", UC_X86_REG_FOP},       {"mxcsr", UC_X86_REG_MXCSR}};
 
-    for (auto &x : arch == ARCH_X86_64 ? t64 : t32)
+    for (auto &x : arch == ARCH_X86_64 ? Registers64 : Registers32)
       if (r == x.n)
         return x.id;
 
-    for (auto &x : common)
+    for (auto &x : Common)
       if (r == x.n)
         return x.id;
 
@@ -1965,11 +1968,11 @@ private:
   // ARM32: Unicorn 2.1.4 reports the hints YIELD and WFE as invalid
   // instructions. They have already run then, and the pc is that of the next
   // instruction, so the run can go on. An invalid instruction right after a
-  // hint looks the same and would come back here for ever. After HINT_RESUMES
+  // hint looks the same and would come back here for ever. After HintResumes
   // times, also over several runs, run() finds out which of the two it is. A
   // longer instruction count is not checked: it ends the run, and --max-insns
   // has to stay exact.
-  static constexpr uint64_t HINT_RESUMES = 1 << 20;
+  static constexpr uint64_t HintResumes = 1 << 20;
 
   static bool onInvalidInsn(uc_engine *, void *user) {
     UnicornCpu *c = (UnicornCpu *)user;
@@ -2010,8 +2013,8 @@ private:
       return false;
 
     // A doubtful hint is checked at once.
-    if (c->budget > HINT_RESUMES ||
-        (!secondHalf && ++c->hintResumes < HINT_RESUMES)) {
+    if (c->budget > HintResumes ||
+        (!secondHalf && ++c->hintResumes < HintResumes)) {
       return true;
     }
 

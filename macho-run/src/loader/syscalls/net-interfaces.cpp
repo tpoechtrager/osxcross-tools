@@ -32,7 +32,7 @@ struct Record {
   uint32_t hasData, unused;
 };
 
-enum { DarwinInet = 2, DarwinLink = 18, DarwinInet6 = 30 };
+enum { DARWIN_INET = 2, DARWIN_LINK = 18, DARWIN_INET6 = 30 };
 
 // struct sockaddr_in and sockaddr_in6 of Darwin from the host's (NULL and other
 // families: absent).
@@ -43,7 +43,7 @@ void darwinAddress(const sockaddr *sa, int family, uint32_t index,
 
   if (family == AF_INET) { // the netmask of a host interface can have no family
     out[0] = 16;
-    out[1] = DarwinInet;
+    out[1] = DARWIN_INET;
     memcpy(out + 4, &reinterpret_cast<const sockaddr_in *>(sa)->sin_addr, 4);
   } else if (family == AF_INET6) {
     const sockaddr_in6 *in6 = reinterpret_cast<const sockaddr_in6 *>(sa);
@@ -53,7 +53,7 @@ void darwinAddress(const sockaddr *sa, int family, uint32_t index,
       scope = index;
 
     out[0] = 28;
-    out[1] = DarwinInet6;
+    out[1] = DARWIN_INET6;
     memcpy(out + 8, &in6->sin6_addr, 16);
     memcpy(out + 24, &scope, 4);
   }
@@ -98,7 +98,7 @@ void linkEntry(const ifaddrs *i, Record &r) {
   uint16_t index = (uint16_t)r.index;
 
   r.addr[0] = (uint8_t)std::max<size_t>(20, 8 + nlen + alen);
-  r.addr[1] = DarwinLink;
+  r.addr[1] = DARWIN_LINK;
   memcpy(r.addr + 2, &index, 2);
   r.addr[4] = type;
   r.addr[5] = (uint8_t)nlen;
@@ -186,7 +186,7 @@ int64_t hostInterfaces(Memory &mem, uint64_t buf, uint64_t size) {
   // first.
   std::stable_sort(
       records.begin(), records.end(), [](const Record &a, const Record &b) {
-        bool aLink = a.addr[1] == DarwinLink, bLink = b.addr[1] == DarwinLink;
+        bool aLink = a.addr[1] == DARWIN_LINK, bLink = b.addr[1] == DARWIN_LINK;
         return a.index != b.index ? a.index < b.index : aLink && !bLink;
       });
 

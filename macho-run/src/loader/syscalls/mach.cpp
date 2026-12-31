@@ -67,7 +67,7 @@ void machSessionCleanup() {
   rmdir(sessionDir.c_str());
 }
 
-// Call::MachSession(buf, size): the path of the directory, without a
+// Call::MACH_SESSION(buf, size): the path of the directory, without a
 // terminating 0. Returns its length or -errno.
 void Syscalls::sysMachSession(uint64_t buf, uint64_t size) {
   const std::string &dir = machSessionDir();

@@ -10,13 +10,13 @@ inline uint64_t roundup(uint64_t x, uint64_t page = 0x1000) {
 const uint64_t PageSize = 0x1000;
 // arm64 page size of Darwin: mmap, vm_allocate, getpagesize
 const uint64_t PageSize64 = 0x4000;
-const uint64_t STACK_TOP = MRUN_STACK_TOP;
+const uint64_t StackTop = MRUN_STACK_TOP;
 extern uint64_t stackSize; // default 8 MB (Darwin), --stack-mb changes it
 // mmap of every guest below 4 GB. 64-bit guests use it only for what must lie
 // below 4 GB (the stacks of the threads, see mrun_map_low); their other
 // mappings come from Heap64Base to Heap64Limit.
-const uint64_t HEAP_BASE = 0x20000000;
-const uint64_t HEAP_LIMIT = 0x60000000;
+const uint64_t HeapBase = 0x20000000;
+const uint64_t HeapLimit = 0x60000000;
 // Above the dylibs of a 64-bit program (from 0x300000000) and below the area of
 // the native helper (0x4000000000). Untouched pages cost no memory. The lowest
 // free address is used first, so the mappings lie below 64 GB as on macOS,
@@ -33,20 +33,20 @@ const uint64_t Reserved64Limit = 0x7000000000ull;
 // The end of the address space of a 64-bit program for iOS and the other
 // devices (MACH_VM_JUMBO_ADDRESS of xnu, see Syscalls::darwinMax), and of the
 // mmap area of such a program.
-const uint64_t DEVICE_VM_MAX = 0xfc0000000ull;
+const uint64_t DeviceVmMax = 0xfc0000000ull;
 // vm_allocate and vm_remap, up to the stack
-const uint64_t VM_BASE = 0x60000000;
-const uint64_t VM_LIMIT = 0x68000000;
+const uint64_t VmBase = 0x60000000;
+const uint64_t VmLimit = 0x68000000;
 // The native mode keeps its helper for 32-bit programs from here up, so they
 // cannot map anything there. A 32-bit kernel gives a process 3 GB (ARM: 16 MB
 // less). The helper has about 330 MB of stacks and ends below the vdso of such
 // a kernel. native-runner/build.sh links it at this address.
 const uint64_t Helper32Base = 0xa0000000;
 // a page with one clrex instruction (threads: clear the exclusive monitor)
-const uint64_t CLREX_STUB = 0x7fff0000;
+const uint64_t ClrexStub = 0x7fff0000;
 
 inline bool inHeap(uint64_t a) {
-  return (HEAP_BASE <= a && a < HEAP_LIMIT) ||
+  return (HeapBase <= a && a < HeapLimit) ||
          (Heap64Base <= a && a < Heap64Limit);
 }
 
@@ -65,7 +65,7 @@ struct ArchInfo {
 };
 
 inline const ArchInfo &archInfo(ArchKind k) {
-  static const ArchInfo t[] = {
+  static const ArchInfo ArchTable[] = {
       {ARCH_ARM32, "armv7", false, false, false, false, 4, PageSize,
        0xffffffffull},
       {ARCH_ARM64, "arm64", true, true, false, true, 8, PageSize64, ~0ull},
@@ -75,7 +75,7 @@ inline const ArchInfo &archInfo(ArchKind k) {
       {ARCH_I386, "i386", false, false, true, false, 4, PageSize,
        0xffffffffull},
   };
-  return t[k];
+  return ArchTable[k];
 }
 
 // Mach-O CPU subtypes for 32-bit ARM slices.

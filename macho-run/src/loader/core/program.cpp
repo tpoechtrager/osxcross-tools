@@ -153,7 +153,7 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
   bool dyn = isDynamic(d);
   SymMap syms;
   Bytes ld;
-  uint64_t entry, main_addr = 0;
+  uint64_t entry, mainAddr = 0;
 
   calls.deviceLayout = ai->wide && !ai->x86 && forEmbeddedDevice(d);
   progCpu = get<uint32_t>(d, 4);
@@ -269,7 +269,7 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
     }
 
     fixStaticPointers(m, ld, lib);
-    main_addr = dyld->bind();
+    mainAddr = dyld->bind();
     dyld->publish(ld, syms);
   } else {
     entry = loadImage(m, d, a.program);
@@ -312,7 +312,7 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
     // The low bit of the stack pointer is the flag for the start code of
     // x86_64: the helper process sets only the first two argument registers.
     backend->setReg(Reg::ARG0, sp | (dyld->startsLikeKernel ? 1 : 0));
-    backend->setReg(Reg::ARG1, main_addr);
+    backend->setReg(Reg::ARG1, mainAddr);
   }
 
   backend->initState();

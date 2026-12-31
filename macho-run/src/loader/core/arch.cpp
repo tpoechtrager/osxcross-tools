@@ -3,7 +3,7 @@
 // The ARM subtype selects a slice in a universal binary. AArch64 models
 // also run arm64_32 binaries, whose ABI is determined by the image.
 const CpuModel *findCpuModel(const std::string &name) {
-  static const CpuModel models[] = {
+  static const CpuModel Models[] = {
       {"1176", ARCH_ARM32, ARM_V6}, {"a8", ARCH_ARM32, ARM_V7},
       {"a9", ARCH_ARM32, ARM_V7},   {"a15", ARCH_ARM32, ARM_V7S},
       {"a7", ARCH_ARM32, ARM_V7K},  {"max", ARCH_ARM64},
@@ -14,7 +14,7 @@ const CpuModel *findCpuModel(const std::string &name) {
       {"core2duo", ARCH_I386},      {"penryn", ARCH_I386},
   };
 
-  for (const auto &model : models)
+  for (const auto &model : Models)
     if (model.name == name)
       return &model;
 

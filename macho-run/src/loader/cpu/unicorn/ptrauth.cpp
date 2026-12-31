@@ -10,16 +10,15 @@ struct SystemRegister {
 };
 
 // EnIA, EnIB, EnDA, EnDB
-const uint64_t SCTLR_KEYS = 1ull << 31 | 1ull << 30 | 1ull << 27 | 1ull << 13;
-const uint64_t HCR_API_APK = 3ull << 40;
+const uint64_t SctlrKeys = 1ull << 31 | 1ull << 30 | 1ull << 27 | 1ull << 13;
+const uint64_t HcrApiApk = 3ull << 40;
 // and RW, RES1, NS: HCR_EL2 counts only there
-const uint64_t SCR_API_APK_NS = 3ull << 16 | 1ull << 10 | 0x30 | 1;
+const uint64_t ScrApiApkNs = 3ull << 16 | 1ull << 10 | 0x30 | 1;
 
 // T0SZ for addresses of 47 bits. As on Darwin, the top byte of a data address
 // is ignored (TBI0), and that of a code address is not (TBID0) and belongs to
 // the signature.
-const uint64_t TCR_DARWIN =
-    (64 - PTRAUTH_ADDRESS_BITS) | 1ull << 37 | 1ull << 51;
+const uint64_t TcrDarwin = (64 - PtrauthAddressBits) | 1ull << 37 | 1ull << 51;
 
 // The keys are constants: a signature stays valid in the child of a fork, and
 // every run gives the same values.
@@ -40,7 +39,7 @@ const SystemRegister REGISTERS[] = {
     {3, 0, 2, 3, 0, 0x0801f2e2858efc16ull},
     {3, 0, 2, 3, 1, 0x636920d871574e69ull},
     // TCR_EL1
-    {3, 0, 2, 0, 2, TCR_DARWIN},
+    {3, 0, 2, 0, 2, TcrDarwin},
 };
 
 bool access(const UcApi &ucf, uc_engine *uc, const SystemRegister &r,
@@ -77,8 +76,8 @@ const uint32_t PAC[] = {0xdac10062, 0xdac10462, 0xdac10862, 0xdac10c62};
 bool setUpPtrauth(const UcApi &ucf, uc_engine *uc) {
   // Without the bits of HCR_EL2 and SCR_EL3 the instructions trap to an
   // exception level that does not exist here.
-  bool ok = addBits(ucf, uc, {3, 4, 1, 1, 0, HCR_API_APK}) &&
-            addBits(ucf, uc, {3, 6, 1, 1, 0, SCR_API_APK_NS});
+  bool ok = addBits(ucf, uc, {3, 4, 1, 1, 0, HcrApiApk}) &&
+            addBits(ucf, uc, {3, 6, 1, 1, 0, ScrApiApkNs});
 
   for (auto &r : REGISTERS) {
     uint64_t v = r.value;
@@ -87,7 +86,7 @@ bool setUpPtrauth(const UcApi &ucf, uc_engine *uc) {
 
   // Last: without the enable bits the instructions do nothing, so the program
   // can run unchecked after a failure.
-  return ok && addBits(ucf, uc, {3, 0, 1, 0, 0, SCTLR_KEYS});
+  return ok && addBits(ucf, uc, {3, 0, 1, 0, 0, SctlrKeys});
 }
 
 PointerSigner::~PointerSigner() {

@@ -68,14 +68,14 @@ std::vector<std::string> Syscalls::processEnv(uint64_t addr) {
 
 // Darwin's posix_spawn flags.
 enum SpawnFlag : uint32_t {
-  SpawnResetIds = 0x1,
-  SpawnSetPgroup = 0x2,
-  SpawnSetSigDef = 0x4,
-  SpawnSetSigMask = 0x8,
-  SpawnSetExec = 0x40,
-  SpawnDisableAslr = 0x100, // private flag of Darwin, accepted and ignored
-  SpawnSetSid = 0x400,
-  SpawnCloexecDefault = 0x4000,
+  SPAWN_RESET_IDS = 0x1,
+  SPAWN_SET_PGROUP = 0x2,
+  SPAWN_SET_SIG_DEF = 0x4,
+  SPAWN_SET_SIG_MASK = 0x8,
+  SPAWN_SET_EXEC = 0x40,
+  SPAWN_DISABLE_ASLR = 0x100, // private flag of Darwin, accepted and ignored
+  SPAWN_SET_SID = 0x400,
+  SPAWN_CLOEXEC_DEFAULT = 0x4000,
 };
 
 static void hostSigset(uint32_t darwin, sigset_t *out) {
@@ -100,7 +100,7 @@ static void childSignals(const Syscalls::SpawnAttr *attr, bool abortIgnored,
   else
     sigemptyset(mask);
 
-  if (attr && (attr->flags & SpawnSetSigDef))
+  if (attr && (attr->flags & SPAWN_SET_SIG_DEF))
     hostSigset(attr->sigdefault, def);
   else
     sigemptyset(def);
@@ -374,11 +374,11 @@ int Syscalls::startProcess(bool exec, std::string path,
 
   if (actions) {
     for (auto &a : *actions) {
-      if (a.kind == Action::Chdir) {
+      if (a.kind == Action::CHDIR) {
         childDir = a.path[0] == '/' || childDir.empty()
                        ? a.path
                        : joinPath(childDir, a.path);
-      } else if (a.kind == Action::Fchdir) {
+      } else if (a.kind == Action::FCHDIR) {
         std::string d;
 
         if (!hostDescriptorPath(a.fd, d))
@@ -658,7 +658,7 @@ int Syscalls::startProcess(bool exec, std::string path,
 
   const uint32_t flags = attr ? attr->flags : 0;
 #ifndef POSIX_SPAWN_SETSID // FreeBSD: posix_spawn cannot start a session
-  if (flags & SpawnSetSid)
+  if (flags & SPAWN_SET_SID)
     throw std::system_error(EINVAL, std::generic_category());
 #endif
 
@@ -666,16 +666,16 @@ int Syscalls::startProcess(bool exec, std::string path,
   posix_spawnattr_init(&sa);
   short hf = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
 
-  if (flags & SpawnResetIds)
+  if (flags & SPAWN_RESET_IDS)
     hf |= POSIX_SPAWN_RESETIDS;
 
-  if (flags & SpawnSetPgroup) {
+  if (flags & SPAWN_SET_PGROUP) {
     hf |= POSIX_SPAWN_SETPGROUP;
     posix_spawnattr_setpgroup(&sa, attr->pgroup);
   }
 
 #ifdef POSIX_SPAWN_SETSID
-  if (flags & SpawnSetSid)
+  if (flags & SPAWN_SET_SID)
     hf |= POSIX_SPAWN_SETSID;
 #endif
 
@@ -696,7 +696,7 @@ int Syscalls::startProcess(bool exec, std::string path,
     for (auto &a : *actions) {
       struct stat st;
 
-      waits |= a.kind == Action::Open && !(a.arg & O_NONBLOCK) &&
+      waits |= a.kind == Action::OPEN && !(a.arg & O_NONBLOCK) &&
                stat(inChild(a.path).c_str(), &st) == 0 && S_ISFIFO(st.st_mode);
     }
   }
@@ -722,7 +722,7 @@ int Syscalls::startProcess(bool exec, std::string path,
       // closing a copy would drop the lock: the child gets the descriptor
       // itself
       if (holdsRecordLock(fd)) {
-        if (fd > 2 && !cloexec.count(fd) && !(flags & SpawnCloexecDefault))
+        if (fd > 2 && !cloexec.count(fd) && !(flags & SPAWN_CLOEXEC_DEFAULT))
           posix_spawn_file_actions_adddup2(&fa, fd, fd);
 
         continue;
@@ -756,7 +756,7 @@ int Syscalls::startProcess(bool exec, std::string path,
 
   // POSIX_SPAWN_CLOEXEC_DEFAULT: only the descriptors that the file actions
   // name reach the child.
-  const bool closeDefault = flags & SpawnCloexecDefault;
+  const bool closeDefault = flags & SPAWN_CLOEXEC_DEFAULT;
 
   if (!closeDefault && !waits) {
     for (int fd : files)
@@ -769,18 +769,18 @@ int Syscalls::startProcess(bool exec, std::string path,
   if (actions) {
     for (auto &a : *actions) {
       switch (a.kind) {
-      case Action::Dup2:
+      case Action::DUP2:
         posix_spawn_file_actions_adddup2(&fa, a.fd, a.arg);
         named.insert(a.arg);
         break;
 
-      case Action::Open:
+      case Action::OPEN:
         posix_spawn_file_actions_addopen(&fa, a.fd, a.path.c_str(), a.arg,
                                          (mode_t)a.mode);
         named.insert(a.fd);
         break;
 
-      case Action::Close:
+      case Action::CLOSE:
         // Darwin fails with EBADF for a descriptor that is not open; glibc
         // ignores it.
         if (!(a.fd >= 0 &&
@@ -794,12 +794,12 @@ int Syscalls::startProcess(bool exec, std::string path,
         named.erase(a.fd);
         break;
 
-      case Action::Inherit:
+      case Action::INHERIT:
         inherit(a.fd);
         named.insert(a.fd);
         break;
 
-      case Action::Chdir:
+      case Action::CHDIR:
 #if (defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000) ||       \
     defined(__OpenBSD__)
         // macOS 26 deprecates the _np name, OpenBSD has none
@@ -809,7 +809,7 @@ int Syscalls::startProcess(bool exec, std::string path,
 #endif
         break;
 
-      case Action::Fchdir:
+      case Action::FCHDIR:
 #if (defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000) ||       \
     defined(__OpenBSD__)
         // macOS 26 deprecates the _np name, OpenBSD has none
@@ -874,7 +874,7 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
 
   for (auto &a : actions) {
     switch (a.kind) {
-    case Action::Dup2:
+    case Action::DUP2:
       if (!guestFd(a.fd) || a.arg < 0)
         fail(EBADF);
 
@@ -885,7 +885,7 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
       named.insert(a.arg);
       break;
 
-    case Action::Open: {
+    case Action::OPEN: {
       // The open of a FIFO waits, maybe for another thread of the program.
       int fd = machine.unlocked(
           [&] {
@@ -910,7 +910,7 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
       break;
     }
 
-    case Action::Close:
+    case Action::CLOSE:
       if (guestFd(a.fd)) {
         close(a.fd);
         files.erase(a.fd);
@@ -922,7 +922,7 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
       named.erase(a.fd);
       break;
 
-    case Action::Inherit:
+    case Action::INHERIT:
       if (!guestFd(a.fd))
         fail(EBADF);
 
@@ -930,13 +930,13 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
       named.insert(a.fd);
       break;
 
-    case Action::Chdir:
+    case Action::CHDIR:
       if (chdir(a.path.c_str()) != 0)
         fail(errno);
 
       break;
 
-    case Action::Fchdir:
+    case Action::FCHDIR:
       if (!guestFd(a.fd) || fchdir(a.fd) != 0)
         fail(guestFd(a.fd) ? errno : EBADF);
 
@@ -944,7 +944,7 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
     }
   }
 
-  if (attr->flags & SpawnCloexecDefault) {
+  if (attr->flags & SPAWN_CLOEXEC_DEFAULT) {
     for (int fd = 0; fd <= 2; fd++)
       if (!named.count(fd))
         cloexec.insert(fd);
@@ -954,10 +954,10 @@ void Syscalls::applyActions(const std::vector<SpawnAction> &actions,
         cloexec.insert(fd);
   }
 
-  if ((attr->flags & SpawnSetPgroup) && setpgid(0, attr->pgroup) != 0)
+  if ((attr->flags & SPAWN_SET_PGROUP) && setpgid(0, attr->pgroup) != 0)
     fail(errno);
 
-  if ((attr->flags & SpawnSetSid) && setsid() < 0)
+  if ((attr->flags & SPAWN_SET_SID) && setsid() < 0)
     fail(errno);
 }
 
@@ -985,9 +985,10 @@ void Syscalls::sysSpawn(uint64_t r0) {
     if (count > 4096 || (flags & ~1u))
       throw std::system_error(EINVAL, std::generic_category());
 
-    const uint32_t known = SpawnResetIds | SpawnSetPgroup | SpawnSetSigDef |
-                           SpawnSetSigMask | SpawnSetExec | SpawnDisableAslr |
-                           SpawnSetSid | SpawnCloexecDefault;
+    const uint32_t known = SPAWN_RESET_IDS | SPAWN_SET_PGROUP |
+                           SPAWN_SET_SIG_DEF | SPAWN_SET_SIG_MASK |
+                           SPAWN_SET_EXEC | SPAWN_DISABLE_ASLR | SPAWN_SET_SID |
+                           SPAWN_CLOEXEC_DEFAULT;
 
     // POSIX_SPAWN_START_SUSPENDED, the scheduler flags, private flags
     if (attr.flags & ~known)
@@ -1004,15 +1005,15 @@ void Syscalls::sysSpawn(uint64_t r0) {
       m.mustRead(actionsp + i * 24ull + 16, &ap, 8);
       const auto action = static_cast<Action>(k[0]);
 
-      if (action == Action::Dup2) {
+      if (action == Action::DUP2) {
         actions.push_back(SpawnAction{action, (int)k[1], (int)k[2], 0, ""});
-      } else if (action == Action::Open) {
+      } else if (action == Action::OPEN) {
         actions.push_back(SpawnAction{action, (int)k[1], hostOpenFlags(k[2]),
                                       (int)k[3], m.path(ap)});
-      } else if (action == Action::Close || action == Action::Inherit ||
-                 action == Action::Fchdir) {
+      } else if (action == Action::CLOSE || action == Action::INHERIT ||
+                 action == Action::FCHDIR) {
         actions.push_back(SpawnAction{action, (int)k[1], 0, 0, ""});
-      } else if (action == Action::Chdir) {
+      } else if (action == Action::CHDIR) {
         actions.push_back(SpawnAction{action, -1, 0, 0, m.path(ap)});
       } else {
         throw std::system_error(EINVAL, std::generic_category());
@@ -1025,9 +1026,9 @@ void Syscalls::sysSpawn(uint64_t r0) {
 
     for (auto &a : actions) {
       struct stat st;
-      moved |= a.kind == Action::Chdir || a.kind == Action::Fchdir;
+      moved |= a.kind == Action::CHDIR || a.kind == Action::FCHDIR;
 
-      if (a.kind == Action::Open && !(a.arg & O_NONBLOCK) &&
+      if (a.kind == Action::OPEN && !(a.arg & O_NONBLOCK) &&
           (moved || (stat(a.path.c_str(), &st) == 0 && S_ISFIFO(st.st_mode)))) {
         beforeWait();
       }
@@ -1035,7 +1036,7 @@ void Syscalls::sysSpawn(uint64_t r0) {
 
     std::string program = m.path(path);
     Starting call(*this);
-    const bool setExec = attr.flags & SpawnSetExec;
+    const bool setExec = attr.flags & SPAWN_SET_EXEC;
     int pid = -1;
 
     auto run = [&](const std::string &file,
@@ -1134,7 +1135,7 @@ void Syscalls::sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2) {
   }
 
   if (r2 || attr) {
-    machine.setRet(darwin::NotSupported);
+    machine.setRet(darwin::NOT_SUPPORTED);
     return;
   } // ENOTSUP
 
@@ -1571,10 +1572,10 @@ static int hostResource(uint64_t r) {
 #ifndef RLIMIT_AS // OpenBSD; Darwin's RLIMIT_AS is its RLIMIT_RSS
   const int RLIMIT_AS = RLIMIT_RSS;
 #endif
-  static const int map[] = {RLIMIT_CPU,     RLIMIT_FSIZE, RLIMIT_DATA,
+  static const int Map[] = {RLIMIT_CPU,     RLIMIT_FSIZE, RLIMIT_DATA,
                             RLIMIT_STACK,   RLIMIT_CORE,  RLIMIT_AS,
                             RLIMIT_MEMLOCK, RLIMIT_NPROC, RLIMIT_NOFILE};
-  return r < sizeof(map) / sizeof(map[0]) ? map[r] : -1;
+  return r < sizeof(Map) / sizeof(Map[0]) ? Map[r] : -1;
 }
 
 static const uint64_t DarwinRlimInfinity = (1ull << 63) - 1;

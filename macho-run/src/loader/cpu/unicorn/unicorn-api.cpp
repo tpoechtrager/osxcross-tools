@@ -36,10 +36,10 @@ void *openLibrary(std::string &tried) {
 #ifdef __APPLE__
   static const char *const names[] = {"libunicorn.2.dylib", "libunicorn.dylib"};
 #else
-  static const char *const names[] = {"libunicorn.so.2", "libunicorn.so"};
+  static const char *const Names[] = {"libunicorn.so.2", "libunicorn.so"};
 #endif
 
-  for (const char *n : names) {
+  for (const char *n : Names) {
     if (void *h = dlopen(n, RTLD_NOW | RTLD_LOCAL))
       return h;
 

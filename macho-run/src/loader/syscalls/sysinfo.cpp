@@ -1,6 +1,6 @@
-// Call::SysInfo: what the host knows about itself, for the sysctl and Mach host
-// calls of the C library. Linux reads /proc and /sys; other hosts fill what
-// POSIX offers and leave the rest 0.
+// Call::SYS_INFO: what the host knows about itself, for the sysctl and Mach
+// host calls of the C library. Linux reads /proc and /sys; other hosts fill
+// what POSIX offers and leave the rest 0.
 #include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
@@ -323,10 +323,10 @@ std::string cpuinfoValue(const std::string &text, int cpu, const char *key) {
 // in phones and boards. BEST is the fastest CPU of the program.
 std::string cpuBrand(int best) {
   const std::string &t = constantFile("/proc/cpuinfo");
-  static const char *const keys[] = {"model name", "Hardware", "Model",
+  static const char *const Keys[] = {"model name", "Hardware", "Model",
                                      "cpu model"};
 
-  for (const char *k : keys) {
+  for (const char *k : Keys) {
     std::string v = cpuinfoValue(t, -1, k);
 
     if (!v.empty())
@@ -342,7 +342,7 @@ std::string cpuBrand(int best) {
   static const struct {
     unsigned part;
     const char *name;
-  } arm[] = {
+  } Arm[] = {
       {0xd03, "Cortex-A53"},  {0xd04, "Cortex-A35"},  {0xd05, "Cortex-A55"},
       {0xd07, "Cortex-A57"},  {0xd08, "Cortex-A72"},  {0xd09, "Cortex-A73"},
       {0xd0a, "Cortex-A75"},  {0xd0b, "Cortex-A76"},  {0xd0c, "Neoverse N1"},
@@ -353,7 +353,7 @@ std::string cpuBrand(int best) {
   unsigned pn = (unsigned)strtoul(part.c_str(), nullptr, 0);
 
   if (strtoul(impl.c_str(), nullptr, 0) == 0x41) {
-    for (const auto &a : arm)
+    for (const auto &a : Arm)
       if (a.part == pn)
         return std::string("Arm ") + a.name;
   }
@@ -387,18 +387,18 @@ uint64_t maxCpuFreqHz(const std::vector<int> &cpus) {
 // Unicorn ("max") is taken to have: an Armv8.2 CPU with the cryptography,
 // atomic, half precision and dot product extensions. The bit numbers are those
 // of <asm/hwcap.h>, spelled out so that other hosts have them too.
-const uint64_t unicornHwcap = 1ull << 0 | 1ull << 1 | 1ull << 3 | 1ull << 4 |
+const uint64_t UnicornHwcap = 1ull << 0 | 1ull << 1 | 1ull << 3 | 1ull << 4 |
                               1ull << 5 | 1ull << 6 | 1ull << 7 | 1ull << 8 |
                               1ull << 9 | 1ull << 10 | 1ull << 12 | 1ull << 17 |
                               1ull << 20 | 1ull << 21 | 1ull << 23;
 // dynarmic lacks most vector instructions of FPHP and ASIMDHP (bits 9 and 10),
 // ASIMDRDM (12) and ASIMDFHM (23).
-const uint64_t dynarmicHwcap =
-    unicornHwcap & ~(1ull << 9 | 1ull << 10 | 1ull << 12 | 1ull << 23);
+const uint64_t DynarmicHwcap =
+    UnicornHwcap & ~(1ull << 9 | 1ull << 10 | 1ull << 12 | 1ull << 23);
 
 } // namespace
 
-// Call::SysInfo(what, buffer, size, arg): see
+// Call::SYS_INFO(what, buffer, size, arg): see
 // macho-runtime/include/mrun-sysinfo.h.
 void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
   Memory &m = machine.mem();
@@ -509,7 +509,7 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
         h.load[i] = (uint64_t)(la[i] * 1000.0 + 0.5);
 #endif
     if (!machine.options().native) {
-      h.hwcap = machine.options().dynarmic ? dynarmicHwcap : unicornHwcap;
+      h.hwcap = machine.options().dynarmic ? DynarmicHwcap : UnicornHwcap;
       h.hwcap2 = 0;
       snprintf(h.cpu_brand, sizeof h.cpu_brand, "%s %s",
                machine.options().dynarmic ? "dynarmic" : "Unicorn",

@@ -13,31 +13,31 @@
 // the host did not set one, and translate two additional Linux errors.
 namespace darwin {
 enum OpenFlag {
-  NonBlock = 0x4,
-  Append = 0x8,
-  SharedLock = 0x10,
-  ExclusiveLock = 0x20,
-  Async = 0x40,
-  Sync = 0x80,
-  NoFollow = 0x100,
-  Create = 0x200,
-  Truncate = 0x400,
-  Exclusive = 0x800,
-  EventOnly = 0x8000,
-  NoCtty = 0x20000,
-  Directory = 0x100000,
-  Symlink = 0x200000,
-  DataSync = 0x400000,
-  CloseOnExec = 0x1000000,
-  NoFollowAny = 0x20000000
+  NON_BLOCK = 0x4,
+  APPEND = 0x8,
+  SHARED_LOCK = 0x10,
+  EXCLUSIVE_LOCK = 0x20,
+  ASYNC = 0x40,
+  SYNC = 0x80,
+  NO_FOLLOW = 0x100,
+  CREATE = 0x200,
+  TRUNCATE = 0x400,
+  EXCLUSIVE = 0x800,
+  EVENT_ONLY = 0x8000,
+  NO_CTTY = 0x20000,
+  DIRECTORY = 0x100000,
+  SYMLINK = 0x200000,
+  DATA_SYNC = 0x400000,
+  CLOSE_ON_EXEC = 0x1000000,
+  NO_FOLLOW_ANY = 0x20000000
 };
 
 // Flags of the *at functions (sys/fcntl.h of Darwin). AT_FDCWD is -2.
 enum AtFlag {
-  Eaccess = 0x10,
-  SymlinkNoFollow = 0x20,
-  SymlinkFollow = 0x40,
-  RemoveDir = 0x80
+  EACCESS = 0x10,
+  SYMLINK_NO_FOLLOW = 0x20,
+  SYMLINK_FOLLOW = 0x40,
+  REMOVE_DIR = 0x80
 };
 constexpr int AtFdCwd = -2;
 } // namespace darwin
@@ -67,124 +67,124 @@ inline int fileError(int error) {
 #if defined(__linux__)
   switch (error) {
   case EAGAIN:
-    return darwin::WouldBlock;
+    return darwin::WOULD_BLOCK;
   case EDEADLK:
-    return darwin::Deadlock;
+    return darwin::DEADLOCK;
   case ENAMETOOLONG:
-    return darwin::NameTooLong;
+    return darwin::NAME_TOO_LONG;
   case ENOLCK:
-    return darwin::NoLocks;
+    return darwin::NO_LOCKS;
   case ENOSYS:
-    return darwin::NotImplemented;
+    return darwin::NOT_IMPLEMENTED;
   case ENOTEMPTY:
-    return darwin::NotEmpty;
+    return darwin::NOT_EMPTY;
   case ELOOP:
-    return darwin::TooManySymbolicLinks;
+    return darwin::TOO_MANY_SYMBOLIC_LINKS;
   case ENOMSG:
-    return darwin::NoMessage;
+    return darwin::NO_MESSAGE;
   case EIDRM:
-    return darwin::IdentifierRemoved;
+    return darwin::IDENTIFIER_REMOVED;
   case ENOSTR:
-    return darwin::NotStream;
+    return darwin::NOT_STREAM;
   case ENODATA:
-    return darwin::NoDataAvailable;
+    return darwin::NO_DATA_AVAILABLE;
   case ETIME:
-    return darwin::StreamTimeout;
+    return darwin::STREAM_TIMEOUT;
   case ENOSR:
-    return darwin::NoStreamResources;
+    return darwin::NO_STREAM_RESOURCES;
   case EREMOTE:
-    return darwin::TooManyRemoteLevels;
+    return darwin::TOO_MANY_REMOTE_LEVELS;
   case ENOLINK:
-    return darwin::NoLink;
+    return darwin::NO_LINK;
   case EPROTO:
-    return darwin::ProtocolError;
+    return darwin::PROTOCOL_ERROR;
   case EMULTIHOP:
-    return darwin::Multihop;
+    return darwin::MULTIHOP;
   case EBADMSG:
-    return darwin::BadMessage;
+    return darwin::BAD_MESSAGE;
   case EOVERFLOW:
-    return darwin::ValueTooLarge;
+    return darwin::VALUE_TOO_LARGE;
   case EILSEQ:
-    return darwin::IllegalSequence;
+    return darwin::ILLEGAL_SEQUENCE;
   case EUSERS:
-    return darwin::TooManyUsers;
+    return darwin::TOO_MANY_USERS;
   case ENOTSOCK:
-    return darwin::NotSocket;
+    return darwin::NOT_SOCKET;
   case EDESTADDRREQ:
-    return darwin::NoDestinationAddress;
+    return darwin::NO_DESTINATION_ADDRESS;
   case EMSGSIZE:
-    return darwin::MessageTooLong;
+    return darwin::MESSAGE_TOO_LONG;
   case EPROTOTYPE:
-    return darwin::WrongProtocolType;
+    return darwin::WRONG_PROTOCOL_TYPE;
   case ENOPROTOOPT:
-    return darwin::NoProtocolOption;
+    return darwin::NO_PROTOCOL_OPTION;
   case EPROTONOSUPPORT:
-    return darwin::ProtocolNotSupported;
+    return darwin::PROTOCOL_NOT_SUPPORTED;
   case ESOCKTNOSUPPORT:
-    return darwin::SocketTypeNotSupported;
+    return darwin::SOCKET_TYPE_NOT_SUPPORTED;
   case EOPNOTSUPP: // also ENOTSUP
-    return darwin::NotSupported;
+    return darwin::NOT_SUPPORTED;
   case EPFNOSUPPORT:
-    return darwin::ProtocolFamilyNotSupported;
+    return darwin::PROTOCOL_FAMILY_NOT_SUPPORTED;
   case EAFNOSUPPORT:
-    return darwin::AddressFamilyNotSupported;
+    return darwin::ADDRESS_FAMILY_NOT_SUPPORTED;
   case EADDRINUSE:
-    return darwin::AddressInUse;
+    return darwin::ADDRESS_IN_USE;
   case EADDRNOTAVAIL:
-    return darwin::AddressNotAvailable;
+    return darwin::ADDRESS_NOT_AVAILABLE;
   case ENETDOWN:
-    return darwin::NetworkDown;
+    return darwin::NETWORK_DOWN;
   case ENETUNREACH:
-    return darwin::NetworkUnreachable;
+    return darwin::NETWORK_UNREACHABLE;
   case ENETRESET:
-    return darwin::NetworkReset;
+    return darwin::NETWORK_RESET;
   case ECONNABORTED:
-    return darwin::ConnectionAborted;
+    return darwin::CONNECTION_ABORTED;
   case ECONNRESET:
-    return darwin::ConnectionReset;
+    return darwin::CONNECTION_RESET;
   case ENOBUFS:
-    return darwin::NoBufferSpace;
+    return darwin::NO_BUFFER_SPACE;
   case EISCONN:
-    return darwin::AlreadyConnected;
+    return darwin::ALREADY_CONNECTED;
   case ENOTCONN:
-    return darwin::NotConnected;
+    return darwin::NOT_CONNECTED;
   case ESHUTDOWN:
-    return darwin::SocketShutDown;
+    return darwin::SOCKET_SHUT_DOWN;
   case ETOOMANYREFS:
-    return darwin::TooManyReferences;
+    return darwin::TOO_MANY_REFERENCES;
   case ETIMEDOUT:
-    return darwin::TimedOut;
+    return darwin::TIMED_OUT;
   case ECONNREFUSED:
-    return darwin::ConnectionRefused;
+    return darwin::CONNECTION_REFUSED;
   case EHOSTDOWN:
-    return darwin::HostDown;
+    return darwin::HOST_DOWN;
   case EHOSTUNREACH:
-    return darwin::HostUnreachable;
+    return darwin::HOST_UNREACHABLE;
   case EALREADY:
-    return darwin::AlreadyInProgress;
+    return darwin::ALREADY_IN_PROGRESS;
   case EINPROGRESS:
-    return darwin::InProgress;
+    return darwin::IN_PROGRESS;
   case ESTALE:
-    return darwin::StaleHandle;
+    return darwin::STALE_HANDLE;
   case EDQUOT:
-    return darwin::QuotaExceeded;
+    return darwin::QUOTA_EXCEEDED;
   case ECANCELED:
-    return darwin::Canceled;
+    return darwin::CANCELED;
   case EOWNERDEAD:
-    return darwin::OwnerDied;
+    return darwin::OWNER_DIED;
   case ENOTRECOVERABLE:
-    return darwin::NotRecoverable;
+    return darwin::NOT_RECOVERABLE;
   }
 #elif !defined(__APPLE__)
   switch (error) {
   case ENAMETOOLONG:
-    return darwin::NameTooLong;
+    return darwin::NAME_TOO_LONG;
   case ELOOP:
-    return darwin::TooManySymbolicLinks;
+    return darwin::TOO_MANY_SYMBOLIC_LINKS;
   case EOVERFLOW:
-    return darwin::ValueTooLarge;
+    return darwin::VALUE_TOO_LARGE;
   case ENOTEMPTY:
-    return darwin::NotEmpty;
+    return darwin::NOT_EMPTY;
   }
 #endif
   return error;
@@ -193,12 +193,12 @@ inline int fileError(int error) {
 inline int processError(int error) {
 #ifndef __APPLE__
   if (error == EAGAIN)
-    return darwin::WouldBlock;
+    return darwin::WOULD_BLOCK;
 
   if (error == EOPNOTSUPP)
-    return darwin::NotSupported;
+    return darwin::NOT_SUPPORTED;
 #endif
-  return error ? fileError(error) : darwin::InvalidArgument;
+  return error ? fileError(error) : darwin::INVALID_ARGUMENT;
 }
 
 // Darwin open flags to the flags of the host. The guest sees CLOEXEC through
@@ -206,40 +206,40 @@ inline int processError(int error) {
 inline int hostOpenFlags(uint64_t f) {
   int hf = (int)(f & 3); // O_RDONLY, O_WRONLY, O_RDWR
 
-  if (f & darwin::EventOnly)
+  if (f & darwin::EVENT_ONLY)
     hf = O_RDONLY;
 
-  if (f & darwin::Append)
+  if (f & darwin::APPEND)
     hf |= O_APPEND;
 
-  if (f & darwin::Create)
+  if (f & darwin::CREATE)
     hf |= O_CREAT;
 
-  if (f & darwin::Truncate)
+  if (f & darwin::TRUNCATE)
     hf |= O_TRUNC;
 
-  if (f & darwin::Exclusive)
+  if (f & darwin::EXCLUSIVE)
     hf |= O_EXCL;
 
-  if (f & darwin::NonBlock)
+  if (f & darwin::NON_BLOCK)
     hf |= O_NONBLOCK;
 
-  if (f & (darwin::NoFollow | darwin::NoFollowAny))
+  if (f & (darwin::NO_FOLLOW | darwin::NO_FOLLOW_ANY))
     hf |= O_NOFOLLOW;
 
-  if (f & darwin::Directory)
+  if (f & darwin::DIRECTORY)
     hf |= O_DIRECTORY;
 
-  if (f & darwin::NoCtty)
+  if (f & darwin::NO_CTTY)
     hf |= O_NOCTTY;
 
-  if (f & darwin::Async)
+  if (f & darwin::ASYNC)
     hf |= O_ASYNC;
 
-  if (f & darwin::Sync)
+  if (f & darwin::SYNC)
     hf |= O_SYNC;
 
-  if ((f & darwin::DataSync) && !(f & darwin::Sync))
+  if ((f & darwin::DATA_SYNC) && !(f & darwin::SYNC))
     hf |= O_DSYNC;
 
   return hf;
@@ -250,13 +250,13 @@ inline int darwinStatusFlags(int hf) {
   int f = hf & O_ACCMODE;
 
   if (hf & O_APPEND)
-    f |= darwin::Append;
+    f |= darwin::APPEND;
 
   if (hf & O_NONBLOCK)
-    f |= darwin::NonBlock;
+    f |= darwin::NON_BLOCK;
 
   if (hf & O_ASYNC)
-    f |= darwin::Async;
+    f |= darwin::ASYNC;
 
   return f;
 }
@@ -265,13 +265,13 @@ inline int darwinStatusFlags(int hf) {
 inline int hostStatusFlags(int f) {
   int hf = 0;
 
-  if (f & darwin::Append)
+  if (f & darwin::APPEND)
     hf |= O_APPEND;
 
-  if (f & darwin::NonBlock)
+  if (f & darwin::NON_BLOCK)
     hf |= O_NONBLOCK;
 
-  if (f & darwin::Async)
+  if (f & darwin::ASYNC)
     hf |= O_ASYNC;
 
   return hf;

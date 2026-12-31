@@ -67,7 +67,7 @@ bool Syscalls::parentRuns(uint64_t num) {
   int fd = -1;
 
   switch (num) {
-  case guest::Call::MmapBlock: { // addr, len, prot, flags, fd, offset
+  case guest::Call::MMAP_BLOCK: { // addr, len, prot, flags, fd, offset
     int64_t b[6];
     const int64_t anonymous = 0x1000;
 
@@ -80,7 +80,7 @@ bool Syscalls::parentRuns(uint64_t num) {
     break;
   }
 
-  case guest::Call::SysvIpc:
+  case guest::Call::SYSV_IPC:
     if (machine.reg(Reg::ARG0) != IPC_MRUN_SHMAT &&
         machine.reg(Reg::ARG0) != IPC_MRUN_SHMDT) {
       return false;
@@ -88,16 +88,16 @@ bool Syscalls::parentRuns(uint64_t num) {
 
     break;
 
-  case guest::Call::Mmap:
-  case guest::Call::MmapLow:
-  case guest::Call::Munmap:
-  case guest::Call::Mprotect:
-  case guest::Call::Madvise:
-  case guest::Call::Msync:
-  case guest::Call::Discard:
-  case guest::Call::VmAllocate:
-  case guest::Call::VmDeallocate:
-  case guest::Call::VmRemap:
+  case guest::Call::MMAP:
+  case guest::Call::MMAP_LOW:
+  case guest::Call::MUNMAP:
+  case guest::Call::MPROTECT:
+  case guest::Call::MADVISE:
+  case guest::Call::MSYNC:
+  case guest::Call::DISCARD:
+  case guest::Call::VM_ALLOCATE:
+  case guest::Call::VM_DEALLOCATE:
+  case guest::Call::VM_REMAP:
     break;
 
   default:

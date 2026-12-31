@@ -64,7 +64,7 @@ std::string Machine::where() {
 ArchKind Machine::selectArchitecture(const Bytes &d, const CpuModel &model) {
   const Options &a = args;
   const bool arm64 = model.kind == ARCH_ARM64;
-  const bool want_x86 = model.kind == ARCH_X86_64;
+  const bool wantX86 = model.kind == ARCH_X86_64;
   const bool i386 = imageIsI386(d);
 
   if (i386 || model.kind == ARCH_I386) {
@@ -97,7 +97,7 @@ ArchKind Machine::selectArchitecture(const Bytes &d, const CpuModel &model) {
                    " has no pointer authentication: use --cpu max");
   }
 
-  if (x86 && !want_x86) {
+  if (x86 && !wantX86) {
     if (a.cpuGiven) {
       throw Fail(EXIT_BAD_IMAGE, a.program + ": x86_64 image, --cpu " + a.cpu +
                                      " is not an x86 processor");
@@ -115,7 +115,7 @@ ArchKind Machine::selectArchitecture(const Bytes &d, const CpuModel &model) {
                    ": x86_64h image (AVX2), Unicorn has no AVX: use --native");
   }
 
-  if (want_x86 && !x86) {
+  if (wantX86 && !x86) {
     throw Fail(EXIT_BAD_IMAGE,
                a.program + ": --cpu " + a.cpu + " needs an x86_64 image");
   }
