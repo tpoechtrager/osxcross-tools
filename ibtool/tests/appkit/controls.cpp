@@ -132,6 +132,16 @@ TEST("a round field draws its background from macOS 15 on") {
         compileControls(document, "15.0"));
 }
 
+TEST("a combo box with a font of unmeasured height is refused") {
+  const std::string document = readData("windows/inputs.xib");
+  const std::string::size_type combo = document.find("id=\"c-one-cell\"");
+  std::string text = document;
+  const std::string system = "metaFont=\"system\"";
+  text.replace(text.find(system, combo), system.size(),
+               "metaFont=\"smallSystemBold\"");
+  checkRefused(text, "combo box with this font");
+}
+
 TEST("another input source of a secure field is refused") {
   const std::string document = readData("windows/inputs.xib");
   checkRefused(change(document, "NSAllRomanInputSourcesLocaleIdentifier",

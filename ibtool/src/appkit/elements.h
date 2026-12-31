@@ -83,6 +83,11 @@ void fillSecureTextField(document::Reader &reader, resources::Object &object,
 void fillSecureTextFieldCell(document::Reader &reader,
                              resources::Object &object, nib::Builder &builder);
 
+void fillComboBox(document::Reader &reader, resources::Object &object,
+                  nib::Builder &builder);
+void fillComboBoxCell(document::Reader &reader, resources::Object &object,
+                      nib::Builder &builder);
+
 // images.cpp
 void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);
