@@ -37,7 +37,6 @@
 #include "syscalls/kqueue.h"
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
-#include "host.h"
 #include "support/own-descriptors.h"
 #include <algorithm>
 #include <atomic>

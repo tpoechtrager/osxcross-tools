@@ -17,12 +17,13 @@
 
 #include "syscalls/files/file-at.h"
 #include "core/machine.h"
+#include "guest/darwin-errors.h"
+#include "guest/darwin-flags.h"
 #include "support/own-descriptors.h"
 #include "support/path.h"
 #include "syscalls/files/descriptor-calls.h"
 #include "syscalls/files/descriptors.h"
 #include "syscalls/files/fcntl.h"
-#include "syscalls/host.h"
 #include "syscalls/system-version.h"
 #include <cerrno>
 #include <cstdint>

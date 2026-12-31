@@ -27,12 +27,12 @@
 #define __APPLE_USE_RFC_3542
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
-#include "host.h"
 #include "iov.h"
 #include "net-interfaces.h"
 #include "support/own-descriptors.h"
 #include "support/own-files-thread.h"
 #include "support/path.h"
+#include "syscalls/socket-errors.h"
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstring>

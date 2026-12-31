@@ -15,7 +15,7 @@
 // served here.
 
 #include "syscalls/files/descriptors.h"
-#include "syscalls/host.h"
+#include "guest/darwin-flags.h"
 #include <fcntl.h>
 
 bool Descriptors::belongsToLoader(int64_t fd) const {

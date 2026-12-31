@@ -16,6 +16,8 @@
 
 // What the loader reports to a program as Darwin numbers it: errno values and
 // the results of Mach kernel calls.
+#include <cerrno>
+
 namespace darwin {
 // sys/errno.h. 35 and up differ from Linux, and so does EDEADLK (11).
 enum Error {
@@ -102,5 +104,148 @@ enum KernelResult {
   MACH_TERMINATED = 37
 };
 } // namespace darwin
+
+// File operations preserve zero. Process calls need an errno even if
+// the host did not set one, and translate two additional Linux errors.
+
+// The errno values of Darwin. A BSD host has them already. Linux numbers differ
+// from 35 on (and EAGAIN is 11).
+inline int fileError(int error) {
+#if defined(__linux__)
+  switch (error) {
+  case EAGAIN:
+    return darwin::WOULD_BLOCK;
+  case EDEADLK:
+    return darwin::DEADLOCK;
+  case ENAMETOOLONG:
+    return darwin::NAME_TOO_LONG;
+  case ENOLCK:
+    return darwin::NO_LOCKS;
+  case ENOSYS:
+    return darwin::NOT_IMPLEMENTED;
+  case ENOTEMPTY:
+    return darwin::NOT_EMPTY;
+  case ELOOP:
+    return darwin::TOO_MANY_SYMBOLIC_LINKS;
+  case ENOMSG:
+    return darwin::NO_MESSAGE;
+  case EIDRM:
+    return darwin::IDENTIFIER_REMOVED;
+  case ENOSTR:
+    return darwin::NOT_STREAM;
+  case ENODATA:
+    return darwin::NO_DATA_AVAILABLE;
+  case ETIME:
+    return darwin::STREAM_TIMEOUT;
+  case ENOSR:
+    return darwin::NO_STREAM_RESOURCES;
+  case EREMOTE:
+    return darwin::TOO_MANY_REMOTE_LEVELS;
+  case ENOLINK:
+    return darwin::NO_LINK;
+  case EPROTO:
+    return darwin::PROTOCOL_ERROR;
+  case EMULTIHOP:
+    return darwin::MULTIHOP;
+  case EBADMSG:
+    return darwin::BAD_MESSAGE;
+  case EOVERFLOW:
+    return darwin::VALUE_TOO_LARGE;
+  case EILSEQ:
+    return darwin::ILLEGAL_SEQUENCE;
+  case EUSERS:
+    return darwin::TOO_MANY_USERS;
+  case ENOTSOCK:
+    return darwin::NOT_SOCKET;
+  case EDESTADDRREQ:
+    return darwin::NO_DESTINATION_ADDRESS;
+  case EMSGSIZE:
+    return darwin::MESSAGE_TOO_LONG;
+  case EPROTOTYPE:
+    return darwin::WRONG_PROTOCOL_TYPE;
+  case ENOPROTOOPT:
+    return darwin::NO_PROTOCOL_OPTION;
+  case EPROTONOSUPPORT:
+    return darwin::PROTOCOL_NOT_SUPPORTED;
+  case ESOCKTNOSUPPORT:
+    return darwin::SOCKET_TYPE_NOT_SUPPORTED;
+  case EOPNOTSUPP: // also ENOTSUP
+    return darwin::NOT_SUPPORTED;
+  case EPFNOSUPPORT:
+    return darwin::PROTOCOL_FAMILY_NOT_SUPPORTED;
+  case EAFNOSUPPORT:
+    return darwin::ADDRESS_FAMILY_NOT_SUPPORTED;
+  case EADDRINUSE:
+    return darwin::ADDRESS_IN_USE;
+  case EADDRNOTAVAIL:
+    return darwin::ADDRESS_NOT_AVAILABLE;
+  case ENETDOWN:
+    return darwin::NETWORK_DOWN;
+  case ENETUNREACH:
+    return darwin::NETWORK_UNREACHABLE;
+  case ENETRESET:
+    return darwin::NETWORK_RESET;
+  case ECONNABORTED:
+    return darwin::CONNECTION_ABORTED;
+  case ECONNRESET:
+    return darwin::CONNECTION_RESET;
+  case ENOBUFS:
+    return darwin::NO_BUFFER_SPACE;
+  case EISCONN:
+    return darwin::ALREADY_CONNECTED;
+  case ENOTCONN:
+    return darwin::NOT_CONNECTED;
+  case ESHUTDOWN:
+    return darwin::SOCKET_SHUT_DOWN;
+  case ETOOMANYREFS:
+    return darwin::TOO_MANY_REFERENCES;
+  case ETIMEDOUT:
+    return darwin::TIMED_OUT;
+  case ECONNREFUSED:
+    return darwin::CONNECTION_REFUSED;
+  case EHOSTDOWN:
+    return darwin::HOST_DOWN;
+  case EHOSTUNREACH:
+    return darwin::HOST_UNREACHABLE;
+  case EALREADY:
+    return darwin::ALREADY_IN_PROGRESS;
+  case EINPROGRESS:
+    return darwin::IN_PROGRESS;
+  case ESTALE:
+    return darwin::STALE_HANDLE;
+  case EDQUOT:
+    return darwin::QUOTA_EXCEEDED;
+  case ECANCELED:
+    return darwin::CANCELED;
+  case EOWNERDEAD:
+    return darwin::OWNER_DIED;
+  case ENOTRECOVERABLE:
+    return darwin::NOT_RECOVERABLE;
+  }
+#elif !defined(__APPLE__)
+  switch (error) {
+  case ENAMETOOLONG:
+    return darwin::NAME_TOO_LONG;
+  case ELOOP:
+    return darwin::TOO_MANY_SYMBOLIC_LINKS;
+  case EOVERFLOW:
+    return darwin::VALUE_TOO_LARGE;
+  case ENOTEMPTY:
+    return darwin::NOT_EMPTY;
+  }
+#endif
+  return error;
+}
+
+inline int processError(int error) {
+#ifndef __APPLE__
+  if (error == EAGAIN)
+    return darwin::WOULD_BLOCK;
+
+  if (error == EOPNOTSUPP)
+    return darwin::NOT_SUPPORTED;
+#endif
+  return error ? fileError(error) : darwin::INVALID_ARGUMENT;
+}
 
 #endif // OSXCROSS_MACHO_RUN_GUEST_DARWIN_ERRORS_H

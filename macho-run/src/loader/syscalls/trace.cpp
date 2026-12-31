@@ -18,7 +18,7 @@
 // written before the call runs.
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
-#include "host.h"
+#include "guest/darwin-flags.h"
 #include <cstdio>
 #include <cstring>
 

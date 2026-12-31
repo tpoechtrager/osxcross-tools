@@ -85,6 +85,7 @@ src/loader/cpu/unicorn/unicorn.cpp ucReg
 src/loader/debugger/gdb-stub.cpp handle
 src/loader/debugger/gdb-stub.cpp setupRegs
 src/loader/driver/options.cpp parseOptions
+src/loader/guest/darwin-errors.h fileError
 src/loader/macho/binding.cpp chainedFixups
 src/loader/macho/binding.cpp walkBinds
 src/loader/macho/dlfcn.cpp dlopen
@@ -98,7 +99,6 @@ src/loader/syscalls/extras.cpp sysExtras
 src/loader/syscalls/files-at.cpp hostStat
 src/loader/syscalls/files.cpp sysFileops
 src/loader/syscalls/files.cpp sysStat
-src/loader/syscalls/host.h fileError
 src/loader/syscalls/ipc.cpp sysIpc
 src/loader/syscalls/kqueue.cpp attach
 src/loader/syscalls/kqueue.cpp kevent

@@ -16,7 +16,6 @@
 // Darwin.
 #include "../../macho-runtime/include/mrun-extras.h"
 #include "core/machine.h"
-#include "host.h"
 #include "support/terminal-settings.h"
 #include <cstdlib>
 #include <cstring>

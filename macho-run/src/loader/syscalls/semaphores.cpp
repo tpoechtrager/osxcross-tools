@@ -24,7 +24,7 @@
 // signal of the guest ends a wait with EINTR.
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
-#include "host.h"
+#include "guest/darwin-flags.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>

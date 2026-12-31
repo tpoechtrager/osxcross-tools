@@ -12,8 +12,8 @@
  ***********************************************************************/
 
 #include "../../macho-runtime/include/mrun-sysinfo.h"
-#include "host.h"
 #include "support/own-descriptors.h"
+#include "syscalls/files/device-numbers.h"
 #include "system-version.h"
 #include <cerrno>
 #include <cstdlib>

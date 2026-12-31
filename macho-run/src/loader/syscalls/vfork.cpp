@@ -15,7 +15,7 @@
 // its own Syscalls, but the parent has the address ranges that mmap and the
 // like give out: the calls that change them run there (cpu/native/vfork.cpp).
 #include "core/machine.h"
-#include "host.h"
+#include "guest/darwin-errors.h"
 #include <cerrno>
 
 #include "../../macho-runtime/include/mrunipc.h"

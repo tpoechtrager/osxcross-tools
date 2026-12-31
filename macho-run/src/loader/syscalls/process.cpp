@@ -12,7 +12,8 @@
  ***********************************************************************/
 
 #include "core/machine.h"
-#include "host.h"
+#include "guest/darwin-errors.h"
+#include "guest/darwin-flags.h"
 #include "signals/signals.h"
 #include "support/color.h"
 #include "support/cpu-affinity.h"
@@ -20,6 +21,7 @@
 #include "support/path.h"
 #include "support/process-times.h"
 #include "support/terminal-settings.h"
+#include "syscalls/files/host-stat.h"
 #include "syscalls/mach-session.h"
 #include <algorithm>
 #include <sys/stat.h>

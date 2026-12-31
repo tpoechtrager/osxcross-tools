@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 #include "core/machine.h"
-#include "host.h"
+#include "guest/darwin-errors.h"
 #include <cerrno>
 #include <cstdlib>
 #include <fcntl.h>

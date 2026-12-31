@@ -19,7 +19,7 @@
 #include "support/own-descriptors.h"
 #include "syscalls/files/descriptors.h"
 #include "syscalls/files/file-at.h"
-#include "syscalls/host.h"
+#include "syscalls/files/host-stat.h"
 #include <cerrno>
 #include <climits>
 #include <cstdio>

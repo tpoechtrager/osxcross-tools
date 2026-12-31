@@ -16,9 +16,11 @@
 
 #include "syscalls/files/fcntl.h"
 #include "core/machine.h"
+#include "guest/darwin-errors.h"
+#include "guest/darwin-flags.h"
 #include "syscalls/files/descriptors.h"
 #include "syscalls/files/file-at.h"
-#include "syscalls/host.h"
+#include "syscalls/files/host-stat.h"
 #include <algorithm>
 #include <cerrno>
 #include <climits>

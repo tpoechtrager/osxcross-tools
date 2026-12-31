@@ -17,7 +17,6 @@
 #include "guest/darwin-errors.h"
 #include "support/own-descriptors.h"
 #include "support/terminal-settings.h"
-#include "syscalls/host.h"
 #include "syscalls/mach-session.h"
 #include <sys/stat.h>
 #include <algorithm>

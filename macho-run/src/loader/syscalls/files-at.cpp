@@ -15,9 +15,10 @@
 // The C library of the runtime
 // (macho-runtime/libc/file/file-fs.c) builds the structs of the SDK.
 #include "core/machine.h"
-#include "host.h"
 #include "support/own-descriptors.h"
 #include "support/path.h"
+#include "syscalls/files/device-numbers.h"
+#include "syscalls/files/host-stat.h"
 #include "system-version.h"
 #include <cerrno>
 #include <climits>

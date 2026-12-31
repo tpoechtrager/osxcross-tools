@@ -16,7 +16,6 @@
 // what POSIX offers and leave the rest 0.
 #include "../../macho-runtime/include/mrun-sysinfo.h"
 #include "core/machine.h"
-#include "host.h"
 #include "support/own-descriptors.h"
 #include <algorithm>
 #include <cstdio>

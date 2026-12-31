@@ -15,10 +15,12 @@
 
 #include "syscalls/files/descriptor-calls.h"
 #include "core/machine.h"
+#include "guest/darwin-errors.h"
+#include "guest/darwin-flags.h"
 #include "support/own-descriptors.h"
 #include "support/path.h"
-#include "syscalls/host.h"
 #include "syscalls/iov.h"
+#include "syscalls/socket-errors.h"
 #include "syscalls/system-version.h"
 #include <cerrno>
 #include <climits>

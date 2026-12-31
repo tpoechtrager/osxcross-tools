@@ -17,7 +17,6 @@
 // call that would block is tried without waiting first and then waits on
 // another thread of the loader.
 #include "core/machine.h"
-#include "host.h"
 #include <cerrno>
 #include <cstring>
 #include <sys/ipc.h>
