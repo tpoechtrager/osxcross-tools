@@ -13,7 +13,7 @@ message that names the object and the attribute.
 | XIBs for macOS | ⚠️ | With the elements below, from macOS 10.13. |
 | Storyboards for macOS | ⚠️ | Only with the application as their only scene. |
 | Storyboards for iOS | ⚠️ | One view controller with a background color and an image, such as launch screens, from iOS 12.0. |
-| XIBs for iOS | ❌ | |
+| XIBs for iOS | ⚠️ | With the elements below, from iOS 12.0. |
 | Mac Catalyst, tvOS, watchOS | ❌ | |
 
 ## Elements for macOS
@@ -30,17 +30,33 @@ message that names the object and the attribute.
 | Sliders, steppers, segmented controls | ⚠️ | No circular sliders. |
 | Matrices | ⚠️ | Of radio buttons. |
 | Image views, progress indicators | ⚠️ | |
-| Scroll views and text views | ⚠️ | Only scroll views with one text view, without text in it. |
+| Scroll views and text views | ⚠️ | Only scroll views with one text view, without text in it, or with one table or outline view. |
+| Table and outline views | ⚠️ | In a scroll view, with columns that fit. View based with prototypes of labels, push buttons and image views, without constraints. |
 | Split views | ⚠️ | The views in it have to fill it. |
 | Tab views | ⚠️ | The first and the selected tab have to be empty. |
 | Auto Layout constraints | ⚠️ | A button must not be tied to both sides of its window or top-level view, also not inside another view. |
 | Outlets and actions | ⚠️ | |
 | Bindings | ⚠️ | Also to user defaults controllers. |
-| Tables and outlines | ❌ | |
 | Grid views, collection views | ❌ | |
 | Toolbars, popovers | ❌ | |
 | Array, tree and object controllers | ❌ | |
 | Number and date formatters | ❌ | |
+
+## Elements for iOS XIBs
+
+| Element | | Notes |
+|---|---|---|
+| Views, image views, labels | ⚠️ | System fonts and plain text only. |
+| Stack views | ⚠️ | |
+| Buttons | ⚠️ | System and custom ones without a configuration. |
+| Scroll views | ⚠️ | |
+| Activity indicators, switches, progress views, sliders | ⚠️ | No progress views with the bar style. |
+| Auto Layout constraints | ⚠️ | Refused if the order in which Apple's tool writes them is not known. |
+| Outlets, actions, user defined runtime attributes, accessibility | ⚠️ | |
+| Tap gesture recognizers | ⚠️ | Other recognizers are refused. |
+| Tables, collections and their cells | ❌ | |
+| Text fields, text views | ❌ | |
+| Size classes | ❌ | |
 
 ## Output
 
@@ -52,7 +68,7 @@ message that names the object and the attribute.
 | Linking storyboards (`--link`) | ✅ | |
 | Messages (`--output-format`) | ✅ | As XML, binary property list or text. The wording differs from Apple's. |
 | Loading the NIBs on macOS | ⚠️ | Only checked on macOS 27. |
-| Loading the NIBs on iOS | ❔ | |
+| Loading the NIBs on iOS | ⚠️ | Only checked with test documents in the iOS 26.5 simulator. |
 
 The [README](../README.md#options) lists the supported options. Any other option is an error.
 
