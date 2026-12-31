@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "appkit/connections.h"
+#include "appkit/views.h"
 
 #include <algorithm>
 #include <set>
@@ -177,6 +178,38 @@ makeConnectors(nib::Builder &builder, const document::Node *firstResponder) {
   std::vector<resources::Object *> connectors;
   for (const Connection &connection : connections)
     connectors.push_back(connection.connector);
+  return connectors;
+}
+
+std::vector<resources::Object *> makeEarlyConnectors(nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  std::vector<resources::Object *> connectors;
+  for (const document::Node *node : builder.getNodes()) {
+    if (node->getName() != "stackView" || !builder.getObject(*node) ||
+        getStackedViews(*node).empty())
+      continue;
+    if (!connectors.empty()) {
+      builder.getPass().problems.add(
+          *node, document::describe(*node) +
+                     " after another stack view with views is not supported.");
+      continue;
+    }
+    // The priority says how deep the stack view is.
+    int depth = 0;
+    for (const document::Node *at = node->getParent(); at; at = at->getParent())
+      if (builder.getPass().frames.find(*at))
+        ++depth;
+    resources::Object *connector =
+        graph.make("NSNibConnector", "NSNibConnector");
+    connector->setObject("NSSource", builder.getObject(*node));
+    connector->setObject(
+        "NSLabel",
+        graph.text("NSString",
+                   "Encoding NSStackView requires being decoded before other "
+                   "connections with an early decoding order priority of " +
+                       std::to_string(1000000 - 10 * depth) + "."));
+    connectors.push_back(connector);
+  }
   return connectors;
 }
 

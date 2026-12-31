@@ -30,6 +30,7 @@
 //   - Constraints that are equal in everything are ordered by their ids.
 
 #include "appkit/constraints.h"
+#include "appkit/views.h"
 
 #include <algorithm>
 #include <cmath>
@@ -120,7 +121,7 @@ bool isEdgePair(shared::Attribute first, shared::Attribute second) {
 // about.
 bool holdsViews(const std::string &name) {
   return name == "box" || name == "view" || name == "customView" ||
-         name == "visualEffectView";
+         name == "stackView" || name == "visualEffectView";
 }
 
 // The views from 'view' down to 'item', without 'view'; false if 'item' is not
@@ -135,7 +136,7 @@ bool getPath(const document::Node &view, const document::Node &item,
       at = list;
       continue;
     }
-    if (!list || list->getName() != "subviews")
+    if (!list || !isViewList(list->getName()))
       return false;
     path.push_back(at);
     at = list->getParent();

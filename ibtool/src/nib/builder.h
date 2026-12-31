@@ -159,6 +159,8 @@ public:
   bool isConstrained(const document::Node &view) const {
     return constrained.count(view.getIndex()) != 0;
   }
+  // Whether a constraint of the document is no placeholder.
+  bool hasConstraints() const { return !bound.empty(); }
   // The frame that a view gets instead of that of the document.
   void setFrame(const document::Node &view, const Rect &frame) {
     placed[view.getIndex()] = frame;

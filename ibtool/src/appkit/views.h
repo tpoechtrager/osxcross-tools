@@ -30,6 +30,16 @@ struct ViewClass {
   bool emptySubviews;      // NSSubviews is written without subviews too
 };
 
+// The names of the lists of views of a stack view with gravity areas.
+extern const char *const StackViewAreas[3];
+
+// The views of a stack view: its subviews, or those of its areas in their
+// order.
+std::vector<const document::Node *> getStackedViews(const document::Node &node);
+
+// Whether a list of this name holds subviews.
+bool isViewList(const std::string &name);
+
 // The bit of a view that has no focus ring. Controls do not have it.
 uint32_t readFocusRing(document::Reader &reader);
 

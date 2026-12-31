@@ -36,7 +36,7 @@ bool isLaidOut(const document::Node &view, nib::Builder &builder) {
   if (!builder.isLaidOut(view))
     return false;
   for (const document::Node *list : view.getChildren()) {
-    if (list->getName() != "subviews")
+    if (!isViewList(list->getName()))
       continue;
     for (const document::Node *child : list->getChildren()) {
       document::Reader reader(*child, builder.getPass().problems);

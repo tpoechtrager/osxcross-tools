@@ -62,7 +62,7 @@ const nib::Element Elements[] = {
     {"scroller", "NSScroller", nib::makePlain, fillScroller, nib::IsView,
      "scrollView/horizontalScroller scrollView/verticalScroller"},
     {"stackView", "NSStackView", nib::makeSwappable, fillStackView,
-     Subview | nib::HasAccessControl, nullptr},
+     Subview | nib::HasSubviews | nib::HasAccessControl, nullptr},
     {"textField", "NSTextField", nib::makeSwappable, fillTextField,
      Subview | nib::SendsActions, nullptr},
     {"textFieldCell", "NSTextFieldCell", nib::makePlain, fillTextFieldCell,

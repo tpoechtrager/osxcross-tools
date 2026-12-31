@@ -123,6 +123,15 @@ void addSubviews(document::Reader &reader, resources::Object &object,
     document::Reader subviews(*node, builder.getPass().problems);
     children = node->getChildren();
   }
+  // The views of a stack view can be in its areas instead, which fillStackView
+  // checks.
+  if (reader.getNode().getName() == "stackView" && children.empty())
+    for (const char *area : StackViewAreas)
+      if (const document::Node *list = reader.child(area, "")) {
+        document::Reader views(*list, builder.getPass().problems);
+        children.insert(children.end(), list->getChildren().begin(),
+                        list->getChildren().end());
+      }
   // The content view is the subview of a box.
   if (reader.getNode().getName() == "box")
     if (const document::Node *content = reader.child("view", "contentView"))
@@ -160,9 +169,16 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
     given = given || child->getName() == "autoresizingMask";
   const bool keepsMask =
       given && builder.getPass().target.deployment >= target::Version(15, 0);
+  // A stack view constrains its views, and itself if it distributes them.
+  const bool inStack =
+      isViewList(node.getParent()->getName()) &&
+      node.getParent()->getParent()->getName() == "stackView";
+  const bool stacks = node.getName() == "stackView" &&
+                      reader.has("distribution") &&
+                      !getStackedViews(node).empty();
   const bool untranslated =
       !reader.flag("translatesAutoresizingMaskIntoConstraints", true) &&
-      (builder.isConstrained(node) ||
+      (builder.isConstrained(node) || inStack || stacks ||
        node.getParent()->getName() == "objects");
   if (untranslated && (!keepsMask || node.getParent()->getName() == "objects"))
     mask = FlexibleMaxX | FlexibleMinY;
@@ -225,6 +241,26 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
 }
 
 } // unnamed namespace
+
+const char *const StackViewAreas[3] = {"beginningViews", "middleViews",
+                                       "endViews"};
+
+std::vector<const document::Node *>
+getStackedViews(const document::Node &node) {
+  std::vector<const document::Node *> views;
+  for (const char *name : {"subviews", StackViewAreas[0], StackViewAreas[1],
+                           StackViewAreas[2]})
+    for (const document::Node *child : node.getChildren())
+      if (child->getName() == name)
+        views.insert(views.end(), child->getChildren().begin(),
+                     child->getChildren().end());
+  return views;
+}
+
+bool isViewList(const std::string &name) {
+  return name == "subviews" || name == StackViewAreas[0] ||
+         name == StackViewAreas[1] || name == StackViewAreas[2];
+}
 
 uint32_t readFocusRing(document::Reader &reader) {
   const document::Choice types[] = {{"none", 1}, {nullptr, 0}};

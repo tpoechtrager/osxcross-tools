@@ -29,6 +29,11 @@ namespace appkit {
 std::vector<resources::Object *>
 makeConnectors(nib::Builder &builder, const document::Node *firstResponder);
 
+// A stack view with views has to be decoded before the connections. Apple's
+// ibtool writes a connector for each one that does it; their order is not
+// known, so a second one is a problem.
+std::vector<resources::Object *> makeEarlyConnectors(nib::Builder &builder);
+
 } // namespace appkit
 
 #endif // OSXCROSS_IBTOOL_APPKIT_CONNECTIONS_H

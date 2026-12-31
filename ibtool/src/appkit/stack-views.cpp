@@ -11,10 +11,11 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-// NSStackView. Only one without views: one with them has lists of views and
-// their spacings, which are not implemented. Measured on macOS 27.3.
+// NSStackView. Views with spacings or visibility priorities of their own are
+// not implemented. Measured on macOS 27.3.
 
 #include <string>
+#include <vector>
 
 #include "appkit/elements.h"
 #include "appkit/views.h"
@@ -65,32 +66,123 @@ double readPriority(document::Reader &reader, const char *name,
   return readMeasured(reader, name, missing, -1000, 100000);
 }
 
-// Whether the stack view is a subview of a content view that resizes with its
-// window. In a window with another content view, Apple's ibtool changes the
-// mask of that view.
-bool isInResizingContent(const document::Node &node, nib::Builder &builder) {
-  const document::Node *content = node.getParent()->getParent();
-  if (!content || content->getKey() != "contentView")
-    return false;
-  for (const document::Node *child : content->getChildren()) {
-    if (child->getName() != "autoresizingMask")
+// Whether a content view of a window above the stack view does not resize with
+// it. Apple's ibtool changes the mask of such a view.
+bool isInFixedContent(const document::Node &node, nib::Builder &builder) {
+  for (const document::Node *at = &node; at->getParent();
+       at = at->getParent()) {
+    if (at->getKey() != "contentView" ||
+        at->getParent()->getName() != "window")
       continue;
-    document::Reader mask(*child, builder.getPass().problems);
-    return mask.flag("widthSizable", false) &&
-           mask.flag("heightSizable", false);
+    for (const document::Node *child : at->getChildren()) {
+      if (child->getName() != "autoresizingMask")
+        continue;
+      document::Reader mask(*child, builder.getPass().problems);
+      return !mask.flag("widthSizable", false) ||
+             !mask.flag("heightSizable", false);
+    }
+    return true;
   }
   return false;
+}
+
+// The spacing that stands for none of its own, as a float.
+const double UsualSpacing = 3.4028234663852886e+38;
+
+// A list of the document that has a number for each view: only the usual
+// value was seen to have no effect on the NIB.
+void readUsual(document::Reader &reader, const char *name,
+               const char *element, double usual, nib::Builder &builder) {
+  const document::Node *list = reader.child(name, "");
+  if (!list)
+    return;
+  document::Reader values(*list, builder.getPass().problems);
+  for (const document::Node *node : list->getChildren()) {
+    document::Reader value(*node, builder.getPass().problems);
+    if (node->getName() != element || value.number("value", 0) != usual)
+      value.refuseElement("is not supported here");
+  }
+}
+
+// One of the areas of a stack view, which holds its views.
+resources::Object *
+makeContainer(resources::Object &stackView,
+              const std::vector<const document::Node *> &views,
+              nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *container =
+      graph.make("NSStackViewContainer", "NSStackViewContainer");
+  container->setObject("NSNextResponder", nullptr);
+  container->setObject("NSNibTouchBar", nullptr);
+  container->setInteger("NSvFlags", 0x100); // autoresizes its subviews
+  container->setObject("NSFrameSize", graph.text("NSString", "{0, 0}"));
+  container->setBoolean("NSViewWantsBestResolutionOpenGLSurface", true);
+  container->setBoolean("NSDoNotTranslateAutoresizingMask", true);
+  container->setObject("IBNSSafeAreaLayoutGuide", nullptr);
+  container->setObject("IBNSLayoutMarginsGuide", nullptr);
+  container->setInteger("IBNSClipsToBounds", 0);
+  container->setObject("NSStackViewContainerStackView", &stackView);
+  container->setObject("NSStackViewContainerViewToCustomAfterSpaceMap",
+                       nullptr);
+  container->setObject("NSStackViewContainerVisibilityPriorities", nullptr);
+  resources::Object *list = graph.list("NSMutableArray");
+  for (const document::Node *view : views)
+    if (resources::Object *object = builder.findObject(*view))
+      list->append(object);
+  container->setObject("NSStackViewContainerNonDroppedViews", list);
+  return container;
+}
+
+// The views of the list of this name.
+std::vector<const document::Node *> getViews(const document::Node &node,
+                                             const std::string &name) {
+  std::vector<const document::Node *> views;
+  for (const document::Node *child : node.getChildren())
+    if (child->getName() == name)
+      views = child->getChildren();
+  return views;
 }
 
 } // unnamed namespace
 
 void fillStackView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
+  const document::Node &node = reader.getNode();
   const ViewClass view = {0, 250, 250, false};
   fillViewKeys(reader, object, view, builder);
-  if (!isInResizingContent(reader.getNode(), builder))
-    reader.refuseElement("outside of a content view that resizes with its "
+  if (isInFixedContent(node, builder))
+    reader.refuseElement("in a content view that does not resize with its "
                          "window is not supported");
+
+  // With a distribution the views are subviews, without one they are in
+  // areas.
+  const std::vector<const document::Node *> stacked = getStackedViews(node);
+  const bool areas = !stacked.empty() && !reader.has("distribution");
+  for (const document::Node *child : node.getChildren())
+    if (!stacked.empty() && isViewList(child->getName()) &&
+        areas == (child->getName() == "subviews"))
+      reader.refuseElement("has a list of views that is not supported here");
+  if (areas) {
+    size_t last = 0;
+    for (const document::Node *child : node.getChildren())
+      for (size_t i = 0; i < 3; ++i)
+        if (child->getName() == StackViewAreas[i]) {
+          if (i + 1 <= last)
+            reader.refuseElement("with its areas in another order is not "
+                                 "supported");
+          last = i + 1;
+        }
+  }
+  // Apple's ibtool lays the views out, which only a document with constraints
+  // makes a matter of the frames.
+  if (!stacked.empty() && !builder.hasConstraints())
+    reader.refuseElement("with views in a document without constraints is not "
+                         "supported");
+  for (const document::Node *child : stacked) {
+    document::Reader subview(*child, builder.getPass().problems);
+    if (subview.flag("hidden", false))
+      subview.refuse("hidden");
+  }
 
   const document::Choice orientations[] = {
       {"horizontal", 0}, {"vertical", 1}, {nullptr, 0}};
@@ -98,19 +190,15 @@ void fillStackView(document::Reader &reader, resources::Object &object,
   std::string alignment, horizontal, vertical, distribution;
   if (!readRequired(reader, "orientation", alignment) ||
       !readRequired(reader, "alignment", alignment) ||
-      !readRequired(reader, "distribution", distribution) ||
+      (!areas && !readRequired(reader, "distribution", distribution)) ||
       !readRequired(reader, "horizontalStackHuggingPriority", horizontal) ||
       !readRequired(reader, "verticalStackHuggingPriority", vertical))
     return;
   const document::Choice distributions[] = {
-      {"fill", 0}, {"fillEqually", 1}, {nullptr, 0}};
-  const int64_t filled = reader.choice("distribution", distributions, 0);
-  const double hugging =
-      readPriority(reader, "horizontalStackHuggingPriority", 0);
-  // Which of the two goes where was not measured for different ones.
-  if (readPriority(reader, "verticalStackHuggingPriority", 0) != hugging)
-    reader.refuseElement("with two different hugging priorities is not "
-                         "supported");
+      {"fill", 0},          {"fillEqually", 1},    {"fillProportionally", 2},
+      {"equalSpacing", 3},  {"equalCentering", 4}, {nullptr, 0}};
+  const int64_t filled =
+      areas ? 0 : reader.choice("distribution", distributions, 0);
 
   bool known = false;
   for (const auto &entry : Alignments) {
@@ -135,13 +223,43 @@ void fillStackView(document::Reader &reader, resources::Object &object,
       "NSStackViewHorizontalClippingResistance",
       readPriority(reader, "horizontalClippingResistancePriority",
                    1000));
-  object.setNumber("NSStackViewVerticalHugging", hugging);
-  object.setNumber("NSStackViewHorizontalHugging", hugging);
+  object.setNumber(
+      "NSStackViewVerticalHugging",
+      readPriority(reader, "verticalStackHuggingPriority", 0));
+  object.setNumber(
+      "NSStackViewHorizontalHugging",
+      readPriority(reader, "horizontalStackHuggingPriority", 0));
   object.setNumber("NSStackViewSpacing",
                    readMeasured(reader, "spacing", 8, -5, 1000));
-  object.setInteger("NSStackViewdistribution", filled);
-  for (const char *edge : {"top", "left", "right", "bottom"})
-    object.setNumber(std::string("NSStackViewEdgeInsets.") + edge, 0);
+  if (areas || filled == 3)
+    object.setBoolean("NSStackViewHasEqualSpacing", !areas);
+  if (!areas)
+    object.setInteger("NSStackViewdistribution", filled);
+
+  const document::Node *insets = reader.child("edgeInsets", "edgeInsets");
+  for (const char *edge : {"top", "left", "right", "bottom"}) {
+    double inset = 0;
+    if (insets) {
+      document::Reader given(*insets, builder.getPass().problems);
+      inset = readMeasured(given, edge, 0, 0, 1000);
+    }
+    object.setNumber(std::string("NSStackViewEdgeInsets.") + edge, inset);
+  }
+  readUsual(reader, "visibilityPriorities", "integer", 1000, builder);
+  readUsual(reader, "customSpacing", "real", UsualSpacing, builder);
+
+  if (areas) {
+    const char *const keys[] = {"NSStackViewBeginningContainer",
+                                "NSStackViewMiddleContainer",
+                                "NSStackViewEndContainer"};
+    for (size_t i = 0; i < 3; ++i)
+      object.setObject(keys[i],
+                       makeContainer(object, getViews(node, StackViewAreas[i]),
+                                     builder));
+  } else if (!stacked.empty()) {
+    object.setObject("NSStackViewBeginningContainer",
+                     makeContainer(object, stacked, builder));
+  }
   object.setBoolean("NSStackViewDetachesHiddenViews",
                     reader.flag("detachesHiddenViews", false));
   object.setBoolean("NSStackViewHasFlatViewHierarchy", true);

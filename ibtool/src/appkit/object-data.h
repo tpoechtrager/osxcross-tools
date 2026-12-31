@@ -29,6 +29,8 @@ struct ObjectData {
   // All other objects with their parents, in the order of the archive.
   std::vector<resources::Object *> objects;
   std::vector<resources::Object *> parents;
+  // Connectors without a number, in the archive before the others.
+  std::vector<resources::Object *> early;
   std::vector<resources::Object *> connectors;
   std::vector<resources::Object *> visibleWindows;
 };

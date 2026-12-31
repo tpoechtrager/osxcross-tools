@@ -49,8 +49,11 @@ resources::Object *makeRoot(resources::Graph &graph, const ObjectData &data) {
   objectData->setObject(
       "NSVisibleWindows",
       makeArray(graph, "NSMutableSet", data.visibleWindows));
+  std::vector<resources::Object *> connections = data.early;
+  connections.insert(connections.end(), data.connectors.begin(),
+                     data.connectors.end());
   objectData->setObject("NSConnections",
-                        makeArray(graph, "NSMutableArray", data.connectors));
+                        makeArray(graph, "NSMutableArray", connections));
   objectData->setObject("NSObjectsKeys",
                         makeArray(graph, "NSArray", data.objects));
   objectData->setObject("NSObjectsValues",

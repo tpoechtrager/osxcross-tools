@@ -65,12 +65,17 @@ bool Builder::fits(const document::Node &node, const Element &element) const {
   std::string place = parent->getName() + "/" + node.getKey();
   // A list has its place in the element around it.
   const document::Node *owner = parent->getParent();
-  if (owner && (parent->getName() == "subviews" ||
+  // The areas of a stack view are lists of subviews as well.
+  const bool area = parent->getName() == "beginningViews" ||
+                    parent->getName() == "middleViews" ||
+                    parent->getName() == "endViews";
+  if (owner && (parent->getName() == "subviews" || area ||
                 parent->getName() == "items")) {
-    place = owner->getName() + "/" + parent->getName();
+    place = owner->getName() + "/" +
+            (area ? std::string("subviews") : parent->getName());
     const Element *around = findElement(pass.elements, pass.elementCount,
                                         owner->getName());
-    if (parent->getName() == "subviews") {
+    if (parent->getName() == "subviews" || area) {
       if (!around || !(around->roles & HasSubviews))
         return false;
       if (element.roles & AsSubview)
