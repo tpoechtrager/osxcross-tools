@@ -1,0 +1,244 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+// wait4 and waitid.
+#include "core/machine.h"
+#include "guest/darwin-errors.h"
+#include "signals/signals.h"
+#include "support/process-times.h"
+#include "syscalls/blocking.h"
+#include "syscalls/syscalls.h"
+#include <algorithm>
+#include <cerrno>
+#include <csignal>
+#include <poll.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+// waitpid() that leaves the child waitable (waitid with WNOWAIT), with the
+// status word of the host.
+static pid_t peekChild(pid_t pid, int *status, int options) {
+  siginfo_t si;
+  si.si_pid = 0;
+
+  if (waitid(pid == -1          ? P_ALL
+             : pid < -1 || !pid ? P_PGID
+                                : P_PID,
+             pid == -1 ? 0
+             : !pid    ? getpgrp()
+             : pid < 0 ? -pid
+                       : pid,
+             &si, options | WNOWAIT) != 0) {
+    return -1;
+  }
+
+  if (!si.si_pid)
+    return 0;
+
+  switch (si.si_code) {
+  case CLD_EXITED:
+    *status = (si.si_status & 0xff) << 8;
+    break;
+  case CLD_KILLED:
+  case CLD_DUMPED:
+    *status = si.si_status | (si.si_code == CLD_DUMPED ? 0x80 : 0);
+    break;
+  case CLD_CONTINUED:
+    *status = 0xffff;
+    break;
+  default:
+    *status = (si.si_status & 0xff) << 8 | 0x7f;
+  }
+
+  return si.si_pid;
+}
+
+// wait4(pid, status, options, usage): Darwin's options and status word; usage
+// is the 64-bit layout of macho-runtime/libc/process/process.c. With WNOWAIT
+// the options are those of waitid() and no usage is given.
+void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
+  const uint64_t usage = machine.reg(Reg::ARG3);
+  const int32_t pid = (int32_t)(r0 & 0xffffffff);
+  r2 &= 0xffffffff;
+
+  const bool peek = r2 & 0x20; // WNOWAIT, with WEXITED 4 and WSTOPPED 8
+
+  // WNOHANG 1, WUNTRACED 2, WCONTINUED 0x10
+  if (r2 & ~(peek ? 0x3full : 0x13ull)) {
+    machine.setRet(-EINVAL);
+    return;
+  }
+
+  const int options = (r2 & 1 ? WNOHANG : 0) | (r2 & 0x10 ? WCONTINUED : 0) |
+                      (peek ? (r2 & 4 ? WEXITED : 0) | (r2 & 8 ? WSTOPPED : 0)
+                       : r2 & 2 ? WUNTRACED
+                                : 0);
+
+  // With --native the helper is a child of the loader too, and never ends
+  // before it: a wait that selects it must not block on it or report it. It
+  // stays in the group that the loader started in.
+  const pid_t helper = machine.options().native ? machine.cpu().hostPid() : 0;
+  const bool any =
+      helper > 0 &&
+      (pid == -1 || (pid <= 0 && getpgid(helper) == (pid ? -pid : getpgrp())));
+  machine.signals().dropReaped();
+
+  if (any && !children.isStarting() && children.selectedChildren(pid).empty()) {
+    machine.setRet(-ECHILD);
+    return;
+  }
+
+  willNotBlock = options & WNOHANG;
+  beforeWait(); // before the changes below
+
+  // SA_NOCLDWAIT with --native, where the host does not reap (see
+  // Signals::noChildWait): wait for the children that are meant, reap them
+  // without a status, and fail with ECHILD as xnu does.
+  if (machine.options().native && machine.signals().noChildWait()) {
+    bool running = false;
+
+    for (int c : children.selectedChildren(pid)) {
+      int st;
+      pid_t r;
+
+      auto wait = [&] { return wait4(c, &st, options, nullptr); };
+
+      if (int64_t g = blockingCall(machine, true, r, wait)) {
+        machine.setRet(g);
+        return;
+      }
+
+      // the handler may have reaped it
+      if (r == c || (r < 0 && errno == ECHILD)) {
+        // nobody waits for this child: drop them
+        uint64_t user = 0, system = 0;
+        children.takeChildTimes(c, user, system);
+        children.childReaped(c);
+      } else if (r == 0) { // WNOHANG: still running
+        running = true;
+      }
+    }
+
+    machine.setRet(running ? 0 : -ECHILD);
+    return;
+  }
+
+  int status = 0;
+  struct rusage ru;
+  pid_t got;
+
+  // waitpid() without the helper: a stop or continue of it is taken and left
+  // out.
+  auto hostWait = [&](int o) -> pid_t {
+    for (;;) {
+      const pid_t r =
+          peek ? peekChild(pid, &status, o) : wait4(pid, &status, o, &ru);
+
+      if (r <= 0 || r != helper || WIFEXITED(status) || WIFSIGNALED(status))
+        return r;
+
+      if (peek) {
+        int ignored;
+        waitpid(r, &ignored, WNOHANG | WUNTRACED | WCONTINUED);
+      }
+    }
+  };
+
+  // A process group: the host would go on waiting after the last child of the
+  // program left the group, which it does not report. So the loader looks again
+  // and again, after up to 10 ms.
+  const bool looks = pid != -1 && pid <= 0 && !(options & WNOHANG);
+  const bool counted = any && !looks;
+  int64_t interrupted = 0;
+  int error = 0;
+
+  if (counted)
+    children.beginWait();
+
+  for (int pause = 1;; pause = std::min(pause * 2, 10)) {
+    interrupted = blockingCall(machine, true, got, [&]() -> pid_t {
+      if (counted && children.noneLeft()) {
+        errno = ECHILD;
+        return -1;
+      }
+
+      return hostWait(options | (looks ? WNOHANG : 0));
+    });
+    error = errno;
+
+    if (!looks || interrupted || got != 0)
+      break;
+
+    if (!children.isStarting() && children.selectedChildren(pid).empty()) {
+      got = -1;
+      error = ECHILD;
+      break;
+    }
+
+    int slept;
+    interrupted = blockingCall(machine, true, slept,
+                               [&] { return poll(nullptr, 0, pause); });
+
+    if (interrupted)
+      break;
+  }
+
+  if (counted)
+    children.endWait();
+
+  if (interrupted) {
+    machine.setRet(interrupted);
+    return;
+  }
+
+  if (got < 0) {
+    machine.setRet(-processError(error));
+    return;
+  }
+
+  // SIGCHLD was ignored, or got SA_NOCLDWAIT, while the thread waited, and the
+  // host gave it the child before the handler reaped it: the child is gone
+  // without a status, and the wait goes on.
+  if (got > 0 && machine.options().native && machine.signals().noChildWait() &&
+      (WIFEXITED(status) || WIFSIGNALED(status))) {
+    if (peek)
+      waitpid(got, nullptr, WNOHANG);
+
+    uint64_t user = 0, system = 0;
+    children.takeChildTimes(got, user, system);
+    children.childReaped(got);
+    sysWait(r0, r1, r2);
+    return;
+  }
+
+  if (got && !peek && (WIFEXITED(status) || WIFSIGNALED(status))) {
+    children.childReaped(got);
+
+    uint64_t user = 0, system = 0;
+    children.takeChildTimes(got, user, system);
+    children.addReapedTimes(user, system);
+    addTime(ru.ru_utime, user);
+    addTime(ru.ru_stime, system);
+  }
+
+  if (r1 && got) {
+    int32_t s = Signals::darwinStatus(status);
+    machine.mem().mustWrite(r1, &s, 4);
+  }
+
+  if (usage && got && !peek)
+    writeUsage(usage, ru);
+
+  machine.setRet(got);
+}

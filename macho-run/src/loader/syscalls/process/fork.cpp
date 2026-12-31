@@ -21,7 +21,7 @@
 #include "syscalls/syscalls.h"
 #include <cerrno>
 
-#include "../../macho-runtime/include/mrunipc.h"
+#include "../../../macho-runtime/include/mrunipc.h"
 
 void Syscalls::sysFork(bool share) {
   children.prepareChildTimes();

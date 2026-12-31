@@ -1,0 +1,253 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-or-later                          *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  as published by the Free Software Foundation; either version 2     *
+ *  or (at your option) any later version; see macho-run/COPYING.      *
+ ***********************************************************************/
+
+// Process ids, resource limits and the CPU times.
+#include "core/machine.h"
+#include "guest/address-space.h"
+#include "guest/darwin-errors.h"
+#include "support/own-descriptors.h"
+#include "support/process-times.h"
+#include "syscalls/syscalls.h"
+#include <algorithm>
+#include <cerrno>
+#include <sys/resource.h>
+#include <unistd.h>
+
+// struct rusage as 18 int64 values: user and system time (seconds,
+// microseconds), then the 14 counters. ru_maxrss is in bytes on Darwin and in
+// KiB on Linux.
+void Syscalls::writeUsage(uint64_t addr, const struct rusage &ru) {
+  int64_t v[18] = {(int64_t)ru.ru_utime.tv_sec,
+                   (int64_t)ru.ru_utime.tv_usec,
+                   (int64_t)ru.ru_stime.tv_sec,
+                   (int64_t)ru.ru_stime.tv_usec,
+#ifdef __APPLE__
+                   (int64_t)ru.ru_maxrss,
+#else
+                   (int64_t)ru.ru_maxrss * 1024,
+#endif
+                   ru.ru_ixrss,
+                   ru.ru_idrss,
+                   ru.ru_isrss,
+                   ru.ru_minflt,
+                   ru.ru_majflt,
+                   ru.ru_nswap,
+                   ru.ru_inblock,
+                   ru.ru_oublock,
+                   ru.ru_msgsnd,
+                   ru.ru_msgrcv,
+                   ru.ru_nsignals,
+                   ru.ru_nvcsw,
+                   ru.ru_nivcsw};
+  machine.mem().mustWrite(addr, v, sizeof(v));
+}
+
+// Darwin's resource numbers: CPU 0, FSIZE 1, DATA 2, STACK 3, CORE 4, AS 5,
+// MEMLOCK 6, NPROC 7, NOFILE 8.
+static int hostResource(uint64_t r) {
+#ifndef RLIMIT_AS // OpenBSD; Darwin's RLIMIT_AS is its RLIMIT_RSS
+  const int RLIMIT_AS = RLIMIT_RSS;
+#endif
+  static const int Map[] = {RLIMIT_CPU,     RLIMIT_FSIZE, RLIMIT_DATA,
+                            RLIMIT_STACK,   RLIMIT_CORE,  RLIMIT_AS,
+                            RLIMIT_MEMLOCK, RLIMIT_NPROC, RLIMIT_NOFILE};
+  return r < sizeof(Map) / sizeof(Map[0]) ? Map[r] : -1;
+}
+
+static const uint64_t DarwinRlimInfinity = (1ull << 63) - 1;
+// The hard limit of descriptors that the program set; fdBase() caps it.
+static uint64_t programHardFds = DarwinRlimInfinity;
+
+// Process ids and resource limits. The result is the value or a negative errno.
+void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
+  Memory &m = machine.mem();
+  // Integer arguments are 32 bits; arm64_32 leaves the upper half of the
+  // register undefined.
+  const int ia = (int32_t)a, ib = (int32_t)b;
+  auto ret = [&](long v) { machine.setRet(v < 0 ? -processError(errno) : v); };
+
+  switch (op) {
+  case 0:
+    machine.setRet(getuid());
+    return;
+
+  case 1:
+    machine.setRet(geteuid());
+    return;
+
+  case 2:
+    machine.setRet(getgid());
+    return;
+
+  case 3:
+    machine.setRet(getegid());
+    return;
+
+  case 4: { // getgroups(a, b)
+    int n = ia;
+
+    if (n < 0) {
+      machine.setRet(-EINVAL);
+      return;
+    }
+
+    std::vector<gid_t> g(n ? n : 1);
+    int got = getgroups(n, g.data());
+
+    if (got > 0 && n) {
+      std::vector<uint32_t> out(g.begin(), g.begin() + got);
+      m.mustWrite(b, out.data(), got * 4);
+    }
+
+    ret(got);
+    return;
+  }
+
+  case 5:
+    ret(getpgid(ia));
+    return;
+
+  case 6:
+    if (int r = setpgid(ia, ib)) {
+      ret(r);
+      return;
+    }
+
+    if (ia == 0 || ia == getpid())
+      machine.cpu().setGroup(getpgrp());
+
+    machine.setRet(0);
+    return;
+
+  case 7:
+    ret(getsid(ia));
+    return;
+
+  case 8: {
+    const pid_t sid = setsid();
+
+    if (sid > 0)
+      machine.cpu().setGroup(0);
+
+    ret(sid);
+    return;
+  }
+
+  case 9:    // getrlimit(a, uint64_t b[2])
+  case 10: { // setrlimit
+    int res = hostResource((uint32_t)a);
+    uint64_t v[2];
+    struct rlimit rl;
+
+    if (res < 0) {
+      machine.setRet(-EINVAL);
+      return;
+    }
+
+    if (op == 9) {
+      if (getrlimit(res, &rl) != 0) {
+        ret(-1);
+        return;
+      }
+
+      v[0] = rl.rlim_cur == RLIM_INFINITY || rl.rlim_cur > DarwinRlimInfinity
+                 ? DarwinRlimInfinity
+                 : rl.rlim_cur;
+      v[1] = rl.rlim_max == RLIM_INFINITY || rl.rlim_max > DarwinRlimInfinity
+                 ? DarwinRlimInfinity
+                 : rl.rlim_max;
+
+      if (res == RLIMIT_NOFILE) // the descriptors above are the loader's
+        v[1] = std::min({v[1], programHardFds, (uint64_t)fdBase()});
+
+      // the stack of the main thread is --stack-mb, whatever the host allows
+      if (res == RLIMIT_STACK)
+        v[0] = v[1] = stackSize;
+
+      m.mustWrite(b, v, 16);
+      machine.setRet(0);
+      return;
+    }
+
+    m.mustRead(b, v, 16);
+
+    if (v[0] > v[1]) {
+      machine.setRet(-EINVAL);
+      return;
+    }
+
+    if (res == RLIMIT_STACK) { // cannot change the stack of the running program
+      machine.setRet(v[0] == stackSize && v[1] == stackSize ? 0 : -EPERM);
+      return;
+    }
+
+    if (res == RLIMIT_NOFILE) {
+      // The host keeps its hard limit, which the loader needs.
+      struct rlimit host;
+
+      if (v[1] > (uint64_t)fdBase()) {
+        machine.setRet(-EPERM);
+        return;
+      }
+
+      if (getrlimit(res, &host) != 0) {
+        ret(-1);
+        return;
+      }
+
+      host.rlim_cur = v[0];
+      programHardFds = v[1];
+      ret(setrlimit(res, &host));
+      return;
+    }
+
+    rl.rlim_cur = v[0] >= DarwinRlimInfinity ? RLIM_INFINITY : v[0];
+    rl.rlim_max = v[1] >= DarwinRlimInfinity ? RLIM_INFINITY : v[1];
+    ret(setrlimit(res, &rl));
+    return;
+  }
+
+  case 11: { // getrusage(a, b): RUSAGE_SELF 0, RUSAGE_CHILDREN -1 as on Linux
+    struct rusage ru;
+    int who = ia;
+
+    if (who != RUSAGE_SELF && who != RUSAGE_CHILDREN) {
+      machine.setRet(-EINVAL);
+      return;
+    }
+
+    if (getrusage(who, &ru) != 0) {
+      ret(-1);
+      return;
+    }
+
+    // With --native the program runs in the helper: add its times to those of
+    // the loader, which works for it.
+    if (who == RUSAGE_SELF && machine.cpu().hostPid() > 0) {
+      uint64_t user = 0, system = 0;
+      addProcessTimes(machine.cpu().hostPid(), user, system);
+      addTime(ru.ru_utime, user);
+      addTime(ru.ru_stime, system);
+    } else if (who == RUSAGE_CHILDREN) {
+      addTime(ru.ru_utime, children.reapedUserUs());
+      addTime(ru.ru_stime, children.reapedSystemUs());
+    }
+
+    writeUsage(b, ru);
+    machine.setRet(0);
+    return;
+  }
+  }
+
+  machine.setRet(-EINVAL);
+}
