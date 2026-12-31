@@ -12,18 +12,52 @@
  ***********************************************************************/
 
 #include "syscalls/syscalls.h"
+#include "core/call-workers.h"
 #include "core/machine.h"
 #include "core/scheduler.h"
 #include "guest/darwin-errors.h"
 #include "signals/signals.h"
 #include <cerrno>
+#include <climits>
 #include <cstdlib>
 #include <fcntl.h>
+#include <poll.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <system_error>
 #include <unistd.h>
 
 Signals &Syscalls::signals() { return machine.signals(); }
+
+void Syscalls::beforeTransfer(int fd, bool forWrite, size_t n, bool all) {
+  if (!cooperative())
+    return;
+
+  const int flags = fcntl(fd, F_GETFL);
+  struct stat st;
+  pollfd p;
+  p.fd = fd;
+  p.events = forWrite ? POLLOUT : POLLIN;
+  p.revents = 0;
+
+  // A descriptor that is ready for writing has room for PIPE_BUF bytes, but the
+  // rest of a longer write can wait.
+  willNotBlock = (flags >= 0 && (flags & O_NONBLOCK)) ||
+                 (!all && n <= PIPE_BUF && poll(&p, 1, 0) != 0) ||
+                 (fstat(fd, &st) == 0 && S_ISREG(st.st_mode));
+  beforeWait();
+}
+
+void Syscalls::waitMaskBegin(uint32_t mask) {
+  machine.signals().waitMaskBegin(mask);
+}
+
+void Syscalls::waitMaskEnd() { machine.signals().waitMaskEnd(); }
+
+bool Syscalls::cooperative() const {
+  return !machine.cpu().realThreads() && machine.scheduler().multi() &&
+         !CallWorkers::onWorker();
+}
 
 void Syscalls::brokenPipe(int fd) {
   if (!descriptors.hasNoSigpipe(fd))

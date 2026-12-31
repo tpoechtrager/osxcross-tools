@@ -60,7 +60,6 @@ src/loader/support/terminal-settings.cpp
 src/loader/syscalls/events/kqueue.cpp
 src/loader/syscalls/extras.cpp
 src/loader/syscalls/files.cpp
-src/loader/syscalls/network/network-call.cpp
 src/loader/syscalls/sysinfo.cpp
 src/loader/syscalls/trace.cpp
 END
@@ -101,13 +100,13 @@ src/loader/syscalls/extras.cpp sysExtras
 src/loader/syscalls/files-at.cpp hostStat
 src/loader/syscalls/files.cpp sysFileops
 src/loader/syscalls/files.cpp sysStat
-src/loader/syscalls/network/network-call.cpp doGetAddrInfo
-src/loader/syscalls/network/network-call.cpp doGetOpt
-src/loader/syscalls/network/network-call.cpp doPoll
-src/loader/syscalls/network/network-call.cpp doRecvMsg
-src/loader/syscalls/network/network-call.cpp doSendMsg
-src/loader/syscalls/network/network-call.cpp doSetOpt
-src/loader/syscalls/network/network-call.cpp mapOption
+src/loader/syscalls/network/name-lookup.cpp doGetAddrInfo
+src/loader/syscalls/network/socket-options.cpp doGetOpt
+src/loader/syscalls/network/poll.cpp doPoll
+src/loader/syscalls/network/messages.cpp doRecvMsg
+src/loader/syscalls/network/messages.cpp doSendMsg
+src/loader/syscalls/network/socket-options.cpp doSetOpt
+src/loader/syscalls/network/socket-options.cpp mapOption
 src/loader/syscalls/network/network-call.cpp run
 src/loader/syscalls/sysinfo.cpp sysSysInfo
 src/loader/syscalls/trace.cpp dispatchTraced

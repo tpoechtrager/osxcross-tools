@@ -15,14 +15,19 @@
 #define OSXCROSS_MACHO_RUN_SYSCALLS_NETWORK_ERRORS_H
 
 // The errors of socket calls of the host that do not translate by their number
-// alone. Defined in net.cpp.
+// alone. Defined in errors.cpp.
 
-// The errno of Darwin for an error of a socket call of the host (net.cpp).
+// The errno of Darwin for an error of a socket call of the host.
 int socketError(int error);
+int hostToDarwinError(int error);
+
+// Whether an internet socket has no peer (getpeername fails with ENOTCONN). A
+// socket of AF_UNIX loses its peer when that closes, and is not asked.
+bool unconnected(int fd);
 
 // errno is ECONNRESET of a Unix stream socket: Linux reports it when the peer
 // closed with unread data. Darwin has no such error, a read gets the end of the
-// stream and a write EPIPE (net.cpp).
+// stream and a write EPIPE.
 bool unixStreamReset(int fd);
 // Whether errno is the ECONNRESET of a write to a stream socket, for which
 // Darwin reports EPIPE.
