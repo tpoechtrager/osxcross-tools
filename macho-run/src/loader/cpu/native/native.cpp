@@ -54,8 +54,8 @@
 
 namespace native {
 // Up to 4 GB: a 64-bit kernel puts the stack and the vdso of the helper there.
-const Area AREA32 = {Helper32Base, 1ull << 32};
-const Area AREA64 = {0x4000000000ull, 0x4001000000ull};
+const Area Area32 = {Helper32Base, 1ull << 32};
+const Area Area64 = {0x4000000000ull, 0x4001000000ull};
 const Slots SlotsA32 = {18, 4, 15, 14, 13, 7, 12, {0, 1, 2, 3, 4, 5}, 0};
 const Slots SlotsA64 = {34, 8, 32, 30, 31, 29, 16, {0, 1, 2, 3, 4, 5}, 0};
 
@@ -143,19 +143,19 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string> &argv,
   if (arch == ARCH_X86_64) {
     slots = &SlotsX86;
     helper = "x86_64";
-    area = AREA64;
+    area = Area64;
   } else if (arch == ARCH_I386) {
     slots = &SlotsI386;
     helper = "i386";
-    area = AREA32;
+    area = Area32;
   } else if (arch == ARCH_ARM32) {
     slots = &SlotsA32;
     helper = "arm";
-    area = AREA32;
+    area = Area32;
   } else {
     slots = &SlotsA64;
     helper = "arm64";
-    area = AREA64;
+    area = Area64;
   }
 
   mainChan.regs.assign(slots->nregs, 0);

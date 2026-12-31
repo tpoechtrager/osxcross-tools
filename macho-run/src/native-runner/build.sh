@@ -2,7 +2,7 @@
 # Build the helpers of macho-run --native that this machine can run into build/native-runner/: x86_64 and i386, or arm64
 # and arm (32-bit ARM). Static, no libc. Needs Clang with these targets and GNU ld or ld.lld (CC and LD select others).
 # NATIVE_ARCHS="arm arm64" builds these instead; for the architecture of another machine, LD=ld.lld links them.
-# NATIVE_OUT is another output directory. The addresses must match AREA32 and AREA64 in src/loader/cpu/native/native.cpp.
+# NATIVE_OUT is another output directory. The addresses must match Area32 and Area64 in src/loader/cpu/native/native.cpp.
 set -e
 D=$(cd "$(dirname "$0")" && pwd)
 OUT=${NATIVE_OUT:-$D/../../build/native-runner}

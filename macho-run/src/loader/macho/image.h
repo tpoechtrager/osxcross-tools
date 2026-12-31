@@ -90,7 +90,7 @@ public:
   uint64_t slide = 0;
   std::string install;
   std::vector<Dep> deps;
-  // Image, STANDIN, or nullptr for a weak dependency that is missing
+  // Image, Standin, or nullptr for a weak dependency that is missing
   std::vector<Image *> depImages;
   std::vector<std::string> rpaths;
   bool hasInfo = false, hasChained = false;

@@ -17,14 +17,14 @@
 #include "syscalls/signals.h"
 
 namespace {
-const uint32_t UNBLOCKABLE = 1u << (9 - 1) | 1u << (17 - 1); // SIGKILL, SIGSTOP
+const uint32_t Unblockable = 1u << (9 - 1) | 1u << (17 - 1); // SIGKILL, SIGSTOP
 } // namespace
 
 // sigwait(set): the number of a pending signal of SET, which is then no longer
 // pending; 0: none yet, ask again. As sysSigsuspend, the loader waits a while
 // itself when no other thread of the guest can send one.
 void Signals::sysSigwait(Thread &t, uint32_t set) {
-  set &= ~UNBLOCKABLE;
+  set &= ~Unblockable;
 
   auto take = [&]() {
     collectHost();

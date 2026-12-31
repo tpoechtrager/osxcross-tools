@@ -30,15 +30,15 @@
 
 namespace {
 
-const char HEX[] = "0123456789abcdef";
+const char HexDigits[] = "0123456789abcdef";
 
 std::string toHex(const void *p, size_t n) {
   std::string s;
   const uint8_t *b = (const uint8_t *)p;
 
   for (size_t i = 0; i < n; i++) {
-    s += HEX[b[i] >> 4];
-    s += HEX[b[i] & 15];
+    s += HexDigits[b[i] >> 4];
+    s += HexDigits[b[i] & 15];
   }
 
   return s;

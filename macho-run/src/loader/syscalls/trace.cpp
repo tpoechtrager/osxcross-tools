@@ -43,7 +43,7 @@ struct CallInfo {
   bool returns; // false: the line is written before the call
 };
 
-const CallInfo CALLS[] = {
+const CallInfo Calls[] = {
     {guest::Call::EXIT, "Exit", Result::PLAIN, false},
     {guest::Call::READ, "Read", Result::NEG_ERRNO, true},
     {guest::Call::WRITE, "Write", Result::NEG_ERRNO, true},
@@ -123,7 +123,7 @@ const CallInfo CALLS[] = {
 };
 
 const CallInfo *findCall(uint64_t num) {
-  for (const CallInfo &c : CALLS)
+  for (const CallInfo &c : Calls)
     if (c.num == num)
       return &c;
 
@@ -132,7 +132,7 @@ const CallInfo *findCall(uint64_t num) {
 
 // Darwin errno values (the guest sees these, not the Linux ones).
 const char *errnoName(int64_t e) {
-  static const char *const NAMES[] = {
+  static const char *const Names[] = {
       nullptr,      "EPERM",  "ENOENT",  "ESRCH",   "EINTR",  "EIO",
       "ENXIO",      "E2BIG",  "ENOEXEC", "EBADF",   "ECHILD", "EDEADLK",
       "ENOMEM",     "EACCES", "EFAULT",  "ENOTBLK", "EBUSY",  "EEXIST",
@@ -141,8 +141,8 @@ const char *errnoName(int64_t e) {
       "EROFS",      "EMLINK", "EPIPE",   "EDOM",    "ERANGE", "EAGAIN",
       "EINPROGRESS"};
 
-  if (e > 0 && e < (int64_t)(sizeof NAMES / sizeof NAMES[0]))
-    return NAMES[e];
+  if (e > 0 && e < (int64_t)(sizeof Names / sizeof Names[0]))
+    return Names[e];
 
   switch (e) {
   case darwin::NOT_SUPPORTED:
@@ -209,9 +209,9 @@ std::string dec(int64_t v) { return fmt("%lld", (long long)v); }
 
 // Darwin open flags (the values of host.h).
 std::string openFlags(uint64_t f) {
-  static const char *const ACCESS[] = {"O_RDONLY", "O_WRONLY", "O_RDWR",
-                                       "O_ACCMODE?"};
-  std::string s = ACCESS[f & 3];
+  static const char *const AccessModes[] = {"O_RDONLY", "O_WRONLY", "O_RDWR",
+                                            "O_ACCMODE?"};
+  std::string s = AccessModes[f & 3];
   const struct {
     uint64_t bit;
     const char *name;

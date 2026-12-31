@@ -29,7 +29,7 @@ enum FixupType { POINTER_FIXUP = 1 };
 
 // The C library image in the list of dependencies of an image: a sentinel,
 // never dereferenced.
-extern Image *const STANDIN;
+extern Image *const Standin;
 
 class DynLoader {
 public:

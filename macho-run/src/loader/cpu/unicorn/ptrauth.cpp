@@ -35,7 +35,7 @@ const uint64_t TcrDarwin = (64 - PtrauthAddressBits) | 1ull << 37 | 1ull << 51;
 
 // The keys are constants: a signature stays valid in the child of a fork, and
 // every run gives the same values.
-const SystemRegister REGISTERS[] = {
+const SystemRegister SystemRegisters[] = {
     // APIAKey
     {3, 0, 2, 1, 0, 0x243f6a8885a308d3ull},
     {3, 0, 2, 1, 1, 0x13198a2e03707344ull},
@@ -79,10 +79,11 @@ bool addBits(const UcApi &ucf, uc_engine *uc, const SystemRegister &r) {
 
 // For each key: sign the entries (value, modifier) from x0 to x1. The entries
 // are 16 bytes long.
-const uint64_t CODE = 0x10000, DATA = 0x100000;
-const size_t ENTRIES = 4096, LOOP = 5;
+const uint64_t CodeAddress = 0x10000, DataAddress = 0x100000;
+const size_t Entries = 4096, Loop = 5;
 // pacia, pacib, pacda, pacdb x2, x3
-const uint32_t PAC[] = {0xdac10062, 0xdac10462, 0xdac10862, 0xdac10c62};
+const uint32_t PacInstructions[] = {0xdac10062, 0xdac10462, 0xdac10862,
+                                    0xdac10c62};
 
 } // namespace
 
@@ -92,7 +93,7 @@ bool setUpPtrauth(const UcApi &ucf, uc_engine *uc) {
   bool ok = addBits(ucf, uc, {3, 4, 1, 1, 0, HcrApiApk}) &&
             addBits(ucf, uc, {3, 6, 1, 1, 0, ScrApiApkNs});
 
-  for (auto &r : REGISTERS) {
+  for (auto &r : SystemRegisters) {
     uint64_t v = r.value;
     ok = ok && access(ucf, uc, r, v, true);
   }
@@ -115,23 +116,24 @@ bool PointerSigner::start() {
 
   std::vector<uint32_t> code;
 
-  for (uint32_t pac : PAC) {
-    const uint32_t loop[LOOP] = {
+  for (uint32_t pac : PacInstructions) {
+    const uint32_t loop[Loop] = {
         0xa9400c02, // ldp x2, x3, [x0]
         pac,
         0xf8010402, // str x2, [x0], #16
         0xeb01001f, // cmp x0, x1
         0x54ffff81, // b.ne to the ldp
     };
-    code.insert(code.end(), loop, loop + LOOP);
+    code.insert(code.end(), loop, loop + Loop);
   }
 
   if (ucf.ctl(uc, UC_CTL_WRITE(UC_CTL_CPU_MODEL, 1), UC_CPU_ARM64_MAX) !=
           UC_ERR_OK ||
       !setUpPtrauth(ucf, uc) ||
-      ucf.mem_map(uc, CODE, 0x1000, UC_PROT_ALL) != UC_ERR_OK ||
-      ucf.mem_map(uc, DATA, ENTRIES * 16, UC_PROT_ALL) != UC_ERR_OK ||
-      ucf.mem_write(uc, CODE, code.data(), code.size() * 4) != UC_ERR_OK) {
+      ucf.mem_map(uc, CodeAddress, 0x1000, UC_PROT_ALL) != UC_ERR_OK ||
+      ucf.mem_map(uc, DataAddress, Entries * 16, UC_PROT_ALL) != UC_ERR_OK ||
+      ucf.mem_write(uc, CodeAddress, code.data(), code.size() * 4) !=
+          UC_ERR_OK) {
     return false;
   }
 
@@ -156,8 +158,8 @@ PointerSigner::sign(const std::vector<AuthPointer> &pointers) {
     of[pointers[i].key & 3].push_back(i);
 
   for (int k = 0; k < 4; k++) {
-    for (size_t at = 0; at < of[k].size(); at += ENTRIES) {
-      const size_t n = std::min(ENTRIES, of[k].size() - at);
+    for (size_t at = 0; at < of[k].size(); at += Entries) {
+      const size_t n = std::min(Entries, of[k].size() - at);
       std::vector<uint64_t> entries(2 * n);
 
       for (size_t i = 0; i < n; i++) {
@@ -169,13 +171,14 @@ PointerSigner::sign(const std::vector<AuthPointer> &pointers) {
                 : p.diversity;
       }
 
-      const uint64_t start = CODE + k * LOOP * 4, x0 = DATA, x1 = DATA + 16 * n;
+      const uint64_t start = CodeAddress + k * Loop * 4, x0 = DataAddress,
+                     x1 = DataAddress + 16 * n;
 
-      if (ucf.mem_write(uc, DATA, entries.data(), 16 * n) != UC_ERR_OK ||
+      if (ucf.mem_write(uc, DataAddress, entries.data(), 16 * n) != UC_ERR_OK ||
           ucf.reg_write(uc, UC_ARM64_REG_X0, &x0) != UC_ERR_OK ||
           ucf.reg_write(uc, UC_ARM64_REG_X1, &x1) != UC_ERR_OK ||
-          ucf.emu_start(uc, start, start + LOOP * 4, 0, 0) != UC_ERR_OK ||
-          ucf.mem_read(uc, DATA, entries.data(), 16 * n) != UC_ERR_OK) {
+          ucf.emu_start(uc, start, start + Loop * 4, 0, 0) != UC_ERR_OK ||
+          ucf.mem_read(uc, DataAddress, entries.data(), 16 * n) != UC_ERR_OK) {
         throw Fail(EXIT_INTERNAL, "internal error: cannot sign pointers");
       }
 

@@ -1320,12 +1320,12 @@ struct MsgLayout {
   int name, namelen, iov, iovlen, control, controllen, flags;
 };
 
-const MsgLayout MSG64 = {0, 8, 16, 24, 32, 40, 44};
-const MsgLayout MSG32 = {0, 4, 8, 12, 16, 20, 24};
+const MsgLayout Msg64 = {0, 8, 16, 24, 32, 40, 44};
+const MsgLayout Msg32 = {0, 4, 8, 12, 16, 20, 24};
 
 int64_t NetCall::doSendMsg() {
   int fd = (int)(int32_t)a[0];
-  const MsgLayout &offsets = ws == 8 ? MSG64 : MSG32;
+  const MsgLayout &offsets = ws == 8 ? Msg64 : Msg32;
   uint8_t h[48];
 
   if (!mem.read(a[1], h, ws == 8 ? 48 : 28))
@@ -1485,7 +1485,7 @@ int64_t NetCall::doSendMsg() {
 
 int64_t NetCall::doRecvMsg() {
   int fd = (int)(int32_t)a[0];
-  const MsgLayout &offsets = ws == 8 ? MSG64 : MSG32;
+  const MsgLayout &offsets = ws == 8 ? Msg64 : Msg32;
   uint8_t h[48];
 
   if (!mem.read(a[1], h, ws == 8 ? 48 : 28))

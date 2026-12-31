@@ -97,7 +97,7 @@ DynLoader::initOrderOf(Image *root, const std::unordered_set<Image *> &only) {
   std::vector<Image *> out;
   std::unordered_set<Image *> seen;
   std::function<void(Image *)> visit = [&](Image *k) {
-    if (!k || k == STANDIN || !only.count(k) || seen.count(k))
+    if (!k || k == Standin || !only.count(k) || seen.count(k))
       return;
 
     seen.insert(k);
@@ -172,7 +172,7 @@ uint64_t DynLoader::dlopen(const std::string &path, uint64_t mode,
       return 0;
     }
 
-    if (img == STANDIN)
+    if (img == Standin)
       return LibsystemHandle;
 
     if (images.size() > before) {
@@ -268,7 +268,7 @@ uint64_t DynLoader::dlsym(uint64_t handle, const std::string &sym,
       if (k->global)
         order.push_back(k);
 
-    order.push_back(STANDIN);
+    order.push_back(Standin);
   } else if (h == RtldMainOnly) {
     order.push_back(images[0]);
   } else if (h == RtldNext || h == RtldSelf) {
@@ -283,12 +283,12 @@ uint64_t DynLoader::dlsym(uint64_t handle, const std::string &sym,
         ++it;
 
       order.assign(it, images.end());
-      order.push_back(STANDIN);
+      order.push_back(Standin);
     } else if (h == RtldSelf) {
-      order.push_back(STANDIN);
+      order.push_back(Standin);
     }
   } else if (handle == LibsystemHandle) {
-    order.push_back(STANDIN);
+    order.push_back(Standin);
   } else {
     Image *k = fromHandle(handle);
 
@@ -303,7 +303,7 @@ uint64_t DynLoader::dlsym(uint64_t handle, const std::string &sym,
     order.push_back(k);
 
     for (size_t i = 0; i < order.size(); i++) {
-      if (order[i] == STANDIN)
+      if (order[i] == Standin)
         continue;
 
       for (Image *di : order[i]->depImages)
@@ -348,7 +348,7 @@ bool DynLoader::dlclose(uint64_t handle,
   // handle keeps, directly or as a dependency.
   std::unordered_set<Image *> live;
   std::function<void(Image *)> keep = [&](Image *x) {
-    if (!x || x == STANDIN || live.count(x))
+    if (!x || x == Standin || live.count(x))
       return;
 
     live.insert(x);

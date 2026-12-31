@@ -34,7 +34,7 @@ Both are listed in [abi.h](../../../src/loader/syscalls/abi.h). A program that m
 5. If a signal is waiting, its handler runs. The program then continues.
 
 The code in the loader is the same for all architectures.  
-It names registers by their role, such as `R_A0` for the first argument.
+It names registers by their role, such as `Reg::ARG0` for the first argument.
 
 ## Source files
 
@@ -65,7 +65,7 @@ They differ because the two systems report some errors differently for files, pr
 
 A failed call returns the negative error number, and the C library stores it in `errno`.  
 Some older calls return -1 or the positive number instead.  
-The table `CALLS` in [trace.cpp](../../../src/loader/syscalls/trace.cpp) shows the convention for each call.
+The table `Calls` in [trace.cpp](../../../src/loader/syscalls/trace.cpp) shows the convention for each call.
 
 ## Calls that block or take long
 
@@ -85,15 +85,15 @@ A call that is known not to block sets `willNotBlock` and stays on the thread th
 ## Adding a system call
 
 First check whether an existing call with several operations fits,  
-for example `FileOp`, `Net`, `SysInfo` or `Extras`. You then only add an operation and need no new stub.
+for example `FILE_OP`, `NET`, `SYS_INFO` or `EXTRAS`. You then only add an operation and need no new stub.
 
 `renameatx_np` is a small example of a separate call. These places belong to it:
 
-1. `RenameFlags = 0x1200` in `abi.h`.
+1. `RENAME_FLAGS = 0x1200` in `abi.h`.
 2. The stub `_mrun_renamex` in all four files, `sys.S`, `sys-arm64.S`, `sys-x86_64.S` and `sys-i386.S`.  
    In `sys.S`, use `SYSL` for numbers that `SYS` cannot encode.
 3. A case in `Syscalls::dispatchCall`. It calls a function in [files-rename.cpp](../../../src/loader/syscalls/files-rename.cpp).
-4. A row in `CALLS` and the output of the arguments in `trace.cpp`.
+4. A row in `Calls` and the output of the arguments in `trace.cpp`.
 5. The function for the program in [rename-clone.c](../../../src/macho-runtime/libc/file/rename-clone.c).  
    It fills a block with the arguments, calls the stub and sets `errno`.
 6. A test in [tests/selftest](../../../tests/selftest).

@@ -27,7 +27,7 @@ static const uint64_t Dylib64Base = 0x300000000ull;
 static const uint64_t Dylib32Base = 0x78000000ull;
 
 static char standinObj;
-Image *const STANDIN = reinterpret_cast<Image *>(&standinObj);
+Image *const Standin = reinterpret_cast<Image *>(&standinObj);
 
 DynLoader::DynLoader(Memory &m, const SymMap &s, const ArchInfo &arch,
                      const CpuModel &model,
@@ -202,7 +202,7 @@ Image *DynLoader::find(const std::string &name, Image *img, bool &found,
 
   for (const char *p : provided)
     if (name == p && !ownIconv)
-      return STANDIN;
+      return Standin;
 
   for (Image *k : images)
     if (k->install == name)
@@ -225,7 +225,7 @@ Image *DynLoader::find(const std::string &name, Image *img, bool &found,
 
   // The real libgcc_s is used when it is found; without it the stand-in serves.
   if (!noload && baseName(name).compare(0, 9, "libgcc_s.") == 0)
-    return STANDIN;
+    return Standin;
 
   found = false;
   return nullptr;
@@ -509,7 +509,7 @@ void DynLoader::loadDeps(Image *img) {
   for (size_t i = 0; i < img->depImages.size(); i++) {
     Image *r = img->depImages[i];
 
-    if (r && r != STANDIN)
+    if (r && r != Standin)
       loadDeps(r);
   }
 }
@@ -520,7 +520,7 @@ bool DynLoader::search(Image *k, const std::string &name, uint64_t &addr,
   if (!k)
     return false;
 
-  if (k == STANDIN) {
+  if (k == Standin) {
     auto it = syms.find(name);
 
     if (it == syms.end())
@@ -613,7 +613,7 @@ bool DynLoader::lookupDefinition(Image *img, int64_t ordinal,
       if (i < images.size() && !images[i]->global && images[i] != img)
         continue; // RTLD_LOCAL
 
-      if (search(i < images.size() ? images[i] : STANDIN, name, a, weak)) {
+      if (search(i < images.size() ? images[i] : Standin, name, a, weak)) {
         out = a;
         return true;
       }
@@ -626,7 +626,7 @@ bool DynLoader::lookupDefinition(Image *img, int64_t ordinal,
     bool first = false;
 
     for (size_t i = 0; i <= images.size(); i++) {
-      if (search(i < images.size() ? images[i] : STANDIN, name, a, weak)) {
+      if (search(i < images.size() ? images[i] : Standin, name, a, weak)) {
         if (!weak) {
           out = a;
           return true;
@@ -797,7 +797,7 @@ std::vector<Image *> DynLoader::initOrder() {
   std::vector<Image *> done;
   std::unordered_set<Image *> seen;
   std::function<void(Image *)> visit = [&](Image *k) {
-    if (!k || k == STANDIN || seen.count(k))
+    if (!k || k == Standin || seen.count(k))
       return;
 
     seen.insert(k);

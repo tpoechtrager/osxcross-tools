@@ -99,7 +99,7 @@ enum { D_SS_ONSTACK = 1, D_SS_DISABLE = 4, D_MINSIGSTKSZ = 32768 };
 
 // Indexed by the signal number of Darwin.
 // clang-format off
-const int HOST[32] = {
+const int HostSignals[32] = {
     0, SIGHUP, SIGINT, SIGQUIT, SIGILL, SIGTRAP, SIGABRT, SIGEMT,
     SIGFPE, SIGKILL, SIGBUS, SIGSEGV, SIGSYS, SIGPIPE, SIGALRM, SIGTERM,
     SIGURG, SIGSTOP, SIGTSTP, SIGCONT, SIGCHLD, SIGTTIN, SIGTTOU, SIGIO,
@@ -151,7 +151,7 @@ bool acts(int sig) {
   return true;
 }
 
-const uint32_t UNBLOCKABLE = 1u << (D_KILL - 1) | 1u << (D_STOP - 1);
+const uint32_t Unblockable = 1u << (D_KILL - 1) | 1u << (D_STOP - 1);
 
 uint32_t bit(int sig) { return 1u << (sig - 1); }
 
@@ -178,7 +178,7 @@ thread_local bool inHostCall;
 thread_local Signals::FdWait *fdWait;
 
 // -NET_RETRY of net.cpp: the runtime repeats the call.
-const int64_t RETRY = 0x4000;
+const int64_t Retry = 0x4000;
 
 // Darwin's layouts (64-bit / 32-bit guests).
 struct Layout {
@@ -253,11 +253,13 @@ void onHostSignal(int hs, siginfo_t *si, void *) {
 }
 } // namespace
 
-int Signals::toHost(int sig) { return sig > 0 && sig < 32 ? HOST[sig] : 0; }
+int Signals::toHost(int sig) {
+  return sig > 0 && sig < 32 ? HostSignals[sig] : 0;
+}
 
 int Signals::fromHost(int hs) {
   for (int i = 1; i < 32; i++)
-    if (HOST[i] == hs)
+    if (HostSignals[i] == hs)
       return i;
 
   return 0;
@@ -370,7 +372,7 @@ Signals::Thread &Signals::cur() {
   Thread &t = threads[curId()];
 
   if (startMask) {
-    t.mask = startMask & ~UNBLOCKABLE;
+    t.mask = startMask & ~Unblockable;
     startMask = 0;
   }
 
@@ -513,7 +515,7 @@ bool Signals::asyncOk(uint64_t pc) {
   // the repeated call takes the signal and ends with EINTR, or restarts after
   // the handler.
   if (num == guest::Call::WAIT &&
-      (int32_t)m.reg(Reg::RESULT) == -(int32_t)RETRY)
+      (int32_t)m.reg(Reg::RESULT) == -(int32_t)Retry)
     return false;
 
   return num == guest::Call::THREAD_WAIT ||
@@ -884,7 +886,7 @@ void Signals::setHostAction(int sig) {
 // depend on it: a background process that blocks SIGTTOU may call tcsetpgrp, as
 // the shells do, and gets no signal.
 void Signals::masksChanged() {
-  uint32_t all = ~UNBLOCKABLE;
+  uint32_t all = ~Unblockable;
 
   for (auto &kv : threads)
     all &= kv.second.mask;
@@ -1268,7 +1270,7 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
   }
 
   t.mask = (current | a.mask | (a.flags & D_SA_NODEFER ? 0 : bit(sig))) &
-           ~UNBLOCKABLE;
+           ~Unblockable;
 
   // SA_RESETHAND: the handler becomes SIG_DFL and SA_SIGINFO and SA_NODEFER go;
   // the mask, SA_ONSTACK and SA_RESTART stay. xnu's postsig does not reset
@@ -1328,7 +1330,7 @@ void Signals::sigreturn(Thread &t) {
     st[LR] = keepSignature(c, c.threadState()[LR], st[LR]);
 
   c.setThreadState(st);
-  t.mask = (uint32_t)get(bu, 4, 4) & ~UNBLOCKABLE;
+  t.mask = (uint32_t)get(bu, 4, 4) & ~Unblockable;
   masksChanged();
 }
 
@@ -1511,7 +1513,7 @@ void Signals::afterCall() {
 void Signals::sysSigsuspend(Thread &t, uint32_t mask) {
   t.savedMask = t.mask;
   t.hasSaved = true;
-  t.mask = mask & ~UNBLOCKABLE;
+  t.mask = mask & ~Unblockable;
   masksChanged();
 
   auto ready = [&]() {
@@ -1613,7 +1615,7 @@ void Signals::syscall(uint64_t num) {
       memcpy(&a.handler, b, ws);
       memcpy(&a.mask, b + ws, 4);
       memcpy(&a.flags, b + ws + 4, 4);
-      a.mask &= ~UNBLOCKABLE;
+      a.mask &= ~Unblockable;
       act[sig] = a;
 
       if (a.handler > 1)
@@ -1662,7 +1664,7 @@ void Signals::syscall(uint64_t num) {
         return;
       }
 
-      t.mask &= ~UNBLOCKABLE;
+      t.mask &= ~Unblockable;
     }
 
     if (r2)
@@ -2134,7 +2136,7 @@ int64_t Signals::interruptCall(bool restartable) {
 
   t.sync = true;
   return restartable && act[sig].handler > 1 && (act[sig].flags & D_SA_RESTART)
-             ? -RETRY
+             ? -Retry
              : -darwin::INTERRUPTED;
 }
 
@@ -2142,7 +2144,7 @@ void Signals::waitMaskBegin(uint32_t mask) {
   Thread &t = cur();
   t.savedMask = t.mask;
   t.hasSaved = true;
-  t.mask = mask & ~UNBLOCKABLE;
+  t.mask = mask & ~Unblockable;
   masksChanged();
 }
 
