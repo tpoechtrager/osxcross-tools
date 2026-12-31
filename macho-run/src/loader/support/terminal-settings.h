@@ -59,6 +59,7 @@ void (*defaultHandler(int hs))(int);
 // descriptor, which the new image gets (--terminal-fd). Returns it, or -1.
 // execFailed() takes it back.
 int prepareExec();
+// The execve that prepareExec() was for has failed.
 void execFailed();
 
 } // namespace terminal

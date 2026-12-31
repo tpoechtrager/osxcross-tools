@@ -105,11 +105,9 @@ enum KernelResult {
 };
 } // namespace darwin
 
-// File operations preserve zero. Process calls need an errno even if
-// the host did not set one, and translate two additional Linux errors.
-
-// The errno values of Darwin. A BSD host has them already. Linux numbers differ
-// from 35 on (and EAGAIN is 11).
+// The errno of Darwin for the errno of the host, for file operations; 0 stays
+// 0. A macOS host has Darwin's numbers already, another BSD differs in a few,
+// Linux from 35 on (and EAGAIN is 11). A number without a case stays.
 inline int fileError(int error) {
 #if defined(__linux__)
   switch (error) {
@@ -237,6 +235,9 @@ inline int fileError(int error) {
   return error;
 }
 
+// The same for process calls: they need an errno even if the host did not set
+// one (EINVAL then), and translate EAGAIN and EOPNOTSUPP on every host but
+// macOS.
 inline int processError(int error) {
 #ifndef __APPLE__
   if (error == EAGAIN)

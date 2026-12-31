@@ -20,6 +20,7 @@
 #include "../../macho-runtime/include/mrun-interface.h"
 #include <cstdint>
 
+// X rounded up to a multiple of PAGE, a power of two.
 inline uint64_t roundup(uint64_t x, uint64_t page = 0x1000) {
   return (x + page - 1) & ~(page - 1);
 }
@@ -63,6 +64,7 @@ const uint64_t Helper32Base = 0xa0000000;
 // a page with one clrex instruction (threads: clear the exclusive monitor)
 const uint64_t ClrexStub = 0x7fff0000;
 
+// Whether A is in one of the two areas of mmap.
 inline bool inHeap(uint64_t a) {
   return (HeapBase <= a && a < HeapLimit) ||
          (Heap64Base <= a && a < Heap64Limit);

@@ -14,11 +14,16 @@
 #ifndef OSXCROSS_MACHO_RUN_GUEST_ARCH_H
 #define OSXCROSS_MACHO_RUN_GUEST_ARCH_H
 
+// The architectures that the loader runs and the CPU models of --cpu. The
+// layout of the address space is in guest/address-space.h.
+
 #include "guest/address-space.h"
 #include "support/bytes.h"
 
 enum ArchKind { ARCH_ARM32, ARCH_ARM64, ARCH_ARM64_32, ARCH_X86_64, ARCH_I386 };
 
+// What the loader needs to know about an architecture. The objects are
+// constants, one for each ArchKind (archInfo).
 struct ArchInfo {
   ArchKind kind;
   const char *name;
@@ -48,6 +53,7 @@ inline const ArchInfo &archInfo(ArchKind k) {
 // Mach-O CPU subtypes for 32-bit ARM slices.
 enum ArmSubtype { ARM_V6 = 6, ARM_V7 = 9, ARM_V7S = 11, ARM_V7K = 12 };
 
+// A processor that --cpu can name.
 struct CpuModel {
   const char *name;
   ArchKind kind;
@@ -56,6 +62,7 @@ struct CpuModel {
   ArmSubtype subtype = ARM_V7;
 };
 
+// The model with the name NAME, or null.
 const CpuModel *findCpuModel(const std::string &name);
 
 #endif // OSXCROSS_MACHO_RUN_GUEST_ARCH_H

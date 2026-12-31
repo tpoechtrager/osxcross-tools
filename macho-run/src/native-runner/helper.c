@@ -1393,7 +1393,7 @@ static void interrupted(struct hthr *t, void *uc, void *info, u64 kind) {
 }
 
 #if defined(__aarch64__) || defined(__arm__)
-/* CacheFlush in src/loader/syscalls/abi.h */
+/* CACHE_FLUSH in src/loader/guest/call-numbers.h */
 enum { SYS_CACHE_FLUSH = 0x1041, S_NUMBER = sizeof(reg_t) == 8 ? 16 : 12 };
 
 /* The instruction cache of some CPUs, such as the Cortex-A53, is indexed with

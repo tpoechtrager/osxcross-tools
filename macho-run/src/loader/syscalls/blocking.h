@@ -20,8 +20,36 @@
 #include "syscalls/syscalls.h"
 #include <cerrno>
 
-// A host call that can take long, or blocks and is not interrupted by signals
-// of the guest. CALL must not use the state of the loader.
+// The waits of a system call in the host: the helpers that make a host call
+// while the rest of the program can go on. See
+// docs/development/loader/threads.md and signals.md.
+//
+// A system call reads its arguments, makes its host calls through one of these
+// functions and then stores its results. The host call runs without the lock of
+// the loader, so it must not use the state of the loader.
+//
+// blockingCall and blockingTransfer can run a system call twice. Both times it
+// starts from the beginning, with the same registers:
+//
+// - Green threads: the program runs on one thread of the loader, which must not
+//   block. The first wait of a system call throws Syscalls::Deferred instead
+//   (Syscalls::beforeWait). Syscalls::dispatch catches it, the program stops at
+//   the system call, and a worker (CallWorkers) makes the call again. On the
+//   worker nothing is deferred, and the other threads run while it waits.
+// - A signal whose handler has SA_RESTART: at the result that blockingCall then
+//   returns, the C library (src/macho-runtime) makes the system call again
+//   after the handler. This can follow waits that have already succeeded.
+//
+// So whatever a system call changes before a wait must have the same effect
+// when it is done a second time, or the call must remember that it has done it
+// (as Kqueues::kevent does for its changes), or undo it before the wait (as
+// Signals::sysSigsuspend does with the signal mask).
+
+// Runs CALL without the lock of the loader and returns its result. For a host
+// call that can take long, or that blocks and that signals of the program do
+// not interrupt. It never defers: green threads that are not on a worker all
+// wait for it. PROMPT: the call waits for no other process; without it, the
+// native runner also watches whether the program ends meanwhile (HostWait).
 template <class F>
 auto unlocked(Machine &machine, F call, bool prompt = true)
     -> decltype(call()) {
@@ -29,10 +57,24 @@ auto unlocked(Machine &machine, F call, bool prompt = true)
   return call();
 }
 
-// A host call that can block and that a signal of the guest interrupts (see
-// Signals::interruptCall). Returns 0 with R the result of CALL, or the result
-// of the guest call when a signal ended the wait. With green threads, the
-// system call starts again on a worker: nothing may have changed before this.
+// Runs CALL, a host call that can block, so that a signal of the program ends
+// the wait. CALL returns a negative value and sets errno when it fails.
+//
+// Returns 0 when CALL has ended: 'r' is its result and errno its error. A
+// descriptor that another thread closed meanwhile (Signals::FdWait) gives -1
+// and EBADF. Any other return value is the result of the system call, which the
+// caller returns to the program at once: a signal ended the wait, or was there
+// before it. It is -EINTR of Darwin, or, when 'restartable' and the handler has
+// SA_RESTART, -MRUN_NET_RETRY, at which the C library repeats the call.
+//
+// CALL can run several times: when the host call fails with EINTR and the
+// calling thread of the program has no signal to take, it runs again. A call
+// with a timeout has to work out the time that is left itself.
+//
+// Green threads that are not on a worker throw Syscalls::Deferred before
+// anything happens, unless Syscalls::willNotBlock is set (see above). A caller
+// sets it only for a CALL that does not block, for example with
+// Syscalls::beforeTransfer.
 template <class R, class F>
 int64_t blockingCall(Machine &machine, bool restartable, R &r, F call) {
   machine.syscalls().beforeWait();
@@ -73,8 +115,12 @@ int64_t blockingCall(Machine &machine, bool restartable, R &r, F call) {
   }
 }
 
-// The same for a call that also exists without waiting (TRYCALL). Green
-// threads try that first.
+// blockingCall for a host call that also has a form that does not wait,
+// TRYCALL. Green threads that are not on a worker try TRYCALL first. When it
+// succeeds, or fails for another reason than that it would have to wait
+// (EAGAIN, EWOULDBLOCK, EACCES of a record lock, ENOMSG of msgrcv), this
+// returns 0 with that result, without deferring and without looking for
+// signals. TRYCALL must change nothing when it would have to wait.
 template <class R, class F, class T>
 int64_t blockingCall(Machine &machine, bool restartable, R &r, F call,
                      T tryCall) {
@@ -90,9 +136,16 @@ int64_t blockingCall(Machine &machine, bool restartable, R &r, F call,
   return blockingCall(machine, restartable, r, call);
 }
 
-// A blocking transfer of TOTAL bytes. A signal that another thread takes can
-// cut the host call short; CALL(DONE) then transfers the rest. A signal for
-// this thread ends the transfer with what it has, in N, as on Darwin.
+// A blocking write or send of 'total' bytes, restartable. CALL(DONE) transfers
+// from byte DONE on and returns the number of bytes, or -1 with errno. A signal
+// that another thread of the program takes can cut the host call short; CALL
+// then runs again for the rest. A signal for this thread ends the transfer with
+// what it has, as on Darwin.
+//
+// Returns 0 with 'n' the number of bytes, or the failure of the first CALL with
+// its errno. A later failure keeps the bytes that are transferred. Any other
+// return value is the result of the system call (see blockingCall): a signal
+// ended the wait before a byte was transferred.
 template <class F>
 int64_t blockingTransfer(Machine &machine, ssize_t &n, size_t total, F call) {
   n = 0;
@@ -119,9 +172,12 @@ int64_t blockingTransfer(Machine &machine, ssize_t &n, size_t total, F call) {
   }
 }
 
-// A host call that does not wait. It keeps its result R when the thread has a
-// signal to take; the handler runs before the guest call returns, or without
-// TAKESIGNAL later, outside the C library.
+// Runs CALL, a host call that does not wait for anything but may take long,
+// such as a read of a file, without the lock of the loader. 'r' is its result
+// and errno its error. A signal does not end the call. If the thread has one to
+// take afterwards, the handler runs before the system call returns, and the
+// result stays. Without 'takeSignal' the signal stays pending until the thread
+// is outside the C library.
 template <class R, class F>
 void promptCall(Machine &machine, R &r, F call, bool takeSignal = true) {
   r = unlocked(machine, call);

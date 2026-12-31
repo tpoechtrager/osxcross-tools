@@ -14,6 +14,9 @@
 #ifndef OSXCROSS_MACHO_RUN_SUPPORT_CPU_AFFINITY_H
 #define OSXCROSS_MACHO_RUN_SUPPORT_CPU_AFFINITY_H
 
+// Keeps the loader and the native helper on one CPU where that is faster. Only
+// Linux; the header is empty elsewhere.
+
 #ifdef __linux__
 #include <sched.h>
 #include <sys/utsname.h>
@@ -23,6 +26,11 @@ namespace native {
 
 // On WSL2, waking another virtual CPU for every guest syscall is expensive.
 // The helper waits for our reply, so both processes can share one CPU.
+//
+// An object pins the thread that creates it to the CPU it runs on, and the
+// destructor gives it the old CPU set back. On another host, or with only one
+// CPU allowed, it does nothing. Each thread has at most one active object,
+// which ofThread() returns and share() gives to another thread.
 class RunnerAffinity {
 public:
   RunnerAffinity() {
@@ -78,6 +86,7 @@ public:
 
   static void share(RunnerAffinity *affinity) { current() = affinity; }
 
+  // In the parent of a fork: the next child gets another CPU.
   void forkParent() { forks++; }
 
   // A program launched by the guest may use multiple threads. Let it

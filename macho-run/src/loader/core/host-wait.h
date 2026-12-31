@@ -16,9 +16,20 @@
 
 #include "core/machine.h"
 
-// A host call that can block runs with the lock of the loader state released
-// (real threads), or while other green threads run (CallWorkers). PROMPT: it
-// may take long, but waits for no other process.
+// What a host call without the lock of the loader needs: the scope in which it
+// waits, and the memory of the program that it uses meanwhile.
+
+// Around a wait in the host, in the thread of the loader that makes it. With
+// real threads it releases the lock of the loader state, and the end of the
+// scope takes the lock again. On a worker of green threads (CallWorkers) it
+// gives the turn back, so that the other threads of the program run, and waits
+// for the turn at the end. On the thread that runs green threads, the program
+// waits with it. Without 'prompt', the native runner also watches from now on
+// whether the process of the program ends (Cpu::watchProgram), because the call
+// may never return; 'prompt' is for a call that may take long but waits for no
+// other process.
+//
+// The code in the scope must not use the state of the loader.
 struct HostWait {
   explicit HostWait(Machine &machine, bool prompt = false) : machine(machine) {
     if (CallWorkers::onWorker()) {
@@ -41,8 +52,11 @@ struct HostWait {
   Machine &machine;
 };
 
-// The N bytes of the program at ADDR for a host call that runs unlocked.
-// WRITE: the call fills them.
+// 'n' bytes of the program at 'addr' for a host call that runs without the
+// lock. Where the CPU runner can, data() points into the memory of the program,
+// which stays mapped until the destructor even if another thread unmaps it.
+// Elsewhere it is a copy, which the constructor fills unless 'write' says that
+// the host call writes it.
 class HostBuffer {
 public:
   HostBuffer(Memory &memory, uint64_t addr, size_t n, bool write)
@@ -60,12 +74,13 @@ public:
 
   HostBuffer(const HostBuffer &) = delete;
 
-  // False: EFAULT, the program has no such memory.
+  // False: EFAULT, the program has no such memory. Do not make the call.
   bool valid() const { return ok; }
 
   uint8_t *data() { return p ? p : copy.mutableData(); }
 
-  // The call has written the first K bytes. False: EFAULT.
+  // After a call that has written the first K bytes of data(): puts them into
+  // the memory of the program if data() is a copy. False: EFAULT.
   bool filled(size_t k) {
     return p || !k || memory.store(addr, copy.data(), k);
   }

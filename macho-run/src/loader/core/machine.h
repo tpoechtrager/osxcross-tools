@@ -14,8 +14,10 @@
 #ifndef OSXCROSS_MACHO_RUN_CORE_MACHINE_H
 #define OSXCROSS_MACHO_RUN_CORE_MACHINE_H
 
-// One program run: architecture setup, the stack, the process and file system
-// calls, faults.
+// Machine, one run of a program: it starts the program (machine-start.cpp,
+// program.cpp, stack.cpp), runs it (execute.cpp), answers its CPU
+// (interrupt.cpp, CpuHandler) and owns the parts that the upper layers
+// implement, which it only declares here.
 
 #include <cerrno>
 #include "core/call-workers.h"
@@ -36,8 +38,14 @@ inline uint64_t keepSignature(const Memory &m, uint64_t now, uint64_t next) {
   return next == m.stripPointer(now) ? now : next;
 }
 
+// main() makes the one object of the process and never destroys it (exitWith
+// ends the process). With real threads, several threads of the loader use it;
+// the lock of the loader state, which the CPU runner holds around the calls
+// into CpuHandler, protects it. With green threads, one thread at a time does.
 class Machine : public CpuHandler {
 public:
+  // --- The run ---
+
   explicit Machine(const Options &o);
   ~Machine() override;
 
@@ -73,7 +81,10 @@ public:
 
   void loadRanges(const std::vector<uint64_t> &words) override;
 
-  // For the scheduler and the runners.
+  // --- The program and its parts ---
+
+  // The CPU runner and the memory of the program, which are one object. Only
+  // after setupArch (see hasCpu).
   Cpu &cpu() { return *backend; }
 
   Memory &mem() { return *backend; }
@@ -85,11 +96,12 @@ public:
            (info.cpuSubtype & 0xffffff) == CpuSubtypeArm64e;
   }
 
+  // Puts V into the result register of the current thread.
   void setRet(int64_t v) {
     backend->setReg(Reg::RESULT, (uint64_t)v & ai->mask);
   }
 
-  std::string where();
+  std::string where(); // pc, lr or sp and the thread, for messages
 
   const ProgramInfo &programInfo() const { return info; }
 
@@ -102,6 +114,8 @@ public:
   CallWorkers &callWorkers() { return workers; }
 
   Scheduler &scheduler() { return *sched; }
+
+  // --- For the upper layers ---
 
   // The loader of a dyld-linked program, or null.
   DynLoader *dynLoader() { return dyld.get(); }
@@ -116,6 +130,8 @@ public:
   // Arms the host timer of --time-limit.
   void armWatchdog();
 
+  // --- End, trace and debugger ---
+
   int exitStatus = -1; // set by exit/abort
 
   // The trace log (--trace), or null: stderr or the file of --trace=FILE. The
@@ -127,6 +143,8 @@ public:
   std::unique_ptr<GdbStub> gdb;
 
 private:
+  // The order of the members is the order in which they are destroyed,
+  // backwards: what uses the CPU stands after 'backend'.
   Options args;
   const ArchInfo *ai = nullptr;
   std::unique_ptr<Cpu> backend;

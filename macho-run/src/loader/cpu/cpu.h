@@ -15,7 +15,8 @@
 #define OSXCROSS_MACHO_RUN_CPU_CPU_H
 
 // The CPU runner interface. The backends share register roles and guest memory
-// operations.
+// operations. The memory half is in cpu/memory.h, what a runner reports back in
+// cpu/cpu-handler.h.
 
 #include <functional>
 #include <memory>
@@ -52,9 +53,16 @@ struct CpuOptions {
 // The index of lr in Cpu::threadState of arm64 and arm64_32.
 enum { LR = 30 };
 
+// A runner of the program's code together with its memory: Unicorn, dynarmic or
+// the native helper. Machine owns the one of a run. The register functions act
+// on the current thread of the program; with real threads that is the one whose
+// call the calling thread of the loader handles.
 class Cpu : public Memory {
 public:
-  typedef void *Context;
+  typedef void *Context; // the saved state of a green thread
+
+  // --- Registers and the start state ---
+
   virtual uint64_t reg(Reg r) = 0;
   virtual void setReg(Reg r, uint64_t v) = 0;
 
@@ -77,6 +85,9 @@ public:
     (void)base;
     return false;
   }
+
+  // --- Interrupting a run ---
+
   virtual void stop() = 0; // end the current run() (from a handler)
 
   // From another thread of the loader: interrupt the program soon, so that the
@@ -94,6 +105,8 @@ public:
     kick();
   }
 
+  // --- All general registers of a thread ---
+
   // Signal frames: the general registers in the order of Darwin's thread state.
   // arm64: x0-x28, fp, lr, sp, pc, cpsr; ARM: r0-r12, sp, lr, pc (without the
   // Thumb bit), cpsr; x86_64: rax, rbx, rcx, rdx, rdi, rsi, rbp, rsp, r8-r15,
@@ -102,6 +115,8 @@ public:
   // 0, and writing it has no effect.
   virtual std::vector<uint64_t> threadState() = 0;
   virtual void setThreadState(const std::vector<uint64_t> &v) = 0;
+
+  // --- Running ---
 
   // Run from START until UNTIL, at most TIMEOUT_US microseconds (0: no limit)
   // and COUNT instructions (0: no limit). Returns false with F filled when a
@@ -122,6 +137,8 @@ public:
     (void)pc;
     return false;
   }
+
+  // --- Real threads and the process that runs the program ---
 
   // Real threads (the native runner without --green-threads): every guest
   // thread runs on a host thread. The loader then does not schedule; runThreads
@@ -206,6 +223,8 @@ public:
   // state, the call with BEGIN false takes it again.
   virtual void hostWait(bool begin) { (void)begin; }
 
+  // --- Processes ---
+
   // Before hostWait(true), for a call that may never return: a CPU that runs
   // the program in another process has to notice from now on when that process
   // ends.
@@ -268,7 +287,9 @@ public:
   // and signals arrive: only the current thread is left.
   virtual void forkedChild() {}
 
-  // Threads: save and restore the CPU state of a thread.
+  // --- Green threads ---
+
+  // Save and restore the CPU state of a thread.
   virtual Context contextSave() {
     throw Fail(EXIT_INTERNAL, "contextSave is not supported");
   }
@@ -279,7 +300,9 @@ public:
 
   virtual void contextFree(Context) {}
 
-  // The debugger (--gdb, core/gdbstub.cpp). A run stops before the instruction
+  // --- The debugger ---
+
+  // For --gdb (debugger/gdb-stub.cpp). A run stops before the instruction
   // at a breakpoint executes; ADDR has no Thumb bit. False when the runner has
   // no breakpoints.
   virtual bool setBreakpoint(uint64_t addr, bool on) {

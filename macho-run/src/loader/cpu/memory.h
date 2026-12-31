@@ -14,7 +14,9 @@
 #ifndef OSXCROSS_MACHO_RUN_CPU_MEMORY_H
 #define OSXCROSS_MACHO_RUN_CPU_MEMORY_H
 
-// The memory of the guest. Implemented by the CPU runners.
+// The memory of the program. Implemented by the CPU runners. The mapping of
+// files and what happens when a file gets shorter are described in
+// docs/development/loader/memory.md.
 
 #include "guest/arch.h"
 #include <atomic>
@@ -37,9 +39,13 @@ struct AuthPointer {
 // it is mapped.
 const uint64_t HugePage = 2ull << 20;
 
+// The base of Cpu, so owned with it. Addresses are those of the program; a
+// function that returns bool says false when it cannot do what it says.
 class Memory {
 public:
   virtual ~Memory() {}
+
+  // --- Mappings ---
 
   // Addresses and sizes are multiples of 4 KB. map fails when the range
   // overlaps a mapping.
@@ -110,6 +116,8 @@ public:
     return false;
   }
 
+  // --- Code of the program ---
+
   // [ADDR, ADDR + SIZE) holds code that is new: a section with instructions of
   // a loaded image, or memory that the program has flushed the instruction
   // cache for, mapped executable or made executable.
@@ -120,6 +128,8 @@ public:
   // mapped and has its final contents.
   virtual void imageLoaded(uint64_t, uint64_t) {}
 #endif
+
+  // --- Access from the loader ---
 
   // A pointer to the N bytes at ADDR in this process, valid until the range is
   // unmapped, or null when there is none (the caller then reads and writes
@@ -138,6 +148,8 @@ public:
   // give the pages back to the host if the runner can. False when part of the
   // range is not mapped.
   virtual bool discard(uint64_t addr, uint64_t size);
+
+  // --- The address space ---
 
   // The lowest address that can be mapped (the native runner: vm.mmap_min_addr
   // of the host).
@@ -161,6 +173,8 @@ public:
   // returned. When it is something that the runner has mapped and can do
   // without, the runner removes it. False when it has to stay.
   virtual bool vacate(uint64_t, uint64_t) { return false; }
+
+  // --- Changes of code and pointers ---
 
   // The program or the loader has changed the code in [ADDR, ADDR + SIZE): a
   // runner that does not notice this itself drops its translation.
@@ -187,7 +201,10 @@ public:
   // The address in a pointer of the program that may be signed.
   virtual uint64_t stripPointer(uint64_t p) const { return p; }
 
-  // The same, but an error is an internal error of the loader.
+  // --- Access that must work, and words and strings ---
+
+  // The same, but a failure throws: ProgramAddressFault for an address of the
+  // program that cannot be accessed.
   void mmapOrDie(uint64_t addr, uint64_t size, int prot);
   void mustRead(uint64_t addr, void *buf, size_t n);
   void mustWrite(uint64_t addr, const void *buf, size_t n);
@@ -200,6 +217,8 @@ public:
 
   // The page size of the program, which can be a multiple of that of the host.
   uint64_t programPage = 4096;
+
+  // --- Files that are mapped and can get shorter ---
 
   // The page of the host at ADDR belongs to a mapped file, and its access has
   // failed. When the file ends in the page of the program around it, the

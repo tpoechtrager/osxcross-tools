@@ -59,5 +59,3 @@ int64_t sleb(const Bytes &d, uint64_t &i) {
     }
   }
 }
-
-// ---- Memory helpers ----

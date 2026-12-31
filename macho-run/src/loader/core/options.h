@@ -21,6 +21,9 @@
 #include <string>
 #include <vector>
 
+// One run's options: from the command line, the environment and the loader of a
+// parent process. Machine owns a copy and changes a few of them during the run,
+// such as cpu for an image of another architecture.
 struct Options {
   std::string cpu;
   std::string arch; // --arch: the slice of a universal binary

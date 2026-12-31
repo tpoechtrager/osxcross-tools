@@ -25,9 +25,13 @@
 
 class Machine;
 
+// Owned by Machine. start() and resume() are called on the thread that runs the
+// program, waitBegins() and waitEnds() on a worker. The turn passes between
+// the two under the mutex of the Worker, so only one thread at a time uses the
+// loader. Workers are made when needed, used again and never end.
 class CallWorkers {
 public:
-  struct Worker;
+  struct Worker; // a thread of the loader and its turn (call-workers.cpp)
 
   explicit CallWorkers(Machine &m) : m(m) {}
   CallWorkers(const CallWorkers &) = delete;

@@ -14,6 +14,8 @@
 #ifndef OSXCROSS_MACHO_RUN_SUPPORT_PROCESS_TIMES_H
 #define OSXCROSS_MACHO_RUN_SUPPORT_PROCESS_TIMES_H
 
+// The CPU time of another process, read from the host while it still exists.
+
 #include <cstdint>
 
 #ifdef __linux__
@@ -25,7 +27,8 @@
 #endif
 
 // Adds the user and system time of the process PID in microseconds, from
-// /proc/<pid>/stat (clock ticks).
+// /proc/<pid>/stat (clock ticks). Adds nothing when that cannot be read, and
+// nothing on other hosts than Linux.
 inline void addProcessTimes(int pid, uint64_t &user, uint64_t &system) {
 #ifdef __linux__
   char path[64], buf[1024];

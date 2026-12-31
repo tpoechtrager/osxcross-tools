@@ -29,6 +29,7 @@ bool enabled();
 
 // The styles of one message, by meaning. Without color they return the text
 // unchanged.
+// Made for one message and used by one thread.
 class Style {
 public:
   Style() : on(enabled()) {}

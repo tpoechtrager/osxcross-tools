@@ -14,6 +14,9 @@
 #ifndef OSXCROSS_MACHO_RUN_SUPPORT_INTERFACE_H
 #define OSXCROSS_MACHO_RUN_SUPPORT_INTERFACE_H
 
+// The check that the loader, the native helper and the runtime belong
+// together: each carries an interface number.
+
 #include <string>
 
 // Throws unless NUMBER is MACHO_RUN_INTERFACE

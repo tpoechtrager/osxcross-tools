@@ -27,10 +27,13 @@ void initFds();
 // Lets poll wait for the descriptors of the loader on a macOS host. initFds()
 // calls it; the child of a fork has to.
 void allowPoll();
+// The lowest number of a descriptor of the loader.
 int fdBase();
 
 // While one of these exists, the loader may open descriptors beyond the limit
-// of the program (ulimit -n 6 must not break the loader).
+// of the program (ulimit -n 6 must not break the loader). The limit is that of
+// the process: it is raised for all threads, and the last object to go puts it
+// back. A mutex protects the count; any thread may make one.
 struct LoaderFdLimit {
   LoaderFdLimit();
   ~LoaderFdLimit();

@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 // Saving and restoring the settings of the user's terminal, see
-// host-terminal.h.
+// terminal-settings.h.
 //
 // The outermost run binds a datagram socket with the abstract name
 // "macho-run-tty.<pid>". Another run finds it by that name among its ancestors,

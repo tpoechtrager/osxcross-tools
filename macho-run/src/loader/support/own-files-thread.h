@@ -14,6 +14,9 @@
 #ifndef OSXCROSS_MACHO_RUN_SUPPORT_OWN_FILES_THREAD_H
 #define OSXCROSS_MACHO_RUN_SUPPORT_OWN_FILES_THREAD_H
 
+// Calls of the host library that open descriptors, kept out of the descriptor
+// table that the program uses.
+
 #include <functional>
 
 // Runs CALL in a thread that has a descriptor table of its own and waits for

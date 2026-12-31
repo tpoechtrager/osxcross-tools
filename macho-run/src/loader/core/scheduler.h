@@ -22,7 +22,8 @@
 // setitimer, not while a child process runs and not while a thread waits for a
 // word in shared memory or in the host (CallWorkers); when none has a timeout
 // the program is deadlocked (exit 122). The scheduler only uses the
-// architecture neutral interface of Cpu (register roles, context_*).
+// architecture neutral interface of Cpu (register roles, contextSave and the
+// like).
 
 #include "guest/call-numbers.h"
 #include <functional>
@@ -33,6 +34,10 @@
 
 class Machine;
 
+// Owned by Machine. It has no lock of its own: only the thread of the loader
+// that runs the program or holds the turn (CallWorkers) uses it. With real
+// threads the host schedules; the class then only starts threads, controls them
+// (control) and names the current one.
 class Scheduler {
 public:
   explicit Scheduler(Machine &m) : m(m) {}
@@ -53,6 +58,7 @@ public:
            num == guest::Call::THREAD_WAIT_SIGNAL;
   }
 
+  // Whether NUM is a call that syscall() handles.
   // The child of a fork has only the thread that called it.
   void forkChild();
 
@@ -64,7 +70,7 @@ public:
   // A blocking call receives its result when the scheduler resumes the thread.
   void syscall(uint64_t num, uint64_t r0, uint64_t r1);
 
-  bool multi() const { return order.size() > 1; }
+  bool multi() const { return order.size() > 1; } // more than one live thread
 
   void clearFlags() {
     switchAsked = rearm = deferred = false;
@@ -86,6 +92,8 @@ public:
   bool afterRun(uint64_t pc, uint64_t &start, bool &extend);
   std::string whereSuffix() const; // " (thread N)"
 
+  // --- What others ask ---
+
   // the number of the running thread (1 for the main thread)
   uint64_t currentId() const;
 
@@ -103,7 +111,9 @@ public:
   // for a timeout.
   double virtualSkew() const { return skew; }
 
-  // The debugger (core/gdbstub.cpp). A system call of the last run asks for a
+  // --- The debugger (debugger/gdb-stub.cpp) ---
+
+  // A system call of the last run asks for a
   // thread switch or a new run.
   bool pendingSwitch() const { return switchAsked || rearm; }
 
@@ -121,6 +131,7 @@ public:
 private:
   enum State { READY, BLOCKED, IN_HOST, DONE };
 
+  // A thread of the program.
   struct Thread {
     uint64_t id;
     uint64_t entry = 0, fn = 0, arg = 0, stack = 0, size = 0;
@@ -152,14 +163,22 @@ private:
   typedef std::unique_ptr<Thread> ThreadP;
 
   Machine &m;
+
+  // --- The threads ---
+
   std::vector<ThreadP> order; // live threads
   Thread *cur = nullptr;
   Thread *mainThread = nullptr; // null once it has ended
   // the CPU state at the start: threads begin from it (registers cleared)
   Cpu::Context initial = nullptr;
+  // --- The clock and the order of waits ---
+
   // virtual time: the clock jumps when all threads wait for a timeout
   double skew = 0;
-  uint64_t bseq = 0;
+  uint64_t bseq = 0; // counts the waits (Thread::seq)
+
+  // --- What the last run asked for ---
+
   bool switchAsked = false; // a system call asks for a thread switch
   bool deferred = false;    // deferCall
   // a system call asks to start the run again (a thread was created)
@@ -167,13 +186,30 @@ private:
   // the part of the C library in which a thread is not preempted
   uint64_t libcLo = 0, libcHi = 0;
 
-  double now() const;
+  double now() const; // the virtual clock, in seconds
+
+  // The current thread waits on the address KEY, whose word holds VALUE, for at
+  // most US microseconds (all ones: no limit). Ends the run.
   void block(uint64_t key, uint32_t value, uint64_t us);
+
+  // Makes up to N threads that wait on KEY ready, all of them for a negative N,
+  // in the order in which they began to wait. Returns their number.
   uint64_t wake(uint64_t key, int64_t n);
+
+  // The next thread to run, round robin, or null when all have ended. Waits and
+  // moves the clock until one is ready; throws on a deadlock.
   Thread *pick();
+
+  // Clears the exclusive monitor of ARM before another thread gets the CPU.
   void clearMonitor();
+
+  // Sets the registers of a thread that has not run yet.
   void startThread(Thread *th);
+
+  // Saves the state of the current thread, unless it has ended, and loads NXT,
+  // with the result of the call that it waited in.
   void switchTo(Thread *nxt);
+
   uint64_t curPc();
 };
 

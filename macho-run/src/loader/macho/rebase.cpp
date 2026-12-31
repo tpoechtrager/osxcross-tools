@@ -25,6 +25,7 @@ enum class RebaseOpcode : uint8_t {
   REBASE_SKIPPING = 0x80,
 };
 
+// Slide the pointers of the rebase opcodes of LC_DYLD_INFO.
 void DynLoader::rebase(Image *img, uint64_t off, uint64_t size) {
   const Bytes &d = img->d;
   uint64_t i = off, end = off + size, w = img->w, segi = 0, a = 0;

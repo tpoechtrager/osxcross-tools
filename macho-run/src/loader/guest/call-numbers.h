@@ -16,6 +16,9 @@
 
 #include <cstdint>
 
+// The numbers of the system calls that a program makes. What a call takes and
+// returns is described where it is handled.
+//
 // Keep these numbers in sync with macho-runtime/syscalls/*.S. The low
 // numbers follow Darwin. Calls from 0x1000 on are private to the runtime.
 // Use 64 bits so an unknown register value cannot alias a valid request.
@@ -30,7 +33,7 @@ enum Call : uint64_t {
   GET_PID = 20,
   KILL = 37,
   GET_PPID = 39,
-  // signals (syscalls/signals.cpp): Darwin's numbers, the arguments of the
+  // signals (signals/signals.cpp): Darwin's numbers, the arguments of the
   // runtime
   SIG_ACTION = 46,
   SIG_PROC_MASK = 48,

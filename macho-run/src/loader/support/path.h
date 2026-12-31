@@ -14,10 +14,15 @@
 #ifndef OSXCROSS_MACHO_RUN_SUPPORT_PATH_H
 #define OSXCROSS_MACHO_RUN_SUPPORT_PATH_H
 
+// Paths: what a path of the program is on the host, the usual operations on
+// paths, and a look at the start of a file.
+
 #include <string>
 #include <vector>
 
 // The path on the host for the path PATH of the program.
+// Without /private in front of /etc, /tmp and /var on a host that has no
+// /private.
 std::string hostPath(const std::string &path);
 // The file to read for PATH, a result of hostPath. /etc/ssl/cert.pem has the
 // root certificates on macOS; distributions keep them under other names. A call
@@ -31,12 +36,12 @@ bool isFrameworksPath(const std::string &path);
 std::string abspath(const std::string &p); // like Python's os.path.abspath
 // without symbolic links; abspath for a missing file
 std::string realPath(const std::string &p);
-std::string dirnameOf(const std::string &p);
+std::string dirnameOf(const std::string &p); // like os.path.dirname
 
 // The absolute path of the running loader ("" when unknown): /proc/self/exe on
-// Linux,
-// _NSGetExecutablePath on macOS, sysctl on FreeBSD.
+// Linux, _NSGetExecutablePath on macOS, sysctl on FreeBSD.
 std::string selfExePath();
+// B when it starts with a slash, else B below the directory A.
 std::string joinPath(const std::string &a, const std::string &b);
 
 // Mach-O files, thin or universal, in either byte order.

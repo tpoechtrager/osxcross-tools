@@ -14,6 +14,8 @@
 #ifndef OSXCROSS_MACHO_RUN_SUPPORT_BYTES_H
 #define OSXCROSS_MACHO_RUN_SUPPORT_BYTES_H
 
+// The bytes of files and buffers and how the loader reads words from them.
+
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -28,9 +30,7 @@
 
 #include "error.h"
 
-// The bytes of a file or of a buffer. Either owned (a vector) or a read-only
-// view of a file mapping (MAP_PRIVATE, shared by the copies; a slice of a fat
-// file is a view with an offset). FD and OFF tell where a view comes from.
+// A mapping of a whole file. The destructor unmaps it and closes the file.
 struct FileMap {
   int fd = -1;
   void *base = MAP_FAILED;
@@ -45,6 +45,11 @@ struct FileMap {
   }
 };
 
+// The bytes of a file or of a buffer. Either owned (a vector) or a read-only
+// view of a file mapping (MAP_PRIVATE, shared by the copies; a slice of a fat
+// file is a view with an offset). fd() and fileOff() tell where a view comes
+// from. A copy of a view shares the mapping, a copy of owned bytes copies them.
+// No lock: an object belongs to one thread at a time.
 class Bytes {
   std::vector<uint8_t> v;
   std::shared_ptr<FileMap> m;
@@ -66,6 +71,8 @@ public:
     return b;
   }
 
+  // The LEN bytes at OFF: a view of the same mapping, or a copy of owned bytes.
+  // The caller has checked the range.
   Bytes slice(size_t off, size_t len) const {
     if (!m)
       return Bytes(data() + off, data() + off + len);
@@ -126,6 +133,7 @@ public:
     return size() == o.size() && !memcmp(data(), o.data(), size());
   }
 
+  // Makes a view into owned bytes, so that they can change.
   void own() {
     if (m) {
       v.assign(p, p + n);
@@ -134,6 +142,7 @@ public:
   }
 };
 
+// Symbol names and their addresses.
 typedef std::unordered_map<std::string, uint64_t> SymMap;
 
 // Little endian reads at OFF; a read past the end is a damaged file.
@@ -158,10 +167,14 @@ inline void pushWord(Bytes &b, uint64_t v, int n) {
 
 // A host block of SIZE bytes (anonymous, private): the pages of the file D at
 // OFF..OFF+FILESIZE mapped into it (copy on write), the rest zero. Null when D
-// is not a file mapping or OFF is not host page aligned.
+// is not a file mapping, OFF is not host page aligned or the host refuses the
+// mapping. The caller unmaps it.
 uint8_t *hostBlock(const Bytes &d, uint64_t off, uint64_t filesize,
                    uint64_t size);
 std::string cstrAt(const Bytes &d, uint64_t off); // NUL terminated string in D
+// The unsigned and the signed LEB128 number at offset I of D, the variable
+// length numbers of the Mach-O link data. I moves past it. A number that runs
+// past the end throws Fail; bits above 64 are dropped.
 uint64_t uleb(const Bytes &d, uint64_t &i);
 int64_t sleb(const Bytes &d, uint64_t &i);
 

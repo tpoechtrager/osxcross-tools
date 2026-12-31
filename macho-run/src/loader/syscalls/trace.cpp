@@ -210,7 +210,7 @@ std::string hex(uint64_t v) { return fmt("0x%llx", (unsigned long long)v); }
 
 std::string dec(int64_t v) { return fmt("%lld", (long long)v); }
 
-// Darwin open flags (the values of host.h).
+// Darwin open flags (the values of guest/darwin-flags.h).
 std::string openFlags(uint64_t f) {
   static const char *const AccessModes[] = {"O_RDONLY", "O_WRONLY", "O_RDWR",
                                             "O_ACCMODE?"};

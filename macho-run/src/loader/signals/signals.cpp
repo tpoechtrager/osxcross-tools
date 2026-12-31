@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// Signals of the guest, see syscalls/signals.h.
+// The signals of the program, see signals/signals.h.
 #include "signals/signals.h"
 #include "core/host-wait.h"
 #include "core/machine.h"

@@ -646,5 +646,3 @@ void DynLoader::classicFixups(Image *img) {
   if (!missing.empty())
     undefined(img, missing);
 }
-
-// Slide the pointers of the rebase opcodes of LC_DYLD_INFO.

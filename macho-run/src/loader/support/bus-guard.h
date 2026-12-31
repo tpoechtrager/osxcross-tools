@@ -17,8 +17,9 @@
 #include <csetjmp>
 #include <cstddef>
 
-// The pages of a mapped file that lie behind its end raise SIGBUS. A file can
-// get shorter at any time, also through another process.
+// Access to mapped files that survives SIGBUS. The pages of a mapped file that
+// lie behind its end raise SIGBUS, and a file can get shorter at any time, also
+// through another process.
 
 // The point to which the handler of SIGBUS jumps, of this thread. Null: none.
 extern thread_local sigjmp_buf *activeBusGuard;
@@ -42,17 +43,22 @@ template <class F> bool guarded(F fn) {
   return true;
 }
 
+// memcpy under guarded(): false when a page is behind the end of its file; a
+// part of the bytes may have been copied then.
 bool guardedCopy(void *to, const void *from, size_t n);
 
 // The byte at P can be read.
 bool fileHas(const void *p);
 
-// Installs the handler of SIGBUS. OUTSIDE is called for a SIGBUS outside of
-// guarded(); with false, the handler that was there before gets the signal.
+// Installs the handler of SIGBUS, once. OUTSIDE, when it is not null, replaces
+// the one of an earlier call. It is called in the signal handler for a SIGBUS
+// outside of guarded(); when it returns false, the handler that was there
+// before gets the signal.
 void watchBusErrors(bool (*outside)(void *address) = nullptr);
 
 // Replaces the pages of a private mapping of a file at [P, P + N) that the file
-// has with a copy of their own.
+// has with a copy of their own, with the protection PROT, so that the file
+// cannot take them away any more. Linux only; elsewhere it does nothing.
 void copyInPlace(void *p, size_t n, int prot);
 
 // Maps the pages of a file at [P, P + N) again, with the protection PROT, where

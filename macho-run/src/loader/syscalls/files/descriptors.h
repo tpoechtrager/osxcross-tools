@@ -28,7 +28,7 @@
 // The program and the loader share one table of descriptors in the host: a
 // descriptor of the program has the same number there. This class knows which
 // numbers the program has opened, so that it cannot use the descriptors of the
-// loader (see support/fds.h).
+// loader (see support/own-descriptors.h).
 //
 // The standard descriptors 0 to 2 are the program's from the start and are
 // normally not in the table. The program may close them and may open something

@@ -14,6 +14,9 @@
 #ifndef OSXCROSS_MACHO_RUN_SUPPORT_ERROR_H
 #define OSXCROSS_MACHO_RUN_SUPPORT_ERROR_H
 
+// The exit statuses of the loader, the exceptions that end a program run, and
+// fmt().
+
 #include <stdexcept>
 #include <string>
 
@@ -57,6 +60,7 @@ struct ProgramAddressFault : Fail {
   using Fail::Fail;
 };
 
+// printf into a string.
 std::string fmt(const char *f, ...) __attribute__((format(printf, 1, 2)));
 
 #endif // OSXCROSS_MACHO_RUN_SUPPORT_ERROR_H

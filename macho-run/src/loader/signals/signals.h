@@ -96,10 +96,10 @@ public:
   // then interrupts it with a host signal of its own whenever it interrupts the
   // CPU. After the host call failed with EINTR, interruptCall says whether the
   // calling guest thread has a signal to take: then it returns the guest call's
-  // result (-EINTR, or -NET_RETRY to repeat the call after the handler when the
-  // call is RESTARTABLE and the handler has SA_RESTART, as Darwin restarts it)
-  // and the signal is delivered before the call returns. 0: the host call is to
-  // be repeated.
+  // result (-EINTR, or -MRUN_NET_RETRY to repeat the call after the handler
+  // when the call is RESTARTABLE and the handler has SA_RESTART, as Darwin
+  // restarts it) and the signal is delivered before the call returns. 0: the
+  // host call is to be repeated.
   void hostCallBegin();
   void hostCallEnd();
   // Of the calling thread: a host signal arrived during the last host call.

@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 // sigwait: takes a pending signal of a set without running its handler, see
-// syscalls/signals.h.
+// signals/signals.h.
 #include "core/host-wait.h"
 #include "core/machine.h"
 #include "core/scheduler.h"
