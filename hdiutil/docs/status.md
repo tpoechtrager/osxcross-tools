@@ -47,6 +47,7 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 | Size of the volume | With much free space | HFS+: only what the contents need; APFS: a tenth free, at least 10 MiB; `-size` for more |
 | `-uid`, `-gid` | Ask for authentication | Written without a question |
 | Creation date of an HFS+ volume | Local time | Local time; UTC with `SOURCE_DATE_EPOCH` |
+| Image that `-ov` replaces | A new file with the usual permissions | The same |
 | `._name` files | The tested ones were left out | Copied as ordinary files |
 | `convert` of an image without partition map | Adds one (man page) | None is added |
 
@@ -62,6 +63,7 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 - APFS: flags such as `hidden` that a source file has on macOS or BSD are not kept. A file whose  
   Finder information says invisible is hidden, as macOS takes the flag from it.
 - Sockets, pipes and device files are an error.
+- HFS+ dates begin in 1904 and end in February 2040. Others are set to the nearest of the two.
 - A file that changes while the image is made is an error. The image is no snapshot: files can  
   change between each other.
 

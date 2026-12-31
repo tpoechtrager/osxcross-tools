@@ -24,12 +24,19 @@ The other names are taken as they are.
 | `-layout GPTSPUD`, `-layout NONE` | with (default) or without partition table |
 | `-size <n>[b\|k\|m\|g\|t\|p\|e]` | size of the image in bytes, sectors (`b`) or powers of 1024, see below |
 | `-sectors <n>`, `-megabytes <n>` | the same in sectors or MiB |
-| `-ov` | replace an existing image |
+| `-ov` | replace an existing image, see below |
 | `-uid <id>`, `-gid <id>`, `-mode <octal>` | owner and permissions of the root folder of the volume |
 | `-o <image>` | the image name |
 | `-quiet` | print nothing on success, except the lines of `-puppetstrings` |
 | `-plist` | print the path of the image as a property list |
 | `-puppetstrings` | print `PERCENT:` lines with the progress |
+
+Only what is at the path when the command starts is replaced: a file or symbolic link that another  
+program puts there in the meantime is an error. The new image has the usual permissions of a new  
+file, also when the old one could be read by its owner only, as with Apple's tool. An old image  
+inside of a source folder is left out of the volume, with a warning.
+
+A folder or link with a resource fork is an error, as it cannot be stored.
 
 `-anyowners`, `-noanyowners`, `-atomic`, `-noatomic` and `-verbose` are accepted and change nothing.
 `-fsargs` is ignored with a warning.
@@ -54,7 +61,7 @@ builds no partition map and no file system.
 | Option | Meaning |
 |---|---|
 | `-format <format>` | the formats of `create`, or `UDRW`: the sectors without a container |
-| `-o <image>` | the new image |
+| `-o <image>` | the new image, only once |
 | `-ov` | replace an existing file, never the source |
 | `-imagekey zlib-level=<0..9>`, `-tgtimagekey` | compression level of `UDZO` |
 | `-imagekey diskimage-class=CRawDiskImage`, `-srcimagekey` | take the source as a raw disk |
@@ -75,7 +82,9 @@ property list: a partition map or file system that says more than the file has i
 and `diskimage-class=CRawDiskImage` takes the file anyway. A raw disk that looks like this, such as
 one with an image file at its very start and end, is refused too.
 
-The block tables of a UDIF source have to describe every sector up to the number in the trailer.
+The block tables of a UDIF source have to describe every sector up to the number in the trailer.  
+The trailer has to be of version 4, a CRC-32 of 32 bits and the property list XML. `verify` refuses  
+the same images, also a segment of a segmented image.
 
 The checksums of the source are checked first. A wrong checksum is an error, a missing one is a
 warning. The new image is written to a temporary file, read back and then renamed. Without `-ov` it
