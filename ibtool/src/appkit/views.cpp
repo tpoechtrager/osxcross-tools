@@ -244,6 +244,7 @@ void fillCustomView(document::Reader &reader, resources::Object &object,
     return;
   }
   const nib::ClassAttributes attributes = nib::readClass(reader);
+  nib::checkCustomClass(reader, attributes, nullptr);
   std::string name = "NSView";
   if (!attributes.name.empty()) {
     name = target::getCustomClass(attributes.name, attributes.module,
@@ -252,8 +253,6 @@ void fillCustomView(document::Reader &reader, resources::Object &object,
                .name;
     object.setObject("IBClassReference",
                      nib::makeClassReference(builder, attributes));
-  } else if (attributes.hasModule) {
-    reader.refuseElement("with a module needs a custom class");
   }
   object.setObject("NSClassName",
                    builder.getGraph().text("NSString", name));

@@ -45,6 +45,21 @@ ClassAttributes readClass(document::Reader &reader) {
   return result;
 }
 
+void checkCustomClass(document::Reader &reader,
+                      const ClassAttributes &attributes,
+                      const char *allowed) {
+  if (attributes.name.empty()) {
+    if (reader.has("customClass"))
+      reader.refuse("customClass");
+    else if (attributes.hasModule)
+      reader.refuseElement("with a module needs a custom class");
+  } else if (util::startsWith(attributes.name, "NS") &&
+             (!allowed || attributes.name != allowed)) {
+    reader.refuseElement("with the class \"" + attributes.name +
+                         "\" is not supported");
+  }
+}
+
 resources::Object *makeClassReference(Builder &builder,
                                       const ClassAttributes &attributes) {
   const target::CustomClass name = getName(builder, attributes);
@@ -63,12 +78,7 @@ resources::Object *makeClassReference(Builder &builder,
 resources::Object *makeSwapper(document::Reader &reader, Builder &builder,
                                const ClassAttributes &attributes,
                                const char *original) {
-  // What Apple's tool does with a class of AppKit here is not measured.
-  if (util::startsWith(attributes.name, "NS"))
-    reader.refuseElement("with the class \"" + attributes.name +
-                         "\" is not supported");
-  if (attributes.name.empty() && attributes.hasModule)
-    reader.refuseElement("with a module needs a custom class");
+  checkCustomClass(reader, attributes, nullptr);
   resources::Object *object =
       builder.getGraph().make("NSClassSwapper", original);
   object->setObject("NSClassName",

@@ -29,12 +29,19 @@ struct ClassAttributes {
 
 ClassAttributes readClass(document::Reader &reader);
 
+// Refuses the class of a view or window if what Apple's tool writes for it is
+// not known: an empty name, a module without a class and a class of AppKit
+// other than 'allowed' (null for none).
+void checkCustomClass(document::Reader &reader,
+                      const ClassAttributes &attributes,
+                      const char *allowed);
+
 // The "IBClassReference" that names a custom class.
 resources::Object *makeClassReference(Builder &builder,
                                       const ClassAttributes &attributes);
 
 // The NSClassSwapper that makes 'name' in place of 'original', of the class
-// rules of 'original'. A module without a class is a problem.
+// rules of 'original'.
 resources::Object *makeSwapper(document::Reader &reader, Builder &builder,
                                const ClassAttributes &attributes,
                                const char *original);

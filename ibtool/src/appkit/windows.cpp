@@ -212,9 +212,8 @@ void fillWindow(document::Reader &reader, resources::Object &object,
   if (reader.has("customClass") || reader.has("customModule") ||
       reader.has("customModuleProvider")) {
     const nib::ClassAttributes attributes = nib::readClass(reader);
-    if (attributes.name.empty()) {
-      reader.refuseElement("with a module needs a custom class");
-    } else {
+    nib::checkCustomClass(reader, attributes, "NSPanel");
+    if (!attributes.name.empty()) {
       className = target::getCustomClass(
                       attributes.name, attributes.module,
                       attributes.targetProvider, builder.getPass().target)

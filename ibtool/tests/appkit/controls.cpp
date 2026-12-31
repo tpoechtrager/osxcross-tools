@@ -161,3 +161,20 @@ TEST("a view without an autoresizing mask needs Auto Layout") {
                       "<autoresizingMask key=\"autoresizingMask\"/>", ""),
                "needs Auto Layout");
 }
+
+TEST("an empty custom class and a class of AppKit are refused") {
+  const std::string document = readData("windows/controls.xib");
+  for (const char *element :
+       {"<window title=\"Controls\"", "<button verticalHuggingPriority",
+        "<customView id=\"cus-2\""}) {
+    ut::Context context(element);
+    const std::string from = element;
+    const auto with = [&](const char *name) {
+      return change(document, from,
+                    from.substr(0, from.find(' ')) + " customClass=\"" +
+                        name + "\"" + from.substr(from.find(' ')));
+    };
+    checkRefused(with(""), "of the attribute \"customClass\"");
+    checkRefused(with("NSSecureTextField"), "with the class");
+  }
+}
