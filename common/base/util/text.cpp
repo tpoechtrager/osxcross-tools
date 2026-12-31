@@ -13,6 +13,8 @@
 
 #include "common/base/util/text.h"
 
+#include <cstdio>
+
 namespace util {
 
 bool startsWith(const std::string &text, const std::string &prefix) {
@@ -135,6 +137,62 @@ bool isUTF8(const std::string &text) {
   }
 
   return true;
+}
+
+size_t decodeUTF8(const std::string &text, size_t at, uint32_t &code) {
+  const uint8_t first = static_cast<uint8_t>(text[at]);
+  const size_t length = first < 0x80             ? 1
+                        : (first & 0xe0) == 0xc0 ? 2
+                        : (first & 0xf0) == 0xe0 ? 3
+                        : (first & 0xf8) == 0xf0 ? 4
+                                                 : 0;
+
+  if (length == 0 || length > text.size() - at)
+    return 0;
+
+  code = length == 1 ? first : first & (0x7f >> length);
+
+  for (size_t i = 1; i < length; ++i) {
+    const uint8_t next = static_cast<uint8_t>(text[at + i]);
+
+    if ((next & 0xc0) != 0x80)
+      return 0;
+
+    code = code << 6 | (next & 0x3f);
+  }
+
+  // No longer form than needed, no surrogate, nothing behind the last.
+  static const uint32_t Least[] = {0, 0, 0x80, 0x800, 0x10000};
+
+  if (code < Least[length] || (code >= 0xd800 && code <= 0xdfff) ||
+      code > 0x10ffff)
+    return 0;
+
+  return length;
+}
+
+std::string escapeControls(const std::string &text) {
+  std::string result;
+
+  for (size_t at = 0; at < text.size();) {
+    uint32_t code = 0;
+    const size_t length = decodeUTF8(text, at, code);
+    const size_t next = at + (length ? length : 1);
+
+    if (length && code >= 0x20 && !(code >= 0x7f && code <= 0x9f)) {
+      result.append(text, at, length);
+    } else {
+      for (size_t i = at; i < next; ++i) {
+        char hex[5];
+        snprintf(hex, sizeof(hex), "\\x%02x", static_cast<uint8_t>(text[i]));
+        result += hex;
+      }
+    }
+
+    at = next;
+  }
+
+  return result;
 }
 
 bool scaleDecimal(const std::string &text, uint64_t factor, uint64_t &result) {

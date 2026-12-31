@@ -57,6 +57,16 @@ std::string toSentence(const std::string &message);
 // 'factor' must be at most UINT64_MAX / 10.
 bool scaleDecimal(const std::string &text, uint64_t factor, uint64_t &result);
 
+// The length of the UTF-8 sequence at 'at', which must be below the size, and
+// its code point; 0 for bytes that are none, also for overlong forms,
+// surrogates and values above U+10FFFF.
+size_t decodeUTF8(const std::string &text, size_t at, uint32_t &code);
+
+// The text with control characters (below 0x20, 0x7f to 0x9f) and bytes that
+// are no UTF-8 as \xNN, for text from a file that goes to a terminal. A
+// backslash stays.
+std::string escapeControls(const std::string &text);
+
 // Appends the Unicode code point to out, encoded as UTF-8.
 void appendUTF8(std::string &out, unsigned code);
 
