@@ -128,9 +128,11 @@ double readWidth(document::Reader &column, const char *attribute) {
   const bool largest = std::string(attribute) == "maxWidth" &&
                        width >= NearlyLargestFloat &&
                        width <= static_cast<double>(FLT_MAX);
-  if (!largest && !(width >= 0 && width <= LargestWidth))
-    column.refuse(attribute);
-  return width;
+  if (largest || (width >= 0 && width <= LargestWidth))
+    return width;
+  // The caller rounds the value as a float, which not every number fits in.
+  column.refuse(attribute);
+  return 0;
 }
 
 // The whole number that Apple's ibtool lays a column out with: it rounds the

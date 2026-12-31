@@ -466,6 +466,9 @@ TEST("tables that were not measured are refused") {
       {"windows/tableresize.xib",
        {{"width=\"45\" minWidth=\"40\"", "width=\"45\" minWidth=\"40.5\""}},
        "Apple's ibtool would resize"},
+      // A number that no float holds.
+      {tables, {{"width=\"94\" minWidth", "width=\"1e100\" minWidth"}},
+       "\"width\""},
       // Below macOS 15.0, a fraction moves the prototype views of a table
       // without a style.
       {"windows/prototypestyles.xib",
