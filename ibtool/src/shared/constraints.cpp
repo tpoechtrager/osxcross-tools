@@ -75,10 +75,14 @@ bool readConstraint(document::Reader &reader,
 }
 
 void setConstraint(resources::Object &object, const Constraint &constraint,
-                   bool archived) {
+                   bool archived, const Legacy *legacy) {
+  const Legacy same = {constraint.firstAttribute, constraint.secondAttribute,
+                       constraint.symbol ? 0 : constraint.constant};
+  if (!legacy)
+    legacy = &same;
   object.setObject("NSFirstItem", constraint.first);
   object.setInteger("NSFirstAttributeV2", constraint.firstAttribute);
-  object.setInteger("NSFirstAttribute", constraint.firstAttribute);
+  object.setInteger("NSFirstAttribute", legacy->firstAttribute);
   if (constraint.relation)
     object.setInteger("NSRelation", constraint.relation);
   if (constraint.multiplier != 1)
@@ -87,14 +91,14 @@ void setConstraint(resources::Object &object, const Constraint &constraint,
     object.setObject("NSSecondItem", constraint.second);
   if (constraint.secondAttribute != NONE) {
     object.setInteger("NSSecondAttributeV2", constraint.secondAttribute);
-    object.setInteger("NSSecondAttribute", constraint.secondAttribute);
+    object.setInteger("NSSecondAttribute", legacy->secondAttribute);
   }
-  if (constraint.symbol) {
+  if (constraint.symbol)
     object.setObject("NSSymbolicConstant", constraint.symbol);
-  } else if (constraint.constant != 0) {
+  else if (constraint.constant != 0)
     object.setNumber("NSConstantV2", constraint.constant);
-    object.setNumber("NSConstant", constraint.constant);
-  }
+  if (legacy->constant != 0)
+    object.setNumber("NSConstant", legacy->constant);
   object.setBoolean("NSShouldBeArchived", archived);
   if (constraint.priority != 1000)
     object.setInteger("NSPriority", constraint.priority);

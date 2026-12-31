@@ -35,7 +35,14 @@ enum Attribute {
   CENTER_X = 9,
   CENTER_Y = 10,
   BASELINE = 11,
-  FIRST_BASELINE = 12
+  FIRST_BASELINE = 12,
+  // Only iOS has these.
+  LEFT_MARGIN = 13,
+  RIGHT_MARGIN = 14,
+  TOP_MARGIN = 15,
+  BOTTOM_MARGIN = 16,
+  LEADING_MARGIN = 17,
+  TRAILING_MARGIN = 18
 };
 
 // An NSLayoutConstraint with the usual values left out. 'second' may be null.
@@ -60,8 +67,15 @@ bool readConstraint(document::Reader &reader,
                     const document::Choice *attributes,
                     Constraint &constraint);
 
+// What the older keys NSFirstAttribute, NSSecondAttribute and NSConstant have
+// where it is not what the newer ones have, as for the margins of iOS.
+struct Legacy {
+  Attribute firstAttribute, secondAttribute;
+  double constant;
+};
+
 void setConstraint(resources::Object &object, const Constraint &constraint,
-                   bool archived);
+                   bool archived, const Legacy *legacy = nullptr);
 
 } // namespace shared
 
