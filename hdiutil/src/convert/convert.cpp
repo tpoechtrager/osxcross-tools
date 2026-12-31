@@ -21,6 +21,8 @@ namespace convert {
 
 namespace {
 
+#ifndef _WIN32
+
 // Appends the warnings of 'notes', of the image 'source'.
 void addWarnings(const std::string &source,
                  const diskimage::ConvertNotes &notes,
@@ -43,11 +45,16 @@ void addWarnings(const std::string &source,
   }
 }
 
+#endif
+
 } // unnamed namespace
 
 bool run(const Options &options, std::ostream &out,
          std::vector<std::string> &warnings, std::string &error) {
 #ifdef _WIN32
+  static_cast<void>(options);
+  static_cast<void>(out);
+  static_cast<void>(warnings);
   error = "converting disk images is not supported on Windows";
   return false;
 #else

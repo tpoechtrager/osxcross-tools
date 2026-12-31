@@ -22,6 +22,8 @@ namespace create {
 
 namespace {
 
+#ifndef _WIN32
+
 const char *const UntitledName = "untitled";
 
 std::string getExtension(const std::string &name) {
@@ -105,11 +107,16 @@ void chooseSources(const std::vector<std::string> &paths,
   request.sources.push_back({path, false, name});
 }
 
+#endif
+
 } // unnamed namespace
 
 bool run(const Options &options, std::ostream &out,
          std::vector<std::string> &warnings, std::string &error) {
 #ifdef _WIN32
+  static_cast<void>(options);
+  static_cast<void>(out);
+  static_cast<void>(warnings);
   error = "creating disk images is not supported on Windows";
   return false;
 #else
