@@ -2,7 +2,9 @@
 
 These rules cover C++ in `common/` and the tools (codesign, xc-project-build, xc-sdk-gen,  
 xc-unpack, productsign, pkgutil, csreq, notarytool, stapler, diskutil, actool, ibtool, plutil, PlistBuddy and ditto), including tests and fuzz targets. They follow the OSXCross compiler  
-wrapper's style. They do not apply to `macho-run/`, which keeps its own style.
+wrapper's style. The loader and the helper of macho-run (`macho-run/src/loader/` and  
+`macho-run/src/native-runner/`) follow them with the differences in [macho-run](#macho-run). The  
+runtime (`macho-run/src/macho-runtime/`) and `macho-run/src/lto-bridge/` keep their own style.
 
 ## Language and platforms
 
@@ -148,6 +150,26 @@ free of dependencies on `common/` and the tools.
 Put libFuzzer targets in the part's `fuzz/` directory. Register cases from `fuzz.cpp` in `TARGETS`  
 and separate `fuzz-<name>.cpp` files in `OWN_TARGETS` where supported. Build with Clang, for  
 example `make -C common/fuzz`.
+
+## macho-run
+
+These rules replace those above for the loader and the helper.
+
+- The loader is C++14, and C++20 where it is built with dynarmic. It uses exceptions (`Fail`,  
+  `Deferred`) and nothing from `common/`.
+- Use `OSXCROSS_MACHO_RUN_<PATH>_H` for header guards. The path is that below `src/` without  
+  `loader/`, as in `OSXCROSS_MACHO_RUN_SYSCALLS_HOST_H` and  
+  `OSXCROSS_MACHO_RUN_NATIVE_RUNNER_DIRECT_CALL_H`.
+- The license header has `SPDX-License-Identifier: GPL-2.0-or-later`, "version 2 or (at your  
+  option) any later version" and `see macho-run/COPYING`, without the OpenSSL exception.
+- The C code of the helper keeps `lower_case` functions and variables and `UPPER_CASE` macros,  
+  since it shares names with the assembler files and with the headers of the runtime. Structures  
+  shared with the runtime (`mrun_*`) keep their names.
+- Keep `.cpp` files up to 600 lines and functions up to 100 lines, better 60. A `switch` with one  
+  or two lines for each case and a table may be longer.
+- Give a function that serves a call named and typed parameters (`int fd, uint64_t buffer,  
+  uint64_t size`), not register names.
+- Run `macho-run/check_coding_style.sh` before committing and `make check` in `macho-run/`.
 
 ## Checks and commits
 

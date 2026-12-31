@@ -4,10 +4,12 @@ Follow [CODING_STYLE.md](CODING_STYLE.md) throughout this repository, including 
 [independence rule for the test framework](CODING_STYLE.md#tests-and-fuzzing).
 
 `macho-run/` is separate. It uses nothing from `common/` or `test-framework/`, except to build a  
-checksum tool on a system that has none, and nothing there uses it. CODING_STYLE.md, the style  
-checkers and the checks below do not apply to it. Follow the style of the surrounding code, start  
-commit subjects with `[macho-run]`, and run `make check` in `macho-run/`. The rules for commits  
-and writing apply there too.
+checksum tool on a system that has none, and nothing there uses it. The checks below do not apply  
+to it. Its loader and helper follow CODING_STYLE.md with the differences in its  
+[macho-run section](CODING_STYLE.md#macho-run), checked by `macho-run/check_coding_style.sh`; in  
+the runtime and `src/lto-bridge/`, follow the style of the surrounding code. Start commit subjects  
+with `[macho-run]`, and run `make check` in `macho-run/`. The rules for commits and writing apply  
+there too.
 
 ## Working rules
 
