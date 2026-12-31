@@ -16,7 +16,10 @@
 #include <string>
 #include <vector>
 
+#include "common/base/util/file.h"
+#include "harness/compare.h"
 #include "harness/nib-query.h"
+#include "test-framework/files.h"
 #include "test-framework/test.h"
 #include "uikit/elements.h"
 
@@ -319,4 +322,39 @@ TEST("zero bounds and a zero center are refused") {
   checkRefused(makeXib(Proxies + std::string("<view id=\"v\">") +
                        makeRect("-5", "-5", "10", "10") + "</view>"),
                "zero bounds or a zero center");
+}
+
+// Apple's order of the outlet collections changes from run to run, so the
+// comparison takes any; ibtool keeps that of the document.
+TEST("outlet collections may be in any order") {
+  const auto compileCollections = [](const std::string &first,
+                                     const std::string &second,
+                                     const std::string &path) {
+    const auto makeCollection = [](const std::string &property) {
+      return "<outletCollection property=\"" + property +
+             "\" destination=\"v\" collectionClass=\"NSMutableArray\" "
+             "id=\"" +
+             property + "\"/>";
+    };
+    REQUIRE(compileXib(makeXib(Proxies + std::string("<view id=\"v\">") +
+                               makeRect("0", "0", "10", "10") +
+                               "<connections>" + makeCollection(first) +
+                               makeCollection(second) +
+                               "</connections></view>"))
+                .status == 0);
+    util::Bytes data;
+    REQUIRE(util::readFile(ut::tmpDir() + "/out/menu.nib", data));
+    REQUIRE(ut::writeFile(path, std::string(data.begin(), data.end())));
+  };
+  const std::string a = ut::tmpDir() + "/a.nib", b = ut::tmpDir() + "/b.nib";
+  compileCollections("one", "two", a);
+  compileCollections("two", "one", b);
+  harness::Comparison comparison;
+  harness::compareProducts(a, b, comparison);
+  CHECK(comparison.same());
+  CHECK_EQ(comparison.tolerated["collection order"], 1u);
+  harness::Comparison other;
+  compileCollections("two", "three", b);
+  harness::compareProducts(a, b, other);
+  CHECK(!other.same());
 }

@@ -640,8 +640,19 @@ void sortConnections(Tree &tree, bool storyboard, Sorting &sorting) {
     if (getClass(archive, i) == "UIRuntimeOutletCollectionConnection")
       sort(follow(archive, i, "UIDestination"), true);
   }
-  if (storyboard)
-    sort(follow(archive, 0, "UINibConnectionsKey"), false);
+  const size_t connections = follow(archive, 0, "UINibConnectionsKey");
+  if (storyboard) {
+    sort(connections, false);
+  } else if (isSortable(archive, connections, references)) {
+    // Apple's ibtool writes the outlet collections of a XIB in an order that
+    // changes from run to run.
+    const bool permuted = sorting.permuted;
+    sorting.permuted = false;
+    sortItems(archive, connections, signatures,
+              "UIRuntimeOutletCollectionConnection", sorting);
+    sorting.collections |= sorting.permuted;
+    sorting.permuted = permuted;
+  }
 }
 
 // The classes and keys that the objects use.

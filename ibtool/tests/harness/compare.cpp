@@ -286,7 +286,8 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
       return;
     }
     // Another numbering is only explained by a permutation.
-    if (sorting.permuted && isNumbered(a) && isNumbered(b)) {
+    if ((sorting.permuted || sorting.collections) && isNumbered(a) &&
+        isNumbered(b)) {
       renumber(x);
       renumber(y);
     }
@@ -307,6 +308,8 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
   if (differences.empty() && !strict) {
     if (sorting.permuted)
       ++comparison.tolerated["order"];
+    if (sorting.collections)
+      ++comparison.tolerated["collection order"];
     if (!sorted)
       ++comparison.tolerated["uuid"];
   }

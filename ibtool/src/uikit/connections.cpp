@@ -213,13 +213,9 @@ resources::Object *makeConnections(nib::Builder &builder) {
 
   resources::Object *list = builder.getGraph().list("NSArray");
   // Apple's ibtool writes several collections in an order that changes from
-  // run to run.
-  if (connections.collections.size() > 1)
-    builder.getPass().problems.add(
-        "More than one outlet collection is not supported.");
-  else
-    for (const Collection &collection : connections.collections)
-      list->append(makeCollection(collection, builder));
+  // run to run. These follow the document.
+  for (const Collection &collection : connections.collections)
+    list->append(makeCollection(collection, builder));
   for (std::vector<Connection> *kind :
        {&connections.outlets, &connections.actions}) {
     std::stable_sort(kind->begin(), kind->end());

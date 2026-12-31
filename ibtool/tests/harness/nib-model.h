@@ -52,13 +52,17 @@ bool canRebuild(const Tree &tree, const std::string &runtime,
 struct Sorting {
   bool distinct = true;  // false: two connections cannot be told apart
   bool permuted = false; // some list has another order now
+  // the outlet collections of a XIB of iOS have another order now
+  bool collections = false;
   // false: NSOidsKeys does not have the connections in the order of their list
   bool keysFollow = true;
 };
 
 // The tolerances of the order of connections and sets. 'storyboard': all
 // kinds of connections may be in another order, else only NSNibConnector and
-// those of accessibility. NSOidsKeys follows the permutation of a list.
+// those of accessibility. The outlet collections among the connections of a XIB
+// of iOS may be in any order among themselves. NSOidsKeys follows the
+// permutation of a list.
 void sortConnections(Tree &tree, bool storyboard, Sorting &sorting);
 
 // Whether an NSColorSpace has a color profile, "NSICC".
