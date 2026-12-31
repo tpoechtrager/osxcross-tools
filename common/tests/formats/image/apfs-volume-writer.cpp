@@ -453,6 +453,29 @@ TEST("ApfsVolume reads a written APFS volume") {
   CHECK_EQ(target, std::string(1023, 't'));
 }
 
+// As on volumes that macOS 27 made: by the bytes of the name, although its
+// length is stored before it.
+TEST("the attributes of a file are in the order of their names") {
+  Input tree("Attributes");
+  const size_t file = tree.addFile(0, "f", pattern(1));
+  const std::vector<std::string> names = {
+      "com.apple.fs.z", "com.apple.quarantine", "org.osxcross.large",
+      "org.osxcross.over", "z"};
+
+  for (size_t i = names.size(); i > 0; --i)
+    tree.addAttribute(file, names[i - 1], pattern(1));
+
+  const Built built = build(tree, settings());
+  const std::vector<Leaf> records = readRecords(built);
+  std::vector<std::string> found;
+
+  for (const Leaf &record :
+       find(records, lookUp(records, 2, "f"), RECORD_XATTR))
+    found.push_back(std::string(record.key.begin() + 10, record.key.end() - 1));
+
+  CHECK_EQ(found, names);
+}
+
 TEST("the records of files and attributes of an APFS volume") {
   Input tree("Attributes");
   const size_t folder = tree.add(0, "folder", image::VOLUME_FOLDER, 0755);
