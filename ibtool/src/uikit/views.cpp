@@ -106,7 +106,7 @@ void setPriorities(document::Reader &reader, resources::Object &view,
 // <edgeInsets key="layoutMargins"> or its directional form, and the margins
 // that constraints count with.
 void setMargins(document::Reader &reader, resources::Object &view,
-                nib::Builder &builder) {
+                nib::Builder &builder, bool supported) {
   Note &note = getNote(reader.getNode(), builder);
   const bool preserves = reader.yes("preservesSuperviewLayoutMargins");
   if (preserves && takes(reader, view, "UIViewPreservesSuperviewMargins",
@@ -133,6 +133,8 @@ void setMargins(document::Reader &reader, resources::Object &view,
                     !preserves && !readable && !directional;
   note.top = note.left = note.bottom = note.right = 8;
   const document::Node *insets = plain ? plain : directional;
+  if (!supported && (insets || preserves || readable))
+    reader.refuseElement("with layout margins is not supported");
   if (!insets)
     return;
   document::Reader values(*insets, builder.getPass().problems);
@@ -302,7 +304,7 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
       reader.flag("translatesAutoresizingMaskIntoConstraints", true);
   setAutoresizingMask(reader, view, builder, translates);
   setTranslation(reader, view, builder, translates);
-  setMargins(reader, view, builder);
+  setMargins(reader, view, builder, usual.margins);
   setPriorities(reader, view, builder, "horizontalHuggingPriority",
                 "verticalHuggingPriority", 250, usual.horizontalHugging,
                 usual.verticalHugging, "UIViewContentHuggingPriority");
@@ -360,6 +362,33 @@ Content compileContent(document::Reader &reader, nib::Builder &builder) {
   return content;
 }
 
+const document::Node *readSafeArea(document::Reader &reader,
+                                   nib::Builder &builder) {
+  const document::Node *guide = reader.child("viewLayoutGuide", "safeArea");
+  if (!guide)
+    return nullptr;
+  document::Reader(*guide, builder.getPass().problems).requireID();
+  if (!builder.getPass().head.safeAreas)
+    reader.refuseElement("needs a safe area if and only if the document uses "
+                         "safe areas");
+  return guide;
+}
+
+void addSafeArea(const document::Node *guide, resources::Object &view,
+                 const Content &content, Additions &additions,
+                 nib::Builder &builder) {
+  if (!guide)
+    return;
+  // A view lists its safe area only if one of its own constraints uses it.
+  if (std::find(content.named.begin(), content.named.end(), guide) !=
+      content.named.end())
+    if (resources::Object *area = builder.findObject(*guide))
+      view.setObject("UIViewLayoutGuides", makeList(builder, {area}));
+  resources::Object *empty = makeEmptyGuide(builder);
+  getNote(*guide, builder).listedAs = empty;
+  additions.guides.push_back(empty);
+}
+
 void setContent(const document::Node &node, resources::Object &view,
                 const Content &content, const Additions &additions,
                 nib::Builder &builder) {
@@ -382,11 +411,44 @@ void setContent(const document::Node &node, resources::Object &view,
     view.setObject("UISubviews", makeList(builder, views));
 }
 
+void setSafeAreaContent(document::Reader &reader, resources::Object &view,
+                        nib::Builder &builder) {
+  const document::Node *guide = readSafeArea(reader, builder);
+  Content content;
+  content.constraints =
+      makeConstraints(reader.getNode(), builder, content.named);
+  Additions additions;
+  addSafeArea(guide, view, content, additions, builder);
+  setContent(reader.getNode(), view, content, additions, builder);
+}
+
 void setOwnConstraints(const document::Node &node, resources::Object &view,
                        nib::Builder &builder) {
   Content content;
   content.constraints = makeConstraints(node, builder, content.named);
   setContent(node, view, content, Additions(), builder);
+}
+
+bool readInset(document::Reader &reader, const char *key,
+               nib::Builder &builder, Inset &inset) {
+  const document::Node *node = reader.child("inset", key);
+  if (!node)
+    return false;
+  document::Reader values(*node, builder.getPass().problems);
+  inset.left = values.number("minX", 0);
+  inset.top = values.number("minY", 0);
+  inset.right = values.number("maxX", 0);
+  inset.bottom = values.number("maxY", 0);
+  return true;
+}
+
+double setSeparatorInset(document::Reader &reader, resources::Object &view,
+                         nib::Builder &builder) {
+  Inset inset;
+  if (readInset(reader, "separatorInset", builder, inset))
+    view.setData("UISeparatorInset", packDoubles({inset.top, inset.left,
+                                                  inset.bottom, inset.right}));
+  return inset.left;
 }
 
 resources::Object *makeViewObject(document::Reader &reader,
@@ -452,11 +514,8 @@ void fillView(document::Reader &reader, resources::Object &object,
   if (!setViewValues(reader, object, builder, Usual()))
     return;
 
-  const document::Node *guide = reader.child("viewLayoutGuide", "safeArea");
-  if (guide)
-    document::Reader(*guide, builder.getPass().problems).requireID();
-  if ((guide && !builder.getPass().head.safeAreas) ||
-      (controllerView && builder.getPass().head.safeAreas && !guide))
+  const document::Node *guide = readSafeArea(reader, builder);
+  if (controllerView && builder.getPass().head.safeAreas && !guide)
     reader.refuseElement("needs a safe area if and only if the document uses "
                          "safe areas");
 
@@ -472,18 +531,8 @@ void fillView(document::Reader &reader, resources::Object &object,
             reader.refuseElement("with a subview that no constraint of the "
                                  "view names is not supported");
 
-  // A view lists its safe area only if one of its own constraints uses it.
-  if (guide && std::find(content.named.begin(), content.named.end(), guide) !=
-                   content.named.end())
-    if (resources::Object *area = builder.findObject(*guide))
-      object.setObject("UIViewLayoutGuides", makeList(builder, {area}));
-
   Additions additions;
-  if (guide) {
-    resources::Object *empty = makeEmptyGuide(builder);
-    getNote(*guide, builder).listedAs = empty;
-    additions.guides.push_back(empty);
-  }
+  addSafeArea(guide, object, content, additions, builder);
   if (controllerView && !builder.getPass().head.safeAreas)
     additions.supports =
         makeSupportGuides(object, additions.supportConstraints, builder);

@@ -106,21 +106,6 @@ resources::Object *makeBackgroundView(nib::Builder &builder,
   return view;
 }
 
-// <inset key="separatorInset">: the NIB stores it, and the separator begins 8
-// and its left side after the left edge. The right side does not move it.
-double setSeparatorInset(document::Reader &reader, resources::Object &cell,
-                         nib::Builder &builder) {
-  const document::Node *node = reader.child("inset", "separatorInset");
-  if (!node)
-    return 0;
-  document::Reader inset(*node, builder.getPass().problems);
-  const double left = inset.number("minX", 0), top = inset.number("minY", 0);
-  const double right = inset.number("maxX", 0),
-               bottom = inset.number("maxY", 0);
-  cell.setData("UISeparatorInset", packDoubles({top, left, bottom, right}));
-  return left;
-}
-
 void setReuseIdentifier(document::Reader &reader, resources::Object &view,
                         nib::Builder &builder) {
   if (reader.has("reuseIdentifier"))

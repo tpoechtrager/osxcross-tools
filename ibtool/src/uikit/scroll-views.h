@@ -20,8 +20,10 @@
 
 namespace uikit {
 
-// The properties of a scroll view, which its subclasses have, too.
-void setScrolling(document::Reader &reader, resources::Object &view);
+// The properties of a scroll view, which its subclasses have, too. A table view
+// does not write whether it shows the vertical indicator.
+void setScrolling(document::Reader &reader, resources::Object &view,
+                  bool writesVerticalIndicator = true);
 
 // The fill function of <scrollView>.
 void fillScrollView(document::Reader &reader, resources::Object &object,

@@ -53,6 +53,7 @@ struct Usual {
   int64_t verticalHugging = 250;
   double minimumHeight = 0; // Apple's ibtool makes a lower frame this high
   bool writesHidden = true;
+  bool margins = true; // whether layout margins of the document are supported
   const char *tintKey = nullptr; // gets the tint color, too
 };
 
@@ -87,10 +88,40 @@ struct Additions {
   std::vector<resources::Object *> guides, supports, supportConstraints;
 };
 
+// The <viewLayoutGuide key="safeArea"> of 'reader', or null. A document has to
+// use safe areas to have one.
+const document::Node *readSafeArea(document::Reader &reader,
+                                   nib::Builder &builder);
+
+// Lists 'guide', from readSafeArea() and possibly null, for 'view': as a guide
+// without a view, and the view has it if one of its own constraints uses it.
+void addSafeArea(const document::Node *guide, resources::Object &view,
+                 const Content &content, Additions &additions,
+                 nib::Builder &builder);
+
 // Puts 'content' into 'view', the object of 'node', and lists its objects.
 void setContent(const document::Node &node, resources::Object &view,
                 const Content &content, const Additions &additions,
                 nib::Builder &builder);
+
+// The safe area and the constraints of a view without subviews, such as a
+// table view.
+void setSafeAreaContent(document::Reader &reader, resources::Object &view,
+                        nib::Builder &builder);
+
+// An <inset> of this name.
+struct Inset {
+  double left = 0, top = 0, right = 0, bottom = 0;
+};
+
+// False without one.
+bool readInset(document::Reader &reader, const char *key,
+               nib::Builder &builder, Inset &inset);
+
+// The <inset key="separatorInset"> of a cell or a table view, which is written
+// whenever it is there, also if it is all zero. Returns the left side.
+double setSeparatorInset(document::Reader &reader, resources::Object &view,
+                         nib::Builder &builder);
 
 // The constraints of a view without subviews.
 void setOwnConstraints(const document::Node &node, resources::Object &view,

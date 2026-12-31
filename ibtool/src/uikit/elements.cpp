@@ -15,6 +15,7 @@
 
 #include "uikit/buttons.h"
 #include "uikit/cells.h"
+#include "uikit/collection-views.h"
 #include "uikit/controllers.h"
 #include "uikit/controls.h"
 #include "uikit/gestures.h"
@@ -24,6 +25,7 @@
 #include "uikit/proxies.h"
 #include "uikit/scroll-views.h"
 #include "uikit/stack-views.h"
+#include "uikit/table-views.h"
 #include "uikit/views.h"
 
 namespace uikit {
@@ -60,9 +62,18 @@ const nib::Element Elements[] = {
     {"progressView", "UIProgressView", makeViewObject, fillProgressView, View,
      nullptr, nullptr},
     {"slider", "UISlider", makeViewObject, fillSlider, View, nullptr, nullptr},
+    {"tableView", "UITableView", makeViewObject, fillTableView, View, nullptr,
+     nullptr},
+    {"collectionView", "UICollectionView", makeViewObject, fillCollectionView,
+     View, nullptr, nullptr},
+    {"collectionViewFlowLayout", "UICollectionViewFlowLayout", makeViewObject,
+     fillFlowLayout, 0, "collectionView/collectionViewLayout", nullptr},
+    {"collectionViewLayout", "UICollectionViewLayout", makeViewObject,
+     fillCustomLayout, 0, "collectionView/collectionViewLayout", nullptr},
     {"viewLayoutGuide", "UILayoutGuide", makeGuideObject, fillLayoutGuide, 0,
      "view/safeArea collectionViewCell/safeArea "
-     "collectionReusableView/safeArea scrollView/contentLayoutGuide "
+     "collectionReusableView/safeArea tableView/safeArea "
+     "collectionView/safeArea scrollView/contentLayoutGuide "
      "scrollView/frameLayoutGuide",
      nullptr},
     {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr, 0,

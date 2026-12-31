@@ -68,7 +68,8 @@ std::vector<resources::Object *> listGuides(document::Reader &reader,
 
 } // unnamed namespace
 
-void setScrolling(document::Reader &reader, resources::Object &view) {
+void setScrolling(document::Reader &reader, resources::Object &view,
+                  bool writesVerticalIndicator) {
   view.setInteger("UIScrollViewIndicatorInsetAdjustmentBehavior", 1);
   if (const int64_t style = reader.choice("indicatorStyle", IndicatorStyles, 0))
     view.setInteger("UIIndicatorStyle", style);
@@ -76,7 +77,8 @@ void setScrolling(document::Reader &reader, resources::Object &view) {
     view.setBoolean("UIBounceEnabled", false);
   if (!reader.flag("showsHorizontalScrollIndicator", true))
     view.setBoolean("UIShowsHorizontalScrollIndicator", false);
-  if (!reader.flag("showsVerticalScrollIndicator", true))
+  if (!reader.flag("showsVerticalScrollIndicator", true) &&
+      writesVerticalIndicator)
     view.setBoolean("UIShowsVerticalScrollIndicator", false);
   if (!reader.flag("scrollEnabled", true))
     view.setBoolean("UIScrollDisabled", true);

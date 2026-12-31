@@ -393,9 +393,10 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
     // A constraint that only the editor has has its own test.
     if (element.name == "constraint" && has(element, "placeholder", "YES"))
       fixed.insert(&element);
-    // A table scroll view gives its table and the scrollers that it shows
-    // their frames.
-    if (element.name == "tableView" || element.name == "outlineView")
+    // A table scroll view of macOS gives its table and the scrollers that it
+    // shows their frames.
+    if (!isIos(root) &&
+        (element.name == "tableView" || element.name == "outlineView"))
       for (const xml::Element &child : element.children)
         if (child.name == "rect")
           fixed.insert(&child);

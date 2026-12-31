@@ -1,0 +1,473 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 62
+  UINibConnectionsKey object 66
+  UINibVisibleWindowsKey object 73
+  UINibAccessibilityConfigurationsKey object 73
+  UINibTraitStorageListsKey object 73
+  UINibKeyValuePairsKey object 73
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewAutolayoutConstraints object 46
+  UIViewLayoutGuides object 61
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 30
+8 UICollectionView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIScrollViewIndicatorInsetAdjustmentBehavior int8 1
+  UIBouncesZoom true
+  UIScrollViewContentInsetAdjustmentBehavior int8 0
+  UICollectionLayout object 9
+  UIAllowsUserInitiatedMultipleSelection true
+  UICollectionViewPrefetchingEnabled true
+9 UICollectionViewFlowLayout
+  UIInteritemSpacing float 0
+  UILineSpacing float 0
+10 UICollectionView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UIBackgroundColor object 11
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIScrollViewIndicatorInsetAdjustmentBehavior int8 1
+  UIBouncesZoom true
+  UIDelegate nil
+  UIScrollViewContentInsetAdjustmentBehavior int8 0
+  UICollectionLayout object 12
+  UIAllowsUserInitiatedMultipleSelection true
+  UICollectionViewPrefetchingEnabled true
+11 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 1
+  UIGreen float 1
+  UIBlue float 1
+  UIAlpha float 1
+  NSRGB data "1 1 1"
+  NSColorSpace int8 2
+12 UICollectionViewFlowLayout
+  UIInteritemSpacing float 0
+  UILineSpacing float 0
+13 UICollectionView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UIBackgroundColor object 11
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIScrollViewIndicatorInsetAdjustmentBehavior int8 1
+  UIBouncesZoom true
+  UIDelegate nil
+  UIScrollViewContentInsetAdjustmentBehavior int8 0
+  UICollectionLayout object 14
+  UIAllowsUserInitiatedMultipleSelection true
+  UICollectionViewPrefetchingEnabled true
+14 UICollectionViewFlowLayout
+  UIItemSize data "\x07\x00\x00\x00\x00\x00\x00`@\x00\x00\x00\x00\x00\x00Y@"
+  UIHeaderReferenceSize data "\x07\x00\x00\x00\x00\x00\x00$@\x00\x00\x00\x00\x00\x004@"
+  UIFooterReferenceSize data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00\x00\x00\x00"
+  UISectionInset data "\x07\x00\x00\x00\x00\x00\x00\x00@\x00\x00\x00\x00\x00\x00ð?\x00\x00\x00\x00\x00\x00\x10@\x00\x00\x00\x00\x00\x00\x08@"
+15 UICollectionView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UIBackgroundColor object 11
+  UIDeepDrawRect true
+  UIOpaque true
+  UIMultipleTouchEnabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIScrollViewIndicatorInsetAdjustmentBehavior int8 1
+  UIPagingEnabled true
+  UIBouncesZoom true
+  UIScrollViewContentInsetAdjustmentBehavior int8 0
+  UICollectionLayout object 16
+  UIAllowsUserInitiatedMultipleSelection true
+  UICollectionViewPrefetchingEnabled true
+  UISpringLoaded true
+16 UIClassSwapper
+  UIInteritemSpacing float 4.5
+  UILineSpacing float 3
+  UIItemSize data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIScrollDirection int8 1
+  UIClassName object 17
+  UIOriginalClassName object 18
+17 NSString
+  NS.bytes data "_TtC3App3Lay"
+18 NSString
+  NS.bytes data "UICollectionViewFlowLayout"
+19 UICollectionView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UIBackgroundColor object 20
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIScrollViewIndicatorInsetAdjustmentBehavior int8 1
+  UIBounceEnabled false
+  UIShowsHorizontalScrollIndicator false
+  UIShowsVerticalScrollIndicator false
+  UIScrollDisabled true
+  UIAlwaysBounceVertical true
+  UIMinimumZoomScale float 0
+  UIMaximumZoomScale float 0
+  UIKeyboardDismissMode int8 2
+  UIScrollViewContentInsetAdjustmentBehavior int8 2
+  UICollectionLayout object 21
+  UIAllowsUserInitiatedMultipleSelection true
+  UICollectionViewPrefetchingEnabled true
+20 UIColor NSColor
+  UIColorComponentCount int8 2
+  UIWhite float 0.25
+  UIAlpha float 1
+  NSWhite data "0.25"
+  NSColorSpace int8 4
+21 UIClassSwapper
+  UIClassName object 17
+  UIOriginalClassName object 22
+22 NSString
+  NS.bytes data "UICollectionViewLayout"
+23 UICollectionView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UIBackgroundColor object 11
+  UIDeepDrawRect true
+  UIOpaque true
+  UIHidden true
+  UITag int8 3
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIAlpha float 0.5
+  UITintColor object 24
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIScrollViewIndicatorInsetAdjustmentBehavior int8 1
+  UIBouncesZoom true
+  UIScrollViewContentInsetAdjustmentBehavior int8 0
+  UICollectionLayout object 25
+  UIAllowsUserInitiatedMultipleSelection true
+  UICollectionViewPrefetchingEnabled true
+24 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0
+  UIGreen float 1
+  UIBlue float 0
+  UIAlpha float 1
+  NSRGB data "0 1 0"
+  NSColorSpace int8 2
+25 UICollectionViewFlowLayout
+  UIInteritemSpacing float 0
+  UILineSpacing float 0
+26 UICollectionView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00t@\x00\x00\x00\x00\x00\x00y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00d@\x00\x00\x00\x00\x00\x00i@"
+  UIBackgroundColor object 11
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewAutolayoutConstraints object 27
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIScrollViewIndicatorInsetAdjustmentBehavior int8 1
+  UIBouncesZoom true
+  UIScrollViewContentInsetAdjustmentBehavior int8 0
+  UICollectionLayout object 29
+  UIAllowsUserInitiatedMultipleSelection true
+  UICollectionViewPrefetchingEnabled true
+27 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 28
+28 NSLayoutConstraint
+  NSFirstItem object 26
+  NSFirstAttributeV2 int8 8
+  NSFirstAttribute int8 8
+  NSConstantV2 double 100
+  NSShouldBeArchived true
+  NSConstant double 100
+29 UICollectionViewFlowLayout
+  UIInteritemSpacing float 0
+  UILineSpacing float 0
+30 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00\x004@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 31
+  UIFont object 34
+  UITextColor object 42
+  UIHighlightedColor object 44
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+31 NSLocalizableString
+  NS.bytes data "x"
+  NSKey object 32
+  NSDev object 33
+32 NSString
+  NS.bytes data "lab-el-101.text"
+33 NSString
+  NS.bytes data "x"
+34 UIFont NSFont
+  UIFontName object 35
+  UIFontDescriptor object 36
+  UIFontPointSize double 17
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 35
+  NSSize double 17
+35 NSString
+  NS.bytes data ".SFUI-Regular"
+36 UIFontDescriptor
+  UIFontDescriptorAttributes object 37
+  UIFontDescriptorOptions int64 2147517444
+37 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 38
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 40
+  UINibEncoderEmptyKey object 41
+38 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+39 NSString
+  NS.bytes data "CTFontRegularUsage"
+40 NSString
+  NS.bytes data "NSFontSizeAttribute"
+41 NSNumber
+  NS.dblval double 17
+42 UIColor NSColor
+  UISystemColorName object 43
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+43 NSString
+  NS.bytes data "labelColor"
+44 UIColor NSColor
+  UISystemColorName object 45
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+45 NSString
+  NS.bytes data "blackColor"
+46 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 47
+  UINibEncoderEmptyKey object 59
+  UINibEncoderEmptyKey object 60
+47 NSLayoutConstraint
+  NSFirstItem object 26
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 48
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+48 UILayoutGuide
+  UILayoutGuideOwningView object 6
+  UILayoutGuideIdentifier object 49
+  UILayoutGuideOwningViewIsLocked true
+  UILayoutGuideShouldBeArchived true
+  UILayoutGuideAllowsNegativeDimensions true
+  UILayoutGuideSystemConstraints object 50
+49 NSString
+  NS.bytes data "UIViewSafeAreaLayoutGuide"
+50 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 51
+  UINibEncoderEmptyKey object 53
+  UINibEncoderEmptyKey object 55
+  UINibEncoderEmptyKey object 57
+51 NSLayoutConstraint
+  NSFirstItem object 48
+  NSFirstAttributeV2 int8 3
+  NSFirstAttribute int8 3
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSShouldBeArchived false
+  NSLayoutIdentifier object 52
+52 NSString
+  NS.bytes data "UIViewSafeAreaLayoutGuide-top"
+53 NSLayoutConstraint
+  NSFirstItem object 48
+  NSFirstAttributeV2 int8 1
+  NSFirstAttribute int8 1
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 1
+  NSSecondAttribute int8 1
+  NSShouldBeArchived false
+  NSLayoutIdentifier object 54
+54 NSString
+  NS.bytes data "UIViewSafeAreaLayoutGuide-left"
+55 NSLayoutConstraint
+  NSFirstItem object 6
+  NSFirstAttributeV2 int8 4
+  NSFirstAttribute int8 4
+  NSSecondItem object 48
+  NSSecondAttributeV2 int8 4
+  NSSecondAttribute int8 4
+  NSShouldBeArchived false
+  NSLayoutIdentifier object 56
+56 NSString
+  NS.bytes data "UIViewSafeAreaLayoutGuide-bottom"
+57 NSLayoutConstraint
+  NSFirstItem object 6
+  NSFirstAttributeV2 int8 2
+  NSFirstAttribute int8 2
+  NSSecondItem object 48
+  NSSecondAttributeV2 int8 2
+  NSSecondAttribute int8 2
+  NSShouldBeArchived false
+  NSLayoutIdentifier object 58
+58 NSString
+  NS.bytes data "UIViewSafeAreaLayoutGuide-right"
+59 NSLayoutConstraint
+  NSFirstItem object 30
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+60 NSLayoutConstraint
+  NSFirstItem object 30
+  NSFirstAttributeV2 int8 3
+  NSFirstAttribute int8 3
+  NSSecondItem object 26
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSShouldBeArchived true
+61 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 48
+62 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 63
+  UINibEncoderEmptyKey object 47
+  UINibEncoderEmptyKey object 59
+  UINibEncoderEmptyKey object 60
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 29
+  UINibEncoderEmptyKey object 65
+  UINibEncoderEmptyKey object 28
+63 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 64
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+64 NSString
+  NS.bytes data ""
+65 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 64
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+66 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 67
+  UINibEncoderEmptyKey object 69
+  UINibEncoderEmptyKey object 71
+67 UIRuntimeOutletConnection
+  UILabel object 68
+  UISource object 26
+  UIDestination object 2
+68 NSString
+  NS.bytes data "dataSource"
+69 UIRuntimeOutletConnection
+  UILabel object 70
+  UISource object 26
+  UIDestination object 2
+70 NSString
+  NS.bytes data "delegate"
+71 UIRuntimeOutletConnection
+  UILabel object 72
+  UISource object 23
+  UIDestination object 25
+72 NSString
+  NS.bytes data "layout"
+73 NSArray
+  NSInlinedValue true

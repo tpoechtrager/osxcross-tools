@@ -276,6 +276,10 @@ TEST("common attributes of views are no internal error on any view") {
       if (name == "tableViewCell" || name == "collectionViewCell")
         view += "<" + name + "ContentView key=\"contentView\" id=\"i\">" +
                 makeRect("0", "0", "10", "10") + "</" + name + "ContentView>";
+      // A collection view has a layout.
+      if (name == "collectionView")
+        view += "<collectionViewFlowLayout key=\"collectionViewLayout\" "
+                "id=\"l\"/>";
       view += "</" + name + ">";
       // A content view stands in its cell, which that of a table names.
       if (!(element.roles & nib::AsObject) &&

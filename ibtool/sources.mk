@@ -69,6 +69,7 @@ LIB_SRCS = \
   uikit/accessibility.cpp \
   uikit/buttons.cpp \
   uikit/cells.cpp \
+  uikit/collection-views.cpp \
   uikit/color-math.cpp \
   uikit/colors.cpp \
   uikit/compile.cpp \
@@ -88,5 +89,6 @@ LIB_SRCS = \
   uikit/scene.cpp \
   uikit/scroll-views.cpp \
   uikit/stack-views.cpp \
+  uikit/table-views.cpp \
   uikit/views.cpp \
   uikit/walk.cpp
