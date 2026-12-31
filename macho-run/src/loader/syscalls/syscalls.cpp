@@ -15,6 +15,7 @@
 #include "syscalls/system/clock.h"
 #include "syscalls/system/dyld.h"
 #include "syscalls/system/mach-session.h"
+#include "syscalls/system/system-info.h"
 #include "core/call-workers.h"
 #include "core/machine.h"
 #include "core/scheduler.h"
@@ -325,7 +326,8 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     machine.setRet(semaphores.serve(arg0, arg1));
     return;
   case guest::Call::SYS_INFO: // sysctl() and the host queries of Mach
-    sysSysInfo(arg0, arg1, arg2);
+    machine.setRet(
+        systemInfo(machine, arg0, arg1, arg2, machine.reg(Reg::ARG3)));
     return;
   // mrun_thread_ctl(op, thread, buffer, size): see Scheduler::control
   case guest::Call::THREAD_CONTROL:

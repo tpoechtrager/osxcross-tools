@@ -57,7 +57,6 @@ src/loader/macho/loader.cpp
 src/loader/macho/macho.cpp
 src/loader/signals/signals.cpp
 src/loader/support/terminal-settings.cpp
-src/loader/syscalls/system/system-info.cpp
 src/loader/syscalls/trace.cpp
 END
 }
@@ -89,7 +88,6 @@ src/loader/macho/macho.cpp loadMacho
 src/loader/macho/relocations.cpp relocationFixups
 src/loader/signals/signals.cpp deliver
 src/loader/signals/signals.cpp syscall
-src/loader/syscalls/system/system-info.cpp sysSysInfo
 src/loader/syscalls/trace.cpp dispatchTraced
 END
 }

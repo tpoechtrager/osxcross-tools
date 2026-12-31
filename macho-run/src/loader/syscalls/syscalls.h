@@ -109,7 +109,6 @@ private:
   // Call::Extras: a negative result is -errno of Darwin.
   int64_t sysExtras(uint64_t op, uint64_t block);
   void sysNet(uint64_t op, uint64_t block);
-  void sysSysInfo(uint64_t what, uint64_t buf, uint64_t size);
 };
 
 #endif // OSXCROSS_MACHO_RUN_SYSCALLS_SYSCALLS_H

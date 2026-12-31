@@ -18,7 +18,12 @@
 
 #include <cstdint>
 
+struct mrun_sysinfo_host;
+
 // The bytes of memory that a program can use.
 int64_t availableMemory();
+// The memory and swap members of 'h' that sysinfo(2) does not have, and the
+// paging counters.
+void describeMemory(mrun_sysinfo_host &h);
 
 #endif // OSXCROSS_MACHO_RUN_SYSCALLS_SYSTEM_MEMORY_INFO_H
