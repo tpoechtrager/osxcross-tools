@@ -37,10 +37,14 @@ extern const char *const StackViewAreas[3];
 // not show directly: a box has its content view as a subview, and the areas
 // of a stack view are lists of its subviews too.
 
-// The elements whose views are the subviews of the view of 'node': those of
-// its lists, or the parts of a box or scroll view, in the order of the
-// document.
+// The elements whose views belong to the view of 'node' in the document:
+// those of its lists, the parts of a box or scroll view and the views of all
+// items of a tab view, in the order of the document.
 std::vector<const document::Node *> getViewsBelow(const document::Node &node);
+
+// Those of them that are subviews of it in the archive: a tab view has the
+// view of the selected item only.
+std::vector<const document::Node *> getSubviews(const document::Node &node);
 
 // The element whose view is the superview of the view of 'node', null for one
 // without, such as the content view of a window.

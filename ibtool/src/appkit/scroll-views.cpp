@@ -78,7 +78,6 @@ const Border &readBorder(document::Reader &reader) {
 const document::Node *compilePart(document::Reader &reader,
                                   const char *element, const char *key,
                                   resources::Object &scrollView,
-                                  resources::Object &subviews,
                                   nib::Builder &builder) {
   const document::Node *node = reader.child(element, key);
   if (!node) {
@@ -87,11 +86,7 @@ const document::Node *compilePart(document::Reader &reader,
   }
   builder.setSuperview(*node, &scrollView);
   builder.setParent(*node, &scrollView);
-  resources::Object *view = builder.compile(*node);
-  if (!view)
-    return nullptr;
-  subviews.append(view);
-  return node;
+  return builder.compile(*node) ? node : nullptr;
 }
 
 void setScrollAmounts(document::Reader &reader, resources::Object &object) {
@@ -176,14 +171,14 @@ void fillScrollView(document::Reader &reader, resources::Object &object,
   if (const document::Node *content = reader.child("clipView", "contentView"))
     placeContent(reader.getNode(), *content, border.width, builder);
   const document::Node *clipView =
-      compilePart(reader, "clipView", "contentView", object, *subviews,
-                  builder);
+      compilePart(reader, "clipView", "contentView", object, builder);
   const document::Node *horizontal =
-      compilePart(reader, "scroller", "horizontalScroller", object,
-                  *subviews, builder);
+      compilePart(reader, "scroller", "horizontalScroller", object, builder);
   const document::Node *vertical =
-      compilePart(reader, "scroller", "verticalScroller", object, *subviews,
-                  builder);
+      compilePart(reader, "scroller", "verticalScroller", object, builder);
+  for (const document::Node *part : getSubviews(reader.getNode()))
+    if (resources::Object *view = builder.findObject(*part))
+      subviews->append(view);
   if (!clipView || !horizontal || !vertical)
     return;
   if (clipView->getIndex() > horizontal->getIndex() ||

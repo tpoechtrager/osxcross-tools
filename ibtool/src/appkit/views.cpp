@@ -123,14 +123,9 @@ void addSubviews(document::Reader &reader, resources::Object &object,
         reader.child(list->getName().c_str(), "")) {
       document::Reader views(*list, builder.getPass().problems);
     }
-  // The content view is the subview of a box.
-  if (owner.getName() == "box")
-    reader.child("view", "contentView");
-  // fillScrollView() adds the parts of a scroll view, in their order.
   std::vector<const document::Node *> children;
-  // And fillTabView() those of a tab view, which has the selected one only.
-  if (owner.getName() != "scrollView" && owner.getName() != "tabView")
-    children = getViewsBelow(owner);
+  if (!element || !(element->roles & nib::OwnSubviews))
+    children = getSubviews(owner);
   if (children.empty() && !emptySubviews)
     return;
   if (reverse)
@@ -334,6 +329,29 @@ std::vector<const document::Node *> getViewsBelow(const document::Node &node) {
     } else if (getViewAbove(*child) == &node)
       views.push_back(child);
   }
+  return views;
+}
+
+std::vector<const document::Node *> getSubviews(const document::Node &node) {
+  std::vector<const document::Node *> views = getViewsBelow(node);
+  if (node.getName() != "tabView")
+    return views;
+  // Of the views of the items, only the one of the selected item: that of
+  // "initialItem", else the first one.
+  std::string initial;
+  for (const auto &attribute : node.getAttributes())
+    if (attribute.first == "initialItem")
+      initial = attribute.second;
+  const document::Node *selected = nullptr;
+  for (const document::Node *view : views) {
+    const document::Node *item = view->getParent();
+    if (item->getName() == "tabViewItem" &&
+        (!selected || item->getID() == initial))
+      selected = view;
+  }
+  views.clear();
+  if (selected)
+    views.push_back(selected);
   return views;
 }
 

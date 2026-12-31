@@ -138,6 +138,7 @@ void fillTabView(document::Reader &reader, resources::Object &object,
       items.push_back(item);
   }
   const size_t selected = readSelected(reader, items);
+  const std::vector<const document::Node *> views = getSubviews(node);
 
   resources::Graph &graph = builder.getGraph();
   resources::Object *subviews = graph.list("NSMutableArray");
@@ -168,7 +169,9 @@ void fillTabView(document::Reader &reader, resources::Object &object,
         reader.refuseElement("with a first or selected view of another frame "
                              "is not supported");
     }
-    if (i == selected)
+    const bool subview =
+        std::find(views.begin(), views.end(), shown) != views.end();
+    if (subview)
       builder.setSuperview(*shown, &object);
     resources::Object *below = builder.compile(*shown);
     if (!below)
@@ -178,7 +181,7 @@ void fillTabView(document::Reader &reader, resources::Object &object,
     list->append(entry);
     if (i == 0 || i == selected)
       below->setObject("NSNextKeyView", &object);
-    if (i == selected) {
+    if (subview) {
       object.setObject("NSNextKeyView", below);
       subviews->append(below);
       object.setObject("NSSelectedTabViewItem", entry);

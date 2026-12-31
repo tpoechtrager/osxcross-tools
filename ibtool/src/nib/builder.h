@@ -59,6 +59,7 @@ enum Role {
   Anywhere = 32,         // the compiler of the platform checks the place
   HasToolTip = 64,
   OwnsConstraints = 128, // it can have a <constraints> list
+  OwnSubviews = 256,     // its fill() adds its subviews
 };
 
 // What all NIBs of one pass share.

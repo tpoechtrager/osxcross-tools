@@ -107,6 +107,8 @@ void fillBox(document::Reader &reader, resources::Object &object,
   const document::Node &node = reader.getNode();
   const ViewClass view = {readFocusRing(reader), 250, 250, true};
   addAttributes(reader, object, builder);
+  // Its view is the subview of the box.
+  reader.child("view", "contentView");
   const document::Choice types[] = {
       {"primary", 0}, {"separator", 2}, {"custom", 4}, {nullptr, 0}};
   const int64_t type = reader.choice("boxType", types, 0);
