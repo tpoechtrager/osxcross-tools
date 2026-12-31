@@ -25,12 +25,13 @@ bool isButton(const document::Node &node) {
   return node.getName() == "button" || node.getName() == "popUpButton";
 }
 
-// Whether 'node' is a button or has one inside.
+// Whether 'node' is a button or has one among the views in it. Apple's ibtool
+// leaves those in the items of a tab view that are not shown.
 bool holdsButton(const document::Node &node) {
   if (isButton(node))
     return true;
-  for (const document::Node *child : node.getChildren())
-    if (holdsButton(*child))
+  for (const document::Node *view : getSubviews(node))
+    if (holdsButton(*view))
       return true;
   return false;
 }

@@ -406,6 +406,23 @@ TEST("buttons that the constraints make as wide as a root view are refused") {
   }
 }
 
+// It leaves the views of items that are not shown where they are.
+TEST("a button in an item of a tab view counts only if the item is shown") {
+  const std::string rect =
+      "<rect key=\"frame\" x=\"0\" y=\"0\" width=\"200\" height=\"20\"/>";
+  const std::string tabs =
+      "<tabView id=\"b\">" + rect +
+      "<tabViewItems><tabViewItem id=\"i1\"><view key=\"view\" id=\"v1\">" +
+      rect + "</view></tabViewItem><tabViewItem id=\"i2\"><view key=\"view\" "
+             "id=\"v2\">" +
+      rect + "<subviews><button id=\"c\">" + rect +
+      "</button></subviews></view></tabViewItem></tabViewItems></tabView>";
+  CHECK(refusal(spanning(tabs, true)).find(Spanning) == std::string::npos);
+  const std::string second =
+      change(tabs, "<tabView ", "<tabView initialItem=\"i2\" ");
+  checkRefused(spanning(second, true), Spanning);
+}
+
 TEST("a matrix that is not one of radio buttons in columns is refused") {
   const std::string document = readData("windows/matrix.xib");
   checkRefused(change(document, "type=\"radio\" title=\"a1\"",
