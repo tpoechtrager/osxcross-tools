@@ -36,9 +36,12 @@
 // (blockingCall).
 #include "syscalls/kqueue.h"
 #include "core/machine.h"
+#include "core/scheduler.h"
 #include "guest/darwin-errors.h"
+#include "signals/signals.h"
 #include "support/own-descriptors.h"
 #include "syscalls/blocking.h"
+#include "syscalls/syscalls.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>

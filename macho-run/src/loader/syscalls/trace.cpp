@@ -17,8 +17,11 @@
 // FutexWait, FutexWaitSig, ThreadYield, ThreadExit, an unknown number) is
 // written before the call runs.
 #include "core/machine.h"
+#include "core/scheduler.h"
+#include "guest/call-numbers.h"
 #include "guest/darwin-errors.h"
 #include "guest/darwin-flags.h"
+#include "syscalls/syscalls.h"
 #include <cstdio>
 #include <cstring>
 

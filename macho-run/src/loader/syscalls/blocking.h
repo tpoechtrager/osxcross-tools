@@ -16,6 +16,8 @@
 
 #include "core/host-wait.h"
 #include "core/machine.h"
+#include "signals/signals.h"
+#include "syscalls/syscalls.h"
 #include <cerrno>
 
 // A host call that can take long, or blocks and is not interrupted by signals

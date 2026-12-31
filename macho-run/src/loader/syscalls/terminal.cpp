@@ -13,6 +13,7 @@
 
 // Call::TERMINAL_INFO: whether a guest descriptor is a terminal of the host.
 #include "core/machine.h"
+#include "syscalls/syscalls.h"
 #include <sys/ioctl.h>
 #include <unistd.h>
 

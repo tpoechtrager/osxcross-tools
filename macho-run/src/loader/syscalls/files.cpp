@@ -21,6 +21,7 @@
 #include "syscalls/blocking.h"
 #include "syscalls/files/file-at.h"
 #include "syscalls/files/host-stat.h"
+#include "syscalls/syscalls.h"
 #include "system-version.h"
 #include <cerrno>
 #include <cstring>

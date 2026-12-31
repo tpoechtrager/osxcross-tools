@@ -16,6 +16,7 @@
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "syscalls/blocking.h"
+#include "syscalls/syscalls.h"
 #include <cerrno>
 #include <cstdio>
 #include <fcntl.h>

@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "core/machine.h"
+#include "syscalls/syscalls.h"
 
 // Lay out argc, argv, envp like the kernel does. sp is 4 but not 8 aligned on
 // ARM. arm64 has 8 byte words and a 16 byte aligned sp, arm64_32 4 byte words
@@ -22,7 +23,7 @@ uint64_t Machine::buildStack(const std::vector<std::string> &argv,
   uint64_t top = StackTop;
   m.mmapOrDie(top - stackSize, stackSize, MEM_R | MEM_W);
   // Rust maps a guard page over the end of the stack
-  calls.ownMapping(top - stackSize, top);
+  calls->ownMapping(top - stackSize, top);
   uint64_t p = top - 16;
 
   auto putstr = [&](const std::string &s) {

@@ -17,6 +17,7 @@
 // AddressSanitizer reserves terabytes at fixed addresses.
 #include "core/machine.h"
 #include "support/own-descriptors.h"
+#include "syscalls/syscalls.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>

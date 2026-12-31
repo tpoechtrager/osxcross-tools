@@ -19,14 +19,15 @@
 
 #include <cerrno>
 #include "core/call-workers.h"
-#include "core/scheduler.h"
 #include "cpu/cpu.h"
-#include "debugger/gdb-stub.h"
 #include "core/options.h"
 #include "core/program-info.h"
 #include "macho/loader.h"
-#include "signals/signals.h"
-#include "syscalls/syscalls.h"
+
+class GdbStub;
+class Scheduler;
+class Signals;
+class Syscalls;
 
 // The program sees registers without signatures (signal frames,
 // thread_get_state). NOW: the value of the register, NEXT: what the program
@@ -37,8 +38,8 @@ inline uint64_t keepSignature(const Memory &m, uint64_t now, uint64_t next) {
 
 class Machine : public CpuHandler {
 public:
-  explicit Machine(const Options &o)
-      : args(o), sched(*this), calls(*this), sigs(*this) {}
+  explicit Machine(const Options &o);
+  ~Machine() override;
 
   int run(); // the exit status of the program; throws Fail
 
@@ -47,15 +48,15 @@ public:
       backend->shutdown();
   }
   void interrupt(int intno) override;
-  bool trapFault(const Fault &f) override { return sigs.fault(f); }
+  bool trapFault(const Fault &f) override;
 #if HAVE_DYNARMIC
   void threadFault(const Fault &f) override;
 #endif
-  void trapPoint(bool afterCall) override { sigs.threadPoint(afterCall); }
+  void trapPoint(bool afterCall) override;
 
-  void threadGone(uint64_t id) override { sigs.threadGone(id); }
+  void threadGone(uint64_t id) override;
 
-  uint32_t signalMask() override { return sigs.mask(); }
+  uint32_t signalMask() override;
 
   [[noreturn]] void endProcess(const std::function<int()> &result) override;
   std::string faultMessage(const Fault &f) override;
@@ -64,15 +65,13 @@ public:
   // main() does.
   [[noreturn]] void exitWith(const std::function<int()> &program);
 
-  void syscallInsn() override { calls.dispatch(); }
+  void syscallInsn() override;
 
-  void callOfChild(int fd) override { calls.callOfChild(fd); }
+  void callOfChild(int fd) override;
 
-  std::vector<uint64_t> saveRanges() override { return calls.saveRanges(); }
+  std::vector<uint64_t> saveRanges() override;
 
-  void loadRanges(const std::vector<uint64_t> &words) override {
-    calls.loadRanges(words);
-  }
+  void loadRanges(const std::vector<uint64_t> &words) override;
 
   // For the scheduler and the runners.
   Cpu &cpu() { return *backend; }
@@ -96,13 +95,13 @@ public:
 
   const Options &options() const { return args; }
 
-  Signals &signals() { return sigs; }
+  Signals &signals() { return *sigs; }
 
-  Syscalls &syscalls() { return calls; }
+  Syscalls &syscalls() { return *calls; }
 
   CallWorkers &callWorkers() { return workers; }
 
-  Scheduler &scheduler() { return sched; }
+  Scheduler &scheduler() { return *sched; }
 
   // The loader of a dyld-linked program, or null.
   DynLoader *dynLoader() { return dyld.get(); }
@@ -131,11 +130,11 @@ private:
   Options args;
   const ArchInfo *ai = nullptr;
   std::unique_ptr<Cpu> backend;
-  Scheduler sched;
+  std::unique_ptr<Scheduler> sched;
   CallWorkers workers{*this};
-  Syscalls calls;
+  std::unique_ptr<Syscalls> calls;
   // after backend: its thread uses the CPU until it ends
-  Signals sigs;
+  std::unique_ptr<Signals> sigs;
   // dyld-linked programs: dlopen and friends at run time
   std::unique_ptr<DynLoader> dyld;
   ProgramInfo info;

@@ -15,7 +15,9 @@
 // syscalls/signals.h.
 #include "core/host-wait.h"
 #include "core/machine.h"
+#include "core/scheduler.h"
 #include "signals/signals.h"
+#include "syscalls/syscalls.h"
 
 namespace {
 const uint32_t Unblockable = 1u << (9 - 1) | 1u << (17 - 1); // SIGKILL, SIGSTOP

@@ -13,17 +13,45 @@
 
 #include "core/machine.h"
 #include "core/dynarmic-hint.h"
+#include "core/scheduler.h"
 #include "cpu/host-features.h"
+#include "debugger/gdb-stub.h"
+#include "signals/signals.h"
 #include "support/color.h"
 #include "support/own-descriptors.h"
 #include "support/terminal-settings.h"
 #include "syscalls/mach-session.h"
+#include "syscalls/syscalls.h"
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <unistd.h>
+
+Machine::Machine(const Options &o)
+    : args(o), sched(new Scheduler(*this)), calls(new Syscalls(*this)),
+      sigs(new Signals(*this)) {}
+
+Machine::~Machine() = default;
+
+bool Machine::trapFault(const Fault &f) { return sigs->fault(f); }
+
+void Machine::trapPoint(bool afterCall) { sigs->threadPoint(afterCall); }
+
+void Machine::threadGone(uint64_t id) { sigs->threadGone(id); }
+
+uint32_t Machine::signalMask() { return sigs->mask(); }
+
+void Machine::syscallInsn() { calls->dispatch(); }
+
+void Machine::callOfChild(int fd) { calls->callOfChild(fd); }
+
+std::vector<uint64_t> Machine::saveRanges() { return calls->saveRanges(); }
+
+void Machine::loadRanges(const std::vector<uint64_t> &words) {
+  calls->loadRanges(words);
+}
 
 std::string Machine::where() {
   std::string s;
@@ -39,7 +67,7 @@ std::string Machine::where() {
             (unsigned long long)reg(Reg::LR));
   }
 
-  return s + sched.whereSuffix();
+  return s + sched->whereSuffix();
 }
 
 // A fault that the program does not handle. SIGILL of a native program: the CPU
@@ -166,14 +194,14 @@ void Machine::exitWith(const std::function<int()> &program) {
 
   fflush(nullptr);
   if (backend) { // null when the program could not be set up
-    calls.reportTimes();
+    calls->reportTimes();
     backend->printCounters();
   }
   machSessionCleanup();
   terminal::restore();
 
   if (faultSig && args.guestChild)
-    sigs.endByFault(faultSig);
+    sigs->endByFault(faultSig);
 
   // Each run owns a process. Let the OS reclaim guest mappings on success.
   // After fork(), running host exit handlers here would run them twice.

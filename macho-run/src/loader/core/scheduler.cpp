@@ -22,6 +22,8 @@
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "macho/macho.h"
+#include "signals/signals.h"
+#include "syscalls/syscalls.h"
 
 Scheduler::~Scheduler() {
   // The CPU (a member of Machine declared before the scheduler) is still alive

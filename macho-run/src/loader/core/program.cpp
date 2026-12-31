@@ -15,11 +15,13 @@
 #include "../../macho-runtime/include/mrun-sysinfo.h"
 #include "core/machine.h"
 #include "core/runtime-choice.h"
+#include "core/scheduler.h"
 #include "cpu/host-features.h"
 #include "support/color.h"
 #include "support/directories.h"
 #include "support/interface.h"
 #include "support/path.h"
+#include "syscalls/syscalls.h"
 #include "syscalls/system-version.h"
 #include <climits>
 #include <cstdlib>
@@ -169,7 +171,7 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
   Bytes ld;
   uint64_t entry, mainAddr = 0;
 
-  calls.deviceLayout = ai->wide && !ai->x86 && forEmbeddedDevice(d);
+  calls->deviceLayout = ai->wide && !ai->x86 && forEmbeddedDevice(d);
   info.cpuType = get<uint32_t>(d, 4);
   info.cpuSubtype = get<uint32_t>(d, 8);
 
@@ -331,7 +333,7 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
 
   backend->initState();
 
-  sched.setup(dyn ? ld : d);
+  sched->setup(dyn ? ld : d);
 
   return entry;
 }

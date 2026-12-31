@@ -13,7 +13,9 @@
 
 #include "core/call-workers.h"
 #include "core/machine.h"
+#include "signals/signals.h"
 #include "support/cpu-affinity.h"
+#include "syscalls/syscalls.h"
 #include <atomic>
 #include <condition_variable>
 #include <mutex>

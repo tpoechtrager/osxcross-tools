@@ -12,6 +12,9 @@
  ***********************************************************************/
 
 #include "core/machine.h"
+#include "core/scheduler.h"
+#include "debugger/gdb-stub.h"
+#include "signals/signals.h"
 #include "support/color.h"
 #include "support/terminal-settings.h"
 #include <chrono>
@@ -108,7 +111,7 @@ static std::string pointerFailure(const Fault &f) {
 
 #if HAVE_DYNARMIC
 void Machine::threadFault(const Fault &f) {
-  if (sigs.fault(f))
+  if (sigs->fault(f))
     return;
 
   const std::string prefix = mem().checksPointers() ? pointerFailure(f) : "";
@@ -148,22 +151,22 @@ int Machine::execute(uint64_t entry) {
       left = s > 1 ? (uint64_t)s : 1;
     }
 
-    backend->library(sched.libcStart(), sched.libcEnd() - sched.libcStart());
+    backend->library(sched->libcStart(), sched->libcEnd() - sched->libcStart());
     backend->runThreads(entry, left); // does not return
   }
 
   // A backend that can (Unicorn) ends a slice only outside the C library
   // itself. Not with --max-insns or a debugger (single steps), which have to
   // end the run inside it too.
-  if (!a.maxInsns && !gdb && sched.libcStart() < sched.libcEnd())
-    backend->keepRunningIn(sched.libcStart(), sched.libcEnd());
+  if (!a.maxInsns && !gdb && sched->libcStart() < sched->libcEnd())
+    backend->keepRunningIn(sched->libcStart(), sched->libcEnd());
 
   for (;;) {
     // Single-threaded runs avoid Unicorn's instruction counter. When a slice
     // ends in non-reentrant libc code, poll again after a short extension.
     uint64_t count = 0;
 
-    if (sched.multi()) {
+    if (sched->multi()) {
       // The native runner reads COUNT as a time slice in microseconds.
       if (a.native)
         count = extend ? std::max(a.sliceUs / 10, 50) : a.sliceUs;
@@ -191,7 +194,7 @@ int Machine::execute(uint64_t entry) {
     if (gdb)
       gdb->beforeRun(start, count, timeout);
 
-    sched.clearFlags();
+    sched->clearFlags();
     extend = false;
     Fault f;
 
@@ -211,7 +214,7 @@ int Machine::execute(uint64_t entry) {
         continue;
       }
 
-      if (sigs.fault(f)) { // a handler of the guest takes it
+      if (sigs->fault(f)) { // a handler of the guest takes it
         start = reg(Reg::PC);
         continue;
       }
@@ -222,7 +225,7 @@ int Machine::execute(uint64_t entry) {
     if (exitStatus >= 0)
       break;
 
-    sched.makeDeferredCall();
+    sched->makeDeferredCall();
 
     // a stop for the debugger, in the thread that ran
     if (gdb && gdb->afterRun()) {
@@ -232,7 +235,7 @@ int Machine::execute(uint64_t entry) {
 
     // A sigreturn and the signals of the thread that ran, before the scheduler
     // may switch to another one.
-    bool signal = !sched.inHostCall() && sigs.runLoopPoint(true);
+    bool signal = !sched->inHostCall() && sigs->runLoopPoint(true);
 
     if (exitStatus >= 0)
       break;
@@ -246,12 +249,12 @@ int Machine::execute(uint64_t entry) {
     bool atLimit = (wall && nowS() >= wall) ||
                    (a.maxInsns && !a.native && used >= a.maxInsns);
 
-    if (!sched.afterRun(pc, start, extend) &&
+    if (!sched->afterRun(pc, start, extend) &&
         (exitStatus >= 0 || (!signal && atLimit))) {
       break; // the time or instruction limit of a single thread
     }
 
-    sigs.runLoopPoint(false); // the signals of the thread that runs next
+    sigs->runLoopPoint(false); // the signals of the thread that runs next
     start = reg(Reg::PC);
 
     if (exitStatus >= 0)

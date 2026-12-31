@@ -11,7 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "syscalls/syscalls.h"
 #include "core/machine.h"
+#include "core/scheduler.h"
 #include "guest/darwin-errors.h"
 #include <cerrno>
 #include <cstdlib>

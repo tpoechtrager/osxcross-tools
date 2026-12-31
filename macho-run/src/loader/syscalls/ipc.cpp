@@ -18,6 +18,7 @@
 // another thread of the loader.
 #include "core/machine.h"
 #include "syscalls/blocking.h"
+#include "syscalls/syscalls.h"
 #include <cerrno>
 #include <cstring>
 #include <sys/ipc.h>

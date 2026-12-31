@@ -13,6 +13,7 @@
 
 #include "core/machine.h"
 #include "cpu/host-features.h"
+#include "debugger/gdb-stub.h"
 #include "support/color.h"
 #include "support/own-descriptors.h"
 #include <algorithm>

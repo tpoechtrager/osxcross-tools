@@ -14,6 +14,8 @@
 // Call::Dyld: dlopen and friends of the runtime (macho-runtime/dyld/dlfcn.c),
 // done by the DynLoader of the program (macho/dlfcn.cpp).
 #include "core/machine.h"
+#include "debugger/gdb-stub.h"
+#include "syscalls/syscalls.h"
 
 namespace {
 // The request is an array of words of the guest's pointer size: 0 the

@@ -26,6 +26,7 @@
 #include "guest/darwin-errors.h"
 #include "guest/darwin-flags.h"
 #include "syscalls/blocking.h"
+#include "syscalls/syscalls.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>

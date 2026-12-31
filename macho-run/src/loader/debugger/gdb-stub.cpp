@@ -12,6 +12,8 @@
  ***********************************************************************/
 
 #include "debugger/gdb-stub.h"
+#include "core/scheduler.h"
+#include "signals/signals.h"
 #include "support/color.h"
 #include "support/own-descriptors.h"
 #include <algorithm>

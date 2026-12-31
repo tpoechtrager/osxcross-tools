@@ -21,6 +21,7 @@
 #include "core/machine.h"
 #include "support/own-descriptors.h"
 #include "syscalls/mach-session.h"
+#include "syscalls/syscalls.h"
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>

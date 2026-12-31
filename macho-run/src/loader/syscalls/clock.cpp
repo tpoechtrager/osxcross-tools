@@ -14,6 +14,8 @@
 // The clocks and the host information of the guest: Call::Clock and
 // Call::HOST_INFO.
 #include "core/machine.h"
+#include "core/scheduler.h"
+#include "syscalls/syscalls.h"
 #include <ctime>
 #ifdef __linux__
 #include <sched.h>

@@ -11,7 +11,10 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "debugger/gdb-stub.h"
 #include "machine.h"
+#include "signals/signals.h"
+#include "syscalls/syscalls.h"
 
 // Unicorn reports x86 vector numbers and ARM exception indices separately.
 enum ArmException {
@@ -34,7 +37,7 @@ enum X86Vector {
 void Machine::interrupt(int intno) {
   // int $0x80 of macho-runtime/syscalls/sys-i386.S
   if (ai->kind == ARCH_I386 && intno == 0x80) {
-    calls.dispatch();
+    calls->dispatch();
     return;
   }
 
@@ -83,7 +86,7 @@ void Machine::interrupt(int intno) {
     if (!gdb || !gdb->faultLater(f)) {
       // the hook cannot change the registers: the run stops and the loop
       // delivers it
-      sigs.faultLater(f);
+      sigs->faultLater(f);
     }
 
     return;
@@ -110,7 +113,7 @@ void Machine::interrupt(int intno) {
     f.addr = reg(Reg::PC) & ~1ull;
 
     if (!gdb || !gdb->faultLater(f))
-      sigs.faultLater(f);
+      sigs->faultLater(f);
 
     return;
   }
@@ -128,5 +131,5 @@ void Machine::interrupt(int intno) {
                fmt("unexpected exception %d, %s", intno, where().c_str()));
   }
 
-  calls.dispatch();
+  calls->dispatch();
 }

@@ -18,6 +18,7 @@
 #include "core/machine.h"
 #include "support/terminal-settings.h"
 #include "syscalls/blocking.h"
+#include "syscalls/syscalls.h"
 #include <cstdlib>
 #include <cstring>
 #include "core/options.h"

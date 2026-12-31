@@ -24,6 +24,7 @@
 #include "syscalls/blocking.h"
 #include "syscalls/files/host-stat.h"
 #include "syscalls/mach-session.h"
+#include "syscalls/syscalls.h"
 #include <algorithm>
 #include <sys/stat.h>
 #include <sys/time.h>

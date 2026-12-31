@@ -12,8 +12,10 @@
  ***********************************************************************/
 
 #include "core/machine.h"
+#include "guest/call-numbers.h"
 #include "guest/darwin-errors.h"
 #include "syscalls/blocking.h"
+#include "syscalls/syscalls.h"
 #include <algorithm>
 #include <fcntl.h>
 #include <sys/mman.h>
