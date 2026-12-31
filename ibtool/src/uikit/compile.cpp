@@ -208,6 +208,45 @@ void readDesignables(document::Reader &root, document::Problems &problems) {
   }
 }
 
+// Apple's ibtool refuses custom classes, custom objects and runtime
+// attributes anywhere in a launch screen.
+void checkLaunchElements(const document::Node &node,
+                         document::Problems &problems) {
+  const std::string &name = node.getName();
+  if (name == "customObject" || name == "userDefinedRuntimeAttributes")
+    problems.add(node, "<" + name + "> is not supported in a launch screen.");
+  // That of the First Responder names no class of the program.
+  if (name != "placeholder")
+    for (const auto &attribute : node.getAttributes())
+      if (attribute.first == "customClass")
+        problems.add(node,
+                     "A custom class is not supported in a launch screen.");
+  for (const document::Node *child : node.getChildren())
+    checkLaunchElements(*child, problems);
+}
+
+// Beside the File's Owner and the First Responder, the XIB of a launch screen
+// has one view at most. A view controller there is not supported anyway, and
+// other kinds of views were not measured.
+void checkLaunchObjects(const std::vector<const document::Node *> &objects,
+                        document::Problems &problems) {
+  size_t views = 0;
+  for (const document::Node *object : objects) {
+    if (object->getName() == "placeholder") {
+      // Other proxies are refused there.
+      for (const auto &attribute : object->getAttributes())
+        if (attribute.first == "placeholderIdentifier" &&
+            attribute.second != "IBFilesOwner" &&
+            attribute.second != "IBFirstResponder")
+          problems.add(*object, "A placeholder of another object is not "
+                                "supported in a launch screen.");
+    } else if (object->getName() != "view" || ++views > 1) {
+      problems.add(*object, "A launch screen with anything else than one "
+                            "view at the top is not supported.");
+    }
+  }
+}
+
 // The <objects> of a XIB.
 bool readXib(const document::Document &document, document::Problems &problems,
              std::vector<const document::Node *> &objects) {
@@ -262,10 +301,14 @@ bool compile(const document::Document &document, const target::Target &target,
     problems.add("This is not a document of iOS.");
     return false;
   }
+  if (head.launchScreen)
+    checkLaunchElements(document.getRoot(), problems);
   if (!head.storyboard) {
     std::vector<const document::Node *> objects;
     if (!readXib(document, problems, objects))
       return false;
+    if (head.launchScreen)
+      checkLaunchObjects(objects, problems);
     nib::Frames frames;
     for (const document::Node *object : objects) {
       readFrames(*object, problems, frames);

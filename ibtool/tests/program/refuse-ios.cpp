@@ -662,6 +662,46 @@ TEST("another adaptation than full screen is refused") {
   CHECK_CONTAINS(result.out, "another adaptation than full screen");
 }
 
+TEST("what a launch screen may not have") {
+  const auto make = [](const std::string &content,
+                       const std::string &objects) {
+    return harness::change(
+        makeXib(Proxies + std::string("<view id=\"v\">") +
+                makeRect("0", "0", "414", "896") + content + "</view>" +
+                objects),
+        "version=\"3.0\"", "version=\"3.0\" launchScreen=\"YES\"");
+  };
+  CHECK_EQ(compileXib(make("", "")).status, 0);
+  checkRefused(make("<userDefinedRuntimeAttributes/>", ""),
+               "<userDefinedRuntimeAttributes> is not supported in a launch");
+  checkRefused(make("<subviews><view id=\"s\" customClass=\"A\">" +
+                        makeRect("0", "0", "10", "10") + "</view></subviews>",
+                    ""),
+               "custom class is not supported in a launch screen");
+  checkRefused(make("", "<customObject id=\"o\" customClass=\"A\"/>"),
+               "<customObject> is not supported in a launch screen");
+  checkRefused(make("", "<view id=\"w\">" + makeRect("0", "0", "10", "10") +
+                            "</view>"),
+               "one view at the top");
+  checkRefused(make("", "<panGestureRecognizer id=\"g\"/>"),
+               "one view at the top");
+  checkRefused(make("", "<placeholder placeholderIdentifier=\"IBExternal\" "
+                        "id=\"x\"/>"),
+               "placeholder of another object");
+
+  const std::string storyboard =
+      harness::readData("launch/safearea.storyboard");
+  const auto compileStoryboard = [](const std::string &document) {
+    return harness::compile("x.storyboard", document,
+                            {"--target-device", "iphone",
+                             "--minimum-deployment-target", "17.0"});
+  };
+  const harness::Result result = compileStoryboard(harness::change(
+      storyboard, "<viewController ", "<viewController customClass=\"A\" "));
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "custom class is not supported in a launch");
+}
+
 TEST("two simulated bars at one place are refused") {
   const auto make = [](const std::string &bars) {
     return makeXib(Proxies + std::string("<view id=\"v\">") +
