@@ -80,7 +80,8 @@ double readWhole(document::Reader &reader, const char *attribute,
 // Takes 'amount' off the columns that follow their table, down to their
 // smallest widths: "uniform" shares it, "sequential" starts with the last one,
 // "none" and "reverseSequential" with the first one, and the two "ColumnOnly"
-// styles take one column. False where that was not measured.
+// styles take one column. False where that was not measured, such as a column
+// with a fraction that reaches its smallest width.
 bool narrowColumns(std::vector<ColumnNote> &columns, int64_t columnStyle,
                    double amount) {
   std::vector<ColumnNote *> following;
@@ -93,16 +94,24 @@ bool narrowColumns(std::vector<ColumnNote> &columns, int64_t columnStyle,
     std::reverse(following.begin(), following.end());
   if (columnStyle == LastColumnOnly || columnStyle == FirstColumnOnly)
     following.resize(1);
-  const auto take = [](ColumnNote &column, double wanted) {
-    const double taken = std::max(
-        0.0, std::min(wanted, column.width - column.narrower - column.least));
+  bool measured = true;
+  const auto take = [&measured](ColumnNote &column, double wanted) {
+    const double room = column.width - column.narrower - column.least;
+    const double written = column.written - column.narrower - column.least;
+    // Apple's ibtool then ends at other widths than the rounded or the
+    // written ones give.
+    if ((column.written != std::floor(column.written) ||
+         column.least != std::floor(column.least)) &&
+        wanted > std::min(room, written))
+      measured = false;
+    const double taken = std::max(0.0, std::min(wanted, room));
     column.narrower += taken;
     return taken;
   };
   if (columnStyle != UniformStyle) {
     for (ColumnNote *column : following)
       amount -= take(*column, amount);
-    return true;
+    return measured;
   }
   while (amount > 0 && !following.empty()) {
     // The first columns take one more of what does not divide.

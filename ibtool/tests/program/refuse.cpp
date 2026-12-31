@@ -450,6 +450,14 @@ TEST("tables that were not measured are refused") {
          "<rect key=\"frame\" x=\"0\" y=\"0\" width=\"190\" "
          "height=\"77\"/>"}},
        "Apple's ibtool would resize"},
+      // A column with a fraction in its width or smallest width that reaches
+      // that width.
+      {"windows/tableresize.xib",
+       {{"width=\"45\" minWidth=\"40\"", "width=\"44.5\" minWidth=\"40\""}},
+       "Apple's ibtool would resize"},
+      {"windows/tableresize.xib",
+       {{"width=\"45\" minWidth=\"40\"", "width=\"45\" minWidth=\"40.5\""}},
+       "Apple's ibtool would resize"},
       // Below macOS 15.0, a fraction moves the prototype views of a table
       // without a style.
       {"windows/prototypestyles.xib",
