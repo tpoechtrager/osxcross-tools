@@ -18,7 +18,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <map>
 #include <string>
 #include <vector>
@@ -131,7 +130,7 @@ bool narrowColumns(std::vector<ColumnNote> &columns, int64_t columnStyle,
     }
     following.swap(open);
   }
-  return true;
+  return measured;
 }
 
 // The bits 21 and 22 of NSTvFlags say whether the columns fit into a table of
@@ -456,11 +455,8 @@ void fillTableView(document::Reader &reader, resources::Object &object,
     for (size_t i = 0; i < given->getChildren().size(); ++i)
       sizes.push_back(readColumn(*given->getChildren()[i], i, builder));
   const nib::Rect *frame = builder.findFrame(node);
-  const document::Node *rect = document::findChild(node, "rect", "frame");
-  const std::string *drawn =
-      rect ? document::findValue(*rect, "width") : nullptr;
-  const bool placed =
-      frame && drawn && std::atof(drawn->c_str()) != frame->width;
+  const nib::Rect *own = pass.frames.find(node);
+  const bool placed = frame && own && own->width != frame->width;
   const uint32_t fit =
       readColumnFit(reader, sizes, frame ? frame->width : 0, spacingWidth,
                     style, highlight, columnStyle, resizing, placed);
