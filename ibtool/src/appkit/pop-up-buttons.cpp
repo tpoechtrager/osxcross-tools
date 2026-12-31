@@ -119,7 +119,7 @@ void fillPopUpButton(document::Reader &reader, resources::Object &object,
       compileCell(reader, object, "popUpButtonCell", builder);
   if (!cell)
     return;
-  const ViewClass view = {0, 250, 750, true};
+  const ViewClass view = {0, 250, cell->hugging, true};
   fillControlKeys(reader, object, *cell, view, builder);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
 }
@@ -128,7 +128,8 @@ void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
                          nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   Flags flags(CellAlways), flags2, buttonFlags, buttonFlags2;
-  const CellValues &values = readCell(reader, builder).values;
+  CellLook &look = readCell(reader, builder);
+  const CellValues &values = look.values;
   if (values.singleLine)
     reader.refuse("usesSingleLineMode");
   setCellBits(values, flags, flags2);
@@ -145,6 +146,7 @@ void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
   const int64_t border = reader.choice("borderStyle", borders, 0);
   buttonFlags.set(HasBorder, border & 1);
   flags.set(Bezel, border & 2);
+  look.hugging = border & 1 ? 750 : 250;
   const document::Choice insets[] = {{"0", 0}, {"2", 1}, {nullptr, 0}};
   buttonFlags.set(Inset2, reader.choice("inset", insets, 0) != 0);
   const document::Choice scalings[] = {

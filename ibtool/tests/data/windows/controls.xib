@@ -52,7 +52,7 @@
                         <button id="btn-3">
                             <rect key="frame" x="20" y="80" width="120" height="25"/>
                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                            <buttonCell key="cell" type="bevel" bezelStyle="rounded" image="NSGoLeftTemplate" imagePosition="only" alignment="center" imageScaling="proportionallyDown" inset="2" id="bcl-3">
+                            <buttonCell key="cell" type="bevel" image="NSGoLeftTemplate" imagePosition="only" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="bcl-3">
                                 <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
                                 <font key="font" metaFont="system"/>
                             </buttonCell>
@@ -84,7 +84,7 @@
                         <popUpButton verticalHuggingPriority="750" id="pop-2">
                             <rect key="frame" x="200" y="50" width="180" height="26"/>
                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                            <popUpButtonCell key="cell" type="push" title="Uno" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" arrowPosition="arrowAtCenter" controlSize="small" enabled="NO" selectedItem="itm-21" id="pcl-2">
+                            <popUpButtonCell key="cell" type="push" title="Uno" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" imageScaling="proportionallyDown" inset="2" arrowPosition="arrowAtCenter" controlSize="small" enabled="NO" selectedItem="itm-21" id="pcl-2">
                                 <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
                                 <font key="font" metaFont="message" size="11"/>
                                 <menu key="menu" title="Menu" id="mnu-2">
