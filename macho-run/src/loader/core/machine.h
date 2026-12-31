@@ -19,9 +19,9 @@
 
 #include <cerrno>
 #include "core/call-workers.h"
-#include "cpu/cpu.h"
 #include "core/options.h"
 #include "core/program-info.h"
+#include "cpu/cpu.h"
 #include "macho/loader.h"
 
 class GdbStub;
