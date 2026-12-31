@@ -469,6 +469,9 @@ TEST("the value of a slider that only takes those of its ticks") {
   CHECK_EQ(compileControls(with("1", "2")), compileControls(with("1", "5")));
   checkRefused(with("5", "2"), "between its tick marks");
   checkRefused(with("4", "3"), "between its tick marks");
+  // The ends of a range with ticks at places that are not exact stay.
+  compileControls(with("4", "1"));
+  compileControls(with("4", "9"));
   checkRefused(with("1001", "3"), "attribute \"numberOfTickMarks\"");
 }
 

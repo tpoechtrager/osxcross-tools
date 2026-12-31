@@ -65,15 +65,26 @@ bool isExact(double value) {
 // range. False where the result is not certain: a value halfway between two
 // ticks, or ticks at places that are not exact.
 bool moveToTick(Range &range, int64_t ticks) {
+  // The value at an end stays, also where the other ticks are not exact. At
+  // the upper one only if adding the distances up gives it again.
+  const double count = static_cast<double>(ticks - 1);
+  const double length = range.maximum - range.minimum;
+  if (ticks > 1) {
+    // Apple's ibtool rounds min + count * step once, as fma() does.
+    if (range.value == range.minimum ||
+        (range.value == range.maximum &&
+         range.minimum + length == range.maximum &&
+         std::fma(count, length / count, range.minimum) == range.maximum))
+      return true;
+  }
   if (!isExact(range.minimum) || !isExact(range.maximum))
     return false;
-  const double length = range.maximum - range.minimum;
   if (ticks == 1) {
     range.value = range.minimum + length / 2;
     return true;
   }
-  const double step = length / static_cast<double>(ticks - 1);
-  if (!isExact(step) || step * static_cast<double>(ticks - 1) != length)
+  const double step = length / count;
+  if (!isExact(step) || step * count != length)
     return false;
   if (step == 0)
     return true;
