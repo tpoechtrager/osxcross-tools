@@ -11,10 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "core/machine.h"
-#include "core/scheduler.h"
-#include "debugger/gdb-stub.h"
+#include "debugger/gdb-connection.h"
 #include "support/color.h"
+#include "support/error.h"
 #include "support/own-descriptors.h"
 #include <arpa/inet.h>
 #include <cerrno>
@@ -22,10 +21,11 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
-void GdbStub::waitForDebugger() {
+void GdbConnection::waitForDebugger(int &port) {
   // Not inherited by the programs that the guest starts (fcntl: macOS has no
   // SOCK_CLOEXEC).
   listenFd = loaderFd(socket(AF_INET, SOCK_STREAM, 0));
@@ -68,15 +68,9 @@ void GdbStub::waitForDebugger() {
 
   fcntl(fd, F_SETFD, FD_CLOEXEC);
   setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
-
-  // The program stops before its first instruction.
-  stopSig = 5;
-  stopReason = nullptr;
-  stopThread = m.scheduler().currentId();
-  stopPending = true;
 }
 
-void GdbStub::closeConnection() {
+void GdbConnection::closeSockets() {
   if (fd >= 0) {
     close(fd);
     fd = -1;
@@ -88,9 +82,18 @@ void GdbStub::closeConnection() {
   }
 }
 
+GdbConnection::Poll GdbConnection::pollByte(char &c) {
+  pollfd p = {fd, POLLIN, 0};
+
+  if (fd < 0 || poll(&p, 1, 0) != 1 || !(p.revents & POLLIN))
+    return Poll::NOTHING;
+
+  return recv(fd, &c, 1, 0) == 1 ? Poll::BYTE : Poll::GONE;
+}
+
 // Reads one packet. Acks, and 0x03 while the program is stopped, are skipped.
 // False: the connection is gone.
-bool GdbStub::readPacket(std::string &out) {
+bool GdbConnection::readPacket(std::string &out) {
   enum { IDLE, BODY, SUM1, SUM2 } st = IDLE;
   std::string body;
   bool esc = false;
@@ -144,7 +147,7 @@ bool GdbStub::readPacket(std::string &out) {
   }
 }
 
-void GdbStub::send(const std::string &payload) {
+void GdbConnection::send(const std::string &payload) {
   if (fd < 0)
     return;
 
@@ -175,7 +178,7 @@ void GdbStub::send(const std::string &payload) {
         continue;
 
       if (w <= 0) {
-        closeConnection();
+        closeSockets();
         return;
       }
 

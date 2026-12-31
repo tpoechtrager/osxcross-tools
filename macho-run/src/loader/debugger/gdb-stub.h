@@ -26,18 +26,18 @@
 #include <tuple>
 #include <vector>
 #include "cpu/cpu.h"
+#include "debugger/gdb-connection.h"
 
 class Machine;
 
 class GdbStub {
 public:
   GdbStub(Machine &m, int port);
-  ~GdbStub();
   GdbStub(const GdbStub &) = delete;
   GdbStub &operator=(const GdbStub &) = delete;
 
-  // Listen on 127.0.0.1:PORT (0: a free port), print the port and wait for the
-  // debugger.
+  // Wait for the debugger on the port of --gdb. The program stops before its
+  // first instruction.
   void waitForDebugger();
 
   // Before a run of the CPU: serve the debugger while the program is stopped.
@@ -73,7 +73,7 @@ public:
   // In the child of a fork: the connection belongs to the parent.
   void forked();
 
-  bool active() const { return fd >= 0; }
+  bool active() const { return connection.isOpen(); }
 
 private:
   struct RegDef {
@@ -87,8 +87,7 @@ private:
 
   Machine &m;
   int port;
-  int listenFd = -1, fd = -1;
-  bool noAck = false;
+  GdbConnection connection;
   // the client sent qHostInfo: library sections are mach headers (see
   // librariesXml)
   bool lldb = false;
@@ -132,8 +131,6 @@ private:
   uint64_t imagesSignature();
   uint64_t firstSection(uint64_t header);
 
-  bool readPacket(std::string &out);
-  void send(const std::string &payload);
   void serve();
   std::string stopReply(uint64_t thread);
   bool handle(const std::string &p, bool &resume);
@@ -146,7 +143,6 @@ private:
   bool setBreakpoint(uint64_t addr, bool on);
   void pollInterrupt();
   void dropWatchpoints();
-  void closeConnection();
 };
 
 #endif // OSXCROSS_MACHO_RUN_DEBUGGER_GDB_STUB_H

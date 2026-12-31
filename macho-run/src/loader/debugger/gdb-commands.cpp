@@ -69,7 +69,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
 
   switch (p[0]) {
   case '?':
-    send(stopReply(stopThread));
+    connection.send(stopReply(stopThread));
     return true;
 
   // Hg, Hc: the thread of the register packets; Hc is taken from vCont, c and s
@@ -79,30 +79,30 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
       std::vector<uint64_t> ids = m.scheduler().threadIds();
 
       if (t && std::find(ids.begin(), ids.end(), t) == ids.end()) {
-        send("E01");
+        connection.send("E01");
         return true;
       }
 
       regThread = t;
     }
 
-    send("OK");
+    connection.send("OK");
     return true;
 
   case 'T': { // is the thread alive
     std::vector<uint64_t> ids = m.scheduler().threadIds();
-    send(std::find(ids.begin(), ids.end(), threadArg(arg)) != ids.end()
-             ? "OK"
-             : "E01");
+    connection.send(
+        std::find(ids.begin(), ids.end(), threadArg(arg)) != ids.end() ? "OK"
+                                                                       : "E01");
     return true;
   }
 
   case 'g':
-    send(readRegs(regThread));
+    connection.send(readRegs(regThread));
     return true;
 
   case 'G':
-    send(writeRegs(regThread, arg) ? "OK" : "E01");
+    connection.send(writeRegs(regThread, arg) ? "OK" : "E01");
     return true;
 
   case 'p': {
@@ -111,7 +111,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
     std::vector<uint8_t> v;
 
     if (!hexNum(arg, pos, n) || n >= regs.size()) {
-      send("E01");
+      connection.send("E01");
       return true;
     }
 
@@ -121,7 +121,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
       t = threadArg(arg.substr(pos + 8, arg.find(';', pos + 8) - pos - 8));
 
     regIO(t, (size_t)n, v, false);
-    send(toHex(v.data(), v.size()));
+    connection.send(toHex(v.data(), v.size()));
     return true;
   }
 
@@ -133,11 +133,11 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
     if (eq == std::string::npos || !hexNum(arg, pos, n) || n >= regs.size() ||
         !fromHex(arg.substr(eq + 1, arg.find(';', eq) - eq - 1), v) ||
         v.size() != (size_t)regs[n].bits / 8) {
-      send("E01");
+      connection.send("E01");
       return true;
     }
 
-    send(regIO(regThread, (size_t)n, v, true) ? "OK" : "E01");
+    connection.send(regIO(regThread, (size_t)n, v, true) ? "OK" : "E01");
     return true;
   }
 
@@ -147,7 +147,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
 
     if (!hexNum(arg, pos, addr) || pos >= arg.size() || arg[pos++] != ',' ||
         !hexNum(arg, pos, len)) {
-      send("E01");
+      connection.send("E01");
       return true;
     }
 
@@ -166,7 +166,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
       got += n;
     }
 
-    send(got || !len ? toHex(buf.data(), got) : "E14");
+    connection.send(got || !len ? toHex(buf.data(), got) : "E14");
     return true;
   }
 
@@ -178,11 +178,11 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
     if (colon == std::string::npos || !hexNum(arg, pos, addr) ||
         arg[pos++] != ',' || !hexNum(arg, pos, len) ||
         !fromHex(arg.substr(colon + 1), v) || v.size() != len) {
-      send("E01");
+      connection.send("E01");
       return true;
     }
 
-    send(m.mem().write(addr, v.data(), v.size()) ? "OK" : "E14");
+    connection.send(m.mem().write(addr, v.data(), v.size()) ? "OK" : "E14");
     return true;
   }
 
@@ -197,13 +197,13 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
     uint64_t addr = 0, len = 0;
 
     if (!hexNum(p, pos, addr)) {
-      send("E01");
+      connection.send("E01");
       return true;
     }
 
     if (p[1] >= '2') {
       if (pos >= p.size() || p[pos++] != ',' || !hexNum(p, pos, len)) {
-        send("E01");
+        connection.send("E01");
         return true;
       }
 
@@ -220,14 +220,15 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
           watchpoints.erase(it);
       }
 
-      send(ok ? "OK" : "E01");
+      connection.send(ok ? "OK" : "E01");
       return true;
     }
 
-    send(setBreakpoint(addr & (ai.kind == ARCH_ARM32 ? ~1ull : ~0ull),
-                       p[0] == 'Z')
-             ? "OK"
-             : "E01");
+    connection.send(
+        setBreakpoint(addr & (ai.kind == ARCH_ARM32 ? ~1ull : ~0ull),
+                      p[0] == 'Z')
+            ? "OK"
+            : "E01");
     return true;
   }
 
@@ -250,14 +251,14 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
     resume = resumeAction(p[0], (int)sig, 0, addr, hasAddr);
 
     if (!resume)
-      send("E01");
+      connection.send("E01");
 
     return true;
   }
 
   case 'k':
-    send("X09");
-    closeConnection();
+    connection.send("X09");
+    connection.closeSockets();
     throw Fail(137, "killed by the debugger");
 
   case 'D':
@@ -266,8 +267,8 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
 
     breakpoints.clear();
     dropWatchpoints();
-    send("OK");
-    closeConnection();
+    connection.send("OK");
+    connection.closeSockets();
     resumeSig = 0;
     stepping = false;
     resume = true;
@@ -278,7 +279,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
   }
 
   if (p == "vCont?") {
-    send("vCont;c;C;s;S");
+    connection.send("vCont;c;C;s;S");
     return true;
   }
 
@@ -324,28 +325,29 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
     resume = resumeAction(act, sig, thread, 0, false);
 
     if (!resume)
-      send("E01");
+      connection.send("E01");
 
     return true;
   }
 
   if (startsWith(p, "qSupported")) {
     swbreak = p.find("swbreak+") != std::string::npos;
-    send("PacketSize=4000;qXfer:features:read+;qXfer:libraries:read+;"
-         "QStartNoAckMode+;swbreak+;hwbreak+;"
-         "vContSupported+");
+    connection.send(
+        "PacketSize=4000;qXfer:features:read+;qXfer:libraries:read+;"
+        "QStartNoAckMode+;swbreak+;hwbreak+;"
+        "vContSupported+");
     return true;
   }
 
   if (p == "QStartNoAckMode") {
-    send("OK");
-    noAck = true;
+    connection.send("OK");
+    connection.stopAcks();
     return true;
   }
 
   if (p == "QListThreadsInStopReply") {
     threadList = true;
-    send("OK");
+    connection.send("OK");
     return true;
   }
 
@@ -380,7 +382,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
       r += "watchpoint_exceptions_received:after;";
     }
 
-    send(r);
+    connection.send(r);
     return true;
   }
 
@@ -388,7 +390,7 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
     std::string a = p.substr(strlen("jGetLoadedDynamicLibrariesInfos:"));
 
     if (a.empty()) { // does the stub have it
-      send("OK");
+      connection.send("OK");
       return true;
     }
 
@@ -407,12 +409,12 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
       }
     }
 
-    send(imagesJson(only));
+    connection.send(imagesJson(only));
     return true;
   }
 
   if (p == "qC") {
-    send(fmt("QC%llx", (unsigned long long)stopThread));
+    connection.send(fmt("QC%llx", (unsigned long long)stopThread));
     return true;
   }
 
@@ -422,40 +424,41 @@ bool GdbStub::handle(const std::string &p, bool &resume) {
     for (uint64_t id : m.scheduler().threadIds())
       r += fmt(r.size() > 1 ? ",%llx" : "%llx", (unsigned long long)id);
 
-    send(r);
+    connection.send(r);
     return true;
   }
 
   if (p == "qsThreadInfo") {
-    send("l");
+    connection.send("l");
     return true;
   }
 
   if (startsWith(p, "qThreadStopInfo")) {
     uint64_t t = threadArg(p.substr(15));
-    send(stopReply(t ? t : stopThread));
+    connection.send(stopReply(t ? t : stopThread));
     return true;
   }
 
   if (p == "qAttached") {
-    send("1");
+    connection.send("1");
     return true;
   }
 
   if (startsWith(p, "qSymbol")) {
-    send("OK");
+    connection.send("OK");
     return true;
   }
 
   if (startsWith(p, "qXfer:features:read:target.xml:")) {
-    send(
+    connection.send(
         xfer(targetXml(), p.substr(strlen("qXfer:features:read:target.xml:"))));
     return true;
   }
 
   if (startsWith(p, "qXfer:libraries:read::")) {
     imagesSeen = imagesSignature();
-    send(xfer(librariesXml(), p.substr(strlen("qXfer:libraries:read::"))));
+    connection.send(
+        xfer(librariesXml(), p.substr(strlen("qXfer:libraries:read::"))));
     return true;
   }
 

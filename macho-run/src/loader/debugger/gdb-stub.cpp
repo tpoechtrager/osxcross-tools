@@ -18,14 +18,20 @@
 #include "signals/signals.h"
 #include <algorithm>
 #include <cstring>
-#include <poll.h>
-#include <sys/socket.h>
 
 using namespace gdbproto;
 
 GdbStub::GdbStub(Machine &m, int port) : m(m), port(port) { setupRegs(); }
 
-GdbStub::~GdbStub() { closeConnection(); }
+void GdbStub::waitForDebugger() {
+  connection.waitForDebugger(port);
+
+  // The program stops before its first instruction.
+  stopSig = 5;
+  stopReason = nullptr;
+  stopThread = m.scheduler().currentId();
+  stopPending = true;
+}
 
 void GdbStub::forked() {
   // The child must not talk on the parent's connection, nor stop at the
@@ -36,15 +42,15 @@ void GdbStub::forked() {
   breakpoints.clear();
   dropWatchpoints();
   stopPending = stepping = false;
-  closeConnection();
+  connection.closeSockets();
 }
 
 void GdbStub::exited(int status, int sig) {
-  if (fd < 0)
+  if (!active())
     return;
 
-  send(sig ? fmt("X%02x", sig & 0xff) : fmt("W%02x", status & 0xff));
-  closeConnection();
+  connection.send(sig ? fmt("X%02x", sig & 0xff) : fmt("W%02x", status & 0xff));
+  connection.closeSockets();
 }
 
 std::string GdbStub::stopReply(uint64_t thread) {
@@ -100,19 +106,18 @@ std::string GdbStub::stopReply(uint64_t thread) {
 }
 
 void GdbStub::pollInterrupt() {
-  pollfd p = {fd, POLLIN, 0};
+  GdbConnection::Poll got;
+  char c;
 
-  while (fd >= 0 && poll(&p, 1, 0) == 1 && (p.revents & POLLIN)) {
-    char c;
-
-    if (recv(fd, &c, 1, 0) != 1) {
+  while ((got = connection.pollByte(c)) != GdbConnection::Poll::NOTHING) {
+    if (got == GdbConnection::Poll::GONE) {
       // The debugger went away: the program runs on without it.
       for (uint64_t a : breakpoints)
         m.cpu().setBreakpoint(a, false);
 
       breakpoints.clear();
       dropWatchpoints();
-      closeConnection();
+      connection.closeSockets();
       return;
     }
 
@@ -122,7 +127,7 @@ void GdbStub::pollInterrupt() {
 }
 
 void GdbStub::beforeRun(uint64_t &start, uint64_t &count, uint64_t &timeoutUs) {
-  if (fd < 0)
+  if (!active())
     return;
 
   if (stopPending) {
@@ -132,7 +137,7 @@ void GdbStub::beforeRun(uint64_t &start, uint64_t &count, uint64_t &timeoutUs) {
     serve();
     start = m.reg(Reg::PC);
 
-    if (fd < 0)
+    if (!active())
       return;
 
     // A fault of faultLater that the debugger passes on goes to the program
@@ -162,7 +167,7 @@ void GdbStub::beforeRun(uint64_t &start, uint64_t &count, uint64_t &timeoutUs) {
 }
 
 bool GdbStub::afterRun() {
-  if (fd < 0)
+  if (!active())
     return false;
 
   pollInterrupt();
@@ -219,7 +224,7 @@ bool GdbStub::afterRun() {
 }
 
 bool GdbStub::fault(const Fault &f) {
-  if (fd < 0 || !f.sig)
+  if (!active() || !f.sig)
     return false;
 
   stepping = interrupted = false;
@@ -228,11 +233,11 @@ bool GdbStub::fault(const Fault &f) {
   stopThread = m.scheduler().currentId();
   stopPending = true;
   serve();
-  return fd >= 0 && resumeSig == 0;
+  return active() && resumeSig == 0;
 }
 
 bool GdbStub::faultLater(const Fault &f) {
-  if (fd < 0)
+  if (!active())
     return false;
 
   hasLaterFault = true;
@@ -248,17 +253,17 @@ void GdbStub::serve() {
 
   // The first stop is the answer to "?", which the debugger sends first.
   if (stopSig && !firstStop)
-    send(stopReply(stopThread));
+    connection.send(stopReply(stopThread));
 
   firstStop = false;
 
   std::string p;
 
-  while (fd >= 0 && readPacket(p)) {
+  while (active() && connection.readPacket(p)) {
     bool resume = false;
 
     if (!handle(p, resume))
-      send("");
+      connection.send("");
 
     if (resume)
       return;
@@ -272,7 +277,7 @@ void GdbStub::serve() {
   dropWatchpoints();
   stepping = false;
   resumeSig = 0;
-  closeConnection();
+  connection.closeSockets();
 }
 
 bool GdbStub::setBreakpoint(uint64_t addr, bool on) {
@@ -303,7 +308,7 @@ void GdbStub::dropWatchpoints() {
 }
 
 void GdbStub::imagesChanged() {
-  if (fd >= 0 && !lldb && imagesSignature() != imagesSeen) {
+  if (active() && !lldb && imagesSignature() != imagesSeen) {
     imagesStop = true;
     m.cpu().stop();
   }
