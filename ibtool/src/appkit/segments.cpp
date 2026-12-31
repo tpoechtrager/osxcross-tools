@@ -160,7 +160,7 @@ void fillSegmentedControl(document::Reader &reader, resources::Object &object,
       reader, object, "segmentedCell",
       [](const CellLook &) { return ViewClass{0, 250, 750, true}; }, builder);
   if (control.look)
-    fillIdentifier(reader, object, control, builder);
+    fillIdentifier(reader, control, builder);
 }
 
 void fillSegmentedCell(document::Reader &reader, resources::Object &object,

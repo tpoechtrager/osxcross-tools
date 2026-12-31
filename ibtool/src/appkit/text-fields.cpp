@@ -38,7 +38,7 @@ const uint32_t Editable = 0x10000000;
 const uint32_t SingleLine = 0x40;
 const uint32_t TruncatesLastLine = 0x100;
 const uint32_t NoUndo = 0x1000;
-const uint32_t TokenFlags2 = 0x40000000;
+const uint32_t RichText = 0x40000000; // attributes can be edited
 // Bit of NSCellFlags of the buttons of a search field.
 const int64_t DisabledButton = 0x20000000;
 const int64_t DetachedButtonFlags2 = 0x2000000;
@@ -305,7 +305,7 @@ void fillField(document::Reader &reader, resources::Object &object, Field field,
       builder);
   if (!control.look)
     return;
-  fillIdentifier(reader, object, control, builder);
+  fillIdentifier(reader, control, builder);
   // Of the field, but its cell has the keys.
   const bool completes = reader.flag("textCompletion", true);
   const bool picker = hasCharacterPicker(reader, builder);
@@ -379,14 +379,15 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
   flags2.set(ActsOnEndEditing,
              reader.flag("sendsActionOnEndEditing", false));
   object.setInteger("NSCellFlags", flags.value());
-  // Measured on combo boxes only.
-  if (field == Field::COMBO_BOX)
+  if (field == Field::TEXT || field == Field::COMBO_BOX)
     flags2.set(TruncatesLastLine,
                reader.flag("truncatesLastVisibleLine", false));
+  if (field == Field::TEXT)
+    flags2.set(RichText, reader.flag("allowsEditingTextAttributes", false));
   // A token field has this bit below macOS 15.0, and from there on only with
   // rich text.
   if (field == Field::TOKEN)
-    flags2.set(TokenFlags2,
+    flags2.set(RichText,
                reader.flag("allowsEditingTextAttributes", false) ||
                    builder.getPass().target.deployment < TokenBitOnlyRich);
   object.setInteger("NSCellFlags2", flags2.value());

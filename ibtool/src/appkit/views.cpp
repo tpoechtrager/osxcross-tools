@@ -167,6 +167,20 @@ void fillGuides(document::Reader &reader, resources::Object &object,
 }
 
 // The keys without the subviews.
+// Whether "identifier" and "clipsToBounds" were measured on such a view. A
+// table cell view reads its identifier itself, with that of its column.
+bool takesNames(const std::string &element) {
+  const char *const names[] = {
+      "box",        "button",           "comboBox",         "customView",
+      "imageView",  "matrix",           "outlineView",      "popUpButton",
+      "scrollView", "searchField",      "secureTextField",  "segmentedControl",
+      "slider",     "splitView",        "stackView",        "stepper",
+      "tabView",    "tableView",        "textField",        "tokenField",
+      "view",       "visualEffectView", "progressIndicator"};
+  return std::find(std::begin(names), std::end(names), element) !=
+         std::end(names);
+}
+
 void fillViewBase(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder) {
   const document::Node &node = reader.getNode();
@@ -277,14 +291,27 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
     object.setBoolean("NSViewIsLayerTreeHost", true);
   object.setObject("NSNibTouchBar", nullptr);
   object.setBoolean("NSViewWantsBestResolutionOpenGLSurface", true);
+  const bool named = takesNames(node.getName());
+  if (named && reader.has("identifier"))
+    object.setObject(
+        "NSReuseIdentifierKey",
+        builder.getGraph().text("NSString", reader.text("identifier", "")));
   setPriority(reader, "horizontalHuggingPriority", "verticalHuggingPriority",
               MissingHugging, view.horizontalHugging, view.verticalHugging,
               "NSHuggingPriority", object, builder);
   setPriority(reader, "horizontalCompressionResistancePriority",
               "verticalCompressionResistancePriority", MissingResistance,
               750, 750, "NSAntiCompressionPriority", object, builder);
+  // Without the attribute, AppKit decides by the SDK of the program.
+  int64_t clips = 0;
+  if (named && !builder.isPrototype() && reader.has("clipsToBounds")) {
+    const bool on = reader.flag("clipsToBounds", false);
+    clips = on ? 1 : 2;
+    if (on)
+      object.setBoolean("NSViewClipsToBoundsKeyName", true);
+  }
   fillGuides(reader, object, builder);
-  object.setInteger("IBNSClipsToBounds", 0);
+  object.setInteger("IBNSClipsToBounds", clips);
 }
 
 } // unnamed namespace

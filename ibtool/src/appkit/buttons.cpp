@@ -64,7 +64,7 @@ void fillButton(document::Reader &reader, resources::Object &object,
       builder);
   if (!control.look)
     return;
-  fillIdentifier(reader, object, control, builder);
+  fillIdentifier(reader, control, builder);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
   // The cell has the tint color of the button.
   if (resources::Object *color =

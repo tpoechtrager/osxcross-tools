@@ -107,15 +107,37 @@ TEST("colors that Apple's ibtool converts, other than black and white") {
     return std::make_pair(std::string(white), color);
   };
   check({
-      {spaces, {with("red=\"1\" green=\"0\" blue=\"0\" alpha=\"1\"")},
+      {spaces,
+       {with("red=\"1\" green=\"0\" blue=\"0\" alpha=\"1\"")},
        "\"green\""},
-      {spaces, {with("red=\"0.5\" green=\"0.5\" blue=\"0.5\" alpha=\"1\"")},
+      {spaces,
+       {with("red=\"0.5\" green=\"0.5\" blue=\"0.5\" alpha=\"1\"")},
        "\"red\""},
-      {spaces, {with("red=\"1\" green=\"1\" blue=\"1\" alpha=\"0.1234\"")},
+      {spaces,
+       {with("red=\"1\" green=\"1\" blue=\"1\" alpha=\"0.1234\"")},
        "\"alpha\""},
       {spaces, {with("red=\"1\" green=\"1\" blue=\"1\"")}, "without alpha"},
-      {spaces, {{"white=\"1\" alpha=\"0.85\"", "white=\"0.5\" alpha=\"1\""}},
+      {spaces,
+       {{"white=\"1\" alpha=\"0.85\"", "white=\"0.5\" alpha=\"1\""}},
        "\"white\""},
+  });
+}
+
+TEST("a table whose scroll view the views beside it size") {
+  // The top and bottom of the second scroll view at those of the first and
+  // third, below macOS 15.0.
+  check({
+      {"windows/tables.xib",
+       {{"</subviews>\n            </view>",
+         "</subviews>\n<constraints>"
+         "<constraint firstItem=\"scr-2\" firstAttribute=\"top\" "
+         "secondItem=\"scr-1\" secondAttribute=\"bottom\" id=\"con-1\"/>"
+         "<constraint firstItem=\"scr-3\" firstAttribute=\"top\" "
+         "secondItem=\"scr-2\" secondAttribute=\"bottom\" id=\"con-2\"/>"
+         "<constraint firstItem=\"scr-2\" firstAttribute=\"bottom\" "
+         "secondItem=\"scr-4\" secondAttribute=\"top\" id=\"con-3\"/>"
+         "</constraints>\n            </view>"}},
+       "that the views beside it give"},
   });
 }
 

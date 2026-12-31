@@ -85,15 +85,13 @@ util::Bytes toBytes(const std::string &text, bool terminated) {
   return bytes;
 }
 
-resources::Object *getColorSpace(bool gray, nib::Builder &builder) {
-  resources::Object *&space =
-      builder.getNamed(gray ? "colorspace:gray" : "colorspace:rgb");
+resources::Object *makeGraySpace(nib::Builder &builder) {
+  resources::Object *&space = builder.getNamed("colorspace:gray");
   if (space)
     return space;
   space = builder.getGraph().make("NSColorSpace", "NSColorSpace");
-  space->setInteger("NSID", gray ? 9 : 7);
-  if (gray)
-    space->setInteger("NSModel", 0);
+  space->setInteger("NSID", 9);
+  space->setInteger("NSModel", 0);
   return space;
 }
 
@@ -108,8 +106,8 @@ resources::Object *getPlainColor(const Components &color,
   object->setInteger("NSColorSpace", color.gray ? 3 : 1);
   object->setData(color.gray ? "NSWhite" : "NSRGB",
                   toBytes(color.plain, true));
-  object->setObject("NSCustomColorSpace",
-                    getColorSpace(color.gray, builder));
+  object->setObject("NSCustomColorSpace", color.gray ? makeGraySpace(builder)
+                                                     : makeRgbSpace(builder));
   object->setData("NSComponents", toBytes(color.components, false));
   object->setData("NSLinearExposure", toBytes("1", false));
   return object;
@@ -289,6 +287,15 @@ resources::Object *makeConvertedColor(document::Reader &color, bool gray,
 }
 
 } // unnamed namespace
+
+resources::Object *makeRgbSpace(nib::Builder &builder) {
+  resources::Object *&space = builder.getNamed("colorspace:rgb");
+  if (space)
+    return space;
+  space = builder.getGraph().make("NSColorSpace", "NSColorSpace");
+  space->setInteger("NSID", 7);
+  return space;
+}
 
 resources::Object *readColor(document::Reader &reader, const char *key,
                              nib::Builder &builder) {

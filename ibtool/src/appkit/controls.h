@@ -91,9 +91,9 @@ Control fillControl(document::Reader &reader, resources::Object &object,
                     const std::function<ViewClass(const CellLook &)> &view,
                     nib::Builder &builder);
 
-// The identifier of a control, which its cell has too.
-void fillIdentifier(document::Reader &reader, resources::Object &object,
-                    const Control &control, nib::Builder &builder);
+// The identifier of a control in its cell; the view has it already.
+void fillIdentifier(document::Reader &reader, const Control &control,
+                    nib::Builder &builder);
 
 // The keys of a control and of its view, for one whose cell is not compiled.
 void fillControlKeys(document::Reader &reader, resources::Object &object,

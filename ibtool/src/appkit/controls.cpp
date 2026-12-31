@@ -136,13 +136,12 @@ Control fillControl(document::Reader &reader, resources::Object &object,
   return control;
 }
 
-void fillIdentifier(document::Reader &reader, resources::Object &object,
-                    const Control &control, nib::Builder &builder) {
+void fillIdentifier(document::Reader &reader, const Control &control,
+                    nib::Builder &builder) {
   if (!reader.has("identifier"))
     return;
   resources::Object *identifier = builder.getGraph().text(
       "NSString", reader.text("identifier", ""));
-  object.setObject("NSReuseIdentifierKey", identifier);
   control.cell->setObject("NSCellIdentifier", identifier);
 }
 
@@ -153,6 +152,8 @@ void fillControlKeys(document::Reader &reader, resources::Object &object,
   // Of a control, it has no effect.
   const document::Choice rings[] = {{"none", 1}, {nullptr, 0}};
   reader.choice("focusRingType", rings, 0);
+  if (reader.flag("allowsExpansionToolTips", false))
+    object.setBoolean("NSControlAllowsExpansionToolTips", true);
 
   const CellValues &values = cell.values;
   // Like Apple's ibtool, only a tag other than 0.

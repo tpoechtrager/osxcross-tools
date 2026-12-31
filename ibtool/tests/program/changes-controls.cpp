@@ -15,6 +15,15 @@
 
 #include "changes.h"
 
+const std::vector<Attribute> AnyViewAttributes = {
+    {"*", "identifier", nullptr, "other"},
+    {"*", "clipsToBounds", "x", Removed},
+    {"*", "focusRingType", "x", Removed},
+    {"*", "allowsExpansionToolTips", "x", Removed},
+    {"*", "truncatesLastVisibleLine", "x", Removed},
+    {"*", "allowsEditingTextAttributes", "x", Removed},
+};
+
 const std::vector<Attribute> ControlAttributes = {
     {"document", "customObjectInstantitationMethod", "x", Removed},
     {"window", "title", nullptr, "Other"},
@@ -29,6 +38,9 @@ const std::vector<Attribute> ControlAttributes = {
     {"windowStyleMask", "resizable", "NO", Removed},
     {"windowStyleMask", "utility", "x", Removed},
     {"windowStyleMask", "documentModal", "x", Removed},
+    {"windowStyleMask", "HUD", "x", Removed},
+    {"windowStyleMask", "nonactivatingPanel", "x", Removed},
+    {"window", "appearanceType", "x", "darkAqua"},
     {"window", "customClass", "", "MyPanel"},
     {"value", "key", "x", NoOther},
     {"value", "type", "x", NoOther},

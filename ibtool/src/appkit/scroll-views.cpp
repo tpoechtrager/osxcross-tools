@@ -187,6 +187,49 @@ void fillScrollerKeys(document::Reader &reader, resources::Object &object,
   object.setInteger("NSControlSendActionMask", 4);
 }
 
+// Whether constraints tie both sides of one direction of the view to views
+// beside it, and none gives it that size.
+bool isSizedBySiblings(const document::Node &view) {
+  const document::Node *superview =
+      view.getParent() ? view.getParent()->getParent() : nullptr;
+  if (!superview)
+    return false;
+  const char *const sides[2][3] = {{"leading", "trailing", "width"},
+                                   {"top", "bottom", "height"}};
+  bool tied[2][3] = {};
+  for (const document::Node *owner : {&view, superview}) {
+    const document::Node *list =
+        document::findChild(*owner, "constraints", "");
+    if (!list)
+      continue;
+    for (const document::Node *constraint : list->getChildren()) {
+      const std::string *items[2] = {
+          document::findValue(*constraint, "firstItem"),
+          document::findValue(*constraint, "secondItem")};
+      const std::string *attributes[2] = {
+          document::findValue(*constraint, "firstAttribute"),
+          document::findValue(*constraint, "secondAttribute")};
+      for (int i = 0; i < 2; ++i) {
+        const std::string &item =
+            items[i] ? *items[i] : (i ? std::string() : owner->getID());
+        if (item != view.getID() || !attributes[i])
+          continue;
+        const std::string *other = items[1 - i];
+        const bool sibling = other && *other != superview->getID();
+        for (int axis = 0; axis < 2; ++axis) {
+          for (int side = 0; side < 2; ++side)
+            if (sibling && *attributes[i] == sides[axis][side])
+              tied[axis][side] = true;
+          if (!items[1] && *attributes[i] == sides[axis][2])
+            tied[axis][2] = true;
+        }
+      }
+    }
+  }
+  return (tied[0][0] && tied[0][1] && !tied[0][2]) ||
+         (tied[1][0] && tied[1][1] && !tied[1][2]);
+}
+
 } // unnamed namespace
 
 // Apple's ibtool places the content view inside of the border and gives the
@@ -224,6 +267,13 @@ void fillScrollView(document::Reader &reader, resources::Object &object,
   if (content)
     placeContent(reader.getNode(), *content, border.width, builder);
   const document::Node *table = content ? findTable(*content) : nullptr;
+  // Below macOS 15.0, Apple's ibtool computes such a size itself, from those
+  // of the other views, and gives the table and the scrollers theirs by it.
+  if (table && builder.getPass().target.deployment < target::Version(15, 0) &&
+      !document::findValue(reader.getNode(), "misplaced") &&
+      isSizedBySiblings(reader.getNode()))
+    reader.refuseElement("with a table and a size that the views beside it "
+                         "give is not supported below macOS 15.0");
   const document::Node *header = reader.child("tableHeaderView", "headerView");
   if (header && !table)
     reader.refuseElement("with a table header and no table is not supported");

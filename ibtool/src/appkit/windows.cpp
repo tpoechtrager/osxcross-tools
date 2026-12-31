@@ -18,6 +18,7 @@
 #include <cmath>
 #include <string>
 
+#include "appkit/colors.h"
 #include "appkit/constraints.h"
 #include "appkit/flags.h"
 #include "appkit/views.h"
@@ -62,17 +63,24 @@ struct Mask {
 const uint32_t Titled = 1;
 const uint32_t Resizable = 8;
 const uint32_t Utility = 16;
+const uint32_t HudWindow = 8192;
 
-const Mask StyleMasks[] = {
-    {"titled", Titled},       {"closable", 2},     {"miniaturizable", 4},
-    {"resizable", Resizable}, {"utility", Utility}, {"documentModal", 64},
-    {"fullSizeContentView", 32768}};
+const Mask StyleMasks[] = {{"titled", Titled},
+                           {"closable", 2},
+                           {"miniaturizable", 4},
+                           {"resizable", Resizable},
+                           {"utility", Utility},
+                           {"documentModal", 64},
+                           {"nonactivatingPanel", 128},
+                           {"HUD", HudWindow},
+                           {"fullSizeContentView", 32768}};
 
 // The height of the title bar, which the largest and smallest size include.
-// A utility panel has the lower one; the custom class of a subclass of NSPanel
-// does not count.
+// A utility or HUD panel has a lower one; the custom class of a subclass of
+// NSPanel does not count.
 const int TitleBar = 32;
 const int UtilityPanelTitleBar = 24;
+const int HudPanelTitleBar = 19;
 
 // NSWindowCollectionBehavior of <windowCollectionBehavior>, 0 without it.
 uint32_t readCollectionBehavior(document::Reader &reader,
@@ -156,6 +164,34 @@ nib::Rect readRect(document::Reader &reader, const char *key,
   else if (!isKeptRect(rect))
     entry.refuseElement("that large is not supported");
   return rect;
+}
+
+// The NSAppearance of this name, one for all windows with it. The tint color,
+// which all share, is the one that Apple's ibtool 27.3 writes.
+resources::Object *makeAppearance(const std::string &name,
+                                  nib::Builder &builder) {
+  resources::Object *&appearance = builder.getNamed("appearance:" + name);
+  if (appearance)
+    return appearance;
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *&tint = builder.getNamed("appearance:tint");
+  if (!tint) {
+    const auto data = [](const std::string &text) {
+      return util::Bytes(text.begin(), text.end());
+    };
+    tint = graph.make("NSColor", "NSColor");
+    tint->setInteger("NSColorSpace", 1);
+    tint->setData("NSRGB", data(std::string("0.04081478715 0.3748140335 "
+                                            "0.998367548") +
+                                '\0'));
+    tint->setObject("NSCustomColorSpace", makeRgbSpace(builder));
+    tint->setData("NSComponents", data("0 0.4784313725 1 1"));
+    tint->setData("NSLinearExposure", data("1"));
+  }
+  appearance = graph.make("NSAppearance", "NSAppearance");
+  appearance->setObject("NSAppearanceName", graph.text("NSString", name));
+  appearance->setObject("NSAppearanceTintColor", tint);
+  return appearance;
 }
 
 // The <value key="minSize"> or "maxSize".
@@ -312,9 +348,22 @@ void fillWindow(document::Reader &reader, resources::Object &object,
 
   object.setObject("NSScreenRect",
                    text(formatRect(screen)));
+  const document::Choice appearances[] = {
+      {"aqua", 1}, {"darkAqua", 2}, {nullptr, 0}};
+  if (const int64_t appearance =
+          reader.choice("appearanceType", appearances, 0))
+    object.setObject("NSAppearance",
+                     makeAppearance(appearance == 1
+                                        ? "NSAppearanceNameAqua"
+                                        : "NSAppearanceNameDarkAqua",
+                                    builder));
   int title = titled ? TitleBar : 0;
-  if (titled && (style & Utility) && className == "NSPanel")
-    title = UtilityPanelTitleBar;
+  if (titled && className == "NSPanel") {
+    if (style & HudWindow)
+      title = HudPanelTitleBar;
+    else if (style & Utility)
+      title = UtilityPanelTitleBar;
+  }
   setSizes(reader, object, title, builder);
   if (reader.has("frameAutosaveName"))
     object.setObject("NSFrameAutosaveName",

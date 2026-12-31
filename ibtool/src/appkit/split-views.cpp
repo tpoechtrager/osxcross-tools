@@ -131,7 +131,9 @@ void fillSplitView(document::Reader &reader, resources::Object &object,
   // A split view with a layer of its own has this like the views in one. One
   // in a split view gets it below, with the other views of that one.
   const document::Node *above = getViewAbove(node);
+  // With clipsToBounds="YES" the view has it already.
   if (reader.flag("wantsLayer", false) &&
+      !reader.flag("clipsToBounds", false) &&
       !(above && above->getName() == "splitView"))
     object.setBoolean("NSViewClipsToBoundsKeyName", true);
 
@@ -147,9 +149,13 @@ void fillSplitView(document::Reader &reader, resources::Object &object,
       given.refuseElement("in a split view is not supported");
     else if (given.flag("hidden", false))
       reader.refuseElement("with a hidden view is not supported");
-    // Apple's ibtool sets this on every view of a split view.
-    else if (resources::Object *below = builder.findObject(*pane))
-      below->setBoolean("NSViewClipsToBoundsKeyName", true);
+    // Apple's ibtool sets this on every view of a split view, as a view with
+    // clipsToBounds="YES" has it already.
+    else if (resources::Object *below = builder.findObject(*pane)) {
+      const std::string *clips = document::findValue(*pane, "clipsToBounds");
+      if (!clips || *clips != "YES")
+        below->setBoolean("NSViewClipsToBoundsKeyName", true);
+    }
   }
 
   resources::Graph &graph = builder.getGraph();

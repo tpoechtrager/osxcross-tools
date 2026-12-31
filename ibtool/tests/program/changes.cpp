@@ -185,6 +185,10 @@ const Attribute *findAttribute(const std::string &element,
     for (const Attribute &entry : *group)
       if (element == entry.element && attribute == entry.attribute)
         return &entry;
+  if (!ios)
+    for (const Attribute &entry : AnyViewAttributes)
+      if (attribute == entry.attribute)
+        return &entry;
   return nullptr;
 }
 
@@ -255,10 +259,10 @@ findReplaced(xml::Element &root) {
 // The elements that one of their parents makes special: that of a stack view,
 // which may have no size, of a box, which its content view has to fit, the
 // frames of a split view and the views in it, those of a tab view and the views
-// of its items, the frame of the view of a
-// controller, which the screen replaces, the value of a system color, which
-// comes from a table, a converted color, and the two sizes of a window's content, which have to
-// be equal. They have their own test.
+// of its items, the frame of the view of a controller, which the screen
+// replaces, the value of a system color, which comes from a table, a converted
+// color, and the two sizes of a window's content, which have to be equal. They
+// have their own test.
 std::set<const xml::Element *> findFixed(xml::Element &root) {
   std::set<const xml::Element *> fixed;
   visit(root, [&](xml::Element &element, const std::string &) {
@@ -402,11 +406,27 @@ std::vector<TestDocument> documentsOfPart(size_t part) {
   return documents;
 }
 
+// The elements of the author's notes, of which nothing is compiled.
+std::set<const xml::Element *> findNotes(xml::Element &root) {
+  std::set<const xml::Element *> notes;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name == "attributedString" &&
+        has(element, "key", "userComments"))
+      visit(element, [&](xml::Element &note, const std::string &) {
+        notes.insert(&note);
+      });
+  });
+  return notes;
+}
+
 void checkUnknownNames(size_t part) {
   for (const TestDocument &document : documentsOfPart(part)) {
     xml::Element root = load(document.path);
     REQUIRE(isAccepted(compileAll(root)));
+    const std::set<const xml::Element *> notes = findNotes(root);
     visit(root, [&](xml::Element &element, const std::string &) {
+      if (notes.count(&element))
+        return;
       ut::Context context(std::string(document.path) + " " + element.name);
       element.attributes.emplace_back("unknown", "1");
       checkRefused(root);
@@ -465,9 +485,11 @@ void checkChangedValues(size_t part) {
     const std::set<const xml::Element *> scrollers = findTableScrollers(root);
     const auto ignored = findIgnored(root);
     const auto replaced = findReplaced(root);
+    const std::set<const xml::Element *> notes = findNotes(root);
     visit(root, [&](xml::Element &element, const std::string &parent) {
       // The place on the canvas, which changes nothing.
-      if (element.name == "point" || fixed.count(&element))
+      if (element.name == "point" || fixed.count(&element) ||
+          notes.count(&element))
         return;
       for (size_t i = 0; i < element.attributes.size(); ++i) {
         const std::string attribute = element.attributes[i].first;

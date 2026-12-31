@@ -115,7 +115,7 @@ void fillSlider(document::Reader &reader, resources::Object &object,
       builder);
   if (!control.look)
     return;
-  fillIdentifier(reader, object, control, builder);
+  fillIdentifier(reader, control, builder);
   control.cell->setBoolean("NSVertical", vertical);
 }
 
@@ -177,7 +177,7 @@ void fillStepper(document::Reader &reader, resources::Object &object,
       builder);
   if (!control.look)
     return;
-  fillIdentifier(reader, object, control, builder);
+  fillIdentifier(reader, control, builder);
   // Apple's ibtool always writes these.
   object.setNumber("NSStepperMinValue", 0);
   object.setNumber("NSStepperMaxValue", 0);

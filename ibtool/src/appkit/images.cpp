@@ -197,6 +197,7 @@ void fillImageView(document::Reader &reader, resources::Object &object,
       [](const CellLook &) { return ViewClass{0, 250, 250, true}; }, builder);
   if (!control.look)
     return;
+  fillIdentifier(reader, control, builder);
   object.setBoolean("NSEditable", true);
   object.setInteger("NSImageViewPlaceholderPrecedence", 0);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);

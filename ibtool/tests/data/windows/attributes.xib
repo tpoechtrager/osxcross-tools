@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="11762" targetRuntime="MacOSX.Cocoa" propertyAccessControl="localizable">
+    <dependencies>
+        <deployment identifier="macosx"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="11762"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    <plugIn identifier="com.apple.InterfaceBuilder.CocoaDFRPlugin" version="23000"/>
+        <plugIn identifier="com.apple.WebKitIBPlugin" version="23000"/>
+        <plugIn identifier="com.apple.WebKit2IBPlugin" version="23000"/>
+        <capability name="System colors introduced in macOS 10.14" minToolsVersion="10.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="the Touch Bar" minToolsVersion="8.1"/>
+        <capability name="Search Toolbar Item" minToolsVersion="12.0"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="NSView safe area layout guides" minToolsVersion="12.0"/>
+        <capability name="Alignment constraints to the first baseline" minToolsVersion="6.0"/>
+        </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="Controller">
+            <connections>
+                <outlet property="window" destination="win-1" id="con-1"/>
+            </connections>
+        </customObject>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+        <customObject id="-3" userLabel="Application" customClass="NSObject"/>
+        <window appearanceType="aqua" customClass="NSPanel" title="Controls" visibleAtLaunch="NO" id="win-1">
+            <windowStyleMask key="styleMask" titled="YES" closable="YES" utility="YES" HUD="YES" nonactivatingPanel="YES"/>
+            <rect key="contentRect" x="283" y="311" width="400" height="240"/>
+            <rect key="screenRect" x="0.0" y="0.0" width="1440" height="877"/>
+            <attributedString key="userComments">
+                <fragment content="A note">
+                    <attributes>
+                        <font key="NSFont" metaFont="system"/>
+                    </attributes>
+                </fragment>
+            </attributedString>
+            <value key="minSize" type="size" width="200" height="100"/>
+            <view clipsToBounds="YES" identifier="Name1" key="contentView" id="vie-1">
+                <rect key="frame" x="0.0" y="0.0" width="400" height="240"/>
+                <autoresizingMask key="autoresizingMask"/>
+                <subviews>
+                    <box clipsToBounds="YES" identifier="Name2" verticalHuggingPriority="750" boxType="separator" id="box-1">
+                        <rect key="frame" x="0.0" y="160" width="400" height="5"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                    </box>
+                    <customView clipsToBounds="NO" identifier="Name3" misplaced="YES" customClass="Recorder" id="cus-1">
+                        <rect key="frame" x="20" y="180" width="140" height="21"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                    </customView>
+                    <customView clipsToBounds="YES" identifier="Name4" id="cus-2">
+                        <rect key="frame" x="0.0" y="0.0" width="400" height="150"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                        <subviews>
+                        <button allowsExpansionToolTips="YES" clipsToBounds="YES" identifier="Name5" verticalHuggingPriority="750" id="btn-1">
+                            <rect key="frame" x="20" y="20" width="120" height="25"/>
+                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                            <buttonCell truncatesLastVisibleLine="YES" key="cell" type="check" title="Launch at login" bezelStyle="regularSquare" imagePosition="left" alignment="left" state="on" inset="2" id="bcl-1">
+                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                <font key="font" metaFont="system"/>
+                            </buttonCell>
+                        </button>
+                        <button allowsExpansionToolTips="YES" clipsToBounds="NO" identifier="Name6" verticalHuggingPriority="750" id="btn-2">
+                            <rect key="frame" x="20" y="50" width="120" height="25"/>
+                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                            <buttonCell truncatesLastVisibleLine="YES" key="cell" type="radio" title="Choice" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="bcl-2">
+                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                <font key="font" metaFont="system"/>
+                            </buttonCell>
+                        </button>
+                        <button allowsExpansionToolTips="YES" clipsToBounds="YES" identifier="Name7" id="btn-3">
+                            <rect key="frame" x="20" y="80" width="120" height="25"/>
+                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                            <buttonCell truncatesLastVisibleLine="YES" key="cell" type="bevel" image="NSGoLeftTemplate" imagePosition="only" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="bcl-3">
+                                <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+                                <font key="font" metaFont="system"/>
+                            </buttonCell>
+                        </button>
+                        <button allowsExpansionToolTips="YES" clipsToBounds="YES" identifier="Name8" verticalHuggingPriority="750" id="btn-4">
+                            <rect key="frame" x="20" y="110" width="120" height="25"/>
+                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                            <buttonCell truncatesLastVisibleLine="YES" key="cell" type="roundTextured" title="Restore" bezelStyle="texturedRounded" alignment="center" state="on" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="bcl-4">
+                                <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+                                <font key="font" metaFont="system"/>
+                            </buttonCell>
+                        </button>
+                        <popUpButton allowsExpansionToolTips="YES" clipsToBounds="NO" identifier="Name9" verticalHuggingPriority="750" id="pop-1">
+                            <rect key="frame" x="200" y="20" width="180" height="26"/>
+                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                            <popUpButtonCell key="cell" type="push" title="One" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" preferredEdge="maxY" selectedItem="itm-11" id="pcl-1">
+                                <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                                <font key="font" metaFont="menu"/>
+                                <menu key="menu" title="Menu" id="mnu-1">
+                                    <items>
+                                        <menuItem title="One" state="on" id="itm-11">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                        </menuItem>
+                                        <menuItem title="Two" tag="1" id="itm-12"/>
+                                    </items>
+                                </menu>
+                            </popUpButtonCell>
+                        </popUpButton>
+                        <popUpButton allowsExpansionToolTips="YES" clipsToBounds="YES" identifier="Name10" verticalHuggingPriority="750" id="pop-2">
+                            <rect key="frame" x="200" y="50" width="180" height="26"/>
+                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                            <popUpButtonCell key="cell" type="push" title="Uno" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" imageScaling="proportionallyDown" inset="2" arrowPosition="arrowAtCenter" controlSize="small" enabled="NO" selectedItem="itm-21" id="pcl-2">
+                                <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                                <font key="font" metaFont="message" size="11"/>
+                                <menu key="menu" title="Menu" id="mnu-2">
+                                    <items>
+                                        <menuItem title="Uno" state="on" id="itm-21">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                        </menuItem>
+                                        <menuItem title="Two" tag="1" id="itm-22"/>
+                                    </items>
+                                </menu>
+                            </popUpButtonCell>
+                        </popUpButton>
+                        <textField allowsExpansionToolTips="YES" clipsToBounds="YES" identifier="Name11" verticalHuggingPriority="750" id="txt-1">
+                            <rect key="frame" x="200" y="80" width="180" height="17"/>
+                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                            <textFieldCell allowsEditingTextAttributes="YES" truncatesLastVisibleLine="YES" key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" alignment="right" title="Label:" controlSize="small" id="tcl-1">
+                                <font key="font" metaFont="message" size="11"/>
+                                <color key="textColor" name="controlShadowColor" catalog="System" colorSpace="catalog"/>
+                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                            </textFieldCell>
+                        </textField>
+                        <textField allowsExpansionToolTips="YES" clipsToBounds="NO" identifier="Name12" verticalHuggingPriority="750" id="txt-2">
+                            <rect key="frame" x="200" y="110" width="180" height="17"/>
+                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                            <textFieldCell allowsEditingTextAttributes="YES" truncatesLastVisibleLine="YES" key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" alignment="right" title="Label:" controlSize="small" id="tcl-2">
+                                <font key="font" metaFont="message" size="11"/>
+                                <color key="textColor" name="controlShadowColor" catalog="System" colorSpace="catalog"/>
+                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                            </textFieldCell>
+                        </textField>
+                        </subviews>
+                    </customView>
+                </subviews>
+            </view>
+        </window>
+    </objects>
+    <resources>
+        <image name="NSGoLeftTemplate" width="9" height="12"/>
+    </resources>
+</document>

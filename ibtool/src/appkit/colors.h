@@ -22,6 +22,9 @@
 
 namespace appkit {
 
+// The NSColorSpace of generic RGB, one for all colors of a NIB.
+resources::Object *makeRgbSpace(nib::Builder &builder);
+
 // The name of the <color> with this key of a color of the catalog "System";
 // "" without the element. Other colors are a problem.
 std::string readColorName(document::Reader &reader, const char *key,

@@ -296,7 +296,7 @@ resources::Object *makeHeaderClip(const nib::Rect &frame,
 
 void fillTableHeaderView(document::Reader &reader, resources::Object &object,
                          nib::Builder &builder) {
-  const ViewClass view = {0, 250, 250, false};
+  const ViewClass view = {readFocusRing(reader), 250, 250, false};
   bool given = false;
   if (readAutoresizingMask(reader, builder, given) || !given)
     reader.refuseElement("with an autoresizing mask is not supported");
@@ -319,9 +319,6 @@ void fillTableView(document::Reader &reader, resources::Object &object,
     reader.refuse("tag");
   const ViewClass view = {readFocusRing(reader), 250, 750, false};
   fillControlKeys(reader, object, control, view, builder);
-  if (reader.flag("allowsExpansionToolTips", false))
-    object.setBoolean("NSControlAllowsExpansionToolTips", true);
-
   // Only measured in the content view of a scroll view.
   const document::Node *list = node.getParent();
   const document::Node *clipView = list ? list->getParent() : nullptr;

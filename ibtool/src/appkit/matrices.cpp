@@ -89,9 +89,6 @@ void fillMatrix(document::Reader &reader, resources::Object &object,
   look.writingDirection = 0;
   const ViewClass view = {0, 250, 750, false};
   fillControlKeys(reader, object, look, view, builder);
-  if (reader.has("identifier"))
-    object.setObject("NSReuseIdentifierKey",
-                     graph.text("NSString", reader.text("identifier", "")));
 
   resources::Object *generated = graph.make("NSActionCell", "NSActionCell");
   generated->setInteger("NSCellFlags", 32);
