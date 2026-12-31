@@ -13,19 +13,12 @@
 
 #include "verify/verify.h"
 
-#include <algorithm>
-
-#include "common/base/platform/platform.h"
 #include "common/formats/archive/file-source.h"
+#include "common/formats/diskimage/image-output.h"
+#include "common/formats/image/disk-copy.h"
 #include "common/formats/image/udif-checksum.h"
 
 namespace verify {
-
-namespace {
-
-const unsigned MaxThreads = 16;
-
-} // unnamed namespace
 
 bool run(const Options &options, std::ostream &out, std::string &error) {
   archive::FileSource file;
@@ -41,8 +34,14 @@ bool run(const Options &options, std::ostream &out, std::string &error) {
     return false;
   }
 
+  // An image that "convert" refuses for its tables is not valid either.
+  image::Disk disk;
+
+  if (!image::getUdifDisk(file, image, disk, error))
+    return false;
+
   const image::ChecksumResult result = image::verifyUdif(
-      file, image, std::min(platform::getCpuCount(), MaxThreads), error);
+      file, image, diskimage::getThreadCount(0), error);
 
   if (result == image::CHECKSUM_UNSUPPORTED ||
       result == image::CHECKSUM_UNREADABLE ||

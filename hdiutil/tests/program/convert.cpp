@@ -326,6 +326,56 @@ TEST("convert checks the checksums of the source first") {
   CHECK(!exists("out3.dmg"));
 }
 
+// verify and convert refuse the same images.
+TEST("verify and convert refuse a wrong trailer, checksum or property list") {
+  const Setup setup;
+  const struct {
+    const char *change;
+    const char *message;
+  } cases[] = {
+      {"koly[4:8] = struct.pack('>I', 5)\n", "unsupported UDIF trailer"},
+      {"koly[8:12] = struct.pack('>I', 508)\n", "unsupported UDIF trailer"},
+      {"koly[356:360] = bytes(4)\n", "a CRC-32 of 0 bits is not supported"},
+      {"e = root['resource-fork']['blkx'][0]\n"
+       "e['Data'] = e['Data'][:68] + bytes(4) + e['Data'][72:]\n",
+       "a CRC-32 of 0 bits is not supported"},
+      {"koly[60:64] = struct.pack('>I', 2)\n", "segment"},
+      {"koly[492:500] = struct.pack('>Q', "
+       "struct.unpack('>Q', koly[492:500])[0] + 1)\n",
+       "the number of sectors"},
+  };
+
+  for (const auto &test : cases) {
+    ut::Context context(test.change);
+    edit("bad.dmg", test.change);
+    const harness::Result verified =
+        harness::runTool({"verify", "bad.dmg"});
+    CHECK_EQ(verified.status, 1);
+    CHECK_CONTAINS(verified.err, test.message);
+    CHECK(verified.out.find("VALID") == std::string::npos);
+    CHECK_CONTAINS(failure({"bad.dmg", "-format", "UDZO", "-o", "out"}),
+                   test.message);
+  }
+
+  // A binary property list at the place of the XML.
+  harness::runPython(
+      "import plistlib, struct, sys\n"
+      "data = open(sys.argv[1], 'rb').read()\n"
+      "koly = bytearray(data[-512:])\n"
+      "at, length = struct.unpack('>QQ', koly[216:232])\n"
+      "root = plistlib.loads(data[at:at + length])\n"
+      "xml = plistlib.dumps(root, fmt=plistlib.FMT_BINARY)\n"
+      "koly[224:232] = struct.pack('>Q', len(xml))\n"
+      "open(sys.argv[2], 'wb').write(data[:at] + xml + bytes(koly))\n",
+      {platform::getAbsolutePath("source.dmg"),
+       platform::getAbsolutePath("binary.dmg")});
+  CHECK_CONTAINS(harness::runTool({"verify", "binary.dmg"}).err,
+                 "invalid UDIF property list");
+  CHECK_CONTAINS(failure({"binary.dmg", "-format", "UDZO", "-o", "out"}),
+                 "invalid UDIF property list");
+  CHECK(!exists("out.dmg"));
+}
+
 TEST("convert drops a signature and other resources with a warning") {
   const Setup setup;
   // Where codesign records its signature; the bytes do not matter here.
