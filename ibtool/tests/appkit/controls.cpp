@@ -328,3 +328,21 @@ TEST("constraints of a placed visual effect view with buttons are refused") {
              "translatesAutoresizingMaskIntoConstraints=\"NO\" id=\"t\">");
   checkRefused(placed, "that a view above it places");
 }
+
+TEST("a matrix that is not one of radio buttons in columns is refused") {
+  const std::string document = readData("windows/matrix.xib");
+  checkRefused(change(document, "type=\"radio\" title=\"a1\"",
+                      "type=\"check\" title=\"a1\""),
+               "attribute \"type\"");
+  checkRefused(change(document, "title=\"a1\"",
+                      "controlSize=\"large\" title=\"a1\""),
+               "controlSize");
+  // One column is shorter than the other.
+  const size_t at = document.find("title=\"a2\"");
+  REQUIRE(at != std::string::npos);
+  const size_t begin = document.rfind("<buttonCell", at);
+  const size_t end = document.find("</buttonCell>", at) + 13;
+  std::string uneven = document;
+  uneven.erase(begin, end - begin);
+  checkRefused(uneven, "columns of the same number");
+}

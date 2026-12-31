@@ -36,6 +36,7 @@ const std::vector<Attribute> ConstraintAttributes = {
      NoOther},
     {"comboBox", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
     {"searchField", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
+    {"matrix", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
     {"segmentedControl", "translatesAutoresizingMaskIntoConstraints", "x",
      NoOther},
     {"slider", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},

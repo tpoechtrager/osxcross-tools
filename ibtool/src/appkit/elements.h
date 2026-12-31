@@ -93,6 +93,10 @@ void fillSearchField(document::Reader &reader, resources::Object &object,
 void fillSearchFieldCell(document::Reader &reader, resources::Object &object,
                          nib::Builder &builder);
 
+// matrices.cpp
+void fillMatrix(document::Reader &reader, resources::Object &object,
+                nib::Builder &builder);
+
 // segments.cpp
 void fillSegmentedControl(document::Reader &reader, resources::Object &object,
                           nib::Builder &builder);

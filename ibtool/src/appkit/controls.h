@@ -46,6 +46,8 @@ struct CellLook : nib::Note {
   uint32_t viewFlags = 0; // bits of NSvFlags of the control
   // NSControlSendActionMask of a continuous control
   int64_t actionMask = 65540;
+  int64_t idleMask = 4; // and of another one
+  int64_t writingDirection = -1;
   bool emptySubviews = false; // of a control that has a list without views
 };
 

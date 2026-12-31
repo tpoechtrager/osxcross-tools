@@ -161,9 +161,10 @@ void fillControlKeys(document::Reader &reader, resources::Object &object,
   object.setBoolean("NSControlUsesSingleLineMode", values.singleLine);
   object.setInteger("NSControlTextAlignment", values.alignment);
   object.setInteger("NSControlLineBreakMode", values.lineBreakMode);
-  object.setInteger("NSControlWritingDirection", -1);
+  object.setInteger("NSControlWritingDirection", cell.writingDirection);
   object.setInteger("NSControlSendActionMask",
-                    values.continuous ? cell.actionMask : 4);
+                    values.continuous ? cell.actionMask
+                                      : cell.idleMask);
 }
 
 } // namespace appkit

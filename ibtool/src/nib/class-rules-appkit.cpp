@@ -259,16 +259,16 @@ const char *const AppKitClassRules[] = {
     "NS.bytes:D NSKey:r NSDev:r",
     "NSMatrix\t-\t-\tNSClassName:r NSOriginalClassName:r NSNextResponder:r~ "
     "NSNibTouchBar:r NSvFlags:i NSFrame:r NSFrameSize:r NSSuperview:r~ "
-    "NSViewWantsBestResolutionOpenGLSurface:b IBNSSafeAreaLayoutGuide:r "
-    "IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i NSEnabled:b NSCell:r "
-    "NSCellIsDiscardable:b NSAllowsLogicalLayoutDirection:b NSControlSize:i "
-    "NSControlContinuous:b NSControlRefusesFirstResponder:b "
-    "NSControlUsesSingleLineMode:b NSControlTextAlignment:i "
-    "NSControlLineBreakMode:i NSControlWritingDirection:i "
-    "NSControlSendActionMask:i NSNumRows:i NSNumCols:i NSCells:r "
-    "NSCellSize:r NSIntercellSpacing:r NSMatrixFlags:i NSCellClass:r "
-    "NSProtoCell:r NSSelectedRow:i NSSelectedCol:i NSBackgroundColor:r "
-    "NSCellBackgroundColor:r",
+    "NSViewWantsBestResolutionOpenGLSurface:b NSReuseIdentifierKey:r "
+    "NSHuggingPriority:r IBNSSafeAreaLayoutGuide:r IBNSLayoutMarginsGuide:r "
+    "IBNSClipsToBounds:i NSTag:i NSEnabled:b NSCell:r NSCellIsDiscardable:b "
+    "NSAllowsLogicalLayoutDirection:b NSControlSize:i NSControlContinuous:b "
+    "NSControlRefusesFirstResponder:b NSControlUsesSingleLineMode:b "
+    "NSControlTextAlignment:i NSControlLineBreakMode:i "
+    "NSControlWritingDirection:i NSControlSendActionMask:i NSNumRows:i "
+    "NSNumCols:i NSCells:r NSCellSize:r NSIntercellSpacing:r NSMatrixFlags:i "
+    "NSCellClass:r NSProtoCell:r NSSelectedRow:i NSSelectedCol:i "
+    "NSBackgroundColor:r NSCellBackgroundColor:r NSAutorecalculatesCellSize:b",
     "NSMenu\t-\t-\tNSClassName:r NSOriginalClassName:r NSTitle:r "
     "NSMenuItems:r NSName:r NSNoAutoenable:b",
     "NSMenuItem\t-\t-\tNSClassName:r NSOriginalClassName:r NSMenu:r~ "

@@ -30,6 +30,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/buttons-xib", false, false},
     {"windows/inputs.xib",
      "windows/inputs-xib", false, false},
+    {"windows/matrix.xib",
+     "windows/matrix-xib", false, false},
     {"windows/sizes.xib",
      "windows/sizes-xib", false, false},
     {"windows/controls.xib",

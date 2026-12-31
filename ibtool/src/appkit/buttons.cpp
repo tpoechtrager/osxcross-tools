@@ -85,6 +85,19 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
 
   const std::string type = reader.text("type", "");
   checkButtonType(reader, type);
+  // Only radio buttons are measured in a matrix, without a mixed state and
+  // the large size.
+  const document::Node *around = node.getParent();
+  const bool inMatrix = around && (around->getName() == "matrix" ||
+                                   around->getName() == "column");
+  if (inMatrix) {
+    if (type != "radio")
+      reader.refuse("type");
+    if (state == 2)
+      reader.refuse("state");
+    if (values.large)
+      reader.refuse("controlSize");
+  }
   ButtonLook button = readButtonLook(reader, type, look, builder);
   flags.set(CellBezel, button.bezel);
   object.setInteger("NSCellFlags", flags.value());
@@ -110,7 +123,9 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
                    nib::makeLocalizedText(builder, node, "title",
                                           reader.string("title", "")));
   object.setObject("NSSupport", readFont(reader, ButtonFontFlags, builder));
-  object.setObject("NSControlView", builder.getParent(node));
+  // The cells of a matrix have none.
+  if (!inMatrix)
+    object.setObject("NSControlView", builder.getParent(node));
   if (reader.has("image")) {
     // A symbol of the system says so on the cell.
     const bool symbol = reader.has("catalog");
