@@ -450,7 +450,7 @@ void readList(const document::Node &view, const document::Node &list,
   }
   // Apple's ibtool can move such a view to where its constraints put it with
   // the current sizes of its controls, of which buttons changed the most.
-  if (holdsViews(view.getName()) && isPlacedByViewAbove(view) &&
+  if (view.getName() == "visualEffectView" && isPlacedByViewAbove(view) &&
       holdsButtons(view)) {
     problems.add(list, "Constraints of " + document::describe(view) +
                            " that a view above it places are not supported.");

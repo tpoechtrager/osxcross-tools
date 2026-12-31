@@ -346,3 +346,21 @@ TEST("a matrix that is not one of radio buttons in columns is refused") {
   uneven.erase(begin, end - begin);
   checkRefused(uneven, "columns of the same number");
 }
+
+// Apple's tool gives such a view another height in one document (measured
+// 2026-12-31).
+TEST("nested stack views with buttons in a view without a window") {
+  const std::string document = readData("windows/bindings.xib");
+  const std::string stack =
+      "<customView id=\"top\"><rect key=\"frame\" x=\"0\" y=\"0\" "
+      "width=\"100\" height=\"100\"/><subviews><stackView "
+      "orientation=\"vertical\" id=\"s1\"><rect key=\"frame\" x=\"0\" y=\"0\" "
+      "width=\"100\" height=\"100\"/><subviews><stackView "
+      "orientation=\"vertical\" id=\"s2\"><rect key=\"frame\" x=\"0\" y=\"0\" "
+      "width=\"100\" height=\"100\"/><subviews><button id=\"b9\"><rect "
+      "key=\"frame\" x=\"0\" y=\"0\" width=\"20\" height=\"20\"/></button>"
+      "</subviews></stackView></subviews></stackView></subviews></customView>"
+      "</objects>";
+  checkRefused(change(document, "</objects>", stack),
+               "in a stack view of a view without a window");
+}
