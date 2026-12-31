@@ -1637,8 +1637,6 @@ int run(int argc, char **argv) {
 
   const std::string programPath = getProgramPath(argv[0]);
 
-  if (programPath.find('/') != std::string::npos)
-
   if (options.version) {
     std::cout << util::formatBuildInfo(ProgramName);
     return 0;
