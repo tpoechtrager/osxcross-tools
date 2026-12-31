@@ -294,7 +294,8 @@ void compileDocument(const Options &options, Messages &messages) {
   if (!compileAll(document, target, results, messages))
     return;
   std::string error;
-  if (head.storyboard && !output::checkStoryboard(results, error)) {
+  if (head.storyboard ? !output::checkStoryboard(results, error)
+                      : !output::checkXib(results, error)) {
     messages.addError(input, util::toSentence(error));
     return;
   }

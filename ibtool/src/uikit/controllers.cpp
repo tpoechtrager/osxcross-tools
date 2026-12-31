@@ -20,6 +20,14 @@ std::string getViewNibName(const document::Node &controller,
   return controller.getID() + "-view-" + view.getID();
 }
 
+nib::Part makeControllerPart(const document::Node &controller,
+                             const document::Node &view) {
+  nib::Part part;
+  part.roots.push_back(&controller);
+  part.excluded.push_back(&view);
+  return part;
+}
+
 resources::Object *makeController(document::Reader & /*reader*/,
                                   const nib::Element &element,
                                   nib::Builder &builder) {

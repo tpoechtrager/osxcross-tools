@@ -24,6 +24,11 @@ namespace uikit {
 std::string getViewNibName(const document::Node &controller,
                            const document::Node &view);
 
+// The elements of the NIB of a controller: its view and everything below
+// have their own.
+nib::Part makeControllerPart(const document::Node &controller,
+                             const document::Node &view);
+
 // The create and fill functions of <viewController>.
 resources::Object *makeController(document::Reader &reader,
                                   const nib::Element &element,

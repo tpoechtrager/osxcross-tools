@@ -71,9 +71,8 @@ resources::Object *makeRoot(resources::Graph &graph,
 // The NIB of the view controller, which loads the NIB of its view.
 bool makeControllerNib(const nib::Pass &pass, const Scene &scene,
                        util::Bytes &data) {
-  nib::Part part;
-  part.roots.push_back(scene.controller);
-  part.excluded.push_back(scene.view);
+  const nib::Part part =
+      makeControllerPart(*scene.controller, *scene.view);
   nib::Builder builder(pass, part);
   resources::Graph &graph = builder.getGraph();
 

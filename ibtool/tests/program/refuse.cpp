@@ -116,6 +116,37 @@ TEST("names and kinds of resources") {
   });
 }
 
+TEST("the resource of a system color is compared in full") {
+  const std::string white = "<color white=\"1\" alpha=\"1\"";
+  // Above 1, the range of the component refuses it first.
+  check({
+      {Safe,
+       {{white, "<color white=\"0.99999999999\" alpha=\"1\""}},
+       "not the usual value"},
+      {Safe,
+       {{white, "<color white=\"1\" alpha=\"0.99999999999\""}},
+       "not the usual value"},
+      {Safe,
+       {{white, "<color white=\"1.00000000001\" alpha=\"1\""}},
+       "\"white\""},
+      {Safe,
+       {{white, "<color white=\"1\" alpha=\"1.00000000001\""}},
+       "\"alpha\""},
+  });
+}
+
+TEST("connections of macOS need an id") {
+  check({
+      {"menus/menu.xib", {{" id=\"con-1\"", ""}}, "<outlet> without an id"},
+      {"menus/main.storyboard",
+       {{" id=\"con-1\"", ""}},
+       "<action> without an id"},
+      {"menus/main.storyboard",
+       {{" id=\"con-3\"", ""}},
+       "<outlet> without an id"},
+  });
+}
+
 TEST("layout guides are two, each with its type") {
   check({
       {Guides,

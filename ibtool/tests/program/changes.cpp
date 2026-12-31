@@ -140,12 +140,14 @@ bool isAccepted(const std::vector<std::string> &outputs) {
   return true;
 }
 
-// Calls 'check' for every element.
-void visit(xml::Element &element,
-           const std::function<void(xml::Element &)> &check) {
-  check(element);
+// Calls 'check' for every element, with the name of its parent.
+typedef std::function<void(xml::Element &, const std::string &)> Visitor;
+
+void visit(xml::Element &element, const Visitor &check,
+           const std::string &parent = std::string()) {
+  check(element, parent);
   for (size_t i = 0; i < element.children.size(); ++i)
-    visit(element.children[i], check);
+    visit(element.children[i], check, element.name);
 }
 
 xml::Element load(const std::string &name) {
@@ -183,7 +185,7 @@ const Attribute *findAttribute(const std::string &element,
 // which comes from a table. They have their own test.
 std::set<const xml::Element *> findFixed(xml::Element &root) {
   std::set<const xml::Element *> fixed;
-  visit(root, [&](xml::Element &element) {
+  visit(root, [&](xml::Element &element, const std::string &) {
     if (element.name != "view" && element.name != "systemColor")
       return;
     for (const xml::Element &child : element.children)
@@ -225,7 +227,7 @@ TEST("an outlet and an action to another object change the output") {
   REQUIRE(isAccepted(original));
   for (const auto &row : rows) {
     int count = 0;
-    visit(root, [&](xml::Element &element) {
+    visit(root, [&](xml::Element &element, const std::string &) {
       if (element.name != row.element)
         return;
       for (auto &attribute : element.attributes) {
@@ -249,7 +251,7 @@ TEST("unknown attributes and elements are refused") {
   for (const TestDocument &document : TestDocuments) {
     xml::Element root = load(document.path);
     REQUIRE(isAccepted(compileAll(root)));
-    visit(root, [&](xml::Element &element) {
+    visit(root, [&](xml::Element &element, const std::string &) {
       ut::Context context(std::string(document.path) + " " + element.name);
       element.attributes.emplace_back("unknown", "1");
       checkRefused(root);
@@ -269,7 +271,7 @@ TEST("wrong values are refused and other ones change the output") {
     const std::vector<std::string> original = compileAll(root);
     REQUIRE(isAccepted(original));
     const std::set<const xml::Element *> fixed = findFixed(root);
-    visit(root, [&](xml::Element &element) {
+    visit(root, [&](xml::Element &element, const std::string &parent) {
       // The place on the canvas, which changes nothing.
       if (element.name == "point" || fixed.count(&element))
         return;
@@ -277,7 +279,7 @@ TEST("wrong values are refused and other ones change the output") {
         const std::string attribute = element.attributes[i].first;
         const std::string value = element.attributes[i].second;
         if (isIdentity(element.name, attribute) ||
-            document::isDesignAttribute(element.name, "resources", true,
+            document::isDesignAttribute(element.name, parent, isIos(root),
                                          attribute))
           continue;
         ut::Context context(std::string(document.path) + " " +

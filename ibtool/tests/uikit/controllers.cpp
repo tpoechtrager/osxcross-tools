@@ -15,6 +15,7 @@
 #include "nib/builder.h"
 #include "nib/class-rules.h"
 #include "test-framework/test.h"
+#include "uikit/controllers.h"
 #include "uikit/elements.h"
 
 TEST("the NIBs of a controller and of its view have no objects of each other") {
@@ -39,7 +40,7 @@ TEST("the NIBs of a controller and of its view have no objects of each other") {
   const document::Node &view = *document.find("vw0-00-001");
   const document::Node &image = *document.find("img-00-001");
   const document::Node &constraint = *document.find("con-00-001");
-  const nib::Part outer = {{&controller}, {&view}};
+  const nib::Part outer = uikit::makeControllerPart(controller, view);
   const nib::Part inner = {{&view}, {}};
   nib::Builder first(pass, outer), second(pass, inner);
 

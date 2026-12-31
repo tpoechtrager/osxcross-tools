@@ -83,10 +83,10 @@ bool readRgb(document::Reader &reader, bool resource, Components &color) {
          readComponent(reader, "alpha", resource, color.alpha);
 }
 
-bool readWhite(document::Reader &reader, Components &color) {
+bool readWhite(document::Reader &reader, bool resource, Components &color) {
   color.gray = true;
-  return readComponent(reader, "white", false, color.value[0]) &&
-         readComponent(reader, "alpha", false, color.alpha);
+  return readComponent(reader, "white", resource, color.value[0]) &&
+         readComponent(reader, "alpha", resource, color.alpha);
 }
 
 // A color of a view that has its numbers.
@@ -98,8 +98,8 @@ bool readValues(document::Reader &reader, bool matched, Components &color) {
 
   if (!matched) {
     // A document from before Xcode 8. Only black is measured.
-    if (!calibrated || !readWhite(reader, color) || color.value[0] != 0 ||
-        color.alpha != 1) {
+    if (!calibrated || !readWhite(reader, false, color) ||
+        color.value[0] != 0 || color.alpha != 1) {
       reader.refuseElement("of a document that is not colorMatched is only "
                            "supported in calibrated black");
       return false;
@@ -123,9 +123,10 @@ bool readValues(document::Reader &reader, bool matched, Components &color) {
     return true;
   }
   if (custom == "genericGamma22GrayColorSpace")
-    return readWhite(reader, color) && checkGray(reader, color);
+    return readWhite(reader, false, color) &&
+           checkGray(reader, color);
   if (calibrated) {
-    if (!readWhite(reader, color))
+    if (!readWhite(reader, false, color))
       return false;
     // Unlike for the other grays, only alpha 1 was seen to give the names
     // that a gray has.
@@ -218,7 +219,8 @@ bool readSystemColor(const nib::Pass &pass, document::Reader &reader,
     Components listed;
     if (entry.text("colorSpace", "") != "custom" ||
         entry.text("customColorSpace", "") != "genericGamma22GrayColorSpace" ||
-        !readWhite(entry, listed) || listed.value[0] != 1 || listed.alpha != 1)
+        !readWhite(entry, /*resource=*/true, listed) ||
+        listed.value[0] != 1 || listed.alpha != 1)
       entry.refuseElement("is not the usual value of the system color");
   }
   color.gray = true;

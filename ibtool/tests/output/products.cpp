@@ -102,6 +102,18 @@ TEST("property lists count for the size of the output") {
            4 + plist::writeBinary(results[0].result.info).size());
 }
 
+TEST("a XIB has one NIB") {
+  std::vector<output::Compiled> results = {makeCompiled(10, 13, "a")};
+  std::string error;
+  CHECK(output::checkXib(results, error));
+  results.push_back(output::Compiled());
+  CHECK(!output::checkXib(results, error));
+  CHECK_CONTAINS(error, "internal error");
+  results.back() = results.front();
+  results.back().result.nibs.push_back(results.front().result.nibs[0]);
+  CHECK(!output::checkXib(results, error));
+}
+
 TEST("names of NIBs are checked as a set") {
   const auto check = [](const std::vector<std::string> &names,
                         const std::vector<std::string> &later) {

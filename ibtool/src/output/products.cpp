@@ -105,6 +105,16 @@ bool checkStoryboard(const std::vector<Compiled> &results,
   return true;
 }
 
+bool checkXib(const std::vector<Compiled> &results, std::string &error) {
+  for (const Compiled &compiled : results) {
+    if (compiled.result.nibs.size() != 1) {
+      error = "internal error: a XIB was not compiled into one NIB";
+      return false;
+    }
+  }
+  return true;
+}
+
 size_t getSize(const std::vector<util::Publisher::File> &files,
                const std::vector<util::Publisher::Folder> &folders) {
   size_t size = 0;

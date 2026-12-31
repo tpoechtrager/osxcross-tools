@@ -41,6 +41,9 @@ void removeRepeated(std::vector<Compiled> &results);
 // the same Info.plist. False with the reason.
 bool checkStoryboard(const std::vector<Compiled> &results, std::string &error);
 
+// Whether each result of a XIB has its one NIB. False with the reason.
+bool checkXib(const std::vector<Compiled> &results, std::string &error);
+
 // The size of the content of all of these.
 size_t getSize(const std::vector<util::Publisher::File> &files,
                const std::vector<util::Publisher::Folder> &folders);

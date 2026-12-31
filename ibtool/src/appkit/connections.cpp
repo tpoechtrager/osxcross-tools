@@ -115,6 +115,9 @@ void readConnections(const document::Node &source,
     if (!action && child->getName() != "outlet")
       continue;
     document::Reader entry(*child, problems);
+    // Apple's ibtool drops one without an id.
+    if (!entry.requireID())
+      continue;
     Connection connection{action, false, 0, "", "", nullptr};
     setSource(connection, source.getID());
     connection.connector =
