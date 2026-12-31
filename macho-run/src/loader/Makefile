@@ -16,6 +16,7 @@
 # UC_PROCESSOR is its CMake name (x86_64, i386, aarch64, arm); give OUT and UC_BUILD directories of their own.
 # For a macOS host (with OSXCross) also pass HOST_OS=Darwin, UNICORN_SYSTEM=0, UC_PROCESSOR=arm64 or x86_64, and
 # UC_AR and UC_RANLIB of the cross tools. An arm64 program must then be signed (codesign -f -s - macho-run).
+# The C files of Unicorn and dynarmic are built with the C compiler that belongs to CXX, see c-compiler.sh.
 # Make predefines CXX, so "CXX ?=" would keep its g++.
 ifeq ($(origin CXX),default)
 CXX := clang++
@@ -143,9 +144,16 @@ ifneq ($(HOST_OS),Linux)
 UC_ENV += $(if $(shell command -v pkg-config 2>/dev/null),,PKG_CONFIG=false)
 endif
 
-# Unicorn's configure script does not see the flags of CMake, only CC: UC_CC has to contain them.
+# Unicorn's configure script does not see the flags of CMake, only CC: UC_CC has to contain them. Without
+# UC_CC, both get the C compiler that belongs to CXX.
 UC_CMAKE :=
-ifneq ($(UC_CC),)
+ifeq ($(UC_CC),)
+UC_HOST_CC := $(shell ./c-compiler.sh "$(firstword $(CXX))")
+ifneq ($(UC_HOST_CC),)
+UC_ENV += CC="$(UC_HOST_CC)"
+UC_CMAKE := -DCMAKE_C_COMPILER="$(UC_HOST_CC)"
+endif
+else
 UC_ENV += CC="$(UC_CC)"
 UC_CMAKE := -DCMAKE_C_COMPILER="$(UC_CC)" -DCMAKE_SYSTEM_PROCESSOR=$(UC_PROCESSOR)
 ifeq ($(HOST_OS),Darwin)

@@ -44,6 +44,9 @@ if [ "$commit" = "$built" ] && [ ! "$0" -nt "$build/built" ]; then
   exit 0
 fi
 
+# dynarmic has C files too: see c-compiler.sh.
+cc=$("$(dirname "$0")/../../c-compiler.sh" "$cxx")
+
 echo "macho-run: building dynarmic $(short "$commit")"
 # A failed build leaves libraries of two commits.
 mkdir -p "$build" && : > "$build/built"
@@ -61,7 +64,7 @@ git -C "$src" submodule --quiet update --init --force --depth 1 "${modules[@]}" 
   die "cannot fetch the libraries that dynarmic $(short "$commit") contains"
 
 if ! { cmake -S "$src" -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER="$cxx" \
-         -DDYNARMIC_FRONTENDS=A64 -DDYNARMIC_TESTS=OFF -DDYNARMIC_USE_BUNDLED_EXTERNALS=ON \
+         ${cc:+-DCMAKE_C_COMPILER="$cc"} -DDYNARMIC_FRONTENDS=A64 -DDYNARMIC_TESTS=OFF -DDYNARMIC_USE_BUNDLED_EXTERNALS=ON \
          -DDYNARMIC_WARNINGS_AS_ERRORS=OFF -DBoost_INCLUDE_DIR="$boost" -DCMAKE_POLICY_DEFAULT_CMP0167=OLD &&
        cmake --build "$build" -j"$jobs"; }; then
   "$(dirname "$0")/failed.sh" "$build" "$commit"
