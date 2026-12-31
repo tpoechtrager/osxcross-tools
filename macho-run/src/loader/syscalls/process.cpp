@@ -12,9 +12,9 @@
  ***********************************************************************/
 
 #include "core/machine.h"
-#include "cpu/native/affinity.h"
 #include "host.h"
 #include "support/color.h"
+#include "support/cpu-affinity.h"
 #include "support/own-descriptors.h"
 #include "support/path.h"
 #include "support/process-times.h"

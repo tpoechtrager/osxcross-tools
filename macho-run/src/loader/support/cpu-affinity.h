@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_CPU_NATIVE_AFFINITY_H
-#define OSXCROSS_MACHO_RUN_CPU_NATIVE_AFFINITY_H
+#ifndef OSXCROSS_MACHO_RUN_SUPPORT_CPU_AFFINITY_H
+#define OSXCROSS_MACHO_RUN_SUPPORT_CPU_AFFINITY_H
 
 #ifdef __linux__
 #include <sched.h>
@@ -115,4 +115,4 @@ private:
 } // namespace native
 #endif
 
-#endif // OSXCROSS_MACHO_RUN_CPU_NATIVE_AFFINITY_H
+#endif // OSXCROSS_MACHO_RUN_SUPPORT_CPU_AFFINITY_H

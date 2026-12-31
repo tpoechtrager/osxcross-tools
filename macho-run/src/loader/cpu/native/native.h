@@ -14,9 +14,9 @@
 #ifndef OSXCROSS_MACHO_RUN_CPU_NATIVE_NATIVE_H
 #define OSXCROSS_MACHO_RUN_CPU_NATIVE_NATIVE_H
 
-#include "affinity.h"
 #include "../../../native-runner/direct-call.h"
 #include "cpu/cpu.h"
+#include "support/cpu-affinity.h"
 #include <atomic>
 #include <condition_variable>
 #include <exception>

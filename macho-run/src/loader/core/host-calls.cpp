@@ -13,7 +13,7 @@
 
 #include "core/host-calls.h"
 #include "core/machine.h"
-#include "cpu/native/affinity.h"
+#include "support/cpu-affinity.h"
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
