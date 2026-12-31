@@ -13,7 +13,7 @@
 
 #include "core/machine.h"
 #include "cpu/host-features.h"
-#include "driver/mode.h"
+#include "core/dynarmic-hint.h"
 #include "support/color.h"
 #include "support/own-descriptors.h"
 #include "support/terminal-settings.h"

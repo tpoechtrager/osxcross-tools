@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "driver/mode.h"
+#include "core/dynarmic-hint.h"
 #include "cpu/cpu.h"
 #include "cpu/host-features.h"
 #include "guest/arch.h"
@@ -303,14 +304,6 @@ static bool dynarmicRuns(const Options &o) {
                         !usesSanitizerMemory(o, d));
 
   return fits && dynarmicCanReserve();
-}
-
-std::string dynarmicHint(const Options &o, const char *lead) {
-  const color::Style style;
-
-  return std::string(lead) + " dynarmic " + dynarmicCommit().substr(0, 8) +
-         " (experimental). If it crashes or gives wrong results, try " +
-         style.option(o.binfmt ? "MACHO_RUN_UNICORN=1" : "--unicorn") + ".";
 }
 #endif
 
