@@ -1,0 +1,192 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+// NSSlider, NSStepper and their cells.
+
+#include "appkit/elements.h"
+
+#include <algorithm>
+
+#include "appkit/controls.h"
+#include "appkit/fonts.h"
+
+namespace appkit {
+
+namespace {
+
+// Bits of NSCellFlags.
+const uint32_t ContinuousSlider = 0x40100;
+const uint32_t RepeatingStepper = 0x40020;
+// Of NSCellFlags2.
+const uint32_t SendsOnEndEditing = 0x400000;
+// Of NSvFlags: below macOS 15.0 a stepper without a focus ring says so.
+const uint32_t NoFocusRing = 0x1000;
+const target::Version NoFocusFlag(15, 0);
+const int64_t SliderActionMask = 70;
+const int64_t StepperActionMask = 65538;
+
+struct Range {
+  double minimum, maximum, value; // the value lies between the two
+};
+
+Range readRange(document::Reader &cell) {
+  Range range;
+  range.minimum = cell.number("minValue", 0);
+  range.maximum = cell.number("maxValue", 0);
+  if (range.minimum > range.maximum)
+    cell.refuse("minValue");
+  range.value = std::max(range.minimum,
+                         std::min(cell.number("doubleValue", 0),
+                                  range.maximum));
+  return range;
+}
+
+// The values that a stepper only writes if they are not 0.
+void setNonZero(resources::Object &object, const char *key, double value) {
+  if (value != 0)
+    object.setNumber(key, value);
+}
+
+} // unnamed namespace
+
+void fillSlider(document::Reader &reader, resources::Object &object,
+                nib::Builder &builder) {
+  const CellLook *cell = compileCell(reader, object, "sliderCell", builder);
+  if (!cell)
+    return;
+  const nib::Rect *frame = builder.findFrame(reader.getNode());
+  const bool vertical = frame && frame->height > frame->width;
+  const ViewClass view = {0, vertical ? 750 : 250, vertical ? 250 : 750,
+                          false};
+  fillControlKeys(reader, object, *cell, view, builder);
+  fillIdentifier(reader, object, "sliderCell", builder);
+  if (const document::Node *node = reader.child("sliderCell", "cell"))
+    if (resources::Object *sliderCell = builder.findObject(*node))
+      sliderCell->setBoolean("NSVertical", vertical);
+}
+
+void fillSliderCell(document::Reader &reader, resources::Object &object,
+                    nib::Builder &builder) {
+  Flags flags, flags2;
+  CellLook &look = readCell(reader, builder, /*largeSize=*/true);
+  CellValues &values = look.values;
+  look.actionMask = SliderActionMask;
+  // The bit of a continuous slider is another one than that of other cells.
+  CellValues bits = values;
+  bits.continuous = false;
+  setCellBits(bits, flags, flags2);
+  flags.set(ContinuousSlider, values.continuous);
+  readCellFlags(reader, flags, flags2);
+  // Not measured for a slider.
+  for (const char *attribute : {"lineBreakMode", "usesSingleLineMode"})
+    if (reader.has(attribute))
+      reader.refuse(attribute);
+  // Circular sliders are not supported.
+  if (reader.has("sliderType"))
+    reader.expect("sliderType", "linear");
+
+  object.setInteger("NSCellFlags", flags.value());
+  object.setInteger("NSCellFlags2", flags2.value());
+  setLargeSize(object, values);
+  object.setObject("NSControlView", builder.getParent(reader.getNode()));
+  const Range range = readRange(reader);
+  object.setNumber("NSMaxValue", range.maximum);
+  object.setNumber("NSMinValue", range.minimum);
+  object.setNumber("NSValue", range.value);
+  object.setNumber("NSAltIncValue", 0);
+  const int64_t ticks = reader.integer("numberOfTickMarks", 0);
+  if (ticks < 0)
+    reader.refuse("numberOfTickMarks");
+  object.setInteger("NSNumberOfTickMarks", ticks);
+  // "left" and "right" are those of a vertical slider.
+  const document::Choice positions[] = {
+      {"below", 0}, {"above", 1}, {"right", 0}, {"left", 1}, {nullptr, 0}};
+  object.setInteger("NSTickMarkPosition",
+                    reader.choice("tickMarkPosition", positions, 0));
+  object.setBoolean("NSAllowsTickMarkValuesOnly",
+                    reader.flag("allowsTickMarkValuesOnly", false));
+}
+
+void fillStepper(document::Reader &reader, resources::Object &object,
+                 nib::Builder &builder) {
+  const CellLook *cell =
+      compileCell(reader, object, "stepperCell", builder);
+  if (!cell)
+    return;
+  // Below macOS 15.0 and without Auto Layout, only a stepper without a focus
+  // ring has the list of its subviews.
+  const nib::Pass &pass = builder.getPass();
+  const bool subviews = pass.head.autolayout ||
+                        pass.target.deployment >= NoFocusFlag ||
+                        cell->viewFlags;
+  const ViewClass view = {cell->viewFlags, 750, 750, subviews};
+  fillControlKeys(reader, object, *cell, view, builder);
+  fillIdentifier(reader, object, "stepperCell", builder);
+  // Apple's ibtool always writes these.
+  object.setNumber("NSStepperMinValue", 0);
+  object.setNumber("NSStepperMaxValue", 0);
+  object.setNumber("NSStepperIncrement", 0);
+  object.setBoolean("NSStepperWraps", false);
+  object.setBoolean("NSStepperAutorepeat", false);
+}
+
+void fillStepperCell(document::Reader &reader, resources::Object &object,
+                     nib::Builder &builder) {
+  Flags flags, flags2;
+  CellLook &look = readCell(reader, builder, /*largeSize=*/true);
+  CellValues &values = look.values;
+  look.actionMask = StepperActionMask;
+  // A stepper is continuous if it repeats; "continuous" says nothing.
+  const bool repeats = reader.flag("autorepeat", true);
+  values.continuous = repeats;
+  setCellBits(values, flags, flags2);
+  flags.set(RepeatingStepper, repeats);
+  readCellFlags(reader, flags, flags2);
+  for (const char *attribute : {"lineBreakMode", "usesSingleLineMode"})
+    if (reader.has(attribute))
+      reader.refuse(attribute);
+  flags2.set(SendsOnEndEditing,
+             reader.flag("sendsActionOnEndEditing", false));
+  const document::Choice rings[] = {{"none", 1}, {nullptr, 0}};
+  if (reader.choice("focusRingType", rings, 0) &&
+      builder.getPass().target.deployment < NoFocusFlag)
+    look.viewFlags = NoFocusRing;
+  resources::Object *font = nullptr;
+  if (reader.child("font", "font")) {
+    font = readFont(reader, ButtonFontFlags, builder);
+    flags.set(CellAlways);
+  }
+
+  object.setInteger("NSCellFlags", flags.value());
+  object.setInteger("NSCellFlags2", flags2.value());
+  if (font)
+    object.setObject("NSSupport", font);
+  setLargeSize(object, values);
+  object.setObject("NSControlView", builder.getParent(reader.getNode()));
+  if (const int64_t tag = reader.integer("tag", 0))
+    object.setInteger("NSTag", tag);
+  const Range range = readRange(reader);
+  setNonZero(object, "NSValue", range.value);
+  setNonZero(object, "NSMinValue", range.minimum);
+  setNonZero(object, "NSMaxValue", range.maximum);
+  const double increment = reader.number("increment", 1);
+  if (!(increment > 0))
+    reader.refuse("increment");
+  object.setNumber("NSIncrement", increment);
+  if (reader.flag("valueWraps", false))
+    object.setBoolean("NSValueWraps", true);
+  if (repeats)
+    object.setBoolean("NSAutorepeat", true);
+}
+
+} // namespace appkit

@@ -43,6 +43,9 @@ struct CellLook : nib::Note {
   CellValues values;
   int hugging = 750; // the vertical priority of the control
   int horizontalHugging = 250;
+  uint32_t viewFlags = 0; // bits of NSvFlags of the control
+  // NSControlSendActionMask of a continuous control
+  int64_t actionMask = 65540;
   bool emptySubviews = false; // of a control that has a list without views
 };
 

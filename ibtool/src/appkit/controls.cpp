@@ -163,7 +163,7 @@ void fillControlKeys(document::Reader &reader, resources::Object &object,
   object.setInteger("NSControlLineBreakMode", values.lineBreakMode);
   object.setInteger("NSControlWritingDirection", -1);
   object.setInteger("NSControlSendActionMask",
-                    values.continuous ? 65540 : 4);
+                    values.continuous ? cell.actionMask : 4);
 }
 
 } // namespace appkit
