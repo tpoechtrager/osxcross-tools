@@ -78,6 +78,12 @@ void setContent(const document::Node &node, resources::Object &view,
 void setOwnConstraints(const document::Node &node, resources::Object &view,
                        nib::Builder &builder);
 
+// The fill function of the <view key="contentView"> without an id of a
+// <collectionViewCell>, whose cell has its constraints.
+void fillAnonymousContentView(document::Reader &reader,
+                              resources::Object &object,
+                              nib::Builder &builder);
+
 // The create function of views: the class of the element, or a class swapper
 // that makes the custom class in its place.
 resources::Object *makeViewObject(document::Reader &reader,

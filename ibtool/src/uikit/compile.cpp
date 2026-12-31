@@ -251,7 +251,9 @@ bool compile(const document::Document &document, const target::Target &target,
           nib::findElement(Elements, ElementCount, object->getName());
       // A cell has its size at every target.
       if (element && (element->roles & nib::IsView) &&
-          object->getName() != "tableViewCell")
+          object->getName() != "tableViewCell" &&
+          object->getName() != "collectionViewCell" &&
+          object->getName() != "collectionReusableView")
         layOutTopView(document, target, *object, frames, problems);
     }
     const nib::Pass pass = {document,     head,

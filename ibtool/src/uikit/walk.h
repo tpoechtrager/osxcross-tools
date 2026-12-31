@@ -30,6 +30,11 @@ struct Note : nib::Note {
   std::vector<resources::Object *> references;
   // Of a content view its subviews, which its cell lists first.
   std::vector<resources::Object *> children;
+  // Not in the list, although constraints refer to it: the content view of a
+  // collection view cell that has no id.
+  bool unlisted = false;
+  // Of a content view, whether it has constraints.
+  bool constrained = false;
   // What the walk takes in the place of the object. A safe area that the
   // constraints use is not listed; the list has a guide without a view, where
   // the walk first gets to either.

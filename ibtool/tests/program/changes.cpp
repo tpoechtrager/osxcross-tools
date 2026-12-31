@@ -231,6 +231,19 @@ findIgnored(xml::Element &root) {
     for (const auto &attribute : element.attributes)
       if (attribute.first == "rowSizeStyle")
         ignored.emplace(&element, "rowHeight");
+    // The content view without an id of a collection view cell, and the size
+    // of such a cell in the layout of the editor.
+    if (element.name == "collectionViewCell")
+      for (xml::Element &child : element.children) {
+        if (child.name == "size")
+          for (const char *attribute : {"width", "height"})
+            ignored.emplace(&child, attribute);
+        if (child.name == "view")
+          for (const char *attribute :
+               {"opaque", "clipsSubviews", "multipleTouchEnabled",
+                "contentMode"})
+            ignored.emplace(&child, attribute);
+      }
     if (element.name != "prototypeCellViews")
       return;
     visit(element, [&](xml::Element &below, const std::string &) {

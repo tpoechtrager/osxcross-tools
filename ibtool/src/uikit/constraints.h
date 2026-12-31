@@ -23,9 +23,11 @@ namespace uikit {
 // The <constraints> of 'holder' as objects, in the order of the archive.
 // Their items have to have their notes already. 'named' gets the nodes of the
 // items.
+// The <constraints> are those of 'listOwner', if it is not 'holder'.
 std::vector<resources::Object *>
 makeConstraints(const document::Node &holder, nib::Builder &builder,
-                std::vector<const document::Node *> &named);
+                std::vector<const document::Node *> &named,
+                const document::Node *listOwner = nullptr);
 
 // Tells 'builder' the views that a constraint of 'node' and below is about. A
 // view is filled before the constraints of the views around it are read.

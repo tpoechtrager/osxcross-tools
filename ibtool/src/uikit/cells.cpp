@@ -14,6 +14,7 @@
 
 #include "uikit/cells.h"
 
+#include <algorithm>
 #include <string>
 
 #include "document/reader.h"
@@ -120,12 +121,37 @@ double setSeparatorInset(document::Reader &reader, resources::Object &cell,
   return left;
 }
 
-void setCellAttributes(document::Reader &reader, resources::Object &cell,
-                       nib::Builder &builder) {
+void setReuseIdentifier(document::Reader &reader, resources::Object &view,
+                        nib::Builder &builder) {
   if (reader.has("reuseIdentifier"))
-    cell.setObject("UIReuseIdentifier",
+    view.setObject("UIReuseIdentifier",
                    builder.getGraph().text(
                        "NSString", reader.text("reuseIdentifier", "")));
+}
+
+// One of the constraints that a collection view cell has for its content view.
+resources::Object *makeSystemConstraint(nib::Builder &builder,
+                                        resources::Object &cell,
+                                        resources::Object &content,
+                                        int64_t attribute) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *constraint =
+      graph.make("NSLayoutConstraint", "NSLayoutConstraint");
+  constraint->setObject("NSFirstItem", &cell);
+  constraint->setInteger("NSFirstAttributeV2", attribute);
+  constraint->setInteger("NSFirstAttribute", attribute);
+  constraint->setObject("NSSecondItem", &content);
+  constraint->setInteger("NSSecondAttributeV2", attribute);
+  constraint->setInteger("NSSecondAttribute", attribute);
+  constraint->setBoolean("NSShouldBeArchived", true);
+  constraint->setObject("NSLayoutIdentifier",
+                        graph.text("NSString", "UIIBSystemGenerated"));
+  return constraint;
+}
+
+void setCellAttributes(document::Reader &reader, resources::Object &cell,
+                       nib::Builder &builder) {
+  setReuseIdentifier(reader, cell, builder);
   if (reader.yes("showsReorderControl"))
     cell.setBoolean("UIShowsReorderControl", true);
   if (const int64_t level = reader.integer("indentationLevel", 0))
@@ -150,9 +176,21 @@ void setCellAttributes(document::Reader &reader, resources::Object &cell,
 
 } // unnamed namespace
 
+const document::Node &getConstrainedView(const document::Node &node) {
+  if (node.getName() == "collectionViewCell")
+    for (const document::Node *child : node.getChildren())
+      if (child->getName() == "view" && child->getKey() == "contentView")
+        return *child;
+  return node;
+}
+
 bool isContentView(const document::Node &node) {
   const std::string &name = node.getName();
-  return name == "tableViewCellContentView";
+  if (name == "view")
+    return node.getKey() == "contentView" && node.getParent() &&
+           node.getParent()->getName() == "collectionViewCell";
+  return name == "tableViewCellContentView" ||
+         name == "collectionViewCellContentView";
 }
 
 void fillTableViewCell(document::Reader &reader, resources::Object &object,
@@ -234,6 +272,101 @@ void fillTableViewCell(document::Reader &reader, resources::Object &object,
                               frame.width - left, 1)}));
 }
 
+void fillCollectionViewCell(document::Reader &reader,
+                            resources::Object &object, nib::Builder &builder) {
+  const document::Node &node = reader.getNode();
+  if (!setViewValues(reader, object, builder, Usual()))
+    return;
+  setReuseIdentifier(reader, object, builder);
+  // The size of the cell in the layout of the editor changes nothing.
+  if (const document::Node *custom = reader.child("size", "customSize")) {
+    document::Reader size(*custom, builder.getPass().problems);
+    size.number("width", 0);
+    size.number("height", 0);
+  }
+
+  // With an id the content view has its constraints, without one the cell.
+  const document::Node *content =
+      reader.child("collectionViewCellContentView", "contentView");
+  const bool anonymous = !content;
+  if (anonymous)
+    content = reader.child("view", "contentView");
+  resources::Object *view = content ? builder.compile(*content) : nullptr;
+  if (!view) {
+    reader.refuseElement("without a content view is not supported");
+    return;
+  }
+
+  resources::Object *empty = nullptr;
+  const document::Node *guide = reader.child("viewLayoutGuide", "safeArea");
+  if (guide) {
+    document::Reader(*guide, builder.getPass().problems).requireID();
+    empty = makeEmptyGuide(builder);
+    getNote(*guide, builder).listedAs = empty;
+  }
+
+  Note &note = getNote(node, builder);
+  Note &inside = getNote(*content, builder);
+  bool constrained = inside.constrained;
+  if (!anonymous) {
+    note.references.push_back(view);
+    if (empty)
+      note.references.push_back(empty);
+  } else {
+    // The content view has what the document gives the cell.
+    Content all;
+    all.children = inside.children;
+    all.constraints =
+        makeConstraints(*content, builder, all.named, &node);
+    Additions additions;
+    if (guide)
+      if (resources::Object *area = builder.compile(*guide)) {
+        view->setObject("UIViewLayoutGuides", makeList(builder, {area}));
+        additions.guides.push_back(area);
+      }
+    constrained = !all.constraints.empty();
+    setContent(*content, *view, all, additions, builder);
+    // The walk takes them from the cell, the constraints last.
+    if (empty)
+      note.references.push_back(empty);
+    note.references.insert(note.references.end(), all.children.begin(),
+                           all.children.end());
+    note.references.insert(note.references.end(), all.constraints.begin(),
+                           all.constraints.end());
+  }
+
+  // Apple's ibtool constrains the content view from iOS 17 on. Before that it
+  // does so for one with constraints, but not for systems before 12.3.
+  const target::Target &target = builder.getPass().target;
+  // There it writes two NIBs as for iOS 12.0, which is not supported.
+  if (constrained && target.deployment >= target::Version(12, 3) &&
+      target.deployment < target::Version(13, 0))
+    reader.refuseElement("with constraints is not supported for iOS 12.3 to "
+                         "12.x");
+  if (target.deployment >= target::Version(17, 0) ||
+      (constrained && target.runtime >= target::Version(12, 3))) {
+    view->setBoolean("UIViewDoesNotTranslateAutoresizingMaskIntoConstraints",
+                     true);
+    std::vector<resources::Object *> constraints;
+    // Leading, trailing, top and bottom.
+    for (const int64_t attribute : {5, 6, 3, 4})
+      constraints.push_back(
+          makeSystemConstraint(builder, object, *view, attribute));
+    object.setObject("UIViewAutolayoutConstraints",
+                     makeList(builder, constraints));
+  }
+  object.setObject("UISubviews", makeList(builder, {view}));
+  object.setObject("UISystemBackgroundView", nullptr);
+  object.setObject("UIContentConfigurationView", nullptr);
+  object.setObject("UIContentView", view);
+}
+
+void fillReusableView(document::Reader &reader, resources::Object &object,
+                      nib::Builder &builder) {
+  setReuseIdentifier(reader, object, builder);
+  fillView(reader, object, builder);
+}
+
 void fillContentView(document::Reader &reader, resources::Object &object,
                      nib::Builder &builder) {
   const document::Node &node = reader.getNode();
@@ -252,7 +385,9 @@ void fillContentView(document::Reader &reader, resources::Object &object,
     return;
   const Content content = compileContent(reader, builder);
   setContent(node, object, content, Additions(), builder);
-  getNote(node, builder).children = content.children;
+  Note &note = getNote(node, builder);
+  note.children = content.children;
+  note.constrained = !content.constraints.empty();
 }
 
 } // namespace uikit

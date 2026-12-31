@@ -11,7 +11,6 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-#include "uikit/cells.h"
 #include "uikit/constraints.h"
 
 #include <algorithm>
@@ -22,6 +21,7 @@
 
 #include "document/reader.h"
 #include "shared/constraints.h"
+#include "uikit/cells.h"
 #include "uikit/walk.h"
 
 namespace uikit {
@@ -163,12 +163,16 @@ struct Entry {
 
 // The view that 'item' of a constraint is, or whose safe area it is.
 const document::Node *getItemView(const document::Node &item) {
-  return item.getName() == "viewLayoutGuide" ? item.getParent() : &item;
+  return item.getName() == "viewLayoutGuide"
+             ? &getConstrainedView(*item.getParent())
+             : &item;
 }
 
 // The view around 'item', null for one at the top.
 const document::Node *getItemParent(const document::Node &item) {
-  if (item.getName() == "viewLayoutGuide" || isContentView(item))
+  if (item.getName() == "viewLayoutGuide")
+    return &getConstrainedView(*item.getParent());
+  if (isContentView(item))
     return item.getParent();
   const document::Node *list = item.getParent();
   return list && list->getName() == "subviews" ? list->getParent() : nullptr;
@@ -302,18 +306,25 @@ bool isMixed(shared::Attribute a, shared::Attribute b) {
          (isDirectional(a) && isAbsolute(b));
 }
 
+// The element around 'item' as the order of constraints has it: the safe area
+// of a collection view cell is not one of its content view.
+const document::Node *getLevelParent(const document::Node &item) {
+  return item.getName() == "viewLayoutGuide" ? item.getParent()
+                                             : getItemParent(item);
+}
+
 // A safe area is one level below its view.
 Kind getKind(const document::Node &group, const document::Node &other,
              const document::Node &holder) {
   if (&other == &holder)
     return VIEW;
-  const document::Node *around = getItemParent(group);
-  const document::Node *parent = getItemParent(other);
+  const document::Node *around = getLevelParent(group);
+  const document::Node *parent = getLevelParent(other);
   if (parent == around)
     return SIBLING;
-  if (parent && getItemParent(*parent) == around)
+  if (parent && getLevelParent(*parent) == around)
     return DEEPER;
-  if (around && parent == getItemParent(*around))
+  if (around && parent == getLevelParent(*around))
     return SHALLOWER;
   return FAR;
 }
@@ -333,6 +344,10 @@ bool readEntry(const document::Node &node, const document::Node &holder,
   entry.first = reader.has("firstItem") ? reader.reference("firstItem")
                                         : &holder;
   entry.second = reader.reference("secondItem");
+  if (entry.first)
+    entry.first = &getConstrainedView(*entry.first);
+  if (entry.second)
+    entry.second = &getConstrainedView(*entry.second);
   const bool supported = shared::readConstraint(reader, Attributes, constraint);
   entry.symbolic = reader.yes("symbolic");
 
@@ -542,9 +557,11 @@ void findConstrained(const document::Node &node, nib::Builder &builder) {
 
 std::vector<resources::Object *>
 makeConstraints(const document::Node &holder, nib::Builder &builder,
-                std::vector<const document::Node *> &named) {
+                std::vector<const document::Node *> &named,
+                const document::Node *listOwner) {
   std::vector<resources::Object *> objects;
-  document::Reader reader(holder, builder.getPass().problems);
+  document::Reader reader(listOwner ? *listOwner : holder,
+                          builder.getPass().problems);
   const document::Node *list = reader.child("constraints", "");
   if (!list)
     return objects;

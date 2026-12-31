@@ -273,17 +273,21 @@ TEST("common attributes of views are no internal error on any view") {
       std::string view = "<" + name + " id=\"v\" " + attribute + ">" +
                          makeRect("0", "0", "10", "10") + child;
       // A cell has a content view.
-      if (name == "tableViewCell")
-        view += "<tableViewCellContentView key=\"contentView\" id=\"i\">" +
-                makeRect("0", "0", "10", "10") + "</tableViewCellContentView>";
+      if (name == "tableViewCell" || name == "collectionViewCell")
+        view += "<" + name + "ContentView key=\"contentView\" id=\"i\">" +
+                makeRect("0", "0", "10", "10") + "</" + name + "ContentView>";
       view += "</" + name + ">";
-      // A content view stands in its cell.
-      if (!(element.roles & nib::AsObject)) {
+      // A content view stands in its cell, which that of a table names.
+      if (!(element.roles & nib::AsObject) &&
+          name.find("ContentView") != std::string::npos) {
         const std::string cell = name.substr(0, name.find("ContentView"));
-        view.insert(name.size() + 1, " key=\"contentView\" " + cell +
-                                         "=\"c\"");
-        view = "<" + cell + " id=\"c\">" +
-               makeRect("0", "0", "10", "10") + view + "</" + cell + ">";
+        view.insert(name.size() + 1,
+                    " key=\"contentView\"" +
+                        std::string(cell == "tableViewCell"
+                                        ? " tableViewCell=\"c\""
+                                        : ""));
+        view = "<" + cell + " id=\"c\">" + makeRect("0", "0", "10", "10") +
+               view + "</" + cell + ">";
       }
       return compileXib(makeXib(Proxies + view));
     };
@@ -553,4 +557,42 @@ TEST("what was not measured about table view cells") {
   checkRefused(makeXib(Proxies + std::string("<tableViewCell id=\"c\">") +
                        makeRect("0", "0", "100", "44") + "</tableViewCell>"),
                "without a content view");
+}
+
+TEST("what was not measured about collection view cells") {
+  const auto make = [](const std::string &content, const std::string &after) {
+    return makeXib(Proxies + std::string("<collectionViewCell id=\"c\">") +
+                   makeRect("0", "0", "100", "44") + content + after +
+                   "</collectionViewCell>");
+  };
+  const auto view = [](const std::string &attributes,
+                       const std::string &content) {
+    return "<view key=\"contentView\" " + attributes + ">" +
+           makeRect("0", "0", "100", "44") + content + "</view>";
+  };
+  const std::string identified =
+      "<collectionViewCellContentView key=\"contentView\" id=\"v\">" +
+      makeRect("0", "0", "100", "44") + "</collectionViewCellContentView>";
+  const auto constrain = [](const std::string &item) {
+    return "<constraints>" +
+           makeConstraint("s", "firstItem=\"" + item +
+                                   "\" firstAttribute=\"width\" "
+                                   "constant=\"10\"") +
+           "</constraints>";
+  };
+  CHECK_EQ(compileXib(make(view("", ""), "")).status, 0);
+  checkRefused(make(view("id=\"v\"", ""), ""), "with an id or a custom class");
+  checkRefused(make(view("customClass=\"A\"", ""), ""),
+               "with an id or a custom class");
+  checkRefused(make(view("", "<color key=\"backgroundColor\" white=\"1\" "
+                             "alpha=\"1\" colorSpace=\"custom\" "
+                             "customColorSpace="
+                             "\"genericGamma22GrayColorSpace\"/>"),
+                    ""),
+               "<color key=\"backgroundColor\">");
+  checkRefused(make(view("", constrain("c")), ""), "<constraint>");
+  checkRefused(make(identified, constrain("v")), "<constraint>");
+  checkRefused(make("", ""), "without a content view");
+  // Apple's ibtool writes two NIBs there.
+  checkRefused(make(view("", ""), constrain("c")), "iOS 12.3 to 12.x", "12.4");
 }

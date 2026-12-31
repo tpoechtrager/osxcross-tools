@@ -19,13 +19,25 @@
 
 namespace uikit {
 
-// The fill functions of <tableViewCell> and of its content view. Objects that
-// Apple's ibtool generates, such as the separator, are in the views of a cell,
-// but not in UINibObjectsKey: that lists what the notes refer to (walk.h).
+// The fill functions of <tableViewCell> and of the content views with an id.
+// Objects that Apple's ibtool generates, such as the separator and the
+// constraints of a collection view cell, are in the views of a cell, but not in
+// UINibObjectsKey: that lists what the notes refer to (walk.h).
 void fillTableViewCell(document::Reader &reader, resources::Object &object,
                        nib::Builder &builder);
 void fillContentView(document::Reader &reader, resources::Object &object,
                      nib::Builder &builder);
+
+// The fill functions of <collectionViewCell> and of its
+// <collectionViewCellContentView>, and of <collectionReusableView>.
+void fillCollectionViewCell(document::Reader &reader,
+                            resources::Object &object, nib::Builder &builder);
+void fillReusableView(document::Reader &reader, resources::Object &object,
+                      nib::Builder &builder);
+
+// 'node' itself, or the content view of a collection view cell that has no id:
+// the constraints and the safe area of such a cell are those of that view.
+const document::Node &getConstrainedView(const document::Node &node);
 
 // Whether 'node' is the content view of a cell, which has its cell around it.
 bool isContentView(const document::Node &node);

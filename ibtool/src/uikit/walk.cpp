@@ -39,6 +39,9 @@ listObjects(const std::vector<resources::Object *> &topLevel,
     const auto at = notes.find(object);
     if (at != notes.end() && at->second->listedAs)
       object = at->second->listedAs;
+    const auto found = notes.find(object);
+    if (found != notes.end() && found->second->unlisted)
+      return;
     if (seen.insert(object).second)
       queue.push_back(object);
   };

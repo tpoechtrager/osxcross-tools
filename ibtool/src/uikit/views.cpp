@@ -413,8 +413,48 @@ resources::Object *makeList(nib::Builder &builder,
   return list;
 }
 
+void fillAnonymousContentView(document::Reader &reader,
+                              resources::Object &object,
+                              nib::Builder &builder) {
+  // Neither is measured.
+  if (!reader.getNode().getID().empty() || reader.has("customClass")) {
+    reader.refuseElement("of a cell with an id or a custom class is not "
+                         "supported");
+    return;
+  }
+  const nib::Rect *rect = builder.getPass().frames.find(reader.getNode());
+  if (!rect) {
+    reader.refuseElement("without a frame is not supported");
+    return;
+  }
+  setGeometry(reader, object, *rect);
+  object.setBoolean("UIDeepDrawRect", true);
+  object.setBoolean("UIOpaque", true);
+  object.setBoolean("UIAutoresizeSubviews", true);
+  setAutoresizingMask(reader, object, builder, /*translates=*/true);
+  object.setInteger("UIViewSemanticContentAttribute", 0);
+  object.setObject("UIViewLargeContentStoredProperties", nullptr);
+  // Apple's ibtool does not take these from the document.
+  for (const char *attribute :
+       {"opaque", "clipsSubviews", "multipleTouchEnabled",
+        "insetsLayoutMarginsFromSafeArea"})
+    reader.flag(attribute, false);
+  reader.choice("contentMode", ContentModes, 0);
+  Note &note = getNote(reader.getNode(), builder);
+  note.unlisted = true;
+  note.hasMargins = true;
+  note.top = note.left = note.bottom = note.right = 8;
+  note.children = compileSubviews(reader, builder);
+}
+
 void fillView(document::Reader &reader, resources::Object &object,
               nib::Builder &builder) {
+  if (isContentView(reader.getNode())) {
+    fillAnonymousContentView(reader, object, builder);
+    return;
+  }
+  if (!reader.requireID())
+    return;
   const document::Node &node = reader.getNode();
   const document::Node *parent = node.getParent();
   const bool storyboard = builder.getPass().head.storyboard;

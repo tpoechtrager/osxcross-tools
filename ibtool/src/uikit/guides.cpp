@@ -16,6 +16,7 @@
 #include <string>
 
 #include "shared/constraints.h"
+#include "uikit/cells.h"
 #include "uikit/views.h"
 
 namespace uikit {
@@ -125,8 +126,8 @@ resources::Object *makeGuideObject(document::Reader &reader,
 
 void fillLayoutGuide(document::Reader &reader, resources::Object &object,
                      nib::Builder &builder) {
-  resources::Object *view =
-      builder.getObject(*reader.getNode().getParent());
+  resources::Object *view = builder.getObject(
+      getConstrainedView(*reader.getNode().getParent()));
   if (!view)
     return;
   const std::string &key = reader.getNode().getKey();
