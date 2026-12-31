@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "guest/call-numbers.h"
 #include "machine.h"
-#include "syscalls/abi.h"
 
 // Bridge the old statically linked macho-runtime/clang/clang-unsupported.c in
 // memory only: match the complete ENOSYS stub (apart from the displacement of

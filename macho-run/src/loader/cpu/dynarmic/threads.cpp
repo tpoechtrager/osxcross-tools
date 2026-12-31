@@ -16,9 +16,9 @@
 // interrupted, and does the work of the loader itself, with the lock of the
 // loader. The rules are those of the native mode (cpu/native/native.cpp).
 #include "dynarmic.h"
-#include "support/fds.h"
-#include "syscalls/abi.h"
+#include "guest/call-numbers.h"
 #include "support/darwin-errors.h"
+#include "support/fds.h"
 #include <algorithm>
 #include <chrono>
 #include <csignal>

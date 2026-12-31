@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_ABI_H
-#define OSXCROSS_MACHO_RUN_SYSCALLS_ABI_H
+#ifndef OSXCROSS_MACHO_RUN_GUEST_CALL_NUMBERS_H
+#define OSXCROSS_MACHO_RUN_GUEST_CALL_NUMBERS_H
 
 #include <cstdint>
 
@@ -125,4 +125,4 @@ enum Call : uint64_t {
 
 } // namespace guest
 
-#endif // OSXCROSS_MACHO_RUN_SYSCALLS_ABI_H
+#endif // OSXCROSS_MACHO_RUN_GUEST_CALL_NUMBERS_H

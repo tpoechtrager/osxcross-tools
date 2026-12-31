@@ -24,7 +24,7 @@
 // program is deadlocked (exit 122). The scheduler only uses the architecture
 // neutral interface of Cpu (register roles, context_*).
 
-#include "syscalls/abi.h"
+#include "guest/call-numbers.h"
 #include <functional>
 #include <map>
 #include <vector>
