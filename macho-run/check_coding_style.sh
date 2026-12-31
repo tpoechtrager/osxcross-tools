@@ -60,7 +60,7 @@ src/loader/support/terminal-settings.cpp
 src/loader/syscalls/extras.cpp
 src/loader/syscalls/files.cpp
 src/loader/syscalls/kqueue.cpp
-src/loader/syscalls/memory.cpp
+src/loader/syscalls/memory/memory-calls.cpp
 src/loader/syscalls/net.cpp
 src/loader/syscalls/process.cpp
 src/loader/syscalls/sysinfo.cpp
@@ -104,8 +104,8 @@ src/loader/syscalls/ipc/system-v.cpp sysIpc
 src/loader/syscalls/kqueue.cpp attach
 src/loader/syscalls/kqueue.cpp kevent
 src/loader/syscalls/kqueue.cpp ready
-src/loader/syscalls/memory.cpp memoryCall
-src/loader/syscalls/memory.cpp mmapCall
+src/loader/syscalls/memory/memory-calls.cpp memoryCall
+src/loader/syscalls/memory/memory-calls.cpp mmapCall
 src/loader/syscalls/net.cpp doGetAddrInfo
 src/loader/syscalls/net.cpp doGetOpt
 src/loader/syscalls/net.cpp doPoll
