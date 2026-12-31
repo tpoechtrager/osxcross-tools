@@ -481,8 +481,13 @@ bool blank(const BlankRequest &request, std::ostream &out, std::ostream &err,
   if (request.noFileSystem) {
     // A raw disk of zeros.
     diskimage::ImageOutput target;
+    diskimage::Destination destination;
+    destination.exists = exists;
 
-    if (!target.open(image, /*overwrite=*/true, {}, error))
+    if (exists)
+      destination.file = std::make_pair(info.device, info.file);
+
+    if (!target.open(image, destination, {}, error))
       return fail(failure, error);
 
     const std::vector<uint8_t> zeros(1u << 20);

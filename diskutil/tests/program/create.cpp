@@ -18,6 +18,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <functional>
+#include <sstream>
+
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
 #include "common/formats/compress/lzfse.h"
@@ -393,6 +396,51 @@ TEST("from refuses the images that only Apple's tool reads") {
   CHECK(read("u.dmg").compare(0, header.size(), header) == 0);
   succeed({"from", "u.dmg", "v"});
   CHECK_EQ(harness::runTool({"image", "info", "u.dmg"}).status, 0);
+}
+
+// Calls 'action' when the first line was written.
+class AtFirstLine : public std::stringbuf {
+public:
+  explicit AtFirstLine(std::function<void()> action) : action(action) {}
+
+protected:
+  int sync() override {
+    if (action)
+      action();
+
+    action = nullptr;
+    return 0;
+  }
+
+private:
+  std::function<void()> action;
+};
+
+// The zeros of a large disk take long to write.
+TEST("blank replaces only the file that was there before it wrote") {
+  const Setup setup;
+  create::BlankRequest request;
+  request.image = "n.dmg";
+  request.size = 1u << 20;
+  request.noFileSystem = true;
+  request.verbose = true; // the line after the first look at the image
+
+  for (const bool there : {false, true}) {
+    if (there)
+      write("n.dmg", "old");
+    else
+      unlink("n.dmg");
+
+    AtFirstLine buffer([] {
+      write("new", "arrived");
+      REQUIRE(rename("new", "n.dmg") == 0);
+    });
+    std::ostream err(&buffer);
+    std::ostringstream out;
+    create::Failure failure;
+    CHECK(!create::blank(request, out, err, failure));
+    CHECK_EQ(read("n.dmg"), "arrived");
+  }
 }
 
 TEST("--verbose names what is made, other options change nothing") {
