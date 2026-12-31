@@ -22,15 +22,16 @@
 
 namespace uikit {
 
-void fillImageView(document::Reader &reader, resources::Object &object,
-                   nib::Builder &builder) {
-  const document::Node &node = reader.getNode();
-  if (!setViewValues(reader, object, builder, Usual()))
-    return;
+namespace {
 
+// The image is a placeholder that UIKit replaces by that of the app.
+void setImage(document::Reader &reader, resources::Object &view,
+              nib::Builder &builder) {
   const std::string name = reader.text("image", "");
-  if (name.empty())
-    reader.refuseElement("without an image is not supported");
+  if (name.empty()) {
+    reader.refuse("image");
+    return;
+  }
   // Apple's output is the same without the resource, and its size changes
   // nothing.
   document::findResource(builder.getPass().document, "image", name,
@@ -44,7 +45,19 @@ void fillImageView(document::Reader &reader, resources::Object &object,
   image->setObject("UISystemSymbolResourceName", nullptr);
   image->setObject("UISymbolImageConfiguration", nullptr);
   image->setObject("UIResourceCatalogName", nullptr);
-  object.setObject("UIImage", image);
+  view.setObject("UIImage", image);
+}
+
+} // unnamed namespace
+
+void fillImageView(document::Reader &reader, resources::Object &object,
+                   nib::Builder &builder) {
+  const document::Node &node = reader.getNode();
+  if (!setViewValues(reader, object, builder, Usual()))
+    return;
+
+  if (reader.has("image"))
+    setImage(reader, object, builder);
 
   std::vector<const document::Node *> named;
   const std::vector<resources::Object *> constraints =

@@ -18,6 +18,9 @@
 #include <cstring>
 #include <string>
 
+#include "nib/custom-class.h"
+#include "target/class-names.h"
+
 #include "uikit/colors.h"
 #include "uikit/constraints.h"
 #include "uikit/guides.h"
@@ -296,6 +299,32 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
                        builder.getGraph().text("NSString", identifier));
   setColors(reader, view, builder);
   return true;
+}
+
+resources::Object *makeViewObject(document::Reader &reader,
+                                  const nib::Element &element,
+                                  nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  if (!reader.has("customClass") && !reader.has("customModule") &&
+      !reader.has("customModuleProvider"))
+    return graph.make(element.className, element.className);
+  const nib::ClassAttributes attributes = nib::readClass(reader);
+  if (attributes.name.empty()) {
+    reader.refuseElement("needs the name of its custom class");
+    return nullptr;
+  }
+  resources::Object *object =
+      graph.make("UIClassSwapper", element.className);
+  object->setObject(
+      "UIClassName",
+      graph.text("NSString",
+                 target::getCustomClass(attributes.name, attributes.module,
+                                        attributes.targetProvider,
+                                        builder.getPass().target)
+                     .name));
+  object->setObject("UIOriginalClassName",
+                    graph.text("NSString", element.className));
+  return object;
 }
 
 resources::Object *makeList(nib::Builder &builder,

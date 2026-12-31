@@ -24,10 +24,10 @@ namespace uikit {
 const nib::Element Elements[] = {
     {"placeholder", "UIProxyObject", makeProxyObject, fillProxyObject,
      nib::AsObject, nullptr, nullptr},
-    {"view", "UIView", nib::makePlain, fillView,
+    {"view", "UIView", makeViewObject, fillView,
      nib::AsObject | nib::AsSubview | nib::IsView, "viewController/view",
      "subviews"},
-    {"imageView", "UIImageView", nib::makePlain, fillImageView,
+    {"imageView", "UIImageView", makeViewObject, fillImageView,
      nib::AsObject | nib::AsSubview | nib::IsView, nullptr, nullptr},
     {"viewLayoutGuide", "UILayoutGuide", nib::makePlain, fillSafeAreaGuide, 0,
      "view/safeArea", nullptr},

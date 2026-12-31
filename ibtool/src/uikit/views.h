@@ -37,6 +37,12 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
 resources::Object *makeList(nib::Builder &builder,
                             const std::vector<resources::Object *> &items);
 
+// The create function of views: the class of the element, or a class swapper
+// that makes the custom class in its place.
+resources::Object *makeViewObject(document::Reader &reader,
+                                  const nib::Element &element,
+                                  nib::Builder &builder);
+
 // The fill function of <view>.
 void fillView(document::Reader &reader, resources::Object &object,
               nib::Builder &builder);

@@ -2,12 +2,12 @@
 trailer
 0 NSObject
   UINibTopLevelObjectsKey object 1
-  UINibObjectsKey object 21
-  UINibConnectionsKey object 25
-  UINibVisibleWindowsKey object 25
-  UINibAccessibilityConfigurationsKey object 25
-  UINibTraitStorageListsKey object 25
-  UINibKeyValuePairsKey object 25
+  UINibObjectsKey object 26
+  UINibConnectionsKey object 30
+  UINibVisibleWindowsKey object 30
+  UINibAccessibilityConfigurationsKey object 30
+  UINibTraitStorageListsKey object 30
+  UINibKeyValuePairsKey object 30
   IBUINibLNEVersionKey int8 1
 1 NSArray
   NSInlinedValue true
@@ -26,7 +26,7 @@ trailer
   UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00pw@\x00\x00\x00\x00\x00À‚@"
   UICenter data "\x07\x00\x00\x00\x00\x00pg@\x00\x00\x00\x00\x00Àr@"
   UISubviews object 7
-  UIBackgroundColor object 19
+  UIBackgroundColor object 24
   UIDeepDrawRect true
   UIOpaque true
   UIAutoresizeSubviews true
@@ -38,10 +38,11 @@ trailer
 7 NSMutableArray
   NSInlinedValue true
   UINibEncoderEmptyKey object 8
-  UINibEncoderEmptyKey object 14
-  UINibEncoderEmptyKey object 15
   UINibEncoderEmptyKey object 16
-8 UIView
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 23
+8 UIClassSwapper
   UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00I@"
   UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00€F@"
   UIBackgroundColor object 9
@@ -63,6 +64,8 @@ trailer
   UIRestorationIdentifier object 13
   UIViewSemanticContentAttribute int8 4
   UIViewLargeContentStoredProperties nil
+  UIClassName object 14
+  UIOriginalClassName object 15
 9 UIColor NSColor
   UIColorComponentCount int8 4
   UIRed float 1
@@ -83,7 +86,11 @@ trailer
   NS.bytes data "{750, 751}"
 13 NSString
   NS.bytes data "first"
-14 UIView
+14 NSString
+  NS.bytes data "PlainView"
+15 NSString
+  NS.bytes data "UIView"
+16 UIClassSwapper
   UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00I@"
   UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00À\\@"
   UIDeepDrawRect true
@@ -94,7 +101,11 @@ trailer
   UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00ð?\x00\x00\x00\x00\x00\x00\x00@\x00\x00\x00\x00\x00\x00\x08@\x00\x00\x00\x00\x00\x00\x10@"
   UIViewSemanticContentAttribute int8 0
   UIViewLargeContentStoredProperties nil
-15 UIView
+  UIClassName object 17
+  UIOriginalClassName object 15
+17 NSString
+  NS.bytes data "_TtC3App9SwiftView"
+18 UIClassSwapper
   UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00I@"
   UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00 g@"
   UIDeepDrawRect true
@@ -105,7 +116,11 @@ trailer
   UIViewLayoutMarginsAreDirectional true
   UIViewSemanticContentAttribute int8 1
   UIViewLargeContentStoredProperties nil
-16 UIImageView
+  UIClassName object 19
+  UIOriginalClassName object 15
+19 NSString
+  NS.bytes data "_TtC3Lib7LibView"
+20 UIImageView
   UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00I@"
   UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00ào@"
   UIDeepDrawRect true
@@ -116,49 +131,59 @@ trailer
   UIContentMode int8 2
   UIViewSemanticContentAttribute int8 2
   UIViewLargeContentStoredProperties nil
-  UIImage object 17
-17 UIImageNibPlaceholder
+  UIImage object 21
+21 UIImageNibPlaceholder
   UIImageWidth float 1
   UIImageHeight float 1
-  UIResourceName object 18
+  UIResourceName object 22
   UISystemSymbolResourceName nil
   UISymbolImageConfiguration nil
   UIResourceCatalogName nil
-18 NSString
+22 NSString
   NS.bytes data "Logo"
-19 UIColor NSColor
-  UISystemColorName object 20
+23 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00I@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00Pt@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+24 UIColor NSColor
+  UISystemColorName object 25
   UIColorComponentCount int8 2
   UIWhite float 1
   UIAlpha float 1
   NSWhite data "1"
   NSColorSpace int8 4
-20 NSString
+25 NSString
   NS.bytes data "whiteColor"
-21 NSArray
+26 NSArray
   NSInlinedValue true
   UINibEncoderEmptyKey object 2
   UINibEncoderEmptyKey object 4
   UINibEncoderEmptyKey object 6
-  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 27
   UINibEncoderEmptyKey object 8
-  UINibEncoderEmptyKey object 14
-  UINibEncoderEmptyKey object 15
   UINibEncoderEmptyKey object 16
-  UINibEncoderEmptyKey object 24
-22 UILayoutGuide
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 29
+27 UILayoutGuide
   UILayoutGuideOwningView nil
-  UILayoutGuideIdentifier object 23
+  UILayoutGuideIdentifier object 28
   UILayoutGuideOwningViewIsLocked false
   UILayoutGuideShouldBeArchived false
   UILayoutGuideAllowsNegativeDimensions false
-23 NSString
+28 NSString
   NS.bytes data ""
-24 UILayoutGuide
+29 UILayoutGuide
   UILayoutGuideOwningView nil
-  UILayoutGuideIdentifier object 23
+  UILayoutGuideIdentifier object 28
   UILayoutGuideOwningViewIsLocked false
   UILayoutGuideShouldBeArchived false
   UILayoutGuideAllowsNegativeDimensions false
-25 NSArray
+30 NSArray
   NSInlinedValue true
