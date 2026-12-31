@@ -58,7 +58,7 @@ message that names the object and the attribute.
 | Tap gesture recognizers | ⚠️ | Other recognizers are refused. |
 | Table view cells | ⚠️ | The default style without the built-in labels. |
 | Collection view cells and reusable views | ⚠️ | |
-| Table and collection views | ❌ | |
+| Table and collection views | ⚠️ | Without prototypes, static cells and header or footer views. Collection views with a flow layout or a layout of a custom class. |
 | Colors | ⚠️ | System colors and custom ones. Calibrated RGB only for black and white. |
 | Text fields, text views | ❌ | |
 | Size classes | ❌ | |
