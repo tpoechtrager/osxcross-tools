@@ -64,7 +64,7 @@ void Scheduler::setup(const Bytes &libImg) {
 }
 
 void Scheduler::forkChild() {
-  m.hostCalls.forkChild();
+  m.callWorkers.forkChild();
 
   for (size_t i = order.size(); i-- > 0;) {
     if (order[i].get() != cur) {
@@ -165,7 +165,7 @@ Scheduler::Thread *Scheduler::pick() {
 
     for (auto &th : order) {
       uint32_t word;
-      hostWaits |= th->state == IN_HOST && !HostCalls::answered(th->worker);
+      hostWaits |= th->state == IN_HOST && !CallWorkers::answered(th->worker);
 
       if (th->state == BLOCKED && th->shared) {
         sharedWaits = true;
@@ -203,7 +203,7 @@ Scheduler::Thread *Scheduler::pick() {
       Thread *th = order[(i + k) % n].get();
 
       if ((th->state == READY ||
-           (th->state == IN_HOST && HostCalls::answered(th->worker))) &&
+           (th->state == IN_HOST && CallWorkers::answered(th->worker))) &&
           !th->suspended) {
         return th;
       }
@@ -267,7 +267,7 @@ Scheduler::Thread *Scheduler::pick() {
         m.sigs.waitHost(left, sigWaits, [&] {
           return std::any_of(order.begin(), order.end(), [](const ThreadP &th) {
             return th->state == IN_HOST && !th->suspended &&
-                   HostCalls::answered(th->worker);
+                   CallWorkers::answered(th->worker);
           });
         });
       } else {
@@ -699,7 +699,7 @@ void Scheduler::deferCall() {
 void Scheduler::makeDeferredCall() {
   if (deferred) {
     deferred = false;
-    cur->worker = m.hostCalls.start();
+    cur->worker = m.callWorkers.start();
     cur->state = cur->worker ? IN_HOST : READY;
   }
 }
@@ -729,7 +729,7 @@ bool Scheduler::afterRun(uint64_t pc, uint64_t &start, bool &extend) {
 
       switchTo(nxt);
 
-      if (inHostCall() && m.hostCalls.resume(cur->worker))
+      if (inHostCall() && m.callWorkers.resume(cur->worker))
         cur->state = READY;
     } while (inHostCall());
 

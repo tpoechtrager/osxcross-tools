@@ -25,13 +25,13 @@
 
 class Machine;
 
-class HostCalls {
+class CallWorkers {
 public:
   struct Worker;
 
-  explicit HostCalls(Machine &m) : m(m) {}
-  HostCalls(const HostCalls &) = delete;
-  HostCalls &operator=(const HostCalls &) = delete;
+  explicit CallWorkers(Machine &m) : m(m) {}
+  CallWorkers(const CallWorkers &) = delete;
+  CallWorkers &operator=(const CallWorkers &) = delete;
 
   // Whether the calling thread of the loader is a worker.
   static bool onWorker();

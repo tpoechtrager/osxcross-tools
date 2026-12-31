@@ -2142,7 +2142,7 @@ int64_t NetCall::doIoctl() {
 void NetCall::resolve(const std::function<void()> &call) {
   calls.beforeWait(); // the answer of a name server can take long
 
-  if (!machine.cpu().threadsRun() && !HostCalls::onWorker()) {
+  if (!machine.cpu().threadsRun() && !CallWorkers::onWorker()) {
 #ifdef __APPLE__
     // The library keeps its connection to mDNSResponder. On a low number, the
     // program could replace it with dup2, and the library would then take that
@@ -2401,7 +2401,7 @@ void Syscalls::waitMaskEnd() { machine.sigs.waitMaskEnd(); }
 
 bool Syscalls::cooperative() const {
   return !machine.cpu().realThreads() && machine.sched.multi() &&
-         !HostCalls::onWorker();
+         !CallWorkers::onWorker();
 }
 
 void Syscalls::sysNet(uint64_t op, uint64_t block) {

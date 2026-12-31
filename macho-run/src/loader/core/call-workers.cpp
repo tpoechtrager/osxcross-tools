@@ -20,7 +20,7 @@
 #include <system_error>
 #include <thread>
 
-struct HostCalls::Worker {
+struct CallWorkers::Worker {
   std::mutex mu;
   std::condition_variable cv;
   // the worker runs, and the thread that runs the program waits for it
@@ -41,13 +41,13 @@ struct HostCalls::Worker {
   }
 };
 
-static thread_local HostCalls::Worker *self;
+static thread_local CallWorkers::Worker *self;
 
-bool HostCalls::onWorker() { return self; }
+bool CallWorkers::onWorker() { return self; }
 
-bool HostCalls::answered(const Worker *w) { return w->answered; }
+bool CallWorkers::answered(const Worker *w) { return w->answered; }
 
-void HostCalls::work(Worker &w) {
+void CallWorkers::work(Worker &w) {
   self = &w;
 
   for (;;) {
@@ -65,7 +65,7 @@ void HostCalls::work(Worker &w) {
   }
 }
 
-HostCalls::Worker *HostCalls::start() {
+CallWorkers::Worker *CallWorkers::start() {
   Worker *w;
 
   if (!idle.empty()) {
@@ -88,9 +88,9 @@ HostCalls::Worker *HostCalls::start() {
   return run(*w) ? nullptr : w;
 }
 
-bool HostCalls::resume(Worker *w) { return run(*w); }
+bool CallWorkers::resume(Worker *w) { return run(*w); }
 
-bool HostCalls::run(Worker &w) {
+bool CallWorkers::run(Worker &w) {
   w.give(true);
   w.await(false);
 
@@ -108,16 +108,16 @@ bool HostCalls::run(Worker &w) {
   return true;
 }
 
-void HostCalls::waitBegins() {
+void CallWorkers::waitBegins() {
   self->answered = false;
   self->give(false);
 }
 
-void HostCalls::waitEnds() {
+void CallWorkers::waitEnds() {
   m.sigs.wakeWaitHost([] { self->answered = true; });
   self->await(true);
 }
 
-void HostCalls::forkChild() {
+void CallWorkers::forkChild() {
   idle.clear(); // the memory stays: the threads of the parent were in it
 }

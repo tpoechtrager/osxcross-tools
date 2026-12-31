@@ -894,7 +894,7 @@ void Signals::masksChanged() {
   const uint32_t terminal = bit(D_TTIN) | bit(D_TTOU);
   auto self = threads.find(curId());
   // this thread of the loader works for one thread
-  const bool own = m.cpu().realThreads() || HostCalls::onWorker();
+  const bool own = m.cpu().realThreads() || CallWorkers::onWorker();
   const uint32_t mask = own && self != threads.end() ? self->second.mask : all;
   // the terminal signals that this thread of the loader blocks; ~0: unknown
   static thread_local uint32_t onHost = ~0u;
@@ -1956,7 +1956,7 @@ void Signals::threadGone(uint64_t id) {
 // waits. The interrupting signal is not blocked before the timer thread exists
 // (hostCallEnd), so its mask need not change then.
 void Signals::hostCallBegin() {
-  if (!interruptible && !m.cpu().realThreads() && !HostCalls::onWorker())
+  if (!interruptible && !m.cpu().realThreads() && !CallWorkers::onWorker())
     return;
 
   static std::once_flag once;

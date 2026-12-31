@@ -51,7 +51,7 @@ public:
     uint32_t sigignored = 0; // the signals that the caller ignores
   };
   // Green threads: the current system call starts again on a worker
-  // (HostCalls), because it would stop all threads. It must not have changed
+  // (CallWorkers), because it would stop all threads. It must not have changed
   // anything that the second attempt does not expect.
   struct Deferred {};
   [[noreturn]] void defer() { throw Deferred(); }

@@ -169,7 +169,7 @@ public:
   // The mask of the current thread.
   uint32_t mask() { return cur().mask; }
   // The calling thread of the loader starts to work for the current guest
-  // thread (HostCalls).
+  // thread (CallWorkers).
   void workerBegins() { masksChanged(); }
 
   // abort() without a handler of SIGABRT, or after it returned: the program

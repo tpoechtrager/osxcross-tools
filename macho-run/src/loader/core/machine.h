@@ -95,12 +95,12 @@ public:
   int exitStatus = -1; // set by exit/abort
 
   // A host call that can block runs with the lock of the loader state released
-  // (real threads), or while other green threads run (HostCalls). PROMPT: it
+  // (real threads), or while other green threads run (CallWorkers). PROMPT: it
   // may take long, but waits for no other process.
   struct HostWait {
     explicit HostWait(Machine &m, bool prompt = false) : m(m) {
-      if (HostCalls::onWorker()) {
-        m.hostCalls.waitBegins();
+      if (CallWorkers::onWorker()) {
+        m.callWorkers.waitBegins();
       } else {
         if (!prompt)
           m.cpu().watchProgram();
@@ -110,8 +110,8 @@ public:
     }
 
     ~HostWait() {
-      if (HostCalls::onWorker())
-        m.hostCalls.waitEnds();
+      if (CallWorkers::onWorker())
+        m.callWorkers.waitEnds();
       else
         m.cpu().hostWait(false);
     }
@@ -280,12 +280,12 @@ private:
   friend class Signals;
   friend class Kqueues;
   friend class GdbStub;
-  friend class HostCalls;
+  friend class CallWorkers;
   Options args;
   const ArchInfo *ai = nullptr;
   std::unique_ptr<Cpu> backend;
   Scheduler sched;
-  HostCalls hostCalls{*this};
+  CallWorkers callWorkers{*this};
   Syscalls calls;
   // after backend: its thread uses the CPU until it ends
   Signals sigs;

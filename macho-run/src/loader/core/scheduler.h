@@ -20,9 +20,9 @@
 // that is not reentrant (section __mrunlibc). When every thread waits, the
 // virtual clock jumps to the earliest timeout, but not past the timer of
 // setitimer, not while a child process runs and not while a thread waits for a
-// word in shared memory or in the host (HostCalls); when none has a timeout the
-// program is deadlocked (exit 122). The scheduler only uses the architecture
-// neutral interface of Cpu (register roles, context_*).
+// word in shared memory or in the host (CallWorkers); when none has a timeout
+// the program is deadlocked (exit 122). The scheduler only uses the
+// architecture neutral interface of Cpu (register roles, context_*).
 
 #include "guest/call-numbers.h"
 #include <functional>
@@ -133,7 +133,7 @@ private:
     // another process can change the word: nobody in this one tells the
     // scheduler
     bool shared = false;
-    HostCalls::Worker *worker = nullptr; // IN_HOST: it makes the system call
+    CallWorkers::Worker *worker = nullptr; // IN_HOST: it makes the system call
     bool hasDeadline = false;
     double deadline = 0; // virtual time of its timeout
     uint64_t seq = 0;    // order of blocking: the wakeup order

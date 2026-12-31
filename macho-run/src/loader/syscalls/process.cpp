@@ -703,7 +703,7 @@ int Syscalls::startProcess(bool exec, std::string path,
   // child gets them from copies that only the loader knows.
   bool waits = false;
 
-  if (actions && (machine.cpu().realThreads() || HostCalls::onWorker())) {
+  if (actions && (machine.cpu().realThreads() || CallWorkers::onWorker())) {
     for (auto &a : *actions) {
       struct stat st;
 
