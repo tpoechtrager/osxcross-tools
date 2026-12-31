@@ -33,7 +33,9 @@ namespace util {
 
 class OutputFile {
 public:
-  OutputFile() : overwrite(false), committed(false), hasReplaced(false) {}
+  OutputFile()
+      : overwrite(false), committed(false), hasReplaced(false),
+        keepMode(false) {}
   ~OutputFile(); // removes the temporary file of a file that was not committed
 
   OutputFile(const OutputFile &) = delete;
@@ -46,14 +48,18 @@ public:
   // file number, as platform::FileInfo gives them) or if the directory is
   // not writable. With 'overwrite' a symbolic link at the destination is
   // replaced, not followed. The mode of the new file is 0666 with the
-  // umask applied. With 'replaced' the destination must be the regular file
-  // with these device and file numbers, now and at commit(), and the new
-  // file gets its permissions, without those of a group that it cannot keep.
-  // Until then only the user can access it.
+  // umask applied.
+  //
+  // With 'replaced' the destination itself (a link is not followed) must
+  // have these device and file numbers, now and at commit(). With 'keepMode'
+  // it must be a regular file, and the new file gets its permissions,
+  // without those of a group that it cannot keep; until then only the user
+  // can access it.
   bool open(const std::string &destination, bool overwrite,
             const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
             std::string &error,
-            const std::pair<uint64_t, uint64_t> *replaced = nullptr);
+            const std::pair<uint64_t, uint64_t> *replaced = nullptr,
+            bool keepMode = false);
 
   // Appends data. Fails if the system reports an error.
   bool write(const uint8_t *data, size_t size);
@@ -82,6 +88,7 @@ private:
   bool overwrite;
   bool committed;
   bool hasReplaced;
+  bool keepMode;
   std::pair<uint64_t, uint64_t> replacedFile;
 };
 

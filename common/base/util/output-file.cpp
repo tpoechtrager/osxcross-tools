@@ -52,13 +52,15 @@ bool isNoInput(const std::string &path,
   return true;
 }
 
-// Whether 'path' itself is the regular file 'file', which 'info' then
-// describes.
+// Whether 'path' itself is 'file', a regular file or, with 'links', a
+// symbolic link, which 'info' then describes.
 bool isStill(const std::string &path,
-             const std::pair<uint64_t, uint64_t> &file,
+             const std::pair<uint64_t, uint64_t> &file, bool links,
              platform::FileInfo &info, std::string &error) {
   if (platform::getFileInfo(path, false, info) &&
-      info.type == platform::FILE_REGULAR && info.device == file.first &&
+      (info.type == platform::FILE_REGULAR ||
+       (links && info.type == platform::FILE_SYMLINK)) &&
+      info.device == file.first &&
       info.file == file.second)
     return true;
 
@@ -73,10 +75,12 @@ OutputFile::~OutputFile() { abandon(); }
 bool OutputFile::open(
     const std::string &path, bool replace,
     const std::vector<std::pair<uint64_t, uint64_t> > &others,
-    std::string &error, const std::pair<uint64_t, uint64_t> *replaced) {
+    std::string &error, const std::pair<uint64_t, uint64_t> *replaced,
+    bool keep) {
   abandon();
   committed = false;
   hasReplaced = replaced != nullptr;
+  keepMode = hasReplaced && keep;
 
   if (replaced)
     replacedFile = *replaced;
@@ -111,11 +115,12 @@ bool OutputFile::open(
   unsigned mode = 0666;
 
   if (!isNoInput(destination, inputs, error) ||
-      (hasReplaced && !isStill(destination, replacedFile, info, error)))
+      (hasReplaced && !isStill(destination, replacedFile, !keepMode, info,
+                               error)))
     return false;
 
   // Never more than the file that is replaced gives.
-  if (hasReplaced)
+  if (keepMode)
     mode = info.mode & 0600;
 
   const std::string directory = getDirName(destination);
@@ -173,8 +178,9 @@ bool OutputFile::commit(std::string &error,
   platform::FileInfo old;
 
   if (!isNoInput(destination, inputs, error) ||
-      (hasReplaced && !isStill(destination, replacedFile, old, error)) ||
-      (hasReplaced && !copyMode(old, error))) {
+      (hasReplaced && !isStill(destination, replacedFile, !keepMode, old,
+                               error)) ||
+      (keepMode && !copyMode(old, error))) {
     abandon();
     return false;
   }

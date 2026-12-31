@@ -126,7 +126,10 @@ private:
                           error))
       return false;
 
+    destination.exists = exists;
+
     if (exists) {
+      destination.file = std::make_pair(info.device, info.file);
       collect.hasImage = true;
       collect.imageDevice = info.device;
       collect.imageFile = info.file;
@@ -248,7 +251,7 @@ private:
     ImageOutput target;
 
     // The sources were checked against the path when they were collected.
-    return target.open(request.image, request.overwrite, {}, error) &&
+    return target.open(request.image, destination, {}, error) &&
            writeDisk(disk, request.format, request.progress, target, error) &&
            checkEmptyFiles(collection, error) && target.commit(error);
   }
@@ -256,6 +259,7 @@ private:
   const CreateRequest &request;
   std::string &error;
   int64_t time;
+  Destination destination;
   CollectOptions collect;
   Collection collection;
   Ids ids;

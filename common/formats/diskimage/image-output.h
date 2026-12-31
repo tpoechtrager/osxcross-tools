@@ -47,6 +47,15 @@ unsigned getThreadCount(unsigned threads);
 // is not known yet. May be empty.
 typedef std::function<void(uint64_t done, uint64_t total)> Progress;
 
+// What is at the path of an image before it is made: nothing, or with
+// 'overwrite' the file that the image may replace.
+struct Destination {
+  Destination() : exists(false), file(0, 0) {}
+
+  bool exists;
+  std::pair<uint64_t, uint64_t> file; // device and file number
+};
+
 // Whether an image may be made at 'path': a folder never, anything else there
 // only with 'overwrite'. 'exists' and 'info' describe it, without following a
 // link.
@@ -59,11 +68,22 @@ bool checkDestination(const std::string &path, bool overwrite, bool &exists,
 class ImageOutput : public compress::Sink {
 public:
   // 'inputs' are the files that 'path' must not be (device and file number),
-  // 'replaced' the one that it has to be, see util::OutputFile::open().
+  // 'replaced' the one that it has to be and 'keepMode' whether the image
+  // gets its mode, see util::OutputFile::open().
   bool open(const std::string &path, bool overwrite,
             const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
             std::string &error,
-            const std::pair<uint64_t, uint64_t> *replaced = nullptr);
+            const std::pair<uint64_t, uint64_t> *replaced = nullptr,
+            bool keepMode = false);
+
+  // Only what was found at 'path' is replaced: the file of 'destination', or
+  // nothing.
+  bool open(const std::string &path, const Destination &destination,
+            const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
+            std::string &error) {
+    return open(path, destination.exists, inputs, error,
+                destination.exists ? &destination.file : nullptr);
+  }
 
   bool write(const uint8_t *data, size_t size) override;
 

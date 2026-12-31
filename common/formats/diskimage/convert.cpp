@@ -80,10 +80,14 @@ public:
 private:
   // Before the source is read, as that can take long.
   bool checkTarget() {
-    bool exists = false;
     platform::FileInfo info;
-    return checkDestination(request.image, request.overwrite, exists, info,
-                            error);
+
+    if (!checkDestination(request.image, request.overwrite, destination.exists,
+                          info, error))
+      return false;
+
+    destination.file = std::make_pair(info.device, info.file);
+    return true;
   }
 
   bool openSource() {
@@ -203,8 +207,9 @@ private:
     if (!inPlace)
       inputs.push_back(source);
 
-    return target.open(request.image, request.overwrite, inputs, error,
-                       inPlace ? &source : nullptr) &&
+    return (inPlace ? target.open(request.image, true, inputs, error, &source,
+                                  /*keepMode=*/true)
+                    : target.open(request.image, destination, inputs, error)) &&
            writeDisk(disk, request.format, request.progress, target, error) &&
            checkSource() && checkResult(target) &&
            // Reading the result back takes long.
@@ -250,6 +255,7 @@ private:
   bool unrecognized;
   bool inPlace; // the image replaces the source
   platform::FileInfo sourceInfo;
+  Destination destination;
   // 'disk' reads from these.
   archive::FileSource file;
   image::UdifImage udif;
