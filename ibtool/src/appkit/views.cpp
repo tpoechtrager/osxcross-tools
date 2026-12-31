@@ -107,7 +107,12 @@ void setPriority(document::Reader &reader, const char *horizontal,
 // The subviews in the order of the document, or in the other one.
 void addSubviews(document::Reader &reader, resources::Object &object,
                  bool emptySubviews, bool reverse, nib::Builder &builder) {
-  const document::Node *node = reader.child("subviews", "");
+  const nib::Element *element = nib::findElement(
+      Elements, ElementCount, reader.getNode().getName());
+  const document::Node *node =
+      element && (element->roles & nib::HasSubviews)
+          ? reader.child("subviews", "")
+          : nullptr;
   std::vector<const document::Node *> children;
   if (node) {
     document::Reader subviews(*node, builder.getPass().problems);
@@ -121,11 +126,7 @@ void addSubviews(document::Reader &reader, resources::Object &object,
   resources::Object *list = builder.getGraph().list("NSMutableArray");
   object.setObject("NSSubviews", list);
   for (const document::Node *child : children) {
-    if (!isView(child->getName())) {
-      builder.getPass().problems.add(
-          *child, document::describe(*child) + " is not supported.");
-      continue;
-    }
+    builder.setSuperview(*child, &object);
     builder.setParent(*child, &object);
     if (resources::Object *view = builder.compile(*child))
       list->append(view);
@@ -163,12 +164,7 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
                                                         formatRect(*frame)));
   }
 
-  // The content view of a window has no superview.
-  const document::Node *parent = node.getParent();
-  resources::Object *superview = nullptr;
-  if (parent && (parent->getName() == "subviews" ||
-                 parent->getName() == "scrollView"))
-    superview = builder.getParent(node);
+  resources::Object *superview = builder.getSuperview(node);
   object.setObject("NSNextResponder", superview);
   if (superview)
     object.setObject("NSSuperview", superview);
@@ -202,16 +198,6 @@ uint32_t readFocusRing(document::Reader &reader) {
 }
 
 } // unnamed namespace
-
-bool isView(const std::string &name) {
-  for (const char *view :
-       {"view", "customView", "button", "textField", "imageView",
-        "popUpButton", "box", "scrollView", "clipView", "scroller",
-        "textView"})
-    if (name == view)
-      return true;
-  return false;
-}
 
 std::string formatSize(double width, double height) {
   return "{" + formatNumber(width) + ", " + formatNumber(height) + "}";

@@ -17,30 +17,57 @@
 
 namespace appkit {
 
+namespace {
+
+const unsigned Subview = nib::AsSubview | nib::IsView;
+const unsigned Container =
+    Subview | nib::AsObject | nib::HasSubviews;
+
+} // unnamed namespace
+
 const nib::Element Elements[] = {
-    {"application", "NSCustomObject", createApplication, fillApplication},
-    {"box", "NSBox", nib::makeSwappable, fillBox},
-    {"button", "NSButton", nib::makeSwappable, fillButton},
-    {"buttonCell", "NSButtonCell", nib::makePlain, fillButtonCell},
-    {"clipView", "NSClipView", nib::makePlain, fillClipView},
-    {"customObject", "NSCustomObject", createCustomObject, nullptr},
-    {"customView", "NSView", createCustomView, fillCustomView},
-    {"imageCell", "NSImageCell", nib::makePlain, fillImageCell},
-    {"imageView", "NSImageView", nib::makeSwappable, fillImageView},
-    {"menu", "NSMenu", nib::makePlain, fillMenu},
-    {"menuItem", "NSMenuItem", createMenuItem, fillMenuItem},
-    {"popUpButton", "NSPopUpButton", nib::makeSwappable, fillPopUpButton},
+    {"application", "NSCustomObject", createApplication, fillApplication,
+     nib::AsObject, nullptr},
+    {"box", "NSBox", nib::makeSwappable, fillBox, Subview, nullptr},
+    {"button", "NSButton", nib::makeSwappable, fillButton,
+     Subview | nib::SendsActions, nullptr},
+    {"buttonCell", "NSButtonCell", nib::makePlain, fillButtonCell,
+     nib::SendsActions, "button/cell"},
+    {"clipView", "NSClipView", nib::makePlain, fillClipView,
+     nib::IsView | nib::HasSubviews, "scrollView/contentView"},
+    {"customObject", "NSCustomObject", createCustomObject, nullptr,
+     nib::AsObject, nullptr},
+    {"customView", "NSView", createCustomView, fillCustomView, Container,
+     nullptr},
+    {"imageCell", "NSImageCell", nib::makePlain, fillImageCell, 0,
+     "imageView/cell"},
+    {"imageView", "NSImageView", nib::makeSwappable, fillImageView,
+     Subview | nib::HasAccessControl, nullptr},
+    {"menu", "NSMenu", nib::makePlain, fillMenu,
+     nib::AsObject | nib::HasAccessControl,
+     "menuItem/submenu popUpButtonCell/menu application/mainMenu"},
+    {"menuItem", "NSMenuItem", nib::makePlain, fillMenuItem, nib::SendsActions,
+     "menu/items"},
+    {"popUpButton", "NSPopUpButton", nib::makeSwappable, fillPopUpButton,
+     Subview | nib::SendsActions, nullptr},
     {"popUpButtonCell", "NSPopUpButtonCell", nib::makePlain,
-     fillPopUpButtonCell},
-    {"scrollView", "NSScrollView", nib::makePlain, fillScrollView},
-    {"scroller", "NSScroller", nib::makePlain, fillScroller},
-    {"textField", "NSTextField", nib::makeSwappable, fillTextField},
-    {"textFieldCell", "NSTextFieldCell", nib::makePlain, fillTextFieldCell},
-    {"textView", "NSTextView", nib::makePlain, fillTextView},
+     fillPopUpButtonCell, 0, "popUpButton/cell"},
+    {"scrollView", "NSScrollView", nib::makePlain, fillScrollView, Subview,
+     nullptr},
+    {"scroller", "NSScroller", nib::makePlain, fillScroller, nib::IsView,
+     "scrollView/horizontalScroller scrollView/verticalScroller"},
+    {"textField", "NSTextField", nib::makeSwappable, fillTextField,
+     Subview | nib::SendsActions, nullptr},
+    {"textFieldCell", "NSTextFieldCell", nib::makePlain, fillTextFieldCell,
+     nib::SendsActions, "textField/cell"},
+    {"textView", "NSTextView", nib::makePlain, fillTextView, nib::IsView,
+     "clipView/subviews"},
     {"userDefaultsController", "NSUserDefaultsController",
-     createUserDefaultsController, nullptr},
-    {"view", "NSView", nib::makeSwappable, fillView},
-    {"window", "NSWindowTemplate", createWindow, fillWindow},
+     createUserDefaultsController, nullptr, nib::AsObject, nullptr},
+    {"view", "NSView", nib::makeSwappable, fillView, Container,
+     "window/contentView"},
+    {"window", "NSWindowTemplate", createWindow, fillWindow,
+     nib::AsObject | nib::HasAccessControl, nullptr},
 };
 
 const size_t ElementCount = sizeof(Elements) / sizeof(*Elements);

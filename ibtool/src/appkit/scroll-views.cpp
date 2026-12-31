@@ -54,6 +54,7 @@ const document::Node *compilePart(document::Reader &reader,
     reader.refuseElement("needs a content view and two scrollers");
     return nullptr;
   }
+  builder.setSuperview(*node, &scrollView);
   builder.setParent(*node, &scrollView);
   resources::Object *view = builder.compile(*node);
   if (!view)
@@ -107,10 +108,6 @@ void fillScrollerKeys(document::Reader &reader, resources::Object &object,
 
 void fillScrollView(document::Reader &reader, resources::Object &object,
                     nib::Builder &builder) {
-  if (reader.child("subviews", "")) {
-    reader.refuseElement("with subviews is not supported");
-    return;
-  }
   const ViewClass view = {0, 250, 250, false};
   fillViewKeys(reader, object, view, builder);
   resources::Graph &graph = builder.getGraph();

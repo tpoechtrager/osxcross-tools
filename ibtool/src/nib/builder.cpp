@@ -14,6 +14,7 @@
 #include "nib/builder.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace nib {
 
@@ -24,6 +25,14 @@ resources::Object *makePlain(document::Reader &reader, const Element &element,
     reader.refuseElement("cannot have a custom class");
   }
   return builder.getGraph().make(element.className, element.className);
+}
+
+const Element *findElement(const Element *elements, size_t count,
+                           const std::string &name) {
+  for (size_t i = 0; i < count; ++i)
+    if (name == elements[i].name)
+      return &elements[i];
+  return nullptr;
 }
 
 Builder::Builder(const Pass &pass, const Part &part)
@@ -45,6 +54,39 @@ bool Builder::contains(const document::Node &node) const {
   return false;
 }
 
+bool Builder::fits(const document::Node &node, const Element &element) const {
+  if (element.roles & Anywhere)
+    return true;
+  const document::Node *parent = node.getParent();
+  if (!parent)
+    return false;
+  if (parent->getName() == "objects")
+    return (element.roles & AsObject) != 0;
+  std::string place = parent->getName() + "/" + node.getKey();
+  // A list has its place in the element around it.
+  const document::Node *owner = parent->getParent();
+  if (owner && (parent->getName() == "subviews" ||
+                parent->getName() == "items")) {
+    place = owner->getName() + "/" + parent->getName();
+    const Element *around = findElement(pass.elements, pass.elementCount,
+                                        owner->getName());
+    if (parent->getName() == "subviews") {
+      if (!around || !(around->roles & HasSubviews))
+        return false;
+      if (element.roles & AsSubview)
+        return true;
+    }
+  }
+  const char *at = element.parts;
+  while (at && *at) {
+    const size_t length = std::strcspn(at, " ");
+    if (place.compare(0, place.size(), at, length) == 0)
+      return true;
+    at += length + (at[length] ? 1 : 0);
+  }
+  return false;
+}
+
 Builder::Entry *Builder::getEntry(const document::Node &node) {
   const auto at = entries.find(node.getIndex());
   if (at != entries.end())
@@ -52,11 +94,9 @@ Builder::Entry *Builder::getEntry(const document::Node &node) {
   if (!contains(node))
     return nullptr;
 
-  const Element *element = pass.elements;
-  const Element *const end = element + pass.elementCount;
-  while (element != end && node.getName() != element->name)
-    ++element;
-  if (element == end)
+  const Element *element =
+      findElement(pass.elements, pass.elementCount, node.getName());
+  if (!element)
     return nullptr;
 
   Entry &entry = entries[node.getIndex()];
@@ -64,6 +104,10 @@ Builder::Entry *Builder::getEntry(const document::Node &node) {
   document::Reader reader(node, pass.problems);
   if (!reader.requireID())
     return &entry;
+  if (!fits(node, *element)) {
+    reader.refuseElement("is not supported here");
+    return &entry;
+  }
   entry.object = element->create(reader, *element, *this);
   return &entry;
 }
@@ -83,6 +127,11 @@ resources::Object *Builder::getParent(const document::Node &node) const {
   return at == parents.end() ? nullptr : at->second;
 }
 
+resources::Object *Builder::getSuperview(const document::Node &node) const {
+  const auto at = superviews.find(node.getIndex());
+  return at == superviews.end() ? nullptr : at->second;
+}
+
 resources::Object *Builder::compile(const document::Node &node) {
   Entry *entry = getEntry(node);
   if (!entry && contains(node))
@@ -97,7 +146,8 @@ resources::Object *Builder::compile(const document::Node &node) {
     // the same output.
     const document::Choice access[] = {
         {"none", 0}, {"localizable", 1}, {nullptr, 0}};
-    reader.choice("propertyAccessControl", access, 0);
+    if (entry->element->roles & HasAccessControl)
+      reader.choice("propertyAccessControl", access, 0);
     if (entry->element->fill) {
       entry->element->fill(reader, *entry->object, *this);
     }
@@ -113,12 +163,30 @@ std::vector<const document::Node *> Builder::getNodes() const {
   return nodes;
 }
 
+// An element of the table that was looked at and left out would be missing
+// in the archive without a word.
+void Builder::findLeftOut(const document::Node &node) const {
+  if (std::find(part.excluded.begin(), part.excluded.end(), &node) !=
+      part.excluded.end())
+    return;
+  const Element *element =
+      findElement(pass.elements, pass.elementCount, node.getName());
+  if (element && !(element->roles & Anywhere) &&
+      entries.find(node.getIndex()) == entries.end())
+    pass.problems.add(node,
+                      document::describe(node) + " is not supported here.");
+  for (const document::Node *child : node.getChildren())
+    findLeftOut(*child);
+}
+
 bool Builder::finish(const resources::Object &root, util::Bytes &data) {
   for (const auto &entry : entries)
     if (entry.second.object && !entry.second.filled)
       pass.problems.add(*entry.second.node,
                         document::describe(*entry.second.node) +
                             " is used where it cannot be compiled.");
+  for (const document::Node *node : part.roots)
+    findLeftOut(*node);
   if (!pass.problems.empty())
     return false;
 

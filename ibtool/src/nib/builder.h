@@ -41,6 +41,17 @@ struct Part {
 
 struct Element;
 
+// What an element can be and where it may stand.
+enum Role {
+  AsObject = 1,    // an object of the document, in <objects>
+  AsSubview = 2,   // in the <subviews> of any element that has them
+  HasSubviews = 4, // <subviews> are part of it
+  IsView = 8,      // it has a frame
+  SendsActions = 16,
+  HasAccessControl = 32, // "propertyAccessControl" changes nothing
+  Anywhere = 64,         // the compiler of the platform checks the place
+};
+
 // What all NIBs of one pass share.
 struct Pass {
   const document::Document &document;
@@ -66,7 +77,17 @@ struct Element {
   // Null if create() does everything.
   void (*fill)(document::Reader &reader, resources::Object &object,
                Builder &builder);
+  unsigned roles;
+  // The places of an element that is a part of another one, separated by
+  // spaces: "button/cell" is the child of a <button> with the key "cell",
+  // "menu/items" one in the <items> of a <menu>, and "clipView/subviews" one
+  // in the subviews of a <clipView>.
+  const char *parts;
 };
+
+// The element of this name in the table, or null.
+const Element *findElement(const Element *elements, size_t count,
+                           const std::string &name);
 
 // An object of 'className'; a custom class is a problem.
 resources::Object *makePlain(document::Reader &reader, const Element &element,
@@ -99,6 +120,12 @@ public:
     parents[node.getIndex()] = parent;
   }
   resources::Object *getParent(const document::Node &node) const;
+  // The superview of the view of a node, null for one without. Set by the
+  // element that the view is in.
+  void setSuperview(const document::Node &node, resources::Object *view) {
+    superviews[node.getIndex()] = view;
+  }
+  resources::Object *getSuperview(const document::Node &node) const;
   // The windows that are shown when the NIB is loaded.
   std::vector<resources::Object *> &getVisibleWindows() {
     return visibleWindows;
@@ -107,8 +134,9 @@ public:
   std::vector<resources::Object *> &getConstraints(const document::Node &view) {
     return constraints[view.getIndex()];
   }
-  // Reports objects that were used and never filled, then writes the
-  // archive. False if there are problems.
+  // Reports objects that were used and never filled and elements of the NIB
+  // that never became objects, then writes the archive. False if there are
+  // problems.
   bool finish(const resources::Object &root, util::Bytes &data);
 
 private:
@@ -120,6 +148,8 @@ private:
   };
 
   Entry *getEntry(const document::Node &node);
+  bool fits(const document::Node &node, const Element &element) const;
+  void findLeftOut(const document::Node &node) const;
 
   const Pass &pass;
   const Part &part;
@@ -127,6 +157,7 @@ private:
   std::map<size_t, Entry> entries; // by the position in the document
   std::map<std::string, resources::Object *> named;
   std::map<size_t, resources::Object *> parents;
+  std::map<size_t, resources::Object *> superviews;
   std::vector<resources::Object *> visibleWindows;
   std::map<size_t, std::vector<resources::Object *>> constraints;
 };

@@ -30,9 +30,6 @@ struct ViewClass {
   bool emptySubviews;      // NSSubviews is written without subviews too
 };
 
-// Whether an element of this name is a view.
-bool isView(const std::string &name);
-
 // The frame of the view, its flags, priorities, superview and subviews.
 void fillViewKeys(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder);

@@ -95,9 +95,6 @@ void fillBox(document::Reader &reader, resources::Object &object,
              nib::Builder &builder);
 
 // menus.cpp
-resources::Object *createMenuItem(document::Reader &reader,
-                                  const nib::Element &element,
-                                  nib::Builder &builder);
 void fillMenu(document::Reader &reader, resources::Object &object,
               nib::Builder &builder);
 void fillMenuItem(document::Reader &reader, resources::Object &object,

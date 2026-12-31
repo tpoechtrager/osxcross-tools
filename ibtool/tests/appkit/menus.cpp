@@ -189,7 +189,7 @@ TEST("what is not supported is refused and writes nothing") {
       {"<point key=\"canvasLocation\"",
        "<point key=\"canvasLocation\" z=\"1\"", "<point"},
       {"<items>", "<items><point key=\"canvasLocation\"/>", "<point"},
-      {"<objects>", "<objects><menuItem id=\"loose\"/>", "in a menu"},
+      {"<objects>", "<objects><menuItem id=\"loose\"/>", "not supported here"},
       {"<menu title=\"Main\"", "<menu title=\"Main\" autoenablesItems=\"NO\"",
        "autoenablesItems"},
   };

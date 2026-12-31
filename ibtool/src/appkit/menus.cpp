@@ -116,15 +116,6 @@ void fillMenu(document::Reader &reader, resources::Object &object,
   reader.refuse("systemMenu");
 }
 
-resources::Object *createMenuItem(document::Reader &reader,
-                                  const nib::Element &element,
-                                  nib::Builder &builder) {
-  const document::Node *items = reader.getNode().getParent();
-  if (!items || items->getName() != "items")
-    reader.refuseElement("is only supported in a menu");
-  return nib::makePlain(reader, element, builder);
-}
-
 void fillMenuItem(document::Reader &reader, resources::Object &object,
                   nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();

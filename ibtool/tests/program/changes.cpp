@@ -20,6 +20,7 @@
 #include <set>
 
 #include "appkit/compile.h"
+#include "appkit/elements.h"
 #include "changes.h"
 #include "common/base/xml/element.h"
 #include "common/base/plist/plist.h"
@@ -210,6 +211,99 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
   });
   return fixed;
 }
+
+// The first element of this name in the macOS documents.
+bool findSample(const std::string &name, xml::Element &sample) {
+  bool found = false;
+  for (const TestDocument &document : TestDocuments) {
+    xml::Element root = load(document.path);
+    if (isIos(root))
+      continue;
+    visit(root, [&](xml::Element &element, const std::string &) {
+      if (found || element.name != name)
+        return;
+      sample = element;
+      found = true;
+    });
+  }
+  return found;
+}
+
+// The first element of this name below 'root', which a change of the children
+// of another one can move.
+xml::Element *findFirst(xml::Element &root, const std::string &name) {
+  xml::Element *found = nullptr;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (!found && element.name == name)
+      found = &element;
+  });
+  return found;
+}
+
+// Other ids for a copy, and the references inside of it along with them.
+void rename(xml::Element &sample) {
+  std::set<std::string> ids;
+  visit(sample, [&](xml::Element &element, const std::string &) {
+    for (const auto &attribute : element.attributes)
+      if (attribute.first == "id")
+        ids.insert(attribute.second);
+  });
+  visit(sample, [&](xml::Element &element, const std::string &) {
+    for (auto &attribute : element.attributes)
+      if (ids.count(attribute.second) &&
+          (attribute.first == "id" || attribute.first == "selectedItem" ||
+           attribute.first == "destination" || attribute.first == "target"))
+        attribute.second += "-copy";
+  });
+}
+
+} // unnamed namespace
+
+TEST("an element outside of its place is refused") {
+  xml::Element root = load("windows/controls.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  for (size_t i = 0; i < appkit::ElementCount; ++i) {
+    const nib::Element &entry = appkit::Elements[i];
+    xml::Element sample;
+    ut::Context context(entry.name);
+    CHECK(findSample(entry.name, sample));
+    rename(sample);
+    std::vector<const char *> wrong = {"buttonCell", "menu", "connections",
+                                       "font", "button"};
+    if (!(entry.roles & nib::AsObject))
+      wrong.push_back("objects");
+    if (std::string(entry.name) != "menuItem")
+      wrong.push_back("items");
+    // The first <subviews> is that of the content view of the window.
+    if (!(entry.roles & nib::AsSubview))
+      wrong.push_back("subviews");
+    for (const char *place : wrong) {
+      ut::Context where(std::string(entry.name) + " in " + place);
+      xml::Element *parent = findFirst(root, place);
+      REQUIRE(parent);
+      parent->children.push_back(sample);
+      checkRefused(root);
+      findFirst(root, place)->children.pop_back();
+    }
+  }
+}
+
+TEST("subviews of what has none are refused") {
+  xml::Element root = load("windows/controls.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  xml::Element subviews;
+  subviews.name = "subviews";
+  for (const char *name : {"button", "textField", "box", "popUpButton"}) {
+    xml::Element *found = findFirst(root, name);
+    ut::Context context(name);
+    REQUIRE(found);
+    found->children.push_back(subviews);
+    checkRefused(root);
+    found->children.pop_back();
+  }
+}
+
+namespace {
 
 } // unnamed namespace
 

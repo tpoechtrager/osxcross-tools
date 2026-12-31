@@ -32,8 +32,8 @@ resources::Object *create(document::Reader &, const nib::Element &element,
 }
 
 const nib::Element Elements[] = {
-    {"viewController", "NSObject", create, nullptr},
-    {"view", "NSObject", create, nullptr},
+    {"viewController", "NSObject", create, nullptr, nib::Anywhere, nullptr},
+    {"view", "NSObject", create, nullptr, nib::Anywhere, nullptr},
 };
 
 } // unnamed namespace

@@ -76,12 +76,10 @@ resources::Object *makeAction(document::Reader &reader,
                               const document::Node *firstResponder,
                               nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
-  bool supported = false;
-  for (const char *name :
-       {"menuItem", "button", "buttonCell", "textField", "textFieldCell",
-        "popUpButton"})
-    supported = supported || source.getName() == name;
-  if (!supported) {
+  const nib::Element *element = nib::findElement(
+      builder.getPass().elements, builder.getPass().elementCount,
+      source.getName());
+  if (!element || !(element->roles & nib::SendsActions)) {
     reader.refuseElement("of this element is not supported");
     return nullptr;
   }

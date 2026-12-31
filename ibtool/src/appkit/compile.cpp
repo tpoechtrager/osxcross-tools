@@ -21,7 +21,6 @@
 #include "appkit/elements.h"
 #include "appkit/object-data.h"
 #include "appkit/scene.h"
-#include "appkit/views.h"
 #include "document/head.h"
 #include "document/reader.h"
 #include "nib/class-rules.h"
@@ -72,7 +71,9 @@ void readXib(const document::Document &document, document::Problems &problems,
 // The frames of the views at 'node' and below.
 void readFrames(const document::Node &node, nib::Frames &frames,
                 document::Problems &problems) {
-  if (isView(node.getName()))
+  const nib::Element *element =
+      nib::findElement(Elements, ElementCount, node.getName());
+  if (element && (element->roles & nib::IsView))
     frames.read(node, problems);
   for (const document::Node *child : node.getChildren())
     readFrames(*child, frames, problems);
