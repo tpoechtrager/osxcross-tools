@@ -24,10 +24,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-
 namespace platform {
 
 bool captureOutput(const std::vector<std::string> &args, std::string &output,
@@ -284,36 +280,6 @@ size_t waitForAny(const std::vector<Process *> &running) {
       return i;
     }
   }
-}
-
-void replaceProcess(const std::string &path,
-                    const std::vector<std::string> &args, std::string &error) {
-  std::vector<char *> argv;
-
-  for (const std::string &arg : args)
-    argv.push_back(const_cast<char *>(arg.c_str()));
-
-  argv.push_back(nullptr);
-  execv(path.c_str(), argv.data());
-  error = path + ": " + strerror(errno);
-}
-
-std::string getExecutablePath() {
-#if defined(__linux__)
-  return "/proc/self/exe";
-#elif defined(__APPLE__)
-  std::vector<char> path(4096);
-  uint32_t size = static_cast<uint32_t>(path.size());
-
-  if (_NSGetExecutablePath(path.data(), &size) == 0)
-    return path.data();
-
-  // It put the size that is needed into 'size'.
-  path.resize(size);
-  return _NSGetExecutablePath(path.data(), &size) == 0 ? path.data() : "";
-#else
-  return std::string();
-#endif
 }
 
 } // namespace platform

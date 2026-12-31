@@ -16,10 +16,10 @@
 
 // Running other programs. POSIX only: there is no win32 implementation.
 //
-// captureOutput() and startProcess() start a child with fork() and exec. The
-// child gets /dev/null as standard input and the pipe of the function as its
-// output. It also inherits every other descriptor of this process that is not
-// marked FD_CLOEXEC; the functions do not close them. fork() is not safe while
+// Both ways start a child with fork() and exec. The child gets /dev/null as
+// standard input and the pipe of the function as its output. It also
+// inherits every other descriptor of this process that is not marked
+// FD_CLOEXEC; the functions do not close them. fork() is not safe while
 // other threads of this process fork or change descriptors at the same time:
 // do not call these functions then.
 
@@ -69,16 +69,6 @@ bool startProcess(const std::vector<std::string> &args, const std::string &dir,
 // exitCode is set (-1 if a signal ended it). The processes must have been
 // started and not have ended yet, and 'running' must not be empty.
 size_t waitForAny(const std::vector<Process *> &running);
-
-// Replaces this process with the program 'path', which is not looked up in
-// PATH, with the arguments 'args' (args[0] is the name that it gets). Returns
-// only if that fails, with a message.
-void replaceProcess(const std::string &path,
-                    const std::vector<std::string> &args, std::string &error);
-
-// The path of the program that is running; "" if the system does not tell it
-// (only Linux and macOS do here).
-std::string getExecutablePath();
 
 } // namespace platform
 

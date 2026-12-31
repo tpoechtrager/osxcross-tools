@@ -142,9 +142,3 @@ TEST("a program or directory that does not exist") {
   CHECK_CONTAINS(error, "cannot enter " + ut::tmpDir() + "/nowhere: ");
   CHECK(!platform::startProcess({}, "", {}, process, error));
 }
-
-TEST("the process is replaced only if the program can be run") {
-  std::string error;
-  platform::replaceProcess("/nowhere/program", {"program"}, error);
-  CHECK_CONTAINS(error, "/nowhere/program: ");
-}
