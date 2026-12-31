@@ -82,7 +82,9 @@ private:
                           info, error))
       return false;
 
-    destination.file = std::make_pair(info.device, info.file);
+    if (destination.exists)
+      destination.file = std::make_pair(info.device, info.file);
+
     return true;
   }
 
