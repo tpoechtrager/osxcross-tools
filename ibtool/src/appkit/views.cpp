@@ -115,30 +115,21 @@ void setPriority(document::Reader &reader, const char *horizontal,
 // The subviews in the order of the document, or in the other one.
 void addSubviews(document::Reader &reader, resources::Object &object,
                  bool emptySubviews, bool reverse, nib::Builder &builder) {
-  const nib::Element *element = nib::findElement(
-      Elements, ElementCount, reader.getNode().getName());
-  const document::Node *node =
-      element && (element->roles & nib::HasSubviews)
-          ? reader.child("subviews", "")
-          : nullptr;
-  std::vector<const document::Node *> children;
-  if (node) {
-    document::Reader subviews(*node, builder.getPass().problems);
-    children = node->getChildren();
-  }
-  // The views of a stack view can be in its areas instead, which fillStackView
-  // checks.
-  if (reader.getNode().getName() == "stackView" && children.empty())
-    for (const char *area : StackViewAreas)
-      if (const document::Node *list = reader.child(area, "")) {
-        document::Reader views(*list, builder.getPass().problems);
-        children.insert(children.end(), list->getChildren().begin(),
-                        list->getChildren().end());
-      }
+  const document::Node &owner = reader.getNode();
+  const nib::Element *element =
+      nib::findElement(Elements, ElementCount, owner.getName());
+  for (const document::Node *list : owner.getChildren())
+    if (element && nib::hasSubviewList(*element, list->getName()) &&
+        reader.child(list->getName().c_str(), "")) {
+      document::Reader views(*list, builder.getPass().problems);
+    }
   // The content view is the subview of a box.
-  if (reader.getNode().getName() == "box")
-    if (const document::Node *content = reader.child("view", "contentView"))
-      children.push_back(content);
+  if (owner.getName() == "box")
+    reader.child("view", "contentView");
+  // fillScrollView() adds the parts of a scroll view, in their order.
+  std::vector<const document::Node *> children;
+  if (owner.getName() != "scrollView")
+    children = getViewsBelow(owner);
   if (children.empty() && !emptySubviews)
     return;
   if (reverse)
@@ -231,12 +222,11 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   const bool keepsMask =
       given && builder.getPass().target.deployment >= target::Version(15, 0);
   // A stack view constrains its views, and itself if it distributes them.
-  const bool inStack =
-      isViewList(node.getParent()->getName()) &&
-      node.getParent()->getParent()->getName() == "stackView";
+  const document::Node *above = getViewAbove(node);
+  const bool inStack = above && above->getName() == "stackView";
   const bool stacks = node.getName() == "stackView" &&
                       reader.has("distribution") &&
-                      !getStackedViews(node).empty();
+                      !getViewsBelow(node).empty();
   if (inStack && reader.flag("hidden", false))
     reader.refuse("hidden");
   const bool untranslated =
@@ -320,21 +310,39 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
 const char *const StackViewAreas[3] = {"beginningViews", "middleViews",
                                        "endViews"};
 
-std::vector<const document::Node *>
-getStackedViews(const document::Node &node) {
+bool isViewList(const document::Node &list) {
+  const document::Node *owner = list.getParent();
+  const nib::Element *element =
+      owner ? nib::findElement(Elements, ElementCount, owner->getName())
+            : nullptr;
+  return element && nib::hasSubviewList(*element, list.getName());
+}
+
+std::vector<const document::Node *> getViewsBelow(const document::Node &node) {
   std::vector<const document::Node *> views;
-  for (const char *name : {"subviews", StackViewAreas[0], StackViewAreas[1],
-                           StackViewAreas[2]})
-    for (const document::Node *child : node.getChildren())
-      if (child->getName() == name)
-        views.insert(views.end(), child->getChildren().begin(),
-                     child->getChildren().end());
+  for (const document::Node *child : node.getChildren()) {
+    if (isViewList(*child))
+      views.insert(views.end(), child->getChildren().begin(),
+                   child->getChildren().end());
+    else if (getViewAbove(*child) == &node)
+      views.push_back(child);
+  }
   return views;
 }
 
-bool isViewList(const std::string &name) {
-  return name == "subviews" || name == StackViewAreas[0] ||
-         name == StackViewAreas[1] || name == StackViewAreas[2];
+const document::Node *getViewAbove(const document::Node &node) {
+  const document::Node *parent = node.getParent();
+  if (!parent)
+    return nullptr;
+  if (isViewList(*parent))
+    return parent->getParent();
+  const std::string &key = node.getKey();
+  if ((parent->getName() == "box" && key == "contentView") ||
+      (parent->getName() == "scrollView" &&
+       (key == "contentView" || key == "horizontalScroller" ||
+        key == "verticalScroller")))
+    return parent;
+  return nullptr;
 }
 
 bool isTranslated(const document::Node &view) {

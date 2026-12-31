@@ -12,7 +12,6 @@
  ***********************************************************************/
 
 #include "appkit/connections.h"
-#include "appkit/views.h"
 
 #include <algorithm>
 #include <set>
@@ -101,35 +100,11 @@ resources::Object *makeAction(document::Reader &reader,
   return connector;
 }
 
-// Apple's ibtool sets this flag of a box at runtime.
-resources::Object *makeBoxAttribute(const document::Node &box,
-                                    nib::Builder &builder) {
-  resources::Graph &graph = builder.getGraph();
-  resources::Object *connector =
-      graph.make("NSIBUserDefinedRuntimeAttributesConnector",
-                 "NSIBUserDefinedRuntimeAttributesConnector");
-  connector->setObject("NSObject", builder.getObject(box));
-  resources::Object *values = graph.list("NSArray");
-  values->append(graph.boolean(false));
-  connector->setObject("NSValues", values);
-  resources::Object *paths = graph.list("NSArray");
-  paths->append(graph.text("NSString", "autoresizesSubviews"));
-  connector->setObject("NSKeyPaths", paths);
-  return connector;
-}
-
 void readConnections(const document::Node &source,
                      const document::Node *firstResponder,
                      std::vector<Connection> &connections,
                      nib::Builder &builder) {
   document::Problems &problems = builder.getPass().problems;
-  if (source.getName() == "box" && builder.getObject(source) &&
-      !document::Reader(source, problems).flag("autoresizesSubviews", true)) {
-    Connection connection{ATTRIBUTE, false, 0, "", "",
-                          makeBoxAttribute(source, builder)};
-    setSource(connection, source.getID());
-    connections.push_back(connection);
-  }
   const document::Node *list =
       document::Reader(source, problems).child("connections", "");
   if (!list)
@@ -171,6 +146,11 @@ void readConnections(const document::Node &source,
 std::vector<resources::Object *>
 makeConnectors(nib::Builder &builder, const document::Node *firstResponder) {
   std::vector<Connection> connections;
+  for (const nib::Generated &generated : builder.getAttributeConnectors()) {
+    Connection connection{ATTRIBUTE, false, 0, "", "", generated.connector};
+    setSource(connection, generated.source->getID());
+    connections.push_back(connection);
+  }
   for (const document::Node *node : builder.getNodes())
     readConnections(*node, firstResponder, connections, builder);
   std::stable_sort(connections.begin(), connections.end());
@@ -182,34 +162,16 @@ makeConnectors(nib::Builder &builder, const document::Node *firstResponder) {
 }
 
 std::vector<resources::Object *> makeEarlyConnectors(nib::Builder &builder) {
-  resources::Graph &graph = builder.getGraph();
+  std::vector<nib::Generated> &generated = builder.getEarlyConnectors();
+  std::sort(generated.begin(), generated.end(),
+            [](const nib::Generated &a, const nib::Generated &b) {
+              return a.priority != b.priority
+                         ? a.priority > b.priority
+                         : a.source->getIndex() < b.source->getIndex();
+            });
   std::vector<resources::Object *> connectors;
-  for (const document::Node *node : builder.getNodes()) {
-    if (node->getName() != "stackView" || !builder.getObject(*node) ||
-        getStackedViews(*node).empty())
-      continue;
-    if (!connectors.empty()) {
-      builder.getPass().problems.add(
-          *node, document::describe(*node) +
-                     " after another stack view with views is not supported.");
-      continue;
-    }
-    // The priority says how deep the stack view is.
-    int depth = 0;
-    for (const document::Node *at = node->getParent(); at; at = at->getParent())
-      if (builder.getPass().frames.find(*at))
-        ++depth;
-    resources::Object *connector =
-        graph.make("NSNibConnector", "NSNibConnector");
-    connector->setObject("NSSource", builder.getObject(*node));
-    connector->setObject(
-        "NSLabel",
-        graph.text("NSString",
-                   "Encoding NSStackView requires being decoded before other "
-                   "connections with an early decoding order priority of " +
-                       std::to_string(1000000 - 10 * depth) + "."));
-    connectors.push_back(connector);
-  }
+  for (const nib::Generated &connector : generated)
+    connectors.push_back(connector.connector);
   return connectors;
 }
 

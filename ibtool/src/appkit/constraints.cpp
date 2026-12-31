@@ -135,15 +135,18 @@ bool getPath(const document::Node &view, const document::Node &item,
     return true;
   }
   for (const document::Node *at = &item; at != &view;) {
-    const document::Node *list = at->getParent();
-    if (list && list->getName() == "box" && at != &item) {
-      at = list;
+    const document::Node *above = getViewAbove(*at);
+    if (!above)
+      return false;
+    if (above->getName() == "box") {
+      // The content view stands for the box, but not as an item.
+      if (at == &item)
+        return false;
+      at = above;
       continue;
     }
-    if (!list || !isViewList(list->getName()))
-      return false;
     path.push_back(at);
-    at = list->getParent();
+    at = above;
     if (!holdsViews(at->getName()))
       return false;
   }
@@ -236,7 +239,7 @@ bool readEntry(const document::Node &node, const document::Node &view,
   // those is needed before any two are compared.
   if (supported && entry.group &&
       entry.group->getName() != "viewLayoutGuide" &&
-      !builder.getPass().frames.find(*entry.group->getParent()->getParent()))
+      !builder.getPass().frames.find(*getViewAbove(*entry.group)))
     supported = false;
 
   if (entry.symbolic)
@@ -320,8 +323,8 @@ int compare(const Entry &a, const Entry &b, const document::Node &view,
     const bool g1 = a.group->getName() == "viewLayoutGuide";
     const bool g2 = b.group->getName() == "viewLayoutGuide";
     const document::Node &parent =
-        g1 ? (g2 ? view : *b.group->getParent()->getParent())
-           : *a.group->getParent()->getParent();
+        g1 ? (g2 ? view : *getViewAbove(*b.group))
+           : *getViewAbove(*a.group);
     // A guide counts as an empty view at the origin.
     const double height = frames.find(view)->height;
     const Corner one =

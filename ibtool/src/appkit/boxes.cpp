@@ -52,6 +52,27 @@ const double TitleHeight = 12;
 const double MaximumBorderWidth = 20;
 const double MaximumCornerRadius = 50;
 
+// Apple's ibtool sets the flag of a box that does not resize its subviews at
+// runtime.
+void addAttributes(document::Reader &reader, resources::Object &box,
+                   nib::Builder &builder) {
+  if (reader.flag("autoresizesSubviews", true))
+    return;
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *connector =
+      graph.make("NSIBUserDefinedRuntimeAttributesConnector",
+                 "NSIBUserDefinedRuntimeAttributesConnector");
+  connector->setObject("NSObject", &box);
+  resources::Object *values = graph.list("NSArray");
+  values->append(graph.boolean(false));
+  connector->setObject("NSValues", values);
+  resources::Object *paths = graph.list("NSArray");
+  paths->append(graph.text("NSString", "autoresizesSubviews"));
+  connector->setObject("NSKeyPaths", paths);
+  builder.getAttributeConnectors().push_back(
+      {&reader.getNode(), 0, connector});
+}
+
 void fillSeparator(document::Reader &reader, resources::Object &object,
                    const ViewClass &view, nib::Builder &builder) {
   fillViewKeys(reader, object, view, builder);
@@ -85,6 +106,7 @@ void fillBox(document::Reader &reader, resources::Object &object,
              nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   const ViewClass view = {readFocusRing(reader), 250, 250, true};
+  addAttributes(reader, object, builder);
   const document::Choice types[] = {
       {"primary", 0}, {"separator", 2}, {"custom", 4}, {nullptr, 0}};
   const int64_t type = reader.choice("boxType", types, 0);

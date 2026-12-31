@@ -21,15 +21,16 @@
 namespace uikit {
 
 const nib::Element Elements[] = {
-    {"view", "UIView", nib::makePlain, fillView, nib::Anywhere, nullptr},
+    {"view", "UIView", nib::makePlain, fillView, nib::Anywhere, nullptr,
+     nullptr},
     {"imageView", "UIImageView", nib::makePlain, fillImageView,
-     nib::Anywhere, nullptr},
+     nib::Anywhere, nullptr, nullptr},
     {"viewLayoutGuide", "UILayoutGuide", nib::makePlain, fillSafeAreaGuide,
-     nib::Anywhere, nullptr},
+     nib::Anywhere, nullptr, nullptr},
     {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr,
-     nib::Anywhere, nullptr},
+     nib::Anywhere, nullptr, nullptr},
     {"viewController", "UIViewController", makeController, fillController,
-     nib::Anywhere, nullptr},
+     nib::Anywhere, nullptr, nullptr},
 };
 
 const size_t ElementCount = sizeof(Elements) / sizeof(Elements[0]);

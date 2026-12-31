@@ -35,14 +35,9 @@ namespace {
 bool isLaidOut(const document::Node &view, nib::Builder &builder) {
   if (!builder.isLaidOut(view))
     return false;
-  for (const document::Node *list : view.getChildren()) {
-    if (!isViewList(list->getName()))
-      continue;
-    for (const document::Node *child : list->getChildren()) {
-      if (!builder.isBound(*child) || isTranslated(*child))
-        return false;
-    }
-  }
+  for (const document::Node *child : getViewsBelow(view))
+    if (!builder.isBound(*child) || isTranslated(*child))
+      return false;
   return true;
 }
 

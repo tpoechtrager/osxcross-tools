@@ -132,6 +132,27 @@ std::vector<const document::Node *> getViews(const document::Node &node,
   return views;
 }
 
+// A stack view with views has to be decoded before the connections.
+void addEarlyConnector(const document::Node &node, resources::Object &object,
+                       nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  // The priority says how many superviews there are.
+  int priority = 1000000;
+  for (const document::Node *at = getViewAbove(node); at;
+       at = getViewAbove(*at))
+    priority -= 10;
+  resources::Object *connector =
+      graph.make("NSNibConnector", "NSNibConnector");
+  connector->setObject("NSSource", &object);
+  connector->setObject(
+      "NSLabel",
+      graph.text("NSString",
+                 "Encoding NSStackView requires being decoded before other "
+                 "connections with an early decoding order priority of " +
+                     std::to_string(priority) + "."));
+  builder.getEarlyConnectors().push_back({&node, priority, connector});
+}
+
 } // unnamed namespace
 
 void fillStackView(document::Reader &reader, resources::Object &object,
@@ -145,10 +166,12 @@ void fillStackView(document::Reader &reader, resources::Object &object,
 
   // With a distribution the views are subviews, without one they are in
   // areas.
-  const std::vector<const document::Node *> stacked = getStackedViews(node);
+  const std::vector<const document::Node *> stacked = getViewsBelow(node);
+  if (!stacked.empty())
+    addEarlyConnector(node, object, builder);
   const bool areas = !stacked.empty() && !reader.has("distribution");
   for (const document::Node *child : node.getChildren())
-    if (!stacked.empty() && isViewList(child->getName()) &&
+    if (!stacked.empty() && isViewList(*child) &&
         areas == (child->getName() == "subviews"))
       reader.refuseElement("has a list of views that is not supported here");
   if (areas) {

@@ -33,16 +33,25 @@ struct ViewClass {
 // The names of the lists of views of a stack view with gravity areas.
 extern const char *const StackViewAreas[3];
 
-// The views of a stack view: its subviews, or those of its areas in their
-// order.
-std::vector<const document::Node *> getStackedViews(const document::Node &node);
+// The view hierarchy of the archive, which the elements of the document do
+// not show directly: a box has its content view as a subview, and the areas
+// of a stack view are lists of its subviews too.
+
+// The elements whose views are the subviews of the view of 'node': those of
+// its lists, or the parts of a box or scroll view, in the order of the
+// document.
+std::vector<const document::Node *> getViewsBelow(const document::Node &node);
+
+// The element whose view is the superview of the view of 'node', null for one
+// without, such as the content view of a window.
+const document::Node *getViewAbove(const document::Node &node);
+
+// Whether the elements of 'list' are subviews of the element around it.
+bool isViewList(const document::Node &list);
 
 // Whether the view says that its mask is not to be translated into
 // constraints. Only looks; fillViewKeys() reads and checks the attribute.
 bool isTranslated(const document::Node &view);
-
-// Whether a list of this name holds subviews.
-bool isViewList(const std::string &name);
 
 // The bit of a view that has no focus ring. Controls do not have it.
 uint32_t readFocusRing(document::Reader &reader);

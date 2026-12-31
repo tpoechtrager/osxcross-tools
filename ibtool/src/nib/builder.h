@@ -51,13 +51,12 @@ struct Note {
 
 // What an element can be and where it may stand.
 enum Role {
-  AsObject = 1,    // an object of the document, in <objects>
-  AsSubview = 2,   // in the <subviews> of any element that has them
-  HasSubviews = 4, // <subviews> are part of it
-  IsView = 8,      // it has a frame
-  SendsActions = 16,
-  HasAccessControl = 32, // "propertyAccessControl" changes nothing
-  Anywhere = 64,         // the compiler of the platform checks the place
+  AsObject = 1,  // an object of the document, in <objects>
+  AsSubview = 2, // in the lists of subviews of any element that has them
+  IsView = 4,    // it has a frame
+  SendsActions = 8,
+  HasAccessControl = 16, // "propertyAccessControl" changes nothing
+  Anywhere = 32,         // the compiler of the platform checks the place
 };
 
 // What all NIBs of one pass share.
@@ -91,15 +90,28 @@ struct Element {
   // "menu/items" one in the <items> of a <menu>, and "clipView/subviews" one
   // in the subviews of a <clipView>.
   const char *parts;
+  // The lists of the element whose elements are its subviews, separated by
+  // spaces; null without any.
+  const char *subviewLists;
 };
 
 // The element of this name in the table, or null.
 const Element *findElement(const Element *elements, size_t count,
                            const std::string &name);
 
+// Whether the elements of the list 'name' of an element are its subviews.
+bool hasSubviewList(const Element &element, const std::string &name);
+
 // An object of 'className'; a custom class is a problem.
 resources::Object *makePlain(document::Reader &reader, const Element &element,
                              Builder &builder);
+
+// A connector that no connection of the document stands for.
+struct Generated {
+  const document::Node *source;
+  int priority; // of early decoding, for the connectors of that kind
+  resources::Object *connector;
+};
 
 class Builder {
 public:
@@ -148,6 +160,12 @@ public:
   }
   // The note of an element that was filled, null for one without.
   const Note *findNote(const document::Node &node) const;
+  // Registered by the function that compiles the source. The first are
+  // attributes of an object, the second have to be decoded before all others.
+  std::vector<Generated> &getAttributeConnectors() {
+    return attributeConnectors;
+  }
+  std::vector<Generated> &getEarlyConnectors() { return earlyConnectors; }
   // The windows that are shown when the NIB is loaded.
   std::vector<resources::Object *> &getVisibleWindows() {
     return visibleWindows;
@@ -229,6 +247,7 @@ private:
   std::map<size_t, Rect> placed;
   std::map<size_t, resources::Object *> parts;
   std::vector<resources::Object *> visibleWindows;
+  std::vector<Generated> attributeConnectors, earlyConnectors;
   std::map<size_t, std::vector<resources::Object *>> constraints;
   std::set<size_t> constrained, aligned, bound, laidOut, fixedSize;
 };

@@ -54,6 +54,17 @@ bool Builder::contains(const document::Node &node) const {
   return false;
 }
 
+bool hasSubviewList(const Element &element, const std::string &name) {
+  const char *at = element.subviewLists;
+  while (at && *at) {
+    const size_t length = std::strcspn(at, " ");
+    if (name.size() == length && name.compare(0, length, at, length) == 0)
+      return true;
+    at += length + (at[length] ? 1 : 0);
+  }
+  return false;
+}
+
 bool Builder::fits(const document::Node &node, const Element &element) const {
   if (element.roles & Anywhere)
     return true;
@@ -65,21 +76,17 @@ bool Builder::fits(const document::Node &node, const Element &element) const {
   std::string place = parent->getName() + "/" + node.getKey();
   // A list has its place in the element around it.
   const document::Node *owner = parent->getParent();
-  // The areas of a stack view are lists of subviews as well.
-  const bool area = parent->getName() == "beginningViews" ||
-                    parent->getName() == "middleViews" ||
-                    parent->getName() == "endViews";
-  if (owner && (parent->getName() == "subviews" || area ||
-                parent->getName() == "items")) {
-    place = owner->getName() + "/" +
-            (area ? std::string("subviews") : parent->getName());
+  if (owner) {
     const Element *around = findElement(pass.elements, pass.elementCount,
                                         owner->getName());
-    if (parent->getName() == "subviews" || area) {
-      if (!around || !(around->roles & HasSubviews))
-        return false;
+    if (around && hasSubviewList(*around, parent->getName())) {
       if (element.roles & AsSubview)
         return true;
+      place = owner->getName() + "/subviews";
+    } else if (parent->getName() == "subviews") {
+      return false;
+    } else if (parent->getName() == "items") {
+      place = owner->getName() + "/items";
     }
   }
   const char *at = element.parts;
