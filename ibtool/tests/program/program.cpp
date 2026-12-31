@@ -382,3 +382,29 @@ TEST("a text view depends on the version of Xcode") {
              row.textColor);
   }
 }
+
+// Below 15.0, a view that is selected later has more room beside mini tabs.
+TEST("a selected view of a tab view depends on the target") {
+  const struct {
+    const char *height, *target;
+    int status;
+  } rows[] = {{"74", "14.0", 0}, {"65", "14.0", 1},
+              {"74", "15.0", 1}, {"65", "15.0", 0}};
+  for (const auto &row : rows) {
+    ut::Context context(std::string(row.height) + " for " + row.target);
+    std::string text = harness::change(
+        harness::readData("windows/tabs.xib"),
+        "type=\"bottomTabsBezelBorder\"",
+        "controlSize=\"mini\" type=\"bottomTabsBezelBorder\"");
+    const std::string frame =
+        "<rect key=\"frame\" x=\"10\" y=\"7\" width=\"160\" height=\"";
+    // The first item and the selected one, in this order.
+    text = harness::change(text, frame + "62\"", frame + "65\"");
+    text = harness::change(text, frame + "62\"", frame + row.height + "\"");
+    CHECK_EQ(harness::compile("tabs.xib", text,
+                              {"--target-device", "mac",
+                               "--minimum-deployment-target", row.target})
+                 .status,
+             row.status);
+  }
+}

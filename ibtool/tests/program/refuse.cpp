@@ -221,6 +221,27 @@ TEST("split views that were not measured are refused") {
   });
 }
 
+TEST("tab views that were not measured are refused") {
+  const char *const tabs = "windows/tabs.xib";
+  check({
+      // The loop of the keyboard through the views is not known.
+      {tabs,
+       {{"id=\"tvv-1\"><rect key=\"frame\" x=\"10\" y=\"33\" width=\"160\" "
+         "height=\"54\"/>",
+         "id=\"tvv-1\"><rect key=\"frame\" x=\"10\" y=\"33\" width=\"160\" "
+         "height=\"54\"/><subviews><customView id=\"sub-9\"><rect "
+         "key=\"frame\" x=\"0\" y=\"0\" width=\"10\" "
+         "height=\"10\"/></customView></subviews>"}},
+       "with views in the view"},
+      {tabs,
+       {{"initialItem=\"itm-1\"", "initialItem=\"tvv-1\""}},
+       "\"initialItem\""},
+      {tabs,
+       {{"width=\"160\" height=\"54\"", "width=\"161\" height=\"54\""}},
+       "of another frame"},
+  });
+}
+
 TEST("a compiler that fails without a reason") {
   document::Problems problems;
   CHECK(!program::takeOutcome(false, problems));

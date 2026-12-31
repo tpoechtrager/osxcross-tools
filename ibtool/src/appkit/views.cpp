@@ -128,7 +128,8 @@ void addSubviews(document::Reader &reader, resources::Object &object,
     reader.child("view", "contentView");
   // fillScrollView() adds the parts of a scroll view, in their order.
   std::vector<const document::Node *> children;
-  if (owner.getName() != "scrollView")
+  // And fillTabView() those of a tab view, which has the selected one only.
+  if (owner.getName() != "scrollView" && owner.getName() != "tabView")
     children = getViewsBelow(owner);
   if (children.empty() && !emptySubviews)
     return;
@@ -324,7 +325,13 @@ std::vector<const document::Node *> getViewsBelow(const document::Node &node) {
     if (isViewList(*child))
       views.insert(views.end(), child->getChildren().begin(),
                    child->getChildren().end());
-    else if (getViewAbove(*child) == &node)
+    else if (node.getName() == "tabView" &&
+             child->getName() == "tabViewItems") {
+      for (const document::Node *item : child->getChildren())
+        for (const document::Node *view : item->getChildren())
+          if (getViewAbove(*view) == &node)
+            views.push_back(view);
+    } else if (getViewAbove(*child) == &node)
       views.push_back(child);
   }
   return views;
@@ -337,6 +344,11 @@ const document::Node *getViewAbove(const document::Node &node) {
   if (isViewList(*parent))
     return parent->getParent();
   const std::string &key = node.getKey();
+  // The view of an item of a tab view is in the tab view, selected or not.
+  if (parent->getName() == "tabViewItem" && key == "view" &&
+      parent->getParent() &&
+      parent->getParent()->getName() == "tabViewItems")
+    return parent->getParent()->getParent();
   if ((parent->getName() == "box" && key == "contentView") ||
       (parent->getName() == "scrollView" &&
        (key == "contentView" || key == "horizontalScroller" ||

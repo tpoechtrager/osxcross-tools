@@ -127,6 +127,12 @@ void fillScroller(document::Reader &reader, resources::Object &object,
 void fillSplitView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);
 
+// tab-views.cpp
+void fillTabView(document::Reader &reader, resources::Object &object,
+                 nib::Builder &builder);
+void fillTabViewItem(document::Reader &reader, resources::Object &object,
+                     nib::Builder &builder);
+
 // text-views.cpp
 void fillTextView(document::Reader &reader, resources::Object &object,
                   nib::Builder &builder);

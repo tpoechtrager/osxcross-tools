@@ -632,7 +632,7 @@ const char *const AppKitClassRules[] = {
     "NSControlSendActionMask:i",
     "NSTabView\t-\t-\tNSClassName:r NSOriginalClassName:r NSNextResponder:r~ "
     "NSNibTouchBar:r NSvFlags:i NSSubviews:r NSFrame:r NSFrameSize:r "
-    "NSSuperview:r~ NSNextKeyView:r~ "
+    "NSSuperview:r~ NSNextKeyView:r~ NSViewIsLayerTreeHost:b "
     "NSViewWantsBestResolutionOpenGLSurface:b "
     "NSDoNotTranslateAutoresizingMask:b NSReuseIdentifierKey:r "
     "IBNSSafeAreaLayoutGuide:r IBNSLayoutMarginsGuide:r IBNSClipsToBounds:i "

@@ -24,6 +24,7 @@ LIB_SRCS = \
   appkit/stack-views.cpp \
   appkit/scroll-views.cpp \
   appkit/split-views.cpp \
+  appkit/tab-views.cpp \
   appkit/segments.cpp \
   appkit/sliders.cpp \
   appkit/text-fields.cpp \
