@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// getpeereid of the program: the EXTRAS_PEERCRED operation of Call::Extras.
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "syscalls/files/descriptors.h"

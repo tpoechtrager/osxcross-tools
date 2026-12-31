@@ -10,7 +10,7 @@ Some answers come from the host, others have to look like an Apple system.
 ## Where the values come from
 
 [sysctl.c](../../../src/macho-runtime/libc/system/sysctl.c) contains a table with all `sysctl` names and their types.  
-Values that depend on the host come from [sysinfo.cpp](../../../src/loader/syscalls/sysinfo.cpp) in the loader.
+Values that depend on the host come from [system-info.cpp](../../../src/loader/syscalls/system/system-info.cpp) in the loader.
 
 | Value | Source |
 |---|---|
@@ -23,7 +23,8 @@ Values that depend on the host come from [sysinfo.cpp](../../../src/loader/sysca
 | `kern.osrelease`, `kern.osproductversion` | the [OS version](#os-version) |
 
 An unknown name fails with `ENOENT`, as on macOS.  
-To add a value, extend the table. If it comes from the host, also change `sysinfo.cpp`  
+To add a value, extend the table. If it comes from the host, also change `system-info.cpp`,  
+`cpu-info.cpp` or `memory-info.cpp`  
 and [mrun-sysinfo.h](../../../src/macho-runtime/include/mrun-sysinfo.h), which both sides include.
 
 `mach_timebase_info` returns 125/3 on arm64, as on Apple silicon, and 1/1 on the other architectures.

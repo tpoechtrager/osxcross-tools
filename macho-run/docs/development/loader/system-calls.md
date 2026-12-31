@@ -45,18 +45,19 @@ Most calls that belong together share one number, and the first argument selects
 | `files/descriptors.cpp` | the table of the program's descriptors |
 | `files/descriptor-calls.cpp` | `open`, `close`, `read`, `write`, `lseek`, `dup2`, `pipe` |
 | `files/file-at.cpp`, `files/fcntl.cpp`, `files/file-system.cpp` | the calls with a directory descriptor, `fcntl`, `flock`, `fsync`, `statfs` |
-| `files.cpp`, `files-at.cpp`, `files-rename.cpp` | other calls on files and directories, `stat` |
+| `files/file-info.cpp`, `files/file-operations.cpp`, `files/directories.cpp`, `files/rename.cpp`, `files/host-stat.cpp` | other calls on files and directories, `stat` |
+| `files/extended-attributes.cpp` | extended attributes |
 | `memory/` | mappings |
 | `process/` | starting programs, `fork`, `waitpid`, process ids and limits |
 | `../signals/signals.cpp`, `../signals/sigwait.cpp` | signals and timers |
 | `network/` | sockets, `poll`, `select`, name lookups, network interfaces |
 | `events/` | `kqueue` and `kevent` |
 | `ipc/` | System V IPC, POSIX semaphores |
-| `terminal.cpp`, `../support/terminal-settings.cpp` | terminals |
-| `clock.cpp`, `sysinfo.cpp`, `system-version.cpp` | time, `sysctl`, OS version |
-| `dyld.cpp`, `mach.cpp` | `dlopen`, Mach messages between processes |
-| `extras.cpp` | everything that is too small for its own file |
-| `trace.cpp` | the output of `--trace` |
+| `system/terminals.cpp`, `../support/terminal-settings.cpp` | terminals and pseudo terminals |
+| `system/clock.cpp`, `system/system-info.cpp`, `system/cpu-info.cpp`, `system/memory-info.cpp`, `system/system-version.cpp` | time, `sysctl`, OS version |
+| `system/dyld.cpp`, `system/mach-session.cpp` | `dlopen`, Mach messages between processes |
+| `extras.cpp` | chooses the function for an operation of `EXTRAS` |
+| `trace.cpp`, `trace-arguments.cpp` | the output of `--trace` |
 
 ## Results and errors
 
@@ -96,8 +97,8 @@ for example `FILE_OP`, `NET`, `SYS_INFO` or `EXTRAS`. You then only add an opera
 2. The stub `_mrun_renamex` in all four files, `sys.S`, `sys-arm64.S`, `sys-x86_64.S` and `sys-i386.S`.  
    In `sys.S`, use `SYSL` for numbers that `SYS` cannot encode.
 3. A case in `Syscalls::serveCall` if the call returns one value or a negative error number, else in  
-   `Syscalls::serveOtherCall`. It calls a function in [files-rename.cpp](../../../src/loader/syscalls/files-rename.cpp).
-4. A row in `Calls` and the output of the arguments in `trace.cpp`.
+   `Syscalls::serveOtherCall`. It calls a function in [rename.cpp](../../../src/loader/syscalls/files/rename.cpp).
+4. A row in `Calls` in `trace.cpp` and the output of the arguments in `trace-arguments.cpp`.
 5. The function for the program in [rename-clone.c](../../../src/macho-runtime/libc/file/rename-clone.c).  
    It fills a block with the arguments, calls the stub and sets `errno`.
 6. A test in [tests/selftest](../../../tests/selftest).

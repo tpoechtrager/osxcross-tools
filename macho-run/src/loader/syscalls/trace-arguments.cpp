@@ -84,7 +84,7 @@ std::string openFlags(uint64_t f) {
   return rest ? s + "|" + hex(rest) : s;
 }
 
-// The selectors of FILE_INFO and FILE_OP: keep in sync with syscalls/files.cpp.
+// The selectors of FILE_INFO and FILE_OP: keep in sync with files/file-calls.h.
 const char *const InfoNames[] = {
     "Stat",  "Lstat",          "Fstat",          "Access", "Realpath", "GetCwd",
     "Pread", "ExecutablePath", "DescriptorPath", "Math",   "Gmtime"};
@@ -444,7 +444,7 @@ std::string Arguments::otherCall(uint64_t num) const {
   case guest::Call::TERMINAL_INFO: // fd
     return dec(r0);
 
-  case guest::Call::RENAME_FLAGS: // block of arguments (files-rename.cpp)
+  case guest::Call::RENAME_FLAGS: // block of arguments (files/rename.cpp)
     return ptr(r0);
 
   case guest::Call::EXTRAS:   // operation (extras.cpp), block of arguments

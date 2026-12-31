@@ -1,6 +1,6 @@
-/* Pseudo terminals: posix_openpt opens the host's /dev/ptmx, the rest asks the loader (src/loader/syscalls/extras.cpp).
-   The slave has the name of the host (/dev/pts/N), not /dev/ttysNNN. login_tty and forkpty give the child its descriptors
-   and make it the controlling terminal of a new session. */
+/* Pseudo terminals: posix_openpt opens the host's /dev/ptmx, the rest asks the loader
+   (src/loader/syscalls/system/terminals.cpp). The slave has the name of the host (/dev/pts/N), not /dev/ttysNNN.
+   login_tty and forkpty give the child its descriptors and make it the controlling terminal of a new session. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>

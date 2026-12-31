@@ -1,5 +1,6 @@
-/* Extended attributes: the host's attributes of the namespace "user." (src/loader/syscalls/extras.cpp), under the
-   names that the program gives. A host file system without them reports ENOTSUP, as does a file that cannot take them. */
+/* Extended attributes: the host's attributes of the namespace "user."
+   (src/loader/syscalls/files/extended-attributes.cpp), under the names that the program gives. A host file system
+   without them reports ENOTSUP, as does a file that cannot take them. */
 #include <errno.h>
 #include <stdint.h>
 #include <sys/types.h>

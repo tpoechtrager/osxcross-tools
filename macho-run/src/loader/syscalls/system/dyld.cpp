@@ -18,7 +18,7 @@
 #include "syscalls/system/dyld.h"
 
 namespace {
-// The request is an array of words of the guest's pointer size: 0 the
+// The request is an array of words of the program's pointer size: 0 the
 // operation, 1 to 3 its arguments, 4 the result, 5 and 6 a buffer for the error
 // message and its size, 7 and 8 a buffer for entries of 5 words and their
 // number, 9 the number of entries the loader has (it writes at most the number

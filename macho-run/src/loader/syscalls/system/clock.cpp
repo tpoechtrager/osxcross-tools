@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// The clocks and the host information of the guest: Call::Clock and
+// The clocks and the host information of the program: Call::Clock and
 // Call::HOST_INFO.
 #include "core/machine.h"
 #include "core/scheduler.h"
@@ -21,9 +21,9 @@
 #include <sched.h>
 #endif
 
-// Call::Clock(kind): the time of a host clock in nanoseconds. KIND is 0 for the
-// real time, 1 for the monotonic clock, 2 for the CPU time of the process and 3
-// for that of the thread (the numbers of Linux). The real time and the
+// Call::Clock(kind): the time of a host clock in nanoseconds. 'kind' is 0 for
+// the real time, 1 for the monotonic clock, 2 for the CPU time of the process
+// and 3 for that of the thread (the numbers of Linux). The real time and the
 // monotonic clock include the time that the scheduler skipped when all green
 // threads waited for a timeout.
 bool hostClock(Machine &machine, uint64_t kind, uint64_t &ns) {

@@ -1,7 +1,7 @@
-/* The Mach calls that ask about the host, the task and a thread: host_info, host_statistics(64), host_processor_info,
-   task_info and thread_info. The values come from mrun_sysinfo (src/loader/syscalls/sysinfo.cpp), see sysctl.c. The
-   task is the loader process, which the guest program runs in: its memory is that of the loader, with the guest's
-   address space inside. */
+/* The Mach calls that ask about the host, the task and a thread: host_info, host_statistics(64),
+   host_processor_info, task_info and thread_info. The values come from mrun_sysinfo
+   (src/loader/syscalls/system/system-info.cpp), see sysctl.c. The task is the loader process, which the guest
+   program runs in: its memory is that of the loader, with the guest's address space inside. */
 #include <mach/host_info.h>
 #include <mach/machine.h>
 #include <mach/processor_info.h>

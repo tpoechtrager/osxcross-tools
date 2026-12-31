@@ -1,4 +1,4 @@
-/* The clocks and the number of CPUs that the loader reports (src/loader/syscalls/clock.cpp). With --native and
+/* The clocks and the number of CPUs that the loader reports (src/loader/syscalls/system/clock.cpp). With --native and
    real threads the helper answers mrun_clock itself, so a reading costs no round trip to the loader. */
 #include <errno.h>
 #include <stddef.h>

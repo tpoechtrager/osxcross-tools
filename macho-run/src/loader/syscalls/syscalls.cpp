@@ -11,16 +11,16 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "syscalls/syscalls.h"
-#include "syscalls/system/clock.h"
-#include "syscalls/system/dyld.h"
-#include "syscalls/system/mach-session.h"
-#include "syscalls/system/system-info.h"
 #include "core/call-workers.h"
 #include "core/machine.h"
 #include "core/scheduler.h"
 #include "guest/darwin-errors.h"
 #include "signals/signals.h"
+#include "syscalls/syscalls.h"
+#include "syscalls/system/clock.h"
+#include "syscalls/system/dyld.h"
+#include "syscalls/system/mach-session.h"
+#include "syscalls/system/system-info.h"
 #include <cerrno>
 #include <climits>
 #include <cstdlib>

@@ -1,5 +1,5 @@
 /* File system calls that take a directory descriptor, descriptor control, locks, file system information and
-   directory traversal. The loader receives fixed-width requests (FileOp operations 32 and up, files-at.cpp)
+   directory traversal. The loader receives fixed-width requests (FileOp operations 32 and up, files/file-at.cpp)
    and the structs of the SDK are filled here. read, write, close, unlink and lseek report the errno of the
    host as a negative result: the stubs are mrun_read, mrun_write, mrun_close, mrun_unlink and mrun_lseek. */
 #include <dirent.h>
@@ -89,7 +89,7 @@ enum {
   OP_MKFIFOAT
 };
 
-/* The vector calls with an offset, see syscalls/files.cpp. */
+/* The vector calls with an offset, see syscalls/files/file-operations.cpp. */
 enum { OP_PREADV = 18, OP_PWRITEV = 19 };
 
 /* One request: 0 or -1 with errno. The value that the loader returns goes to RES. */

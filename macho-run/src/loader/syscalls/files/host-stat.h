@@ -19,10 +19,11 @@
 #include <cstdint>
 #include <string>
 
-// Defined in files-at.cpp. hostStat fills 20 words: dev, ino, mode, nlink, uid,
+// struct stat of Darwin from a file of the host, and the path of a descriptor
+// (host-stat.cpp). hostStat fills 20 words: dev, ino, mode, nlink, uid,
 // gid, rdev, size, atime, mtime, ctime and birthtime (seconds, then
-// nanoseconds), blksize, blocks, flags, gen. A null PATH means the descriptor
-// DIRFD. Both return 0 or a host errno.
+// nanoseconds), blksize, blocks, flags, gen. A null 'path' means the descriptor
+// 'dirfd'. Both return 0 or a host errno.
 int hostStat(int dirfd, const char *path, bool nofollow, int64_t *v);
 int hostDescriptorPath(int fd, std::string &path);
 

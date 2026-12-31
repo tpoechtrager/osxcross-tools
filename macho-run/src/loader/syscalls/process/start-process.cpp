@@ -187,7 +187,7 @@ void ProcessStart::buildPointers() {
     ev.push_back(const_cast<char *>(s.c_str()));
 
   // A child macho-run joins the Mach IPC directory of this run
-  // (syscalls/mach.cpp).
+  // (syscalls/system/mach-session.cpp).
   machEnv = "MACHO_RUN_MACH_SESSION=" + machSessionDir();
 
   // Its loader reads MACHO_RUN_OS_VERSION too. The first entry wins over one in

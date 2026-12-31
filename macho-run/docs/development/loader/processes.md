@@ -148,4 +148,4 @@ The settings cannot be restored if the outermost `macho-run` is killed with `SIG
 Run `stty sane` or `reset` in this case.
 
 The code is in [terminal-settings.cpp](../../../src/loader/support/terminal-settings.cpp).  
-[terminal.cpp](../../../src/loader/syscalls/terminal.cpp) translates the settings between Darwin and the host.
+[terminals.cpp](../../../src/loader/syscalls/system/terminals.cpp) translates the settings between Darwin and the host.

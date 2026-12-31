@@ -87,7 +87,7 @@ enum Call : uint64_t {
   TERMINAL_INFO = 0x1018,
   NET = 0x1019,
   PROCESS = 0x1030, // ids, limits, rusage (syscalls/process/)
-  // dlopen and friends (macho/dlfcn.cpp, syscalls/dyld.cpp)
+  // dlopen and friends (macho/dlfcn.cpp, syscalls/system/dyld.cpp)
   DYLD = 0x1031,
   // mmap with its six arguments in a block (the sixth is on the stack on 32-bit
   // ARM)
@@ -107,7 +107,7 @@ enum Call : uint64_t {
   // System V semaphores, shared memory and message queues
   // (syscalls/ipc/system-v.cpp)
   SYSV_IPC = 0x1130,
-  SYS_INFO = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
+  SYS_INFO = 0x1090, // sysctl and Mach host queries (syscalls/system/)
   // sigwait(set): a pending signal of SET, 0 for none yet
   // (signals/sigwait.cpp)
   SIG_WAIT = 0x1120,
@@ -121,9 +121,10 @@ enum Call : uint64_t {
   // the mappings for mach_vm_region and the address limits of task_info
   // (syscalls/memory/memory-calls.cpp)
   VM_QUERY = 0x10a0,
-  // the directory of the run for Mach IPC between processes (syscalls/mach.cpp)
+  // the directory of the run for Mach IPC between processes
+  // (syscalls/system/mach-session.cpp)
   MACH_SESSION = 0x1180,
-  // mrun_renamex(block): renameatx_np (syscalls/files-rename.cpp)
+  // mrun_renamex(block): renameatx_np (syscalls/files/rename.cpp)
   RENAME_FLAGS = 0x1200,
 };
 

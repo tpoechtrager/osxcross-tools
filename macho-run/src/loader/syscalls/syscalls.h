@@ -34,6 +34,10 @@
 class Signals;
 class Machine;
 
+// The system calls of the program. Machine owns the one object, which holds the
+// state that lasts between calls in the objects below. A call runs on the
+// thread that runs the program's thread, or with green threads on a worker,
+// with the lock of the loader, which some calls drop while they wait.
 class Syscalls {
 public:
   explicit Syscalls(Machine &machine) : machine(machine) {
@@ -98,6 +102,8 @@ private:
   ProcessCalls processCalls{machine, *this,   children, descriptors,
                             files,   kqueues, space};
 
+  // ---- Dispatch (syscalls.cpp) ----
+
   bool parentRuns(uint64_t num);
   void dispatchCall();
   void serveCall(uint64_t num);
@@ -105,9 +111,19 @@ private:
                       uint64_t arg2);
   // With --trace: writes where the program called abort().
   void traceAbort();
+
+  // ---- --trace (trace.cpp) ----
+
+  // dispatchCall() with the line of the log.
   void dispatchTraced();
-  // Call::Extras: a negative result is -errno of Darwin.
+
+  // ---- Call::Extras (extras.cpp) ----
+
+  // Returns what the program gets: a negative result is -errno of Darwin.
   int64_t sysExtras(uint64_t op, uint64_t block);
+
+  // ---- Call::NET (network/) ----
+
   void sysNet(uint64_t op, uint64_t block);
 };
 

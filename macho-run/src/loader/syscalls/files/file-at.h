@@ -16,7 +16,7 @@
 
 // The operations of the system call FILE_OP from 32 on. macho-runtime/
 // libc/file/file-fs.c fills their request block and builds the structs of the
-// SDK. The older operations are in syscalls/files.cpp.
+// SDK. The older operations are in file-operations.cpp.
 
 #include <cstdint>
 

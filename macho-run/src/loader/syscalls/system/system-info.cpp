@@ -117,7 +117,7 @@ bool readStat(Machine &machine, pid_t pid, bool self, mrun_proc_info &p,
   snprintf(p.comm, sizeof p.comm, "%s",
            stat.substr(lp + 1, rp - lp - 1).c_str());
 
-  // the name of the guest program, not that of the loader
+  // the name of the program, not that of the loader
   if (self) {
     const std::string &program = machine.options().program;
     size_t slash = program.rfind('/');
@@ -155,6 +155,7 @@ bool readStat(Machine &machine, pid_t pid, bool self, mrun_proc_info &p,
   return true;
 }
 
+// 'rss' is what /proc/<pid>/stat said, in pages.
 void readResidentSize(pid_t pid, long rss, mrun_proc_info &p) {
   // The rss of /proc/<pid>/stat is 0 for some processes (the helper of
   // --native); statm has the pages.
@@ -193,7 +194,7 @@ int64_t processInfo(Machine &machine, bool self, uint64_t arg, uint64_t buf,
                     uint64_t size) {
   mrun_proc_info p;
   memset(&p, 0, sizeof p);
-  // The guest runs in the loader, or in the helper process of --native.
+  // The program runs in the loader, or in the helper process of --native.
   pid_t pid =
       self ? (machine.cpu().hostPid() ? machine.cpu().hostPid() : getpid())
            : (pid_t)(int32_t)arg;

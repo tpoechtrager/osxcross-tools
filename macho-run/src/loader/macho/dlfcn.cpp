@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 // dlopen, dlsym, dlclose and dladdr of the running program, for Call::DYLD
-// (syscalls/dyld.cpp).
+// (syscalls/system/dyld.cpp).
 #include "support/path.h"
 #include "macho/loader.h"
 #include <algorithm>

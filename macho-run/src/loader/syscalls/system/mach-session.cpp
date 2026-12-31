@@ -43,7 +43,7 @@ const std::string &machSessionDir() {
   }
 
   // The sockets "p<pid>" must fit into sun_path: 104 bytes on Darwin, where the
-  // guest builds the address.
+  // program builds the address.
   const char *tmp = getenv("TMPDIR");
   std::string dir = std::string(tmp && *tmp ? tmp : "/tmp") +
                     "/macho-run-mach-" + std::to_string(getpid());

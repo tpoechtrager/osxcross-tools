@@ -1,5 +1,5 @@
 /* dlopen, dlsym, dlclose, dlerror and dladdr. The loader finds, maps and binds the images (mrun_dyld,
-   src/loader/syscalls/dyld.cpp); this side runs their initializers and terminators and the callbacks of
+   src/loader/syscalls/system/dyld.cpp); this side runs their initializers and terminators and the callbacks of
    _dyld_register_func_for_add_image and _remove_image. One recursive lock keeps other threads out of dlopen and
    dlclose until the initializers, terminators and callbacks are done, as in dyld: an initializer may call dlopen.
    An initializer may also wait for a thread that calls dlsym, so the functions that run no code of an image take

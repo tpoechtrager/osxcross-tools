@@ -43,7 +43,8 @@ extern unsigned long mrun_wait_us(unsigned long long ns);
 extern unsigned long long mach_absolute_time(void);
 extern int mach_timebase_info(unsigned* info); /* numerator and denominator */
 extern int mrun_clock_ns(int id, unsigned long long* ns);
-extern long mrun_mach_session(char* buf, unsigned long size); /* the directory of the run, see syscalls/mach.cpp */
+/* the directory of the run, see syscalls/system/mach-session.cpp */
+extern long mrun_mach_session(char* buf, unsigned long size);
 extern name_t mach_task_self_;
 extern void (*volatile mrun_mach_thread_exit)(void); /* called by pthread_exit */
 extern int vm_allocate(name_t task, unsigned long* addr, unsigned long size, int flags);

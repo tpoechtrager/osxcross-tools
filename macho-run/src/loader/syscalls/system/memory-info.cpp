@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// What the host says about its memory.
 #include "../../../macho-runtime/include/mrun-sysinfo.h"
 #include "support/own-descriptors.h"
 #include "syscalls/system/memory-info.h"

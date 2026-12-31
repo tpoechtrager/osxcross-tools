@@ -13,7 +13,7 @@
 
 // The operations of FILE_OP from 32 on (file-at.h): the calls with a directory
 // descriptor, fchdir and umask. fcntl, flock and fsync are in fcntl.cpp,
-// statfs in file-system.cpp, stat in syscalls/files.cpp.
+// statfs in file-system.cpp, stat in file-info.cpp.
 
 #include "syscalls/files/file-at.h"
 #include "core/machine.h"
@@ -33,7 +33,7 @@
 #include <unistd.h>
 
 namespace {
-// The operations of FILE_OP (files.cpp) from 32 on, numbered as in
+// The operations of FILE_OP (file-operations.cpp) from 32 on, numbered as in
 // macho-runtime/libc/file/file-fs.c. class FileAt (file-at.h) describes the
 // request block.
 enum class AtOp : int64_t {

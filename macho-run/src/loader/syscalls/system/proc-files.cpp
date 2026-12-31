@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// Reading the files of /proc and /sys and the values in them (Linux).
 #include "support/own-descriptors.h"
 #include "syscalls/system/proc-files.h"
 #ifdef __linux__
