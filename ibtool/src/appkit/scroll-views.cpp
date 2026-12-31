@@ -78,6 +78,33 @@ const Border &readBorder(document::Reader &reader) {
   return Borders[reader.choice("borderType", borders, 2)];
 }
 
+// The plain view in the <subviews> of a clip view, null without one.
+const document::Node *findPlainView(const document::Node &clipView) {
+  const document::Node *list = document::findChild(clipView, "subviews", "");
+  if (!list || list->getChildren().size() != 1)
+    return nullptr;
+  const document::Node *view = list->getChildren()[0];
+  return view->getName() == "view" || view->getName() == "customView" ? view
+                                                                     : nullptr;
+}
+
+// Apple's ibtool resizes a plain view with a content view that it moves, and
+// sets up the scrollers for one that is larger. Both, and scrollers that the
+// view could have, were not measured.
+void checkPlainView(document::Reader &reader, const document::Node &clipView,
+                    const nib::Rect &placed, const nib::Builder &builder,
+                    const nib::Rect &inner) {
+  const document::Node *view = findPlainView(clipView);
+  const nib::Rect *size = view ? builder.findFrame(*view) : nullptr;
+  if (!size)
+    return;
+  if (reader.flag("hasHorizontalScroller", true) ||
+      reader.flag("hasVerticalScroller", true) ||
+      placed.width != inner.width || placed.height != inner.height ||
+      size->width > inner.width || size->height > inner.height)
+    reader.refuseElement("with this view in it is not supported");
+}
+
 // The <clipView> or <scroller> of a scroll view, compiled. Null with a
 // problem without it.
 const document::Node *compilePart(document::Reader &reader,
@@ -221,8 +248,13 @@ void fillScrollView(document::Reader &reader, resources::Object &object,
     reader.refuseElement("without a border needs Auto Layout from macOS 15.0 "
                          "on");
   const document::Node *content = reader.child("clipView", "contentView");
-  if (content)
+  if (content) {
+    const nib::Rect *given = builder.findFrame(*content);
+    const nib::Rect placed = given ? *given : nib::Rect{0, 0, 0, 0};
     placeContent(reader.getNode(), *content, border.width, builder);
+    if (const nib::Rect *inside = builder.findFrame(*content))
+      checkPlainView(reader, *content, placed, builder, *inside);
+  }
   const document::Node *table = content ? findTable(*content) : nullptr;
   const document::Node *header = reader.child("tableHeaderView", "headerView");
   if (header && !table)
@@ -324,21 +356,29 @@ void fillClipView(document::Reader &reader, resources::Object &object,
   const ViewClass view = {0, 250, 250, false};
   const document::Node *subviews = reader.child("subviews", "");
   const document::Node *table = findTable(reader.getNode());
-  if (!table && (!subviews || subviews->getChildren().size() != 1 ||
-                 subviews->getChildren()[0]->getName() != "textView")) {
-    reader.refuseElement("with another content than one text view or table "
-                         "is not supported");
+  const std::string content =
+      subviews && subviews->getChildren().size() == 1
+          ? subviews->getChildren()[0]->getName()
+          : "";
+  const bool text = content == "textView";
+  const bool plain = findPlainView(reader.getNode()) != nullptr;
+  if (!table && !text && !plain) {
+    reader.refuseElement("with another content than one text view, table or "
+                         "view is not supported");
     return;
   }
-  const document::Node &content = *subviews->getChildren()[0];
+  const document::Node &inside = *subviews->getChildren()[0];
   const nib::Rect *frame = builder.findFrame(reader.getNode());
-  // The scroll view has placed a table.
-  if (frame && !table)
-    builder.setFrame(content, nib::Rect{0, 0, frame->width, frame->height});
+  // The scroll view has placed a table. A text view gets the size of the
+  // content view, another view only its place in the corner.
+  if (frame && text)
+    builder.setFrame(inside, nib::Rect{0, 0, frame->width, frame->height});
+  if (const nib::Rect *given = plain ? builder.findFrame(inside) : nullptr)
+    builder.setFrame(inside, nib::Rect{0, 0, given->width, given->height});
   fillViewKeys(reader, object, view, builder);
   resources::Graph &graph = builder.getGraph();
 
-  resources::Object *document = builder.findObject(content);
+  resources::Object *document = builder.findObject(inside);
   object.setObject("NSNextKeyView", document);
   object.setObject("NSDocView", document);
   // <nil key="backgroundColor"/> says that there is none.
@@ -360,7 +400,7 @@ void fillClipView(document::Reader &reader, resources::Object &object,
           graph.text("NSString",
                      formatRect(nib::Rect{0, below->height - frame->height,
                                           frame->width, frame->height})));
-  } else {
+  } else if (text) {
     // The pointer over a text view.
     resources::Object *cursor = graph.make("NSCursor", "NSCursor");
     cursor->setObject("NSHotSpot", graph.text("NSString", "{1, -1}"));

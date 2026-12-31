@@ -383,6 +383,24 @@ TEST("tab views that were not measured are refused") {
   });
 }
 
+TEST("views in scroll views that were not measured are refused") {
+  const char *const views = "windows/scrollviews.xib";
+  check({
+      // One that is larger than its content view, one in a scroll view with
+      // scrollers, and one in a content view that Apple's ibtool moves.
+      {views,
+       {{"width=\"300\" height=\"200\"/><autoresizingMask",
+         "width=\"301\" height=\"200\"/><autoresizingMask"}},
+       "with this view in it"},
+      {views,
+       {{"hasVerticalScroller=\"NO\"", "hasVerticalScroller=\"YES\""}},
+       "with this view in it"},
+      {views,
+       {{"x=\"1\" y=\"1\" width=\"300\"", "x=\"1\" y=\"1\" width=\"299\""}},
+       "with this view in it"},
+  });
+}
+
 TEST("tables that were not measured are refused") {
   const char *const tables = "windows/tables.xib";
   const char *const styles = "windows/tablestyles.xib";
@@ -437,7 +455,7 @@ TEST("tables that were not measured are refused") {
          "id=\"clp-1\"><rect key=\"frame\" x=\"1\" y=\"24\" width=\"200\" "
          "height=\"77\"/><autoresizingMask key=\"autoresizingMask\" "
          "widthSizable=\"YES\" heightSizable=\"YES\"/><subviews key=\"x\">"}},
-       "another content than one text view or table"},
+       "another content than one text view, table or view"},
       {tables,
        {{"id=\"clp-1\"><rect key=\"frame\" x=\"1\" y=\"24\" width=\"200\" "
          "height=\"77\"/><autoresizingMask key=\"autoresizingMask\" "
@@ -446,7 +464,7 @@ TEST("tables that were not measured are refused") {
          "height=\"77\"/><autoresizingMask key=\"autoresizingMask\" "
          "widthSizable=\"YES\" heightSizable=\"YES\"/><subviews/>"
          "<subviews key=\"x\">"}},
-       "another content than one text view or table"},
+       "another content than one text view, table or view"},
       // Numbers that no integer holds.
       {tables,
        {{"width=\"202\" height=\"102\"", "width=\"1e20\" height=\"102\""}},

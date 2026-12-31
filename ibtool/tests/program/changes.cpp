@@ -449,7 +449,7 @@ const size_t Parts = 8;
 // of combined.xib are its own. So are the copies with the attributes of
 // attributes.xib, systemimages.xib, whose views differ only by the image, and
 // tablewidths.xib, tablefractions.xib and tableresize.xib, whose columns only
-// fit with their values.
+// fit with their values, and scrollviews.xib, whose views only fit theirs.
 std::vector<TestDocument> documentsOfPart(size_t part) {
   std::vector<TestDocument> documents;
   for (size_t i = part; i < TestDocuments.size(); i += Parts) {
@@ -457,6 +457,7 @@ std::vector<TestDocument> documentsOfPart(size_t part) {
     if (path != "windows/origin.xib" && path != "windows/tablewidths.xib" &&
         path != "windows/tablefractions.xib" &&
         path != "windows/tableresize.xib" &&
+        path != "windows/scrollviews.xib" &&
         path != "windows/attributes-tables.xib" &&
         path != "windows/attributes-splits.xib" &&
         path != "windows/systemimages.xib" && path != "windows/combined.xib")
