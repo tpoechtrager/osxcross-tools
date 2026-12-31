@@ -148,6 +148,40 @@ MEASURED = {
         UIContentConfigurationView:r UIContentView:r""",
     ("uikit", "UICollectionReusableView"): VIEW_KEYS
         + " UIReuseIdentifier:r",
+    ("uikit", "UITableView"): VIEW_KEYS + """
+        UIScrollViewIndicatorInsetAdjustmentBehavior:i UIIndicatorStyle:i
+        UIBounceEnabled:b UIShowsHorizontalScrollIndicator:b UIScrollDisabled:b
+        UIDelaysContentTouches:b UICanCancelContentTouches:b UIPagingEnabled:b
+        UIBouncesZoom:b UIAlwaysBounceVertical:b UIAlwaysBounceHorizontal:b
+        UIDirectionalLockEnabled:b UIMinimumZoomScale:f UIMaximumZoomScale:f
+        UIKeyboardDismissMode:i UIScrollViewContentInsetAdjustmentBehavior:i
+        UITableViewStyle:i UIStyle:i UISeparatorStyle:i
+        UISeparatorStyleIOS5AndLater:i UISeparatorStyleIOS9AndLater:i
+        UIPrefetchingEnabled:b UIRowHeight:f UISectionHeaderHeight:f
+        UISectionFooterHeight:f UIEstimatedRowHeight:f
+        UIEstimatedSectionHeaderHeight:f UIEstimatedSectionFooterHeight:f
+        UIFillerRowHeight:d UISectionHeaderTopPadding:d UIAllowsSelection:b
+        UIAllowsSelectionDuringEditing:b UIAllowsMultipleSelection:b
+        UIAllowsMultipleSelectionDuringEditing:b
+        UICellLayoutMarginsFollowReadableWidth:b
+        UIInsetsContentViewsToSafeArea:b UISeparatorColor:r
+        UISectionIndexBackgroundColor:r UISeparatorInset:D
+        UISeparatorInsetReference:i""",
+    ("uikit", "UICollectionView"): VIEW_KEYS + """
+        UIScrollViewIndicatorInsetAdjustmentBehavior:i UIIndicatorStyle:i
+        UIBounceEnabled:b UIShowsHorizontalScrollIndicator:b
+        UIShowsVerticalScrollIndicator:b UIScrollDisabled:b
+        UIDelaysContentTouches:b UICanCancelContentTouches:b UIPagingEnabled:b
+        UIBouncesZoom:b UIAlwaysBounceVertical:b UIAlwaysBounceHorizontal:b
+        UIDirectionalLockEnabled:b UIMinimumZoomScale:f UIMaximumZoomScale:f
+        UIDelegate:r UIKeyboardDismissMode:i
+        UIScrollViewContentInsetAdjustmentBehavior:i UICollectionLayout:r
+        UIAllowsUserInitiatedMultipleSelection:b
+        UICollectionViewPrefetchingEnabled:b UISpringLoaded:b""",
+    ("uikit", "UICollectionViewFlowLayout"):
+        "UIInteritemSpacing:f UILineSpacing:f UIItemSize:D "
+        "UIHeaderReferenceSize:D UIFooterReferenceSize:D UISectionInset:D "
+        "UIScrollDirection:i",
     ("uikit", "UIRuntimeAccessibilityConfiguration"):
         "UIAccessibileObject:r UIAccessibilityHint:r "
         "UIAccessibilityIdentifier:r UIAccessibilityLabel:r "
