@@ -301,7 +301,11 @@ void fillCollectionViewCell(document::Reader &reader,
     all.constraints =
         makeConstraints(*content, builder, all.named, &node);
     Additions additions;
-    if (guide)
+    // Apple's ibtool leaves the safe area out of an empty content view that no
+    // constraint names it in.
+    if (guide && (!inside.children.empty() ||
+                  std::find(all.named.begin(), all.named.end(), guide) !=
+                      all.named.end()))
       if (resources::Object *area = builder.compile(*guide)) {
         view->setObject("UIViewLayoutGuides", makeList(builder, {area}));
         additions.guides.push_back(area);

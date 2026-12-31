@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-// Placeholder constraints and cells in XIBs of iOS.
+// Placeholder constraints and collection view cells in XIBs of iOS.
 
 #include <string>
 
@@ -95,4 +95,30 @@ TEST("a cell with only placeholder constraints has constraints") {
                      "13.0"),
            0u);
   CHECK_EQ(countKeys(makeXib(cell + width), Untranslated, "13.0"), 1u);
+}
+
+TEST("an empty anonymous content view has no safe area of its own") {
+  const std::string cell =
+      "<collectionViewCell id=\"e\">" + makeRect() +
+      "<view key=\"contentView\">" + makeRect();
+  const std::string area =
+      "<viewLayoutGuide key=\"safeArea\" id=\"g\"/>";
+  const char *const guides = "UIViewLayoutGuides";
+  CHECK_EQ(countKeys(makeXib(cell + "</view>" + area +
+                             "</collectionViewCell>"),
+                     guides),
+           0u);
+  CHECK_EQ(countKeys(makeXib(cell + "<subviews>" + makeSubview("a") +
+                             "</subviews></view>" + area +
+                             "</collectionViewCell>"),
+                     guides),
+           1u);
+  // A constraint to it needs it.
+  CHECK_EQ(countKeys(makeXib(cell + "</view>" + area +
+                             "<constraints><constraint firstItem=\"e\" "
+                             "firstAttribute=\"width\" secondItem=\"g\" "
+                             "secondAttribute=\"width\" id=\"c\"/>"
+                             "</constraints></collectionViewCell>"),
+                     guides),
+           1u);
 }
