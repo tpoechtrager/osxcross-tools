@@ -13,7 +13,8 @@
 
 // Compares two products of ibtool, such as Apple's and ours.
 //
-// usage: nib-compare <reference> <ours>
+// usage: nib-compare [--document <file>] <reference> <ours>
+//                    (the frame tolerance needs the XIB, see harness/frames.h)
 //        nib-compare --list <file>   each line: <reference> TAB <ours>
 //
 // Prints the differences and how often each tolerance was needed, in --list
@@ -31,9 +32,10 @@
 namespace {
 
 int compare(const std::string &reference, const std::string &ours,
-            harness::Comparison &total, size_t line) {
+            harness::Comparison &total, size_t line,
+            const std::string &document = std::string()) {
   harness::Comparison comparison;
-  harness::compareProducts(reference, ours, comparison);
+  harness::compareProducts(reference, ours, comparison, document);
   if (line)
     std::cout << (comparison.same() ? "same " : "different ") << line << "\n";
   for (const std::string &difference : comparison.differences)
@@ -59,8 +61,10 @@ int main(int argc, char **argv) {
       status |= compare(rows[i].first, rows[i].second, total, i + 1);
   } else if (argc == 3) {
     status = compare(argv[1], argv[2], total, 0);
+  } else if (argc == 5 && std::string(argv[1]) == "--document") {
+    status = compare(argv[3], argv[4], total, 0, argv[2]);
   } else {
-    std::cerr << "usage: nib-compare <reference> <ours>\n";
+    std::cerr << "usage: nib-compare [--document <file>] <reference> <ours>\n";
     return 2;
   }
   for (const auto &entry : total.tolerated)

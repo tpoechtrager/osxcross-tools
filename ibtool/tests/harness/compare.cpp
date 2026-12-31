@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "harness/compare.h"
+#include "harness/frames.h"
 
 #include <algorithm>
 #include <cstring>
@@ -35,6 +36,8 @@ struct Run {
   Comparison &comparison;
   // Placeholders of the UUIDs of each side, over all files.
   std::map<std::string, std::string> uuids[2];
+  // The frames of the document, empty without the tolerance for them.
+  std::vector<Frame> frames;
 };
 
 std::string getPlaceholder(std::map<std::string, std::string> &uuids,
@@ -258,6 +261,13 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
     removeColorProfiles(x);
   }
 
+  // After the profiles, which shift the numbers of the objects.
+  size_t frames = 0;
+  if (!run.frames.empty() && !storyboard) {
+    frames = tolerateFrames(run.frames, a, b);
+    tolerateFrames(run.frames, x, y);
+  }
+
   const bool strict = compareArchives(a, b, "").empty();
   // The reason why no tolerance of the order applies.
   std::string problem;
@@ -292,6 +302,8 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
       compareArchives(x, y, name + ": ");
   if (differences.empty() && icc)
     ++comparison.tolerated["icc"];
+  if (differences.empty() && frames)
+    comparison.tolerated["frames"] += frames;
   if (differences.empty() && !strict) {
     if (sorting.permuted)
       ++comparison.tolerated["order"];
@@ -453,8 +465,10 @@ bool writeProductsText(const std::string &path, std::string &text,
 }
 
 void compareProducts(const std::string &reference, const std::string &ours,
-                     Comparison &comparison) {
-  Run run{comparison, {}};
+                     Comparison &comparison, const std::string &document) {
+  Run run{comparison, {}, {}};
+  if (!document.empty() && !readFrames(document, run.frames))
+    run.frames.clear();
   compareTrees(reference, ours, util::getBaseName(reference),
                /*inStoryboard=*/false, run);
 }

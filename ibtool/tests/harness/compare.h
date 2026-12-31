@@ -32,9 +32,12 @@ struct Comparison {
   bool same() const { return differences.empty(); }
 };
 
-// Compares the files or folders at 'reference' and 'ours'.
+// Compares the files or folders at 'reference' and 'ours'. 'document' names
+// the XIB that both were made from, or is empty; only with it the frames of
+// harness/frames.h are tolerated.
 void compareProducts(const std::string &reference, const std::string &ours,
-                     Comparison &comparison);
+                     Comparison &comparison,
+                     const std::string &document = std::string());
 
 // The files at 'path' as text, for the expected outputs in tests/data/. What
 // differs between runs of Apple's tool is normalized as compareProducts()

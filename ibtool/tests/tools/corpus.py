@@ -6,13 +6,18 @@ run and prints for each one whether the output is the same as Apple's, the
 document is refused (with the first reason) or the output is different.
 
     corpus.py <corpus> <reference> [--targets] [--expect <file>] [--jobs N]
-              [--list]
+              [--list] [--loaded <file>]
 
 <corpus> and <reference> are the unpacked archives of the corpus and of Apple's
 outputs. Build ibtool and its tests first. --targets compiles the files with
 several targets for each of these. --expect names a file with one name per line
 (the first column of the reference's lists) that must be "same". --list prints
 every file, not only the different ones.
+
+An XIB with constraints may differ in frames only (tests/harness/frames.h). It
+is "same" if --loaded names a file that has the hash of our output in the first
+column of a line: the load check (tests/mac/load.m) passed for this output.
+Else it is "frames" (same but for frames), and printed with the hash.
 
 A file that Apple's ibtool refused in the reference run is "apple-refused" if
 ibtool refuses it too and "different" if it does not. Exits with 1 if an output
@@ -21,6 +26,7 @@ is different or an expected file is not the same."""
 import argparse
 import collections
 import concurrent.futures
+import hashlib
 import os
 import re
 import subprocess
@@ -72,6 +78,16 @@ def listFiles(directory):
     return files
 
 
+def getHash(directory):
+    digest = hashlib.sha256()
+    for name in sorted(listFiles(directory)):
+        with open(os.path.join(directory, name), "rb") as handle:
+            data = handle.read()
+        digest.update(b"%s\0%d\0" % (name.encode(), len(data)))
+        digest.update(data)
+    return digest.hexdigest()
+
+
 def check(job, options, work):
     name, devices, target, document, reference, status = job
     # The reference run left out watchOS and tvOS, which have no status.
@@ -106,8 +122,12 @@ def check(job, options, work):
         return name, document, "different", "other products"
     differences = []
     for entry in expected:
+        arguments = [options.compare]
+        if document.endswith(".xib"):
+            arguments += ["--document",
+                          os.path.join(options.corpus, document)]
         compared = subprocess.run(
-            [options.compare, os.path.join(reference, entry),
+            arguments + [os.path.join(reference, entry),
              os.path.join(output, entry)], capture_output=True)
         lines = compared.stdout.decode("utf-8", "replace").splitlines()
         errors = compared.stderr.decode("utf-8", "replace").splitlines()
@@ -119,6 +139,11 @@ def check(job, options, work):
                             if line.startswith("tolerance ")]
     if any(not line.startswith("tolerance ") for line in differences):
         return name, document, "different", "\n".join(differences[:8])
+    if any(line.startswith("tolerance frames:") for line in differences):
+        digest = getHash(output)
+        if digest not in options.hashes:
+            return name, document, "frames", \
+                "%s %s" % (digest, ", ".join(differences))
     return name, document, "same", ", ".join(differences)
 
 
@@ -129,6 +154,7 @@ def main():
     parser.add_argument("--targets", action="store_true")
     parser.add_argument("--expect")
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--loaded")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     parser.add_argument("--ibtool",
                         default=os.path.join(ROOT, "ibtool"))
@@ -139,6 +165,9 @@ def main():
     reference = os.path.abspath(options.reference)
     options.ibtool = os.path.abspath(options.ibtool)
     options.compare = os.path.abspath(options.compare)
+    options.hashes = set()
+    if options.loaded:
+        options.hashes = {row[0] for row in readList(options.loaded)}
 
     jobs = []
     if options.targets:
@@ -171,13 +200,15 @@ def main():
     counts = collections.Counter(result[2] for result in results)
     reasons = collections.Counter()
     for name, document, state, detail in results:
-        if options.list or state == "different":
+        if options.list or state in ("different", "frames"):
             print("%s\t%s\t%s\t%s" % (name, state, document, detail))
         if state == "refused":
             reasons[re.sub(r'"[^"<>]*"', '"..."', detail)] += 1
     print("%d files: %d same, %d refused, %d apple-refused, %d different" %
           (len(results), counts["same"], counts["refused"],
            counts["apple-refused"], counts["different"]))
+    if counts["frames"]:
+        print("%d same but for frames, without a load check" % counts["frames"])
     for reason, count in reasons.most_common(15):
         print("%6d  %s" % (count, reason))
     for name, document, state, _ in results:
