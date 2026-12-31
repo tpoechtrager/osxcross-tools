@@ -90,6 +90,8 @@ const nib::Element Elements[] = {
      Control | Constrained, nullptr, nullptr},
     {"sliderCell", "NSSliderCell", nib::makeSwappable, fillSliderCell, 0,
      "slider/cell", nullptr},
+    {"splitView", "NSSplitView", nib::makeSwappable, fillSplitView,
+     Subview | Constrained, nullptr, "subviews"},
     {"stackView", "NSStackView", nib::makeSwappable, fillStackView,
      Subview | nib::HasAccessControl | Constrained, nullptr,
      "subviews beginningViews middleViews endViews"},

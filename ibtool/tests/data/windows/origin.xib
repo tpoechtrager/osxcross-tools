@@ -180,6 +180,7 @@
 <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
 </visualEffectView>
 </subviews></customView>
+<splitView vertical="YES" id="sp-0"><rect key="frame" x="0" y="0" width="209" height="40"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><subviews><customView id="sp-1"><rect key="frame" x="0" y="0" width="100" height="40"/><autoresizingMask key="autoresizingMask"/></customView><customView id="sp-2"><rect key="frame" x="109" y="0" width="100" height="40"/><autoresizingMask key="autoresizingMask"/></customView></subviews><holdingPriorities><real value="250"/><real value="250"/></holdingPriorities></splitView>
 <box title="B" id="bx"><rect key="frame" x="10" y="900" width="100" height="60"/><autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/><view key="contentView" id="bxv"><rect key="frame" x="0" y="0" width="92" height="44"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/></view></box>
 </subviews></view></window>
 </objects>

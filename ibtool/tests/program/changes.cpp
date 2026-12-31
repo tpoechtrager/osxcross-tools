@@ -199,13 +199,25 @@ bool hasKey(const xml::Element &element, const char *key) {
 
 // The elements that one of their parents makes special: that of a stack view,
 // which may have no size, of a box, which its content view has to fit, the
-// frame of the view
-// of a controller, which the screen replaces, the value of a system color,
-// which comes from a table, and the two sizes of a window's content, which
-// have to be equal. They have their own test.
+// frames of a split view and the views in it, the frame of the view of a
+// controller, which the screen replaces, the value of a system color, which
+// comes from a table, and the two sizes of a window's content, which have to
+// be equal. They have their own test.
 std::set<const xml::Element *> findFixed(xml::Element &root) {
   std::set<const xml::Element *> fixed;
   visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name == "splitView") {
+      for (const xml::Element &child : element.children) {
+        if (child.name == "rect")
+          fixed.insert(&child);
+        if (child.name != "subviews")
+          continue;
+        for (const xml::Element &pane : child.children)
+          for (const xml::Element &part : pane.children)
+            if (part.name == "rect")
+              fixed.insert(&part);
+      }
+    }
     if (element.name != "view" && element.name != "systemColor" &&
         element.name != "window" && element.name != "scrollView" &&
         element.name != "clipView" && element.name != "textView" &&
@@ -553,6 +565,31 @@ TEST("a scroll view without a size is refused") {
       if (attribute.first == "width") {
         attribute.second = "0";
         checkRefused(root);
+      }
+  }
+}
+
+TEST("views that do not fill their split view are refused") {
+  xml::Element root = load("windows/splits.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  xml::Element *split = findFirst(root, "splitView");
+  for (xml::Element &child : split->children) {
+    if (child.name != "subviews")
+      continue;
+    for (xml::Element &pane : child.children)
+      for (xml::Element &part : pane.children) {
+        if (part.name != "rect")
+          continue;
+        for (auto &attribute : part.attributes) {
+          const std::string value = attribute.second;
+          if (attribute.first == "key")
+            continue;
+          ut::Context context(attribute.first + "=" + value);
+          attribute.second = value + ".5";
+          if (value.find('.') == std::string::npos)
+            checkRefused(root);
+          attribute.second = value;
+        }
       }
   }
 }

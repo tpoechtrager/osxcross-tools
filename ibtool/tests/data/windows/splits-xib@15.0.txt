@@ -1,0 +1,564 @@
+== menu.nib
+0 NSObject
+  IB.objectdata object 1
+  IB.systemFontUpdateVersion int8 1
+1 NSIBObjectData
+  NSRoot object 2
+  NSVisibleWindows object 5
+  NSConnections object 6
+  NSObjectsKeys object 84
+  NSObjectsValues object 89
+  NSOidsKeys object 90
+  NSOidsValues object 91
+  NSAccessibilityConnectors object 110
+  NSAccessibilityOidsKeys object 111
+  NSAccessibilityOidsValues object 111
+2 NSCustomObject
+  IBClassReference object 3
+  NSClassName object 4
+3 IBClassReference
+  IBClassName object 4
+  IBModuleName nil
+  IBModuleProvider nil
+4 NSString
+  NS.bytes data "Controller"
+5 NSMutableSet
+  NSInlinedValue true
+6 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 7
+7 NSNibOutletConnector
+  NSSource object 2
+  NSDestination object 8
+  NSLabel object 83
+  NSChildControllerCreationSelectorName nil
+8 NSWindowTemplate
+  NSWindowStyleMask int8 3
+  NSWindowBacking int8 2
+  NSWindowRect object 9
+  NSWTFlags int32 544745472
+  NSWindowTitle object 10
+  NSWindowSubtitle object 13
+  NSWindowClass object 14
+  NSViewClass nil
+  NSUserInterfaceItemIdentifier nil
+  NSWindowView object 15
+  NSScreenRect object 81
+  NSMaxSize object 82
+  NSWindowIsRestorable true
+  NSMinFullScreenContentSize object 46
+  NSMaxFullScreenContentSize object 46
+9 NSString
+  NS.bytes data "{{520, 318.5}, {400, 240}}"
+10 NSLocalizableString
+  NS.bytes data "Controls"
+  NSKey object 11
+  NSDev object 12
+11 NSString
+  NS.bytes data "win-1.title"
+12 NSString
+  NS.bytes data "Controls"
+13 NSString
+  NS.bytes data ""
+14 NSString
+  NS.bytes data "NSWindow"
+15 NSView
+  NSNextResponder nil
+  NSNibTouchBar nil
+  NSvFlags int16 256
+  NSSubviews object 16
+  NSFrameSize object 80
+  NSViewWantsBestResolutionOpenGLSurface true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+16 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 71
+17 NSSplitView
+  NSNextResponder object 15
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSSubviews object 18
+  NSFrame object 29
+  NSSuperview object 15
+  NSViewWantsBestResolutionOpenGLSurface true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSIsVertical true
+  NSDividerStyle int8 2
+  NSAutosaveName object 30
+  NSHoldingPriorities object 31
+  NSArrangedSubviews object 36
+  NSDoesNotArrangeAllSubviews true
+18 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 27
+19 NSCustomView
+  NSNextResponder object 17
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSSubviews object 20
+  NSFrameSize object 24
+  NSSuperview object 17
+  NSViewWantsBestResolutionOpenGLSurface true
+  NSViewClipsToBoundsKeyName true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSClassName object 23
+20 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 21
+21 NSCustomView
+  NSNextResponder object 19
+  NSNibTouchBar nil
+  NSvFlags int16 256
+  NSFrame object 22
+  NSSuperview object 19
+  NSViewWantsBestResolutionOpenGLSurface true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSClassName object 23
+22 NSString
+  NS.bytes data "{{10, 10}, {50, 40}}"
+23 NSString
+  NS.bytes data "NSView"
+24 NSString
+  NS.bytes data "{100, 100}"
+25 NSView
+  NSNextResponder object 17
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSFrame object 26
+  NSSuperview object 17
+  NSViewWantsBestResolutionOpenGLSurface true
+  NSViewClipsToBoundsKeyName true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+26 NSString
+  NS.bytes data "{{101, 0}, {201, 100}}"
+27 NSCustomView
+  NSNextResponder object 17
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSFrame object 28
+  NSSuperview object 17
+  NSViewWantsBestResolutionOpenGLSurface true
+  NSViewClipsToBoundsKeyName true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSClassName object 23
+28 NSString
+  NS.bytes data "{{303, 0}, {100, 100}}"
+29 NSString
+  NS.bytes data "{{20, 20}, {403, 100}}"
+30 NSString
+  NS.bytes data "Main"
+31 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 33
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 35
+32 NSNumber
+  NS.intval int8 0
+33 NSNumber
+  NS.dblval double 300
+34 NSNumber
+  NS.intval int8 2
+35 NSNumber
+  NS.dblval double 200.5
+36 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 27
+37 NSClassSwapper
+  NSClassName object 38
+  NSOriginalClassName object 39
+  NSNextResponder object 15
+  NSNibTouchBar nil
+  NSvFlags int16 4370
+  NSSubviews object 40
+  NSFrame object 67
+  NSSuperview object 15
+  NSViewIsLayerTreeHost true
+  NSViewWantsBestResolutionOpenGLSurface true
+  NSViewClipsToBoundsKeyName true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSHoldingPriorities object 68
+38 NSString
+  NS.bytes data "_TtC3App5Split"
+39 NSString
+  NS.bytes data "NSSplitView"
+40 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 41
+  UINibEncoderEmptyKey object 61
+41 NSBox
+  NSNextResponder object 37
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSSubviews object 42
+  NSFrameSize object 45
+  NSSuperview object 37
+  NSViewWantsBestResolutionOpenGLSurface true
+  NSViewClipsToBoundsKeyName true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSOffsets object 46
+  NSTitleCell object 47
+  NSContentView object 43
+  NSBorderType int8 3
+  NSBoxType int8 0
+  NSTitlePosition int8 2
+  NSTransparent false
+  IBNSBoxIsUsingDocumentContentView true
+42 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 43
+43 NSView
+  NSNextResponder object 41
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSFrameSize object 44
+  NSSuperview object 41
+  NSViewWantsBestResolutionOpenGLSurface true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+44 NSString
+  NS.bytes data "{200, 88}"
+45 NSString
+  NS.bytes data "{200, 100}"
+46 NSString
+  NS.bytes data "{0, 0}"
+47 NSTextFieldCell
+  NSCellFlags int32 67108864
+  NSCellFlags2 int32 134217728
+  NSContents object 48
+  NSSupport object 51
+  NSControlView nil
+  NSBackgroundColor object 53
+  NSTextColor object 58
+48 NSLocalizableString
+  NS.bytes data "B"
+  NSKey object 49
+  NSDev object 50
+49 NSString
+  NS.bytes data "pan-4.title"
+50 NSString
+  NS.bytes data "B"
+51 NSFont
+  NSName object 52
+  NSSize double 11
+  NSfFlags int16 3100
+52 NSString
+  NS.bytes data ".AppleSystemUIFont"
+53 NSColor
+  NSColorSpace int8 6
+  NSCatalogName object 54
+  NSColorName object 55
+  NSColor object 56
+54 NSString
+  NS.bytes data "System"
+55 NSString
+  NS.bytes data "textBackgroundColor"
+56 NSColor
+  NSColorSpace int8 3
+  NSWhite data "1\x00"
+  NSCustomColorSpace object 57
+  NSComponents data "1 1"
+  NSLinearExposure data "1"
+57 NSColorSpace
+  NSID int8 9
+  NSModel int8 0
+58 NSColor
+  NSColorSpace int8 6
+  NSCatalogName object 54
+  NSColorName object 59
+  NSColor object 60
+59 NSString
+  NS.bytes data "labelColor"
+60 NSColor
+  NSColorSpace int8 3
+  NSWhite data "0\x00"
+  NSCustomColorSpace object 57
+  NSComponents data "0 1"
+  NSLinearExposure data "1"
+61 NSSplitView
+  NSNextResponder object 37
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSSubviews object 62
+  NSFrame object 66
+  NSSuperview object 37
+  NSViewWantsBestResolutionOpenGLSurface true
+  NSViewClipsToBoundsKeyName true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSIsVertical true
+  NSDividerStyle int8 3
+62 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 63
+  UINibEncoderEmptyKey object 64
+63 NSCustomView
+  NSNextResponder object 61
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSFrameSize object 24
+  NSSuperview object 61
+  NSViewWantsBestResolutionOpenGLSurface true
+  NSViewClipsToBoundsKeyName true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSClassName object 23
+64 NSCustomView
+  NSNextResponder object 61
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSFrame object 65
+  NSSuperview object 61
+  NSViewWantsBestResolutionOpenGLSurface true
+  NSViewClipsToBoundsKeyName true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSClassName object 23
+65 NSString
+  NS.bytes data "{{110, 0}, {90, 100}}"
+66 NSString
+  NS.bytes data "{{0, 109}, {200, 100}}"
+67 NSString
+  NS.bytes data "{{20, 130}, {200, 209}}"
+68 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 69
+  UINibEncoderEmptyKey object 70
+69 NSNumber
+  NS.intval int8 1
+70 NSNumber
+  NS.dblval double 251
+71 NSSplitView
+  NSNextResponder object 15
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSSubviews object 72
+  NSFrame object 79
+  NSSuperview object 15
+  NSViewWantsBestResolutionOpenGLSurface true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSIsVertical true
+  NSDividerStyle int8 2
+  NSAutosaveName object 13
+72 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 73
+  UINibEncoderEmptyKey object 77
+73 NSCustomView
+  NSNextResponder object 71
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSFrameSize object 74
+  NSSuperview object 71
+  NSViewWantsBestResolutionOpenGLSurface true
+  NSDoNotTranslateAutoresizingMask true
+  NSViewConstraints object 75
+  NSViewClipsToBoundsKeyName true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSClassName object 23
+74 NSString
+  NS.bytes data "{180, 100}"
+75 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 76
+76 NSLayoutConstraint
+  NSFirstItem object 73
+  NSFirstAttributeV2 int8 7
+  NSFirstAttribute int8 7
+  NSConstantV2 double 180
+  NSShouldBeArchived true
+  NSConstant double 180
+77 NSVisualEffectView
+  NSNextResponder object 71
+  NSNibTouchBar nil
+  NSvFlags int16 274
+  NSFrame object 78
+  NSSuperview object 71
+  NSViewWantsBestResolutionOpenGLSurface true
+  NSViewClipsToBoundsKeyName true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSVisualEffectViewBlendingMode int8 0
+  NSVisualEffectViewState int8 0
+  NSVisualEffectViewMaskImage nil
+  NSVisualEffectViewMaterial int8 7
+  IBVisualEffectViewExternalMaterial int8 7
+  IBVisualEffectViewAppearanceType int8 0
+78 NSString
+  NS.bytes data "{{181, 0}, {220, 100}}"
+79 NSString
+  NS.bytes data "{{240, 130}, {401, 100}}"
+80 NSString
+  NS.bytes data "{400, 240}"
+81 NSString
+  NS.bytes data "{{0, 0}, {1440, 877}}"
+82 NSString
+  NS.bytes data "{10000000000000, 10000000000000}"
+83 NSString
+  NS.bytes data "window"
+84 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 85
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 41
+  UINibEncoderEmptyKey object 43
+  UINibEncoderEmptyKey object 61
+  UINibEncoderEmptyKey object 63
+  UINibEncoderEmptyKey object 64
+  UINibEncoderEmptyKey object 71
+  UINibEncoderEmptyKey object 73
+  UINibEncoderEmptyKey object 76
+  UINibEncoderEmptyKey object 77
+85 NSCustomObject
+  IBClassReference object 86
+  NSClassName object 88
+86 IBClassReference
+  IBClassName object 87
+  IBModuleName nil
+  IBModuleProvider nil
+87 NSString
+  NS.bytes data "NSObject"
+88 NSString
+  NS.bytes data "NSApplication"
+89 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 41
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 61
+  UINibEncoderEmptyKey object 61
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 71
+  UINibEncoderEmptyKey object 73
+  UINibEncoderEmptyKey object 71
+90 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 85
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 41
+  UINibEncoderEmptyKey object 43
+  UINibEncoderEmptyKey object 61
+  UINibEncoderEmptyKey object 63
+  UINibEncoderEmptyKey object 64
+  UINibEncoderEmptyKey object 71
+  UINibEncoderEmptyKey object 73
+  UINibEncoderEmptyKey object 76
+  UINibEncoderEmptyKey object 77
+  UINibEncoderEmptyKey object 7
+91 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 69
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 92
+  UINibEncoderEmptyKey object 93
+  UINibEncoderEmptyKey object 94
+  UINibEncoderEmptyKey object 95
+  UINibEncoderEmptyKey object 96
+  UINibEncoderEmptyKey object 97
+  UINibEncoderEmptyKey object 98
+  UINibEncoderEmptyKey object 99
+  UINibEncoderEmptyKey object 100
+  UINibEncoderEmptyKey object 101
+  UINibEncoderEmptyKey object 102
+  UINibEncoderEmptyKey object 103
+  UINibEncoderEmptyKey object 104
+  UINibEncoderEmptyKey object 105
+  UINibEncoderEmptyKey object 106
+  UINibEncoderEmptyKey object 107
+  UINibEncoderEmptyKey object 108
+  UINibEncoderEmptyKey object 109
+92 NSNumber
+  NS.intval int8 3
+93 NSNumber
+  NS.intval int8 4
+94 NSNumber
+  NS.intval int8 5
+95 NSNumber
+  NS.intval int8 6
+96 NSNumber
+  NS.intval int8 7
+97 NSNumber
+  NS.intval int8 8
+98 NSNumber
+  NS.intval int8 9
+99 NSNumber
+  NS.intval int8 10
+100 NSNumber
+  NS.intval int8 11
+101 NSNumber
+  NS.intval int8 12
+102 NSNumber
+  NS.intval int8 13
+103 NSNumber
+  NS.intval int8 14
+104 NSNumber
+  NS.intval int8 15
+105 NSNumber
+  NS.intval int8 16
+106 NSNumber
+  NS.intval int8 17
+107 NSNumber
+  NS.intval int8 18
+108 NSNumber
+  NS.intval int8 19
+109 NSNumber
+  NS.intval int8 20
+110 NSMutableArray
+  NSInlinedValue true
+111 NSArray
+  NSInlinedValue true

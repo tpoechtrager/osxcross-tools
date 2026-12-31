@@ -49,4 +49,15 @@ const std::vector<Attribute> ViewAttributes = {
     {"image", "name", "x", NoOther},
     {"namedColor", "name", "x", NoOther},
     {"systemColor", "name", "x", NoOther},
+    {"splitView", "customClass", nullptr, "Other"},
+    {"splitView", "customModule", nullptr, "Other"},
+    {"splitView", "customModuleProvider", "x", NoOther},
+    {"splitView", "focusRingType", "x", Removed},
+    {"splitView", "wantsLayer", "x", Removed},
+    {"splitView", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
+    {"splitView", "arrangesAllSubviews", "x", Removed},
+    {"splitView", "autosaveName", nullptr, "Other"},
+    // Another divider or direction leaves the views where they do not fit.
+    {"splitView", "dividerStyle", "x", NoOther},
+    {"splitView", "vertical", "x", NoOther},
 };

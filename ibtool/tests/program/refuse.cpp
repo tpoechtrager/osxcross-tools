@@ -201,6 +201,26 @@ TEST("references between a controller and the views of its view") {
   });
 }
 
+// Apple's tool crashes on the first ones.
+TEST("split views that were not measured are refused") {
+  const char *const splits = "windows/splits.xib";
+  check({
+      {splits,
+       {{"<real value=\"200.5\"/>", ""}},
+       "one holding priority for each view"},
+      {splits,
+       {{"<real value=\"200.5\"/>", "<real value=\"1001\"/>"}},
+       "<real> is not supported"},
+      {splits,
+       {{"<real value=\"200.5\"/>", "<real value=\"1e-60\"/>"}},
+       "<real> is not supported"},
+      {splits,
+       {{"<customView  id=\"pan-3\">",
+         "<customView  id=\"pan-3\" hidden=\"YES\">"}},
+       "with a hidden view"},
+  });
+}
+
 TEST("a compiler that fails without a reason") {
   document::Problems problems;
   CHECK(!program::takeOutcome(false, problems));

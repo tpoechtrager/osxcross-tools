@@ -23,6 +23,7 @@ LIB_SRCS = \
   appkit/spanning-buttons.cpp \
   appkit/stack-views.cpp \
   appkit/scroll-views.cpp \
+  appkit/split-views.cpp \
   appkit/segments.cpp \
   appkit/sliders.cpp \
   appkit/text-fields.cpp \

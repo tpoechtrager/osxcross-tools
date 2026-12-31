@@ -123,6 +123,10 @@ void fillClipView(document::Reader &reader, resources::Object &object,
 void fillScroller(document::Reader &reader, resources::Object &object,
                   nib::Builder &builder);
 
+// split-views.cpp
+void fillSplitView(document::Reader &reader, resources::Object &object,
+                   nib::Builder &builder);
+
 // text-views.cpp
 void fillTextView(document::Reader &reader, resources::Object &object,
                   nib::Builder &builder);
