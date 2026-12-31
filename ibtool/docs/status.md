@@ -36,6 +36,8 @@ message that names the object and the attribute.
 | Tab views | ⚠️ | The first and the selected tab have to be empty. |
 | Auto Layout constraints | ⚠️ | A button must not be tied to both sides of its window or top-level view, also not inside another view. |
 | Outlets and actions | ⚠️ | |
+| User defined runtime attributes, accessibility | ⚠️ | Boolean and string attributes. No accessibility title. Not in storyboards or prototype views. |
+| Colors | ⚠️ | Colors of sRGB only black and white. |
 | Bindings | ⚠️ | Also to user defaults controllers. |
 | Grid views, collection views | ❌ | |
 | Toolbars, popovers | ❌ | |
