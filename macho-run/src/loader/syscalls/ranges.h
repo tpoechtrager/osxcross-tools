@@ -18,7 +18,7 @@
 // of the free ranges that merges neighbours, and the list of the blocks in use
 // (what the program has mapped).
 
-#include "core/arch.h"
+#include "guest/arch.h"
 #include <algorithm>
 #include <cstdint>
 #include <map>

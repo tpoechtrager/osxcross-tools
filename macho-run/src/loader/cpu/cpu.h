@@ -21,8 +21,8 @@
 #include <memory>
 #include <sys/types.h>
 #include <vector>
-#include "core/arch.h"
 #include "cpu/memory.h"
+#include "guest/arch.h"
 #include "support/darwin-errors.h"
 
 // Registers by role; each runner maps them to its own register numbers per

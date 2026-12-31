@@ -12,11 +12,11 @@
  ***********************************************************************/
 
 #include "driver/mode.h"
-#include "core/arch.h"
 #include "core/cpu-features.h"
 #include "cpu/cpu.h"
-#include "support/color.h"
+#include "guest/arch.h"
 #include "macho/macho.h"
+#include "support/color.h"
 #include <cstring>
 #include <sys/utsname.h>
 #if HAVE_DYNARMIC

@@ -16,7 +16,7 @@
 
 // The memory of the guest. Implemented by the CPU runners.
 
-#include "core/arch.h"
+#include "guest/arch.h"
 #include <atomic>
 #include <map>
 #include <mutex>

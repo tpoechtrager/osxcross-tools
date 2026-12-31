@@ -17,7 +17,7 @@
 // What the CPU of the host supports, for the choice of the mode and the
 // messages of the native mode.
 
-#include "core/arch.h"
+#include "guest/arch.h"
 #include <cstdint>
 #include <string>
 #include <vector>

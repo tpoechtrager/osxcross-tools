@@ -11,11 +11,11 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_CORE_ARCH_H
-#define OSXCROSS_MACHO_RUN_CORE_ARCH_H
+#ifndef OSXCROSS_MACHO_RUN_GUEST_ARCH_H
+#define OSXCROSS_MACHO_RUN_GUEST_ARCH_H
 
-#include "support/bytes.h"
 #include "../../macho-runtime/include/mrun-interface.h"
+#include "support/bytes.h"
 
 inline uint64_t roundup(uint64_t x, uint64_t page = 0x1000) {
   return (x + page - 1) & ~(page - 1);
@@ -106,4 +106,4 @@ struct CpuModel {
 
 const CpuModel *findCpuModel(const std::string &name);
 
-#endif // OSXCROSS_MACHO_RUN_CORE_ARCH_H
+#endif // OSXCROSS_MACHO_RUN_GUEST_ARCH_H

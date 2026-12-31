@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#include "core/arch.h"
+#include "guest/arch.h"
 
 // The ARM subtype selects a slice in a universal binary. AArch64 models
 // also run arm64_32 binaries, whose ABI is determined by the image.

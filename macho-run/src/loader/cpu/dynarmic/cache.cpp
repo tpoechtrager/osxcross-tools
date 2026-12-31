@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 #include "cache.h"
-#include "core/arch.h"
+#include "guest/arch.h"
 #include "support/error.h"
 #include "support/fds.h"
 #include <algorithm>
