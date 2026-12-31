@@ -216,6 +216,10 @@ bool isGroupBefore(const document::Node &a, const document::Node &b,
     return false;
   }
   const double first = ax * ax + ay * ay, second = bx * bx + by * by;
+  if (!std::isfinite(first) || !std::isfinite(second)) {
+    known = false;
+    return false;
+  }
   if (first != second) {
     // How Apple rounds the distance is not measured.
     if (std::fabs(first - second) < 1e-6 * std::max(first, second))
@@ -300,6 +304,10 @@ Kind getKind(const document::Node &group, const document::Node &other,
   return FAR;
 }
 
+bool isDimension(shared::Attribute attribute) {
+  return attribute == shared::WIDTH || attribute == shared::HEIGHT;
+}
+
 // False if the constraint is refused or left out.
 bool readEntry(const document::Node &node, const document::Node &holder,
                nib::Builder &builder, Entry &entry) {
@@ -318,7 +326,13 @@ bool readEntry(const document::Node &node, const document::Node &holder,
       (entry.second && !isItem(*entry.second, builder)) ||
       (entry.second == nullptr) !=
           (constraint.secondAttribute == shared::NONE) ||
-      (entry.symbolic && reader.has("constant")) ||
+      (entry.symbolic && (reader.has("constant") ||
+                          isDimension(constraint.firstAttribute))) ||
+      // Only a dimension is without a second item, and none is equated with a
+      // position.
+      (entry.second ? isDimension(constraint.firstAttribute) !=
+                          isDimension(constraint.secondAttribute)
+                    : !isDimension(constraint.firstAttribute)) ||
       isMixed(constraint.firstAttribute, constraint.secondAttribute)) {
     reader.refuseElement("is not of a supported kind");
     return false;
@@ -361,10 +375,10 @@ bool readEntry(const document::Node &node, const document::Node &holder,
 bool isOrderKnown(const Entry &a, const Entry &b) {
   if (a.first != b.first || a.second != b.second)
     return false;
-  // Without a constant of its own, a constraint of a position was seen first
-  // whatever its id.
-  return (a.symbolic == b.symbolic) &&
-         ((a.constraint.constant == 0) == (b.constraint.constant == 0));
+  // With different values the ids are not what decides.
+  return a.symbolic == b.symbolic &&
+         a.constraint.constant == b.constraint.constant &&
+         a.constraint.multiplier == b.constraint.multiplier;
 }
 
 // Sorts the constraints of one view.
@@ -380,19 +394,26 @@ void sortEntries(std::vector<Entry> &entries, const nib::Builder &builder) {
                                  entry.group) == groups.end())
       groups.push_back(entry.group);
 
+  // The comparison of two groups has a frame of its own, so it can go round
+  // in circles and is not fit for sorting. Each pair is compared once: only in
+  // an order without circles do no two groups have as many before them.
   bool known = true;
-  std::stable_sort(groups.begin(), groups.end(),
-                   [&](const document::Node *a, const document::Node *b) {
-                     return isGroupBefore(*a, *b, builder, known);
-                   });
-  // The comparison of groups can go round in circles.
+  std::vector<size_t> before(groups.size());
   for (size_t i = 0; i < groups.size(); ++i)
     for (size_t j = i + 1; j < groups.size(); ++j)
-      if (isGroupBefore(*groups[j], *groups[i], builder, known))
-        known = false;
-  if (!known && !entries.empty())
+      ++before[isGroupBefore(*groups[i], *groups[j], builder, known) ? j : i];
+  std::vector<const document::Node *> sorted(groups.size());
+  for (size_t i = 0; i < groups.size(); ++i)
+    if (sorted[before[i]])
+      known = false;
+    else
+      sorted[before[i]] = groups[i];
+  if (!known) {
     problems.add(*entries.front().node,
                  "The order of the constraints of these places is not known.");
+    return;
+  }
+  groups.swap(sorted);
 
   const auto rank = [&](const Entry &entry) {
     return entry.group ? std::find(groups.begin(), groups.end(), entry.group) -
