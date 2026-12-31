@@ -61,6 +61,7 @@ const std::vector<Attribute> TableAttributes = {
     // Of the views in prototypes; a view that gets wider needs it.
     {"textField", "fixedFrame", "x", NoOther},
     {"imageView", "fixedFrame", "x", NoOther},
+    {"customView", "fixedFrame", "x", NoOther},
     {"tableCellView", "identifier", nullptr, "Other"},
     {"tableCellView", "customClass", nullptr, "Other"},
     {"tableColumnResizingMask", "key", "x", NoOther},

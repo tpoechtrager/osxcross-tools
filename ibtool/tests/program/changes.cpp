@@ -254,10 +254,15 @@ const xml::Element *findPlainView(const xml::Element &element) {
 
 // Whether another value makes a view or columns not fit, which is refused:
 // the border and the scrollers of a scroll view with a plain view of just its
-// size, and the columns of tableresize.xib and tablefractions.xib that follow
-// their table.
+// size, the columns of tableresize.xib and tablefractions.xib that follow
+// their table, and the frames of constraintlines.xib, whose views have to stay
+// in line.
 bool hasToFit(const std::string &document, const xml::Element &element,
               const std::string &attribute) {
+  // The frames of the custom views, not those of the window.
+  if (document == "windows/constraintlines.xib")
+    return element.name == "rect" && has(element, "key", "frame") &&
+           !has(element, "width", "700.0") && !has(element, "width", "700");
   if (document == "windows/tableresize.xib" ||
       document == "windows/tablefractions.xib")
     return element.name == "tableColumnResizingMask" &&

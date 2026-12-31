@@ -28,8 +28,9 @@ namespace appkit {
 bool holdsViews(const std::string &name);
 
 // The views from 'view' down to 'item', without 'view'; false if 'item' is not
-// inside of 'view' through the subviews of views and custom views. The content
-// view of a box stands for the box.
+// inside of 'view' through the subviews of the elements of holdsViews(): views,
+// custom views, stack views and visual effect views. The content view of a box
+// stands for the box.
 bool getPath(const document::Node &view, const document::Node &item,
              std::vector<const document::Node *> &path);
 

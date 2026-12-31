@@ -26,6 +26,19 @@
 //     siblings; in each of these by attribute, second attribute, priority and
 //     relation.
 //   - Constraints that are equal in everything are ordered by their ids.
+//
+// One more case of constraints that differ only in the second item is known:
+// from one view to two others that are in line with each other, all three of
+// one size (compareInLine()). Apple's ibtool puts the constraint to the farther
+// one first. That was measured with custom views in the content view and in a
+// custom view, with integer and fraction coordinates, overlapping or not, and
+// with equal priorities and relations of any kind.
+//
+// Refused are, among others, two views whose distances differ by less than a
+// point, a view less than a point from the common one, and views in a stack
+// view: Apple's ibtool gives other results for some of these. Constants,
+// multipliers, symbolic constants, other views and other owners were not
+// measured.
 
 #include "appkit/constraint-order.h"
 #include "appkit/views.h"
@@ -73,6 +86,48 @@ bool isInside(const document::Node &view, const document::Node &parent,
   const nib::Rect &outer = *frames.find(parent);
   return rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= outer.width &&
          rect.y + rect.height <= outer.height;
+}
+
+// -1 or 1 for two constraints from one view to the same attribute of two
+// others, 0 if the case of the file comment does not apply. The two others are
+// in a row for the width and the vertical positions, and in a column for the
+// height and the horizontal ones.
+int compareInLine(const Entry &a, const Entry &b, const document::Node &view,
+                  const nib::Frames &frames) {
+  using namespace shared;
+  const Attribute attribute = a.constraint.firstAttribute;
+  const bool row = attribute == WIDTH || attribute == TOP ||
+                   attribute == BOTTOM || attribute == CENTER_Y;
+  const bool column = attribute == HEIGHT || attribute == LEADING ||
+                      attribute == TRAILING || attribute == CENTER_X;
+  if (!(row || column) || a.first != b.first || !a.second || !b.second)
+    return 0;
+  if (view.getName() != "view" && view.getName() != "customView")
+    return 0;
+  for (const Entry *entry : {&a, &b})
+    if (entry->constraint.firstAttribute != attribute ||
+        entry->constraint.secondAttribute != attribute ||
+        entry->constraint.multiplier != 1 || entry->constraint.constant != 0 ||
+        entry->symbolic)
+      return 0;
+  for (const document::Node *item : {a.first, a.second, b.second})
+    if (item == &view || item->getName() != "customView" ||
+        getViewAbove(*item) != &view)
+      return 0;
+  const nib::Rect &own = *frames.find(*a.first);
+  const nib::Rect &one = *frames.find(*a.second);
+  const nib::Rect &two = *frames.find(*b.second);
+  for (const nib::Rect *rect : {&one, &two})
+    if (rect->width != own.width || rect->height != own.height)
+      return 0;
+  if (row ? one.y != two.y : one.x != two.x)
+    return 0;
+  const double first = std::fabs(row ? one.x - own.x : one.y - own.y);
+  const double second = std::fabs(row ? two.x - own.x : two.y - own.y);
+  // Also for distances that differ only by rounding.
+  if (first < 1 || second < 1 || std::fabs(first - second) < 1)
+    return 0;
+  return first > second ? -1 : 1;
 }
 
 } // unnamed namespace
@@ -158,7 +213,7 @@ int compareConstraints(const Entry &a, const Entry &b,
   if (a.order != b.order)
     return a.order < b.order ? -1 : 1;
   if (!isSame(a, b))
-    return 0;
+    return compareInLine(a, b, view, frames);
   return isBefore(a.node->getID(), b.node->getID()) ? -1 : 1;
 }
 
