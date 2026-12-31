@@ -571,6 +571,28 @@ void checkChangedValues(size_t part) {
 
 } // unnamed namespace
 
+// attributes-splits.xib is too large to change every part of it; its split
+// views write the key of the clipping themselves.
+TEST("the clipping of split views and their panes changes the output") {
+  xml::Element root = load("windows/attributes-splits.xib");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  size_t found = 0;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    for (auto &attribute : element.attributes) {
+      if (attribute.first != "clipsToBounds")
+        continue;
+      ut::Context context(element.name + " " + attribute.second);
+      const std::string value = attribute.second;
+      attribute.second = value == "YES" ? "NO" : "YES";
+      checkChanged(root, original);
+      attribute.second = value;
+      ++found;
+    }
+  });
+  CHECK(found > 1);
+}
+
 TEST("an element outside of its place is refused") {
   xml::Element root = load("windows/controls.xib");
   REQUIRE(isAccepted(compileAll(root)));
