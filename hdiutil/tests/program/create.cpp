@@ -92,6 +92,16 @@ std::string meta(unsigned mode) {
          " gid=" + std::to_string(st.st_gid);
 }
 
+// The data of the file 'path' in a listing, in hexadecimal.
+std::string dataOf(const std::string &listing, const std::string &path) {
+  const size_t line = listing.find("\nF " + path + " mode=");
+  REQUIRE(line != std::string::npos);
+  const size_t end = listing.find('\n', line + 1);
+  const size_t at = listing.find(" data=", line);
+  REQUIRE(at < end);
+  return listing.substr(at + 6, listing.find_first_of(" \n", at + 6) - at - 6);
+}
+
 harness::Result run(std::vector<std::string> args) {
   args.insert(args.begin(), "create");
   return harness::runTool(args);
@@ -145,7 +155,7 @@ TEST("create puts a bundle into the volume as a folder") {
   const std::string listing = harness::listImage("out.dmg");
   CHECK_CONTAINS(listing, "volume Tool ");
   CHECK_CONTAINS(listing, "D Tool.app ");
-  CHECK_CONTAINS(listing, "F Tool.app/Contents/x ");
+  CHECK_EQ(dataOf(listing, "Tool.app/Contents/x"), "78");
 }
 
 TEST("create follows a source that is a link") {
@@ -154,7 +164,7 @@ TEST("create follows a source that is a link") {
   create({"-quiet", "-srcfolder", "folder link", "folder"});
   std::string listing = harness::listImage("folder.dmg");
   CHECK_CONTAINS(listing, "volume folder link ");
-  CHECK_CONTAINS(listing, "F hello.txt ");
+  CHECK_EQ(dataOf(listing, "hello.txt"), "68656c6c6f0a");
 
   REQUIRE(ut::makeSymlink("src/hello.txt", "file link"));
   create({"-quiet", "-srcfolder", "file link", "file"});
@@ -165,6 +175,7 @@ TEST("create follows a source that is a link") {
   // search permissions.
   CHECK_CONTAINS(listing, "D . " + meta(040750));
   CHECK_CONTAINS(listing, "F hello.txt " + meta(0100640));
+  CHECK_EQ(dataOf(listing, "hello.txt"), "68656c6c6f0a");
 }
 
 TEST("create puts several sources into a volume named untitled") {
@@ -176,7 +187,9 @@ TEST("create puts several sources into a volume named untitled") {
   CHECK_CONTAINS(listing, "D . " + meta(040700));
   CHECK_CONTAINS(listing, "F first " + meta(0100600));
   CHECK_CONTAINS(listing, "D src " + meta(040750));
-  CHECK_CONTAINS(listing, "F src/hello.txt ");
+  CHECK_EQ(dataOf(listing, "first"), "31");
+  CHECK_EQ(dataOf(listing, "src/hello.txt"), "68656c6c6f0a");
+  CHECK_EQ(dataOf(listing, "src/sub/.hidden"), "78");
 }
 
 TEST("create takes the name and the root metadata of the volume") {
@@ -397,6 +410,8 @@ TEST("create makes APFS volumes") {
   CHECK_EQ(volume.entries["sub/.hidden"].mode, 0104755u);
   CHECK_EQ(volume.entries["sub/empty"].size, 0u);
   CHECK_EQ(volume.entries["sub/link"].mode, 0120755u);
+  CHECK_EQ(volume.read("sub/.hidden"), "x");
+  CHECK_EQ(volume.read(".DS_Store"), "ds");
 }
 
 TEST("create takes the name, size and layout of an APFS volume") {
@@ -409,6 +424,7 @@ TEST("create takes the name, size and layout of an APFS volume") {
   Volume volume(ut::tmpDir() + "/volume.raw");
   CHECK_EQ(volume.info.name, "a:b/c");
   CHECK(volume.info.caseSensitive);
+  CHECK_EQ(volume.read("hello.txt"), "hello\n");
 
   create({"-quiet", "-srcfolder", "src", "-fs", "APFS", "-size", "20m",
           "sized"});
@@ -511,11 +527,15 @@ TEST("create keeps the names of a hard linked file together") {
   CHECK_CONTAINS(listing, "F sub/again " + meta(0100640) +
                               " mtime=1000000000");
   CHECK_CONTAINS(listing, "links=2 inode=");
+  CHECK_EQ(dataOf(listing, "hello.txt"), "68656c6c6f0a");
+  CHECK_EQ(dataOf(listing, "sub/again"), "68656c6c6f0a");
 
   // Also across several sources.
   create({"-quiet", "-srcfolder", "other", "-srcfolder", "other too", "two"});
   listing = harness::listImage("two.dmg");
   CHECK_CONTAINS(listing, "links=2 inode=");
+  CHECK_EQ(dataOf(listing, "other"), "78");
+  CHECK_EQ(dataOf(listing, "other too"), "78");
 }
 
 TEST("create keeps extended attributes, Finder information and forks") {
