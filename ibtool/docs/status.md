@@ -30,8 +30,8 @@ message that names the object and the attribute.
 | Sliders, steppers, segmented controls | ⚠️ | No circular sliders. |
 | Matrices | ⚠️ | Of radio buttons. |
 | Image views, progress indicators | ⚠️ | |
-| Scroll views and text views | ⚠️ | Only scroll views with one text view, without text in it, or with one table or outline view. |
-| Table and outline views | ⚠️ | In a scroll view, with columns that fit. View based with prototypes of labels, push buttons and image views, without constraints. |
+| Scroll views and text views | ⚠️ | Only scroll views with one text view, without text in it, with one table or outline view, or with one plain view and no scrollers. |
+| Table and outline views | ⚠️ | In a scroll view, with columns that fit or that Apple's tool only narrows. Text field, combo box and image cells. View based with prototypes of labels, push buttons and image views, without constraints. |
 | Split views | ⚠️ | The views in it have to fill it. |
 | Tab views | ⚠️ | The first and the selected tab have to be empty. |
 | Auto Layout constraints | ⚠️ | A button must not be tied to both sides of its window or top-level view, also not inside another view. |
