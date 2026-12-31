@@ -44,8 +44,9 @@ ifeq ($(STATIC),1)
 CPPFLAGS += -DMACHO_RUN_STATIC=1
 LDFLAGS += -static
 endif
-SRCS := main.cpp $(wildcard core/*.cpp signals/*.cpp debugger/*.cpp guest/*.cpp driver/*.cpp syscalls/*.cpp syscalls/files/*.cpp support/*.cpp \
-                     macho/*.cpp cpu/*.cpp cpu/native/*.cpp)
+SRCS := main.cpp $(wildcard core/*.cpp signals/*.cpp debugger/*.cpp guest/*.cpp \
+                     driver/*.cpp syscalls/*.cpp syscalls/files/*.cpp \
+                     support/*.cpp macho/*.cpp cpu/*.cpp cpu/native/*.cpp)
 ifeq ($(UNICORN),1)
 SRCS += $(wildcard cpu/unicorn/*.cpp)
 UC_SYS := $(if $(filter 1,$(UNICORN_SYSTEM)),$(shell pkg-config --atleast-version=2.1.0 unicorn 2>/dev/null && \

@@ -10,6 +10,7 @@
 #   - formatting (clang-format)
 #   - license header
 #   - .cpp files of more than 600 lines
+#   - includes of the loader that go against the order of its directories
 #
 # The files and functions that are too long are listed at the end. An entry
 # that is not needed any more is a violation, too.
@@ -163,6 +164,36 @@ report ".cpp files of more than 600 lines" \
   "$(echo "$long" | grep -v -x -F -f <(longFiles))"
 report "entries of longFiles that are not needed" \
   "$(longFiles | grep -v -x -F -f <(echo "$long"))"
+
+# A directory of the loader includes headers of its own and of the directories
+# that come before it here. core, signals, syscalls and debugger need each
+# other: the order holds for their headers, their .cpp files may include all
+# of the four.
+report "includes against the order of the directories" \
+  "$(awk '
+    BEGIN {
+      n = split("support guest cpu macho core signals syscalls debugger driver",
+                order)
+      for (i = 1; i <= n; i++)
+        level[order[i]] = i
+    }
+    FNR == 1 {
+      split(FILENAME, part, "/")
+      # main.cpp has no directory
+      dir = part[4] == "" ? "" : part[3]
+      if (dir != "" && !(dir in level))
+        print FILENAME ": the directory " dir " has no place in the order"
+    }
+    dir != "" && /^#include "/ {
+      split($0, quoted, "\"")
+      if (split(quoted[2], inc, "/") == 1 || !(inc[1] in level))
+        next
+      cycle = level["core"] <= level[dir] && level[dir] <= level["debugger"] &&
+              level["core"] <= level[inc[1]] &&
+              level[inc[1]] <= level["debugger"]
+      if (level[inc[1]] > level[dir] && !(cycle && FILENAME ~ /\.cpp$/))
+        print FILENAME ":" FNR ": " quoted[2]
+    }' $(printf '%s\n' "${FILES[@]}" | grep '^src/loader/.*\.\(cpp\|h\)$'))"
 
 # Names, parameter comments and function sizes. The headers are checked through
 # the sources that include them.
