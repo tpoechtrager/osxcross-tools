@@ -190,3 +190,27 @@ TEST("a XIB has one File's Owner and one First Responder") {
     checkRefused(makeXib(objects), "one File's Owner and one First Responder");
   CHECK_EQ(compileXib(makeXib(responder + owner)).status, 0);
 }
+
+// Equal outlets are ordered by the classes of the source and the destination,
+// then by their places, not by ids or custom classes.
+TEST("equal connections follow the classes of their ends") {
+  const auto makeSource = [](const std::string &element, const std::string &id,
+                             const std::string &attributes) {
+    return "<" + element + " id=\"" + id + "\"" + attributes + ">" +
+           makeRect("0", "0", "10", "10") +
+           "<connections><outlet property=\"delegate\" destination=\"-1\" "
+           "id=\"o" +
+           id + "\"/></connections></" + element + ">";
+  };
+  const harness::Result result = compileXib(makeXib(
+      Proxies + makeSource("view", "a", " customClass=\"A\"") +
+      makeSource("label", "b", "") + makeSource("imageView", "c", "")));
+  REQUIRE(result.status == 0);
+  const resources::NibArchive archive = harness::readNib("menu.nib");
+  std::vector<std::string> sources;
+  for (size_t i = 0; i < archive.objects.size(); ++i)
+    if (harness::get(archive, i, "UILabel") == "delegate")
+      sources.push_back(harness::get(archive, i, "UISource"));
+  CHECK(sources == std::vector<std::string>(
+                       {"UIImageView", "UILabel", "UIClassSwapper"}));
+}

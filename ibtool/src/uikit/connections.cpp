@@ -40,18 +40,19 @@ const document::Choice EventTypes[] = {
 
 struct Connection {
   // Outlets by their label, actions by their events and then the label. Of
-  // equal ones those of the File's Owner or to a proxy come first, then the
-  // order of the sources and destinations in the document decides.
+  // equal ones the classes of the source and then of the destination decide,
+  // as Interface Builder names them, and then their places in the document.
   int64_t events;
   std::string label;
-  bool views; // neither end is a proxy
+  std::string sourceClass, destinationClass;
   size_t source, destination;
   resources::Object *connector;
 
   bool operator<(const Connection &other) const {
-    return std::tie(events, label, views, source, destination) <
-           std::tie(other.events, other.label, other.views, other.source,
-                    other.destination);
+    return std::tie(events, label, sourceClass, destinationClass, source,
+                    destination) <
+           std::tie(other.events, other.label, other.sourceClass,
+                    other.destinationClass, other.source, other.destination);
   }
 };
 
@@ -66,8 +67,14 @@ struct Connections {
   std::vector<Connection> outlets, actions;
 };
 
-bool isProxy(const document::Node &node) {
-  return node.getName() == "placeholder";
+// Custom classes do not count.
+std::string getBuilderClass(const document::Node &node, nib::Builder &builder) {
+  if (node.getName() == "placeholder")
+    return "IBProxyObject";
+  const nib::Element *element = nib::findElement(
+      builder.getPass().elements, builder.getPass().elementCount,
+      node.getName());
+  return std::string("IB") + (element ? element->className : "");
 }
 
 void readConnections(const document::Node &source, nib::Builder &builder,
@@ -129,7 +136,8 @@ void readConnections(const document::Node &source, nib::Builder &builder,
 
     Connection connection{0,
                           label,
-                          !isProxy(source) && !isProxy(*node),
+                          getBuilderClass(source, builder),
+                          getBuilderClass(*node, builder),
                           source.getIndex(),
                           node->getIndex(),
                           nullptr};
