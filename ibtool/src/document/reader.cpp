@@ -74,6 +74,17 @@ const std::string *Reader::find(const char *attribute) {
   return nullptr;
 }
 
+void Reader::skip() {
+  std::vector<const Node *> stack(1, &node);
+  while (!stack.empty()) {
+    const Node &at = *stack.back();
+    stack.pop_back();
+    at.read = at.readText = true;
+    at.readAttributes.assign(at.attributes.size(), true);
+    stack.insert(stack.end(), at.children.begin(), at.children.end());
+  }
+}
+
 bool Reader::has(const char *attribute) const {
   for (const auto &entry : node.attributes)
     if (entry.first == attribute)

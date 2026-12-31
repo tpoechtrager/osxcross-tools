@@ -77,6 +77,9 @@ public:
   const Node *child(const char *element, const char *key);
   // The value of the attribute has to be 'only', else it is refused.
   void expect(const char *attribute, const char *only);
+  // Counts the element, its attributes and everything below as read: for what
+  // is known to change nothing, whatever it says.
+  void skip();
   // For an element that stands for an object: false, with a problem, without
   // an "id".
   bool requireID();
