@@ -72,6 +72,18 @@ void fillImageView(document::Reader &reader, resources::Object &object,
 void fillImageCell(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);
 
+// scroll-views.cpp
+void fillScrollView(document::Reader &reader, resources::Object &object,
+                    nib::Builder &builder);
+void fillClipView(document::Reader &reader, resources::Object &object,
+                  nib::Builder &builder);
+void fillScroller(document::Reader &reader, resources::Object &object,
+                  nib::Builder &builder);
+
+// text-views.cpp
+void fillTextView(document::Reader &reader, resources::Object &object,
+                  nib::Builder &builder);
+
 // pop-up-buttons.cpp
 void fillPopUpButton(document::Reader &reader, resources::Object &object,
                      nib::Builder &builder);

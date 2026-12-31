@@ -73,6 +73,14 @@ uint32_t readResizingMask(document::Reader &reader, nib::Builder &builder) {
   return result;
 }
 
+// Whether the archive of an object of this class can have the key.
+bool hasKey(const resources::Object &object, const char *key) {
+  for (const resources::KeyRule &rule : object.getRule()->keys)
+    if (rule.name == key)
+      return true;
+  return false;
+}
+
 // NSHuggingPriority or NSAntiCompressionPriority: only if it is not the one
 // of the class.
 void setPriority(document::Reader &reader, const char *horizontal,
@@ -86,7 +94,11 @@ void setPriority(document::Reader &reader, const char *horizontal,
     reader.refuse(horizontal);
   if (v < 1 || v > 1000)
     reader.refuse(vertical);
-  if (h != usualHorizontal || v != usualVertical)
+  if (h == usualHorizontal && v == usualVertical)
+    return;
+  if (!hasKey(object, key))
+    reader.refuse(h != usualHorizontal ? horizontal : vertical);
+  else
     object.setObject(key, builder.getGraph().text(
                               "NSString", "{" + std::to_string(h) + ", " +
                                               std::to_string(v) + "}"));
@@ -125,7 +137,13 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   Flags flags(view.flags);
-  flags.set(readResizingMask(reader, builder));
+  const uint32_t mask = readResizingMask(reader, builder);
+  // A scroll view sizes its content view, which keeps no mask.
+  if (node.getName() != "clipView")
+    flags.set(mask);
+  else if (mask != (WidthSizable | HeightSizable))
+    reader.refuseElement("that does not resize with its scroll view is not "
+                         "supported");
   flags.set(AutoresizesSubviews,
             reader.flag("autoresizesSubviews", true));
   flags.set(Hidden, reader.flag("hidden", false));
@@ -148,7 +166,8 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   // The content view of a window has no superview.
   const document::Node *parent = node.getParent();
   resources::Object *superview = nullptr;
-  if (parent && parent->getName() == "subviews")
+  if (parent && (parent->getName() == "subviews" ||
+                 parent->getName() == "scrollView"))
     superview = builder.getParent(node);
   object.setObject("NSNextResponder", superview);
   if (superview)
@@ -160,7 +179,8 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   reader.flag("fixedFrame", false);
   reader.flag("translatesAutoresizingMaskIntoConstraints", true);
 
-  if (reader.flag("wantsLayer", false))
+  // A scroller has a layer with and without "wantsLayer".
+  if (reader.flag("wantsLayer", false) || node.getName() == "scroller")
     object.setBoolean("NSViewIsLayerTreeHost", true);
   object.setObject("NSNibTouchBar", nullptr);
   object.setBoolean("NSViewWantsBestResolutionOpenGLSurface", true);
@@ -184,8 +204,10 @@ uint32_t readFocusRing(document::Reader &reader) {
 } // unnamed namespace
 
 bool isView(const std::string &name) {
-  for (const char *view : {"view", "customView", "button", "textField",
-                           "imageView", "popUpButton", "box"})
+  for (const char *view :
+       {"view", "customView", "button", "textField", "imageView",
+        "popUpButton", "box", "scrollView", "clipView", "scroller",
+        "textView"})
     if (name == view)
       return true;
   return false;

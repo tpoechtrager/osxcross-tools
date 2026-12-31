@@ -107,4 +107,33 @@ const std::vector<Attribute> ControlAttributes = {
     {"textFieldCell", "alignment", "x", "center"},
     {"textFieldCell", "title", nullptr, "Other"},
     {"textFieldCell", "controlSize", "x", "mini"},
+    {"button", "fixedFrame", "x", NoOther}, // no effect
+    {"clipView", "drawsBackground", "x", Removed},
+    {"clipView", "key", "x", NoOther},
+    {"scroller", "key", "x", NoOther},
+    {"scroller", "doubleValue", "2", "0.25"},
+    {"scroller", "hidden", "x", Removed},
+    {"scroller", "horizontal", "x", NoOther},
+    {"scroller", "wantsLayer", "x", NoOther}, // no effect
+    {"scroller", "verticalHuggingPriority", "700", NoOther},
+    {"scrollView", "fixedFrame", "x", NoOther}, // no effect
+    {"scrollView", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
+    {"scrollView", "hasHorizontalScroller", "x", Removed},
+    {"scrollView", "hasVerticalScroller", "x", Removed},
+    {"scrollView", "usesPredominantAxisScrolling", "x", Removed},
+    {"scrollView", "horizontalLineScroll", "20", NoOther},
+    {"scrollView", "horizontalPageScroll", "20", NoOther},
+    {"scrollView", "verticalLineScroll", "20", NoOther},
+    {"scrollView", "verticalPageScroll", "20", NoOther},
+    {"textView", "allowsNonContiguousLayout", "x", Removed},
+    {"textView", "editable", "x", Removed},
+    {"textView", "findStyle", "x", Removed},
+    {"textView", "importsGraphics", "x", Removed},
+    {"textView", "verticallyResizable", "NO", NoOther},
+    {"string", "base64-UTF8", "x", NoOther},
+    // The minimum size of a text view has no effect; see changes.cpp for the
+    // maximum size.
+    {"size", "key", "x", NoOther},
+    {"size", "width", nullptr, NoOther},
+    {"size", "height", nullptr, NoOther},
 };

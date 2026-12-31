@@ -199,7 +199,8 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
   std::set<const xml::Element *> fixed;
   visit(root, [&](xml::Element &element, const std::string &) {
     if (element.name != "view" && element.name != "systemColor" &&
-        element.name != "window")
+        element.name != "window" && element.name != "scrollView" &&
+        element.name != "clipView" && element.name != "textView")
       return;
     for (const xml::Element &child : element.children)
       if (element.name == "window"
@@ -251,6 +252,43 @@ TEST("the content of a window has the size of its view") {
     }
   }
   CHECK_EQ(count, 4);
+}
+
+TEST("a scroll view and what it shows fit each other") {
+  xml::Element root = load("windows/scroll.xib");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  int frames = 0, maximums = 0;
+  for (const xml::Element *element : findFixed(root)) {
+    xml::Element &target = const_cast<xml::Element &>(*element);
+    if (hasKey(target, "contentRect") || hasKey(target, "screenRect"))
+      continue;
+    for (auto &attribute : target.attributes) {
+      if (attribute.first != "width" && attribute.first != "height")
+        continue;
+      ut::Context context(target.name + " " + attribute.first);
+      const std::string value = attribute.second;
+      attribute.second = "7";
+      checkRefused(root);
+      attribute.second = value;
+      ++frames;
+    }
+  }
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name != "size" || !hasKey(element, "maxSize"))
+      return;
+    for (auto &attribute : element.attributes) {
+      if (attribute.first != "width")
+        continue;
+      const std::string value = attribute.second;
+      attribute.second = "600";
+      checkChanged(root, original);
+      attribute.second = value;
+      ++maximums;
+    }
+  });
+  CHECK(frames > 0);
+  CHECK_EQ(maximums, 2);
 }
 
 TEST("an outlet and an action to another object change the output") {
