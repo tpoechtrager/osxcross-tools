@@ -1,5 +1,5 @@
 /* The network interfaces of the host: getifaddrs, and the if_* functions from the same list. The loader gives the
-   addresses in Darwin's layouts (src/loader/syscalls/net-interfaces.cpp). */
+   addresses in Darwin's layouts (src/loader/syscalls/network/interfaces.cpp). */
 #include <errno.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -10,7 +10,7 @@
 #include <string.h>
 #include <mrunnet.h>
 
-/* Keep in sync with Record in net-interfaces.cpp. */
+/* Keep in sync with Record in network/interfaces.cpp. */
 struct record {
   char name[16];
   uint32_t flags, index;

@@ -565,8 +565,8 @@ void Syscalls::dispatchTraced() {
     break;
 
   case guest::Call::EXTRAS:   // operation (extras.cpp), block of arguments
-  case guest::Call::NET:      // operation (net.cpp), block of arguments
-  case guest::Call::KQUEUE:   // operation (kqueue.cpp), block of arguments
+  case guest::Call::NET:      // operation (network/), block of arguments
+  case guest::Call::KQUEUE:   // operation (events/), block of arguments
   case guest::Call::SYSV_IPC: // operation (system-v.cpp), block of arguments
     args = dec(r0) + ", " + ptr(r1);
     break;

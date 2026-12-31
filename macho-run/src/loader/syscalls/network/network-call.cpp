@@ -11,14 +11,16 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// Sockets, readiness, descriptor control and name resolution: Call::Net.
+// Sockets, readiness, ioctl and name resolution: Call::NET.
 //
-// The guest's sockets are host sockets, as its files are host files. The
+// The program's sockets are host sockets, as its files are host files. The
 // runtime passes the operation and a block of eight 64-bit words (the
-// arguments, widened) that holds what the Darwin function got. This file
-// converts the parts that differ between Darwin and the host: struct sockaddr
-// (with sa_len, AF_INET6 is 30), msghdr and cmsghdr (SCM_RIGHTS), the numbers
-// of options and flags, the errno values, struct pollfd events, addrinfo.
+// arguments, widened) that holds what the Darwin function got. The files of
+// this directory convert the parts that differ between Darwin and the host:
+// struct sockaddr (with sa_len, AF_INET6 is 30), msghdr and cmsghdr
+// (SCM_RIGHTS), the numbers of options and flags, the errno values, struct
+// pollfd events, addrinfo. This one has the dispatch and the calls on the
+// socket itself.
 //
 // A negative result is -errno of Darwin, or -NET_RETRY when a handler with
 // SA_RESTART interrupted the call and the runtime has to call again
@@ -129,6 +131,7 @@ int64_t NetCall::fdTableSize() const {
   return size;
 }
 
+// bind(fd, addr, addrlen)
 int64_t NetCall::doBind() {
   const int fd = (int)(int32_t)a[0];
   sockaddr_storage ss;
@@ -156,6 +159,7 @@ int64_t NetCall::doBind() {
   return bind(fd, (sockaddr *)&ss, hl) == 0 ? 0 : fail(errno);
 }
 
+// shutdown(fd, how): 0 the read side, 1 the write side, 2 both
 int64_t NetCall::doShutdown() {
   const int fd = (int)(int32_t)a[0];
   int how = (int)(int32_t)a[1];
@@ -193,6 +197,7 @@ int64_t NetCall::doShutdown() {
 #endif
 }
 
+// socket(domain, type, protocol)
 int64_t NetCall::doSocket() {
   int family = hostFamily((int)(int32_t)a[0]);
   int type = (int)(int32_t)a[1];
@@ -226,6 +231,7 @@ int64_t NetCall::doSocket() {
   return fd;
 }
 
+// socketpair(domain, type, protocol, sv)
 int64_t NetCall::doSocketPair() {
   int family = hostFamily((int)(int32_t)a[0]);
   int type = (int)(int32_t)a[1];
@@ -264,6 +270,7 @@ int64_t NetCall::doSocketPair() {
   return 0;
 }
 
+// accept(fd, addr, addrlenp)
 int64_t NetCall::doAccept() {
   int fd = (int)(int32_t)a[0];
 
@@ -316,6 +323,7 @@ int64_t NetCall::doAccept() {
   return nfd;
 }
 
+// connect(fd, addr, addrlen)
 int64_t NetCall::doConnect() {
   sockaddr_storage ss;
   socklen_t hl;
@@ -343,6 +351,7 @@ int64_t NetCall::doConnect() {
   return rc == 0 ? 0 : fail(errno);
 }
 
+// getsockname(fd, addr, addrlenp), and getpeername with 'peer'.
 int64_t NetCall::doName(bool peer) {
   sockaddr_storage ss;
   socklen_t len = sizeof ss;
@@ -355,8 +364,6 @@ int64_t NetCall::doName(bool peer) {
   return storeAddr(a[1], a[2], (sockaddr *)&ss, len);
 }
 
-// fcntl(fd, cmd, arg) for the commands that concern the host descriptor:
-// F_DUPFD 0, F_DUPFD_CLOEXEC 67, F_GETFL 3, F_SETFL 4.
 // ioctl(fd, request, argp): 0 FIONBIO (argp points to an int), 1 FIONREAD, 2
 // SIOCATMARK.
 int64_t NetCall::doIoctl() {
@@ -382,6 +389,7 @@ int64_t NetCall::doIoctl() {
   return mem.store(a[2], &v, 4) ? 0 : -darwin::BAD_ADDRESS;
 }
 
+// The operation 'op' with the eight words at 'block'.
 void Syscalls::sysNet(uint64_t op, uint64_t block) {
   uint64_t a[8];
 

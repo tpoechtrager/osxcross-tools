@@ -11,8 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// kqueue, kevent, kevent64 and kevent_qos of Darwin: Call::Kqueue.
-// The life of a knote: the changes of kevent.
+// The changes of kevent: knotes are added, changed and removed.
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "signals/signals.h"
@@ -79,7 +78,7 @@ int pidfdOpen(int pid) {
 
 } // namespace
 
-// The current file of the descriptor of K joins the edges of Q.
+// The current file of the descriptor of 'k' joins the edges of 'q'.
 void Kqueues::watch(Queue &q, Knote &k) {
   const bool write = k.kev.filter == F_WRITE;
   const int fd = (int)k.kev.ident;

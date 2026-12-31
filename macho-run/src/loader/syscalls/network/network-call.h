@@ -143,7 +143,9 @@ struct PollSet {
   std::vector<int> invalid;
 };
 
-// Everything that one call needs. Constructed for each call.
+// One network call. Constructed for each call, on the thread that makes it,
+// with the lock of the loader held; blockingCall and resolve() drop it while
+// they wait. It keeps nothing: what lasts is in 'descriptors'.
 class NetCall {
 public:
   NetCall(Machine &machine, Syscalls &calls, Descriptors &descriptors,
@@ -162,6 +164,8 @@ private:
   const uint64_t *a;
   Memory &mem;
   const int ws;
+
+  // ---- Helpers of all calls ----
 
   // Whether a stream socket has read the end of the stream (the peer closed or
   // shut its write side).
@@ -220,9 +224,9 @@ private:
 
   bool writeU32(uint64_t addr, uint32_t v) { return mem.store(addr, &v, 4); }
 
-  // Copies the address ADDR (a socket address of the host) into the guest's
-  // buffer at BUF whose size is in the u32 at LENP (an address longer than the
-  // buffer is cut, the length reported is the full one).
+  // Copies the address 'sa' (a socket address of the host) into the program's
+  // buffer at 'buf' whose size is in the u32 at 'lenp' (an address longer than
+  // the buffer is cut, the length reported is the full one).
   int64_t storeAddr(uint64_t buf, uint64_t lenp, const sockaddr *sa,
                     socklen_t hostLen) {
     if (!buf || !lenp)
@@ -257,6 +261,8 @@ private:
     return -toHostAddr(g, len, ss, hostLen);
   }
 
+  // ---- Sockets (network-call.cpp) ----
+
   int64_t doSocket();
   int64_t doSocketPair();
   int64_t doBind();
@@ -264,6 +270,11 @@ private:
   int64_t fdTableSize() const;
   int64_t doAccept();
   int64_t doConnect();
+  int64_t doName(bool peer);
+  int64_t doIoctl();
+
+  // ---- Sending and receiving (messages.cpp, control-messages.cpp) ----
+
   template <class F>
   int64_t transfer(ssize_t &n, int guestFlags, size_t total, F call);
   int64_t doSendTo();
@@ -277,11 +288,11 @@ private:
   void takeDescriptors(const std::vector<int> &kept,
                        const std::vector<int> &dropped);
   int64_t doRecvMsg();
-  int64_t doName(bool peer);
-  int64_t doSetOpt();
-  int64_t doGetOpt();
 
   // ---- Socket options (socket-options.cpp) ----
+
+  int64_t doSetOpt();
+  int64_t doGetOpt();
 
   // 'in' and 'len' are the value that the program passed.
   int64_t setResult(int fd, const OptInfo &o, int rc);
@@ -304,6 +315,8 @@ private:
   int getLingerOption(int fd, const OptInfo &o, uint8_t *out, uint32_t &outLen);
   int getPeerOption(int fd, const OptInfo &o, uint8_t *out, uint32_t &outLen);
 
+  // ---- poll and select (poll.cpp) ----
+
   int64_t doPoll();
   // Reads the array of the program into 'set'. Sets 'timeout' to 0 when an
   // entry is an event already.
@@ -311,7 +324,9 @@ private:
   int pollHost(std::vector<pollfd> &hp, int ms, int64_t &interrupted);
   // Writes the events back and returns how many entries have some.
   int64_t storePollResults(PollSet &set);
-  int64_t doIoctl();
+
+  // ---- Name resolution (name-lookup.cpp) ----
+
   void resolve(const std::function<void()> &call);
   int64_t doGetAddrInfo();
   int64_t readHints(uint64_t addr, const std::string *node, addrinfo &hints);

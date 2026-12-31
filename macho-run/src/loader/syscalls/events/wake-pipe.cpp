@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// kqueue, kevent, kevent64 and kevent_qos of Darwin: Call::Kqueue.
+// What ends the wait of a thread in kevent (wake-pipe.h).
 #include "support/own-descriptors.h"
 #include "syscalls/events/kqueue.h"
 #include "syscalls/events/wake-pipe.h"

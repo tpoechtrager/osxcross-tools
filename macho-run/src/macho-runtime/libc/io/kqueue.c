@@ -1,4 +1,4 @@
-/* kqueue, kevent and kevent64. The loader keeps the queues (src/loader/syscalls/kqueue.cpp) and takes the records
+/* kqueue, kevent and kevent64. The loader keeps the queues (src/loader/syscalls/events/) and takes the records
    as struct kevent64_s; struct kevent is converted here. A result of -errno becomes errno and -1. */
 #include <errno.h>
 #include <stdint.h>

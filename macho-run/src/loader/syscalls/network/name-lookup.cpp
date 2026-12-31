@@ -143,13 +143,6 @@ void NetCall::resolve(const std::function<void()> &call) {
   runWithOwnFiles(call);
 }
 
-// getaddrinfo(node, service, hints, out, outsize). HINTS is null or four ints:
-// flags, family, socktype, protocol. The result is a list in the guest's
-// buffer, in this layout (little endian, as the loader writes it):
-//   u32 count, then per entry: u32 family, socktype, protocol, addrlen,
-//   namelen; the address (Darwin layout) and the canonical name (with its NUL),
-//   each padded to 4 bytes.
-// Returns 0 or the EAI code of Darwin.
 // Reads the hints at 'addr' for the name 'node' (null: none). Returns 0, an EAI
 // code of Darwin or -errno.
 int64_t NetCall::readHints(uint64_t addr, const std::string *node,
@@ -206,6 +199,13 @@ int64_t NetCall::readHints(uint64_t addr, const std::string *node,
   return 0;
 }
 
+// getaddrinfo(node, service, hints, out, outsize). 'hints' is null or four
+// ints: flags, family, socktype, protocol. The result is a list in the
+// program's buffer, in this layout (little endian, as the loader writes it):
+//   u32 count, then per entry: u32 family, socktype, protocol, addrlen,
+//   namelen; the address (Darwin layout) and the canonical name (with its NUL),
+//   each padded to 4 bytes.
+// Returns 0 or the EAI code of Darwin.
 int64_t NetCall::doGetAddrInfo() {
   std::string node, service;
   bool hasNode = a[0] != 0, hasService = a[1] != 0;
@@ -243,7 +243,7 @@ int64_t NetCall::doGetAddrInfo() {
   freeaddrinfo(res);
 
   if (count == 0)
-    return 8; // EAI_NONAME: nothing the guest can use
+    return 8; // EAI_NONAME: nothing the program can use
 
   put32(out.data(), count);
   return mem.store(a[3], out.data(), out.size()) ? 0 : -darwin::BAD_ADDRESS;

@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// kqueue, kevent, kevent64 and kevent_qos of Darwin: Call::Kqueue.
+// EdgeSet (edge-set.h): epoll on Linux, a kqueue elsewhere.
 #include "support/own-descriptors.h"
 #include "syscalls/events/edge-set.h"
 #include <cstring>

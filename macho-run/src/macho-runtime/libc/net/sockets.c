@@ -1,5 +1,5 @@
 /* Sockets and descriptor readiness. The descriptors are host descriptors; the loader converts the structures and
-   constants (src/loader/syscalls/net.cpp). A result of -errno becomes errno and -1. */
+   constants (src/loader/syscalls/network/). A result of -errno becomes errno and -1. */
 #include <errno.h>
 #include <poll.h>
 #include <signal.h>

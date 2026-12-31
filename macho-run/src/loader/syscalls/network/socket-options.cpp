@@ -396,6 +396,7 @@ int64_t NetCall::setLingerOption(int fd, const OptInfo &o, const uint8_t *in,
   return setResult(fd, o, setsockopt(fd, o.level, o.name, &l, sizeof l));
 }
 
+// setsockopt(fd, level, name, value, len)
 int64_t NetCall::doSetOpt() {
   int fd = (int)(int32_t)a[0];
   OptInfo o;
@@ -552,6 +553,7 @@ int NetCall::getOption(int fd, const OptInfo &o, uint8_t *out,
   }
 }
 
+// getsockopt(fd, level, name, value, lenp)
 int64_t NetCall::doGetOpt() {
   int fd = (int)(int32_t)a[0];
   OptInfo o;

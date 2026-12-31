@@ -11,10 +11,12 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The conversion of socket addresses (addresses.h).
+
+#include "guest/darwin-errors.h"
 #include "support/path.h"
 #include "syscalls/network/addresses.h"
 #include "syscalls/network/network-call.h"
-#include "guest/darwin-errors.h"
 #include <cstddef>
 #include <cstring>
 #include <netinet/in.h>
@@ -116,8 +118,8 @@ int toHostAddr(const uint8_t *g, size_t len, sockaddr_storage &ss,
   return darwin::ADDRESS_FAMILY_NOT_SUPPORTED;
 }
 
-// The Darwin form of a host address. Empty when the family is not one the guest
-// knows.
+// The Darwin form of a host address. Empty when the family is not one the
+// program knows.
 std::vector<uint8_t> toGuestAddr(const sockaddr *sa, socklen_t len) {
   std::vector<uint8_t> out;
 

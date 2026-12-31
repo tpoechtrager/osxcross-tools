@@ -11,7 +11,6 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// kqueue, kevent, kevent64 and kevent_qos of Darwin: Call::Kqueue.
 #ifndef OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_KNOTE_H
 #define OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_KNOTE_H
 
@@ -98,6 +97,7 @@ int64_t backlog(int fd);
 
 } // namespace events
 
+// One event that the program asked for. Its queue owns it.
 struct Kqueues::Knote {
   // ident, filter, the flags of EV_ADD, the fflags and data of the filter,
   // udata, ext
@@ -148,6 +148,7 @@ struct Kqueues::Knote {
   uint32_t mode = 0, uid = 0, gid = 0;
 };
 
+// One kqueue. Kqueues owns it; its callers hold the lock of the loader.
 struct Kqueues::Queue {
   int fd = -1, wfd = -1;
   uint64_t id = 0;
@@ -158,7 +159,7 @@ struct Kqueues::Queue {
   std::vector<std::unique_ptr<Knote>> notes;
   // EVFILT_READ, EVFILT_WRITE
   EdgeSet edges[2] = {{false}, {true}};
-  std::unordered_map<int, Knote *> byFd[2]; // the knotes in EDGES
+  std::unordered_map<int, Knote *> byFd[2]; // the knotes in 'edges'
   // by inode: the knotes with noSpaceEdge and EV_CLEAR
   std::unordered_multimap<uint64_t, Knote *> senders;
 };

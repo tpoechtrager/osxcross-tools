@@ -134,7 +134,7 @@ extern int vm_deallocate(name_t task, unsigned long addr, unsigned long size);
 
 /* No signal handler may run while this file holds its lock: it could leave with longjmp or send a message itself. The
    loader takes signals in read, write and the socket calls, so the calls below use pread, pwrite and the flag
-   0x40000000 (GUEST_MSG_LOCKED in src/loader/syscalls/net.cpp). */
+   0x40000000 (GUEST_MSG_LOCKED in src/loader/syscalls/network/messages.cpp). */
 #define SOCKET_FLAGS (MSG_DONTWAIT | 0x40000000)
 
 /* The names that the IPC table hands out. Smaller names are those of the other Mach objects of the runtime (the

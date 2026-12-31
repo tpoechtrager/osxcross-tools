@@ -11,9 +11,10 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// kqueue, kevent, kevent64 and kevent_qos of Darwin: Call::Kqueue.
 #ifndef OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_EDGE_SET_H
 #define OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_EDGE_SET_H
+
+// The edge-triggered sets of the host under kqueue: class EdgeSet.
 
 #include <cerrno>
 #include <ctime>
@@ -43,11 +44,11 @@ public:
 
   int fd() const { return set; }
 
-  // The first edge follows at once if FD is ready. False: the host has no
+  // The first edge follows at once if 'fd' is ready. False: the host has no
   // memory or descriptor for it.
   bool add(int fd);
   void remove(int fd);
-  // Calls EDGE with every descriptor that had an edge since the last call.
+  // Calls 'edge' with every descriptor that had an edge since the last call.
   template <class F> void take(F edge);
 
   // In the child of a fork.

@@ -11,9 +11,11 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The network interfaces of the host, for getifaddrs (interfaces.h).
+
 #include "cpu/memory.h"
-#include "syscalls/network/interfaces.h"
 #include "support/own-descriptors.h"
+#include "syscalls/network/interfaces.h"
 #include "syscalls/network/errors.h"
 #include <algorithm>
 #include <cerrno>

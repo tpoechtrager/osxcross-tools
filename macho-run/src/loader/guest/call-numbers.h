@@ -114,7 +114,7 @@ enum Call : uint64_t {
   // mrun_set_tp(base, slot): i386 and x86_64, the base of %gs of the calling
   // thread
   THREAD_POINTER = 0x1070,
-  KQUEUE = 0x1150, // kqueue and kevent (syscalls/kqueue.cpp)
+  KQUEUE = 0x1150, // kqueue and kevent (syscalls/events/)
   // mrun_fwait_sig: as FutexWait, and 3 when a signal of the guest ended the
   // wait
   THREAD_WAIT_SIGNAL = 0x1100,

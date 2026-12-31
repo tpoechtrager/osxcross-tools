@@ -49,8 +49,8 @@ Most calls that belong together share one number, and the first argument selects
 | `memory/` | mappings |
 | `process/` | starting programs, `fork`, `waitpid`, process ids and limits |
 | `../signals/signals.cpp`, `../signals/sigwait.cpp` | signals and timers |
-| `net.cpp`, `net-interfaces.cpp` | sockets |
-| `kqueue.cpp` | kqueue |
+| `network/` | sockets, `poll`, `select`, name lookups, network interfaces |
+| `events/` | `kqueue` and `kevent` |
 | `ipc/` | System V IPC, POSIX semaphores |
 | `terminal.cpp`, `../support/terminal-settings.cpp` | terminals |
 | `clock.cpp`, `sysinfo.cpp`, `system-version.cpp` | time, `sysctl`, OS version |

@@ -17,7 +17,7 @@
 // The system calls that open, close, copy and use descriptors: open, close,
 // read, write, lseek, dup2 and pipe. The table of the program's descriptors is
 // in descriptors.h. Calls on paths and fcntl are in file-at.cpp and fcntl.cpp,
-// the calls of sockets in syscalls/net.cpp.
+// the calls of sockets in syscalls/network/.
 
 #include "signals/signals.h"
 #include <cstdint>

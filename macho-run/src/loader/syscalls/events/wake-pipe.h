@@ -11,7 +11,6 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// kqueue, kevent, kevent64 and kevent_qos of Darwin: Call::Kqueue.
 #ifndef OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_WAKE_PIPE_H
 #define OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_WAKE_PIPE_H
 

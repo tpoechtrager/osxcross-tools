@@ -179,7 +179,7 @@ void onInterrupt(int) { signalInCall = 1; }
 thread_local bool inHostCall;
 thread_local Signals::FdWait *fdWait;
 
-// -NET_RETRY of net.cpp: the runtime repeats the call.
+// -NET_RETRY of a network call: the runtime repeats the call.
 const int64_t Retry = 0x4000;
 
 // Darwin's layouts (64-bit / 32-bit guests).

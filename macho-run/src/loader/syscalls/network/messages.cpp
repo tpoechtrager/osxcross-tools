@@ -11,7 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// The calls that send and receive.
+// sendto, recvfrom, sendmsg and recvmsg.
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "signals/signals.h"
@@ -203,7 +203,7 @@ int64_t NetCall::doRecvFrom() {
 }
 
 // struct msghdr of Darwin: name, namelen, iov, iovlen, control, controllen,
-// flags. The pointers have the size of the guest's, so the offsets depend on
+// flags. The pointers have the size of the program's, so the offsets depend on
 // it.
 struct MsgLayout {
   int name, namelen, iov, iovlen, control, controllen, flags;
@@ -237,6 +237,7 @@ bool NetCall::loadMsgHeader(MsgHeader &msg) {
   return true;
 }
 
+// sendmsg(fd, msg, flags)
 int64_t NetCall::doSendMsg() {
   int fd = (int)(int32_t)a[0];
   MsgHeader msg{ws == 8 ? Msg64 : Msg32, {}, 0, 0, 0, 0, 0, 0};
@@ -379,6 +380,7 @@ int64_t NetCall::storeReceived(msghdr &hm, MsgHeader &msg, HostIov &data,
   return n;
 }
 
+// recvmsg(fd, msg, flags)
 int64_t NetCall::doRecvMsg() {
   int fd = (int)(int32_t)a[0];
   MsgHeader msg{ws == 8 ? Msg64 : Msg32, {}, 0, 0, 0, 0, 0, 0};

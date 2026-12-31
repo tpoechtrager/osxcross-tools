@@ -11,8 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// kqueue, kevent, kevent64 and kevent_qos of Darwin: Call::Kqueue.
-// Which events the knotes of a queue have.
+// Which events the knotes of a queue have (Kqueues::collect and ready).
 #include "signals/signals.h"
 #include "syscalls/events/knote.h"
 #include "syscalls/events/wake-pipe.h"
@@ -315,8 +314,8 @@ bool Kqueues::readyTimer(Knote &k, KEvent &e) {
   return true;
 }
 
-// Whether knote K has an event now; E gets it. REVENTS is the result of poll
-// for a descriptor of a pipe or socket.
+// Whether knote 'k' has an event now; 'e' gets it. 'revents' is the result of
+// poll for a descriptor of a pipe or socket.
 bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
   (void)q;
   e = k.kev;
@@ -372,7 +371,8 @@ bool Kqueues::ready(Queue &q, Knote &k, short revents, KEvent &e) {
   return false;
 }
 
-// The events of queue Q that are there now, at most MAX of them.
+// The events of queue 'q' that are there now, at most 'max' of them, appended
+// to 'out'.
 size_t Kqueues::collect(Queue &q, std::vector<KEvent> &out, size_t max) {
   readInotify(q);
 

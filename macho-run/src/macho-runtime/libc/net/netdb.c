@@ -1,5 +1,5 @@
-/* Name resolution and address text. getaddrinfo and getnameinfo run in the host (the loader, net.cpp) and return
-   a flat list that this file turns into the structures of Darwin. */
+/* Name resolution and address text. getaddrinfo and getnameinfo run in the host (the loader, network/name-lookup.cpp)
+   and return a flat list that this file turns into the structures of Darwin. */
 #include <errno.h>
 #include <netdb.h>
 #include <netinet/in.h>

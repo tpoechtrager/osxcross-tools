@@ -14,7 +14,7 @@
 #ifndef OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_KQUEUE_H
 #define OSXCROSS_MACHO_RUN_SYSCALLS_EVENTS_KQUEUE_H
 
-// kqueue and kevent of Darwin: Call::Kqueue (kqueue.cpp).
+// kqueue and kevent of Darwin: Call::KQUEUE (kqueue.cpp).
 
 #include <cstdint>
 #include <memory>
@@ -26,6 +26,10 @@ class Machine;
 class Syscalls;
 struct KEvent; // struct kevent64_s of Darwin
 
+// The kqueues of the program. Syscalls owns the one object. It has no lock of
+// its own: its callers hold the lock of the loader, which kevent drops while it
+// waits (blockingCall). What wakes a wait is shared with other threads and is
+// atomic or has waitMu (wake-pipe.h).
 class Kqueues {
 public:
   Kqueues(Machine &m, Syscalls &calls);
@@ -33,17 +37,17 @@ public:
   Kqueues(const Kqueues &) = delete;
   Kqueues &operator=(const Kqueues &) = delete;
 
-  // OP 0: kqueue(). OP 1: kevent with the arguments in BLOCK (see
+  // 'op' 0: kqueue(). 'op' 1: kevent with the arguments in 'block' (see
   // macho-runtime/libc/io/kqueue.c). The result is a value, or -errno of
   // Darwin.
   int64_t call(uint64_t op, uint64_t block);
 
-  // The guest closed FD (close, or dup2 onto it): a kqueue ends, and the events
-  // of the descriptor go away.
+  // The program closed 'fd' (close, or dup2 onto it): a kqueue ends, and the
+  // events of the descriptor go away.
   void closed(int fd);
-  // Before a dup2 onto FD, and again with FAILED when it failed.
+  // Before a dup2 onto 'fd', and again with 'failed' when it failed.
   void replacing(int fd, bool failed = false);
-  // The program wrote to FD.
+  // The program wrote to 'fd'.
   void wrote(int fd);
   bool isKqueue(int fd) const;
   // The child of a fork has no kqueues, as on Darwin.
@@ -72,10 +76,15 @@ private:
   // by the call that is deferred now (Syscalls::defer)
   bool changesMade = false;
 
+  // ---- The queues (kqueue.cpp) ----
+
   Queue *find(int fd) const;
   Queue *findId(uint64_t id) const;
   int64_t create();
   int64_t kevent(const uint64_t *a);
+
+  // ---- The changes (knote.cpp) ----
+
   int apply(Queue &q, const KEvent &ch);
   int attach(Queue &q, Knote &k);
   int attachDescriptor(Queue &q, Knote &k);
@@ -83,23 +92,31 @@ private:
   int attachVnode(Queue &q, Knote &k, const struct stat &st);
   int attachProcess(Knote &k);
   int attachTimer(Knote &k);
+  void watch(Queue &q, Knote &k);
+  void unwatch(Queue &q, Knote &k);
+  void detach(Queue &q, Knote &k);
+
+  // ---- kevent (kqueue.cpp) ----
+
   int64_t applyChanges(Queue &q, uint64_t changes, int64_t nch, int64_t nev,
                        std::vector<KEvent> &out);
   void waitList(Queue &q, std::vector<pollfd> &pfds, double &wake, bool &slow,
                 bool &settling);
   int64_t waitForHost(std::vector<pollfd> &pfds, int ms, uint64_t gen);
+
+  // ---- The events (event-state.cpp) ----
+
+  size_t collect(Queue &q, std::vector<KEvent> &out, size_t max);
+  bool ready(Queue &q, Knote &k, short revents, KEvent &e);
   bool readyTransfer(Knote &k, short revents, KEvent &e);
   void fileState(Knote &k, bool &on, int64_t &data);
   void readState(Knote &k, short revents, bool &on, bool &eof, int64_t &data);
   void writeState(Knote &k, short revents, bool &on, bool &eof, int64_t &data);
   bool readyProcess(Knote &k, KEvent &e);
   bool readyTimer(Knote &k, KEvent &e);
-  void watch(Queue &q, Knote &k);
-  void unwatch(Queue &q, Knote &k);
-  void detach(Queue &q, Knote &k);
-  size_t collect(Queue &q, std::vector<KEvent> &out, size_t max);
-  bool ready(Queue &q, Knote &k, short revents, KEvent &e);
   void readInotify(Queue &q);
+
+  // The clocks of the program, in seconds.
   double mono() const;
   double real() const;
 };

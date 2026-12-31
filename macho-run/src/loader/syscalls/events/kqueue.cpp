@@ -184,6 +184,7 @@ void Kqueues::forkChild() {
   wakePipes.clear();
 }
 
+// kqueue()
 int64_t Kqueues::create() {
   int p[2];
 

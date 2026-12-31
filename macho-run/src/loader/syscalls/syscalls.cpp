@@ -302,7 +302,7 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
   case guest::Call::TERMINAL_INFO: // the size of a terminal
     sysTerminalInfo(arg0);
     return;
-  case guest::Call::NET: // sockets, poll(), name lookups (net.cpp)
+  case guest::Call::NET: // sockets, poll(), name lookups (network/)
     sysNet(arg0, arg1);
     return;
   case guest::Call::SEM_OPEN: // sem_open(name, oflag, mode, value)
