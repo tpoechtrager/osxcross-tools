@@ -86,6 +86,12 @@ void fillTextField(document::Reader &reader, resources::Object &object,
           (builder.getPass().target.deployment >= EmptySubviews ||
            builder.isAligned(reader.getNode()))};
   fillControlKeys(reader, object, *cell, view, builder);
+  // Of the field, but its cell has the key.
+  if (!reader.flag("textCompletion", true)) {
+    const document::Node *node = reader.child("textFieldCell", "cell");
+    if (resources::Object *own = builder.findObject(*node))
+      own->setBoolean("NSAutomaticTextCompletionDisabled", true);
+  }
   if (const double width = reader.number("preferredMaxLayoutWidth", 0))
     object.setNumber("NSPreferredMaxLayoutWidth", width);
   object.setInteger("NSTextFieldAlignmentRectInsetsVersion", 2);

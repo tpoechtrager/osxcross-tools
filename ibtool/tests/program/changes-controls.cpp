@@ -44,6 +44,9 @@ const std::vector<Attribute> ControlAttributes = {
     {"autoresizingMask", "flexibleMinY", "NO", Removed},
     {"autoresizingMask", "flexibleMaxY", "NO", Removed},
     {"button", "verticalHuggingPriority", "0", "700"},
+    {"textField", "textCompletion", "x", Removed},
+    // Without it there is no metaFont, which is refused.
+    {"font", "usesAppearanceFont", "x", NoOther},
     {"textField", "verticalHuggingPriority", "0", "700"},
     {"buttonCell", "key", "x", NoOther},
     {"buttonCell", "type", "x", NoOther},

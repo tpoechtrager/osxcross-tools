@@ -54,6 +54,11 @@ const Size ToolTip[] = {{11, 2329, true}, {13, 2329, false}, {0, 0, false}};
 const Size MenuBar[] = {
     {11, 4112, false}, {13, 4112, true}, {14, 4112, false}, {0, 0, false}};
 
+// Without a size, Apple's ibtool writes a size that is no number for
+// "systemSemibold".
+const Size Medium[] = {{13, 5908, true}, {0, 0, false}};
+const Size Semibold[] = {{11, 6164, true}, {13, 6164, true}, {0, 0, false}};
+
 const char RegularName[] = ".AppleSystemUIFont";
 const char BoldName[] = ".AppleSystemUIFontBold";
 
@@ -79,6 +84,8 @@ const Font Fonts[] = {
     {"systemBold", 13, BoldName, Bold},
     {"smallSystemBold", 11, BoldName, Bold},
     {"miniSystemBold", 9, BoldName, Bold},
+    {"systemMedium", 0, ".AppleSystemUIFontMedium", Medium},
+    {"systemSemibold", 0, ".AppleSystemUIFontDemi", Semibold},
 };
 
 // The size of the default font of a button.
@@ -114,6 +121,17 @@ resources::Object *readFont(document::Reader &reader, int standardFlags,
     return nullptr;
   }
   document::Reader font(*node, builder.getPass().problems);
+  // The font that follows the appearance, measured for text fields, whatever
+  // the size of the control. A button with it got another object.
+  if (!standardFlags && !font.has("metaFont") &&
+      font.flag("usesAppearanceFont", false)) {
+    resources::Object *&shared = builder.getNamed("appearanceFont");
+    if (!shared) {
+      shared = makeFont(RegularName, ButtonSize, ButtonFontFlags, builder);
+      shared->setBoolean("NSFontUsesAppearanceFontSize", true);
+    }
+    return shared;
+  }
   const std::string metaFont = font.text("metaFont", "");
   const bool sized = font.has("size");
   const double size = font.number("size", 0);
