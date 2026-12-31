@@ -230,6 +230,15 @@ std::set<std::pair<const xml::Element *, std::string>>
 findIgnored(xml::Element &root) {
   std::set<std::pair<const xml::Element *, std::string>> ignored;
   visit(root, [&](xml::Element &element, const std::string &) {
+    // Only black and white of calibrated RGB are supported, and calibrated
+    // white that is not opaque is refused for white.
+    if (element.name == "color" && has(element, "colorSpace", "calibratedRGB"))
+      for (const char *attribute : {"red", "green", "blue"})
+        ignored.emplace(&element, attribute);
+    if (element.name == "color" &&
+        has(element, "colorSpace", "calibratedWhite") &&
+        has(element, "white", "1"))
+      ignored.emplace(&element, "alpha");
     for (const auto &attribute : element.attributes)
       if (attribute.first == "rowSizeStyle")
         ignored.emplace(&element, "rowHeight");
@@ -635,11 +644,6 @@ void checkChangedValues(size_t part) {
           element.attributes[i].second = value;
           continue;
         }
-        // Only black and white of calibrated RGB are supported.
-        if (std::string(document.path) == "ios/calibrated-colors.xib" &&
-            (attribute == "red" || attribute == "green" ||
-             attribute == "blue"))
-          continue;
         // The key decides what the element is.
         if (dropped.count(&element) &&
             !(element.name == "accessibility" && attribute == "key")) {

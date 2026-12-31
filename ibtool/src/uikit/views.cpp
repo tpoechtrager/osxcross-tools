@@ -184,7 +184,7 @@ void setFlags(document::Reader &reader, resources::Object &view,
 }
 
 void setColors(document::Reader &reader, resources::Object &view,
-               nib::Builder &builder, const char *tintKey) {
+               nib::Builder &builder, const Usual &usual) {
   if (const document::Node *node = reader.child("color", "tintColor")) {
     resources::Object *color = makeForegroundColor(*node, builder);
     bool known = false;
@@ -192,16 +192,20 @@ void setColors(document::Reader &reader, resources::Object &view,
       known |= rule.name == "UITintColor";
     if (known) {
       view.setObject("UITintColor", color);
-      if (tintKey)
-        view.setObject(tintKey, color);
+      if (usual.tintKey)
+        view.setObject(usual.tintKey, color);
     } else
       document::Reader(*node, builder.getPass().problems)
           .refuseElement("is not supported for this view");
   }
   const document::Node *node = reader.child("color", "backgroundColor");
-  if (!node)
+  if (!node) {
+    if (resources::Object *color =
+            makeDefaultBackground(usual.background, builder))
+      view.setObject("UIBackgroundColor", color);
     return;
-  const Color color = makeColor(*node, builder);
+  }
+  const Color color = makeColor(*node, builder, usual.background);
   view.setObject("UIBackgroundColor", color.object);
   if (!color.object || color.kind != Color::NAMED ||
       builder.getPass().target.runtime >= target::Version(13, 0))
@@ -323,7 +327,7 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
     view.setObject("UIRestorationIdentifier",
                    builder.getNamed("restorationIdentifier " + identifier) =
                        builder.getGraph().text("NSString", identifier));
-  setColors(reader, view, builder, usual.tintKey);
+  setColors(reader, view, builder, usual);
   return true;
 }
 

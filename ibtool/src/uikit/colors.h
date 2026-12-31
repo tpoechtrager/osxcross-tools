@@ -27,9 +27,24 @@ struct Color {
   Kind kind;
 };
 
+// What a color is the background of. Apple's ibtool replaces some backgrounds
+// of table and collection views.
+enum class Background {
+  VIEW,
+  PLAIN_TABLE,
+  GROUPED_TABLE,
+  INSET_GROUPED_TABLE,
+  COLLECTION_VIEW
+};
+
 // The UIColor of a <color> element. A named color is taken from the resources
 // of the document.
-Color makeColor(const document::Node &color, nib::Builder &builder);
+Color makeColor(const document::Node &color, nib::Builder &builder,
+                Background background = Background::VIEW);
+
+// The background that is written without a <color>, or null.
+resources::Object *makeDefaultBackground(Background background,
+                                         nib::Builder &builder);
 
 // The gray of UIKit of this name, such as the color that a label has without
 // one of the document.

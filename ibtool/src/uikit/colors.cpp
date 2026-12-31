@@ -289,6 +289,48 @@ const char *getGrayName(const Components &color) {
   return nullptr;
 }
 
+// Whether two components are the same float, as Apple's ibtool compares them.
+bool isSameFloat(double first, double second) {
+  return static_cast<float>(first) == static_cast<float>(second);
+}
+
+// A grouped table view takes this sRGB color for the system color that had
+// these values. A named color and a gray of this lightness stay what they are.
+bool isGroupedGray(const Components &color) {
+  return !color.gray && isSameFloat(color.value[0], 242 / 255.0) &&
+         isSameFloat(color.value[1], 242 / 255.0) &&
+         isSameFloat(color.value[2], 247 / 255.0) &&
+         isSameFloat(color.alpha, 1);
+}
+
+// The background that Apple's ibtool 27.3 writes for this one at 12.0 to 26.0.
+// 'name' is the system name of the color, if it has one.
+void replaceBackground(Background background, Components &color,
+                       std::string &name) {
+  const bool white = name == "whiteColor";
+  switch (background) {
+  case Background::PLAIN_TABLE:
+    if (white || name == "systemBackgroundColor")
+      name = "tableBackgroundColor";
+    break;
+  case Background::GROUPED_TABLE:
+    // A system color with these values keeps its name.
+    if (name.empty() && isGroupedGray(color)) {
+      name = "systemGroupedBackgroundColor";
+      color = getComponents(
+          *findSystemColor("groupTableViewBackgroundColor"));
+    }
+    break;
+  case Background::COLLECTION_VIEW:
+    if (white)
+      name = "systemBackgroundColor";
+    break;
+  case Background::VIEW:
+  case Background::INSET_GROUPED_TABLE:
+    break;
+  }
+}
+
 // The <color> of a resource, or null.
 const document::Node *readResourceColor(const nib::Pass &pass,
                                         const document::Node &resource) {
@@ -426,7 +468,18 @@ resources::Object *makeSystemColor(const std::string &name,
   return makeUIColor(getComponents(*findSystemColor(name)), name, "", builder);
 }
 
-Color makeColor(const document::Node &node, nib::Builder &builder) {
+resources::Object *makeDefaultBackground(Background background,
+                                         nib::Builder &builder) {
+  if (background != Background::GROUPED_TABLE &&
+      background != Background::INSET_GROUPED_TABLE)
+    return nullptr;
+  return makeUIColor(
+      getComponents(*findSystemColor("groupTableViewBackgroundColor")),
+      "systemGroupedBackgroundColor", "", builder);
+}
+
+Color makeColor(const document::Node &node, nib::Builder &builder,
+                Background background) {
   const nib::Pass &pass = builder.getPass();
   document::Reader reader(node, pass.problems);
   Color result;
@@ -459,8 +512,10 @@ Color makeColor(const document::Node &node, nib::Builder &builder) {
   const char *grayName = result.kind == Color::VALUES
                              ? getGrayName(components)
                              : nullptr;
-  const std::string systemName =
+  std::string systemName =
       system ? system->name : (grayName ? grayName : "");
+  if (result.kind != Color::NAMED)
+    replaceBackground(background, components, systemName);
 
   result.object = makeUIColor(
       components, systemName,

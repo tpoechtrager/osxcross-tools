@@ -27,6 +27,11 @@ namespace {
 const document::Choice Styles[] = {
     {"plain", 0}, {"grouped", 1}, {"insetGrouped", 2}, {nullptr, 0}};
 
+// In the order of the styles.
+const Background Backgrounds[] = {Background::PLAIN_TABLE,
+                                  Background::GROUPED_TABLE,
+                                  Background::INSET_GROUPED_TABLE};
+
 const document::Choice SeparatorStyles[] = {{"default", 1},
                                             {"singleLine", 1},
                                             {"singleLineEtched", 2},
@@ -54,6 +59,8 @@ void fillTableView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
   Usual usual;
   usual.margins = false;
+  const int64_t style = reader.choice("style", Styles, 0);
+  usual.background = Backgrounds[style];
   if (!reader.requireID() ||
       !setViewValues(reader, object, builder, usual))
     return;
@@ -62,7 +69,6 @@ void fillTableView(document::Reader &reader, resources::Object &object,
   if (reader.has("dataMode"))
     reader.expect("dataMode", "prototypes");
 
-  const int64_t style = reader.choice("style", Styles, 0);
   object.setInteger("UITableViewStyle", style);
   object.setInteger("UIStyle", style ? 1 : 0);
   // Without a separator, only the newest of the three keys says so.

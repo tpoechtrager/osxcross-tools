@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "nib/builder.h"
+#include "uikit/colors.h"
 
 namespace uikit {
 
@@ -55,6 +56,7 @@ struct Usual {
   bool writesHidden = true;
   bool margins = true; // whether layout margins of the document are supported
   const char *tintKey = nullptr; // gets the tint color, too
+  Background background = Background::VIEW;
 };
 
 // Gives 'view' its place, as the table of frames has it, and what every view

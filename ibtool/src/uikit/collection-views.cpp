@@ -63,6 +63,7 @@ void fillCollectionView(document::Reader &reader, resources::Object &object,
                         nib::Builder &builder) {
   Usual usual;
   usual.margins = false;
+  usual.background = Background::COLLECTION_VIEW;
   if (!reader.requireID() ||
       !setViewValues(reader, object, builder, usual))
     return;
