@@ -309,3 +309,22 @@ TEST("previous bindings that are not a chain of one object are refused") {
   checkRefused(change(document, "name=\"hidden\"", "name=\"value\""),
                "two bindings of one name");
 }
+
+// Apple's tool moves such a view in some documents.
+TEST("constraints of a placed visual effect view with buttons are refused") {
+  const std::string document = readData("windows/effects.xib");
+  const std::string placed =
+      change(document, "<textField verticalHuggingPriority=\"750\" "
+                       "translatesAutoresizingMaskIntoConstraints=\"NO\" "
+                       "id=\"t\">",
+             "<button id=\"b9\"><rect key=\"frame\" x=\"1\" y=\"1\" "
+             "width=\"20\" height=\"20\"/><buttonCell key=\"cell\" "
+             "type=\"check\" title=\"b\" bezelStyle=\"regularSquare\" "
+             "imagePosition=\"left\" inset=\"2\" id=\"b9-c\"><behavior "
+             "key=\"behavior\" changeContents=\"YES\" doesNotDimImage=\"YES\" "
+             "lightByContents=\"YES\"/><font key=\"font\" "
+             "metaFont=\"system\"/></buttonCell></button>"
+             "<textField verticalHuggingPriority=\"750\" "
+             "translatesAutoresizingMaskIntoConstraints=\"NO\" id=\"t\">");
+  checkRefused(placed, "that a view above it places");
+}
