@@ -60,9 +60,12 @@ std::string formatNumber(double value) {
   return text;
 }
 
-uint32_t readResizingMask(document::Reader &reader, nib::Builder &builder) {
+// The mask of the element; 'given' says whether the document has one.
+uint32_t readResizingMask(document::Reader &reader, nib::Builder &builder,
+                          bool &given) {
   const document::Node *node =
       reader.child("autoresizingMask", "autoresizingMask");
+  given = node != nullptr;
   // Without the element, a view of Auto Layout stays at the top left. Apple's
   // ibtool writes another mask without Auto Layout.
   if (!node) {
@@ -210,7 +213,14 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   Flags flags(view.flags);
-  uint32_t mask = readResizingMask(reader, builder);
+  bool given = false;
+  uint32_t mask = readResizingMask(reader, builder, given);
+  // What the document says of a content view of a window decides for the
+  // stack views in it.
+  if (node.getKey() == "contentView" && node.getParent() &&
+      node.getParent()->getName() == "window" &&
+      (!(mask & WidthSizable) || !(mask & HeightSizable)))
+    builder.setFixedSize(node);
   // A box sizes its content view, whatever the document says.
   const bool boxContent =
       node.getParent() && node.getParent()->getName() == "box";
@@ -218,9 +228,6 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   // constraint is about, also a placeholder, and for a view of its own, but
   // not for a content view. The mask of such a view does not count, from
   // macOS 15.0 on only if it is a top-level view or has no mask.
-  bool given = false;
-  for (const document::Node *child : node.getChildren())
-    given = given || child->getName() == "autoresizingMask";
   const bool keepsMask =
       given && builder.getPass().target.deployment >= target::Version(15, 0);
   // A stack view constrains its views, and itself if it distributes them.
@@ -230,6 +237,8 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   const bool stacks = node.getName() == "stackView" &&
                       reader.has("distribution") &&
                       !getStackedViews(node).empty();
+  if (inStack && reader.flag("hidden", false))
+    reader.refuse("hidden");
   const bool untranslated =
       !reader.flag("translatesAutoresizingMaskIntoConstraints", true) &&
       (builder.isConstrained(node) || inStack || stacks ||
@@ -326,6 +335,13 @@ getStackedViews(const document::Node &node) {
 bool isViewList(const std::string &name) {
   return name == "subviews" || name == StackViewAreas[0] ||
          name == StackViewAreas[1] || name == StackViewAreas[2];
+}
+
+bool isTranslated(const document::Node &view) {
+  for (const auto &attribute : view.getAttributes())
+    if (attribute.first == "translatesAutoresizingMaskIntoConstraints")
+      return attribute.second != "NO";
+  return true;
 }
 
 uint32_t readFocusRing(document::Reader &reader) {

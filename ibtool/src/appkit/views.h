@@ -37,6 +37,10 @@ extern const char *const StackViewAreas[3];
 // order.
 std::vector<const document::Node *> getStackedViews(const document::Node &node);
 
+// Whether the view says that its mask is not to be translated into
+// constraints. Only looks; fillViewKeys() reads and checks the attribute.
+bool isTranslated(const document::Node &view);
+
 // Whether a list of this name holds subviews.
 bool isViewList(const std::string &name);
 

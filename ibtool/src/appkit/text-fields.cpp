@@ -61,12 +61,16 @@ resources::Object *readTextColor(document::Reader &reader, bool editable,
   document::Reader color(*node, builder.getPass().problems);
   const document::Head &head = builder.getPass().head;
   const document::Node *background = reader.child("color", "backgroundColor");
-  if (!editable || !background || color.text("name", "") != "textColor" ||
+  // Only a color of a catalog has a name; a name of another one stays unread
+  // and is refused.
+  if (!editable || !background || color.text("colorSpace", "") != "catalog" ||
+      color.text("name", "") != "textColor" ||
       head.toolsVersion >= FirstTextColorVersion)
     return readColor(reader, "textColor", builder);
   // Measured with this background.
   document::Reader own(*background, builder.getPass().problems);
   if (!head.hasToolsVersion || head.isNewerThan(LastControlTextVersion) ||
+      own.text("colorSpace", "") != "catalog" ||
       own.text("name", "") != "textBackgroundColor")
     reader.refuseElement("with this color and version of Xcode is not "
                          "supported");

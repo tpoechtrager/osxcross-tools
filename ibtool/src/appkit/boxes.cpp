@@ -123,7 +123,10 @@ void fillBox(document::Reader &reader, resources::Object &object,
     builder.setFrame(*content, inner);
     // Constraints were ordered by the frames of the document.
     const nib::Rect *given = builder.getPass().frames.find(*content);
-    if (given &&
+    if (!given && builder.isLaidOut(node)) {
+      reader.refuseElement("with constraints needs the frame of its content "
+                           "view");
+    } else if (given &&
         ((builder.isLaidOut(*content) &&
           (given->width != inner.width || given->height != inner.height)) ||
          (builder.isLaidOut(node) &&

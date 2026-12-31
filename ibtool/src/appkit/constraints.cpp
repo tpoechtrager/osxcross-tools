@@ -161,7 +161,8 @@ bool readEntry(const document::Node &node, const document::Node &view,
   entry.first =
       reader.has("firstItem") ? reader.reference("firstItem") : &view;
   entry.second = reader.reference("secondItem");
-  // The safe area of the view stands for the view in every check.
+  // The safe area of the view is an item like the view itself, but with no
+  // frame or attributes of a view.
   const document::Node **items[] = {&entry.first, &entry.second};
   for (size_t i = 0; i < 2; ++i) {
     const document::Node *item = *items[i];
@@ -231,6 +232,12 @@ bool readEntry(const document::Node &node, const document::Node &view,
     if (end && end->getName() != "viewLayoutGuide" &&
         (!builder.getPass().frames.find(*end) || end->getName() == "textView"))
       supported = false;
+  // The order compares the corner of a group with its parent: every frame of
+  // those is needed before any two are compared.
+  if (supported && entry.group &&
+      entry.group->getName() != "viewLayoutGuide" &&
+      !builder.getPass().frames.find(*entry.group->getParent()->getParent()))
+    supported = false;
 
   if (entry.symbolic)
     supported = supported && entry.second && constraint.multiplier == 1 &&
@@ -389,7 +396,9 @@ void readList(const document::Node &view, const document::Node &list,
       if (aligned[i])
         builder.setAligned(*items[i]);
       if (entry.placeholder) {
-        placeholders.insert(items[i]);
+        // A guide is no view.
+        if (items[i] != entry.guides[i])
+          placeholders.insert(items[i]);
       } else {
         builder.setBound(*items[i]);
       }
@@ -466,11 +475,10 @@ void readConstraints(const std::vector<const document::Node *> &roots,
     readLists(*root, builder, constraints, placeholders);
   // Apple's ibtool lays out such a view, but there is nothing that says how.
   for (const document::Node *item : placeholders) {
-    document::Reader reader(*item, builder.getPass().problems);
-    if (!builder.isBound(*item) &&
-        !reader.flag("translatesAutoresizingMaskIntoConstraints", true))
-      reader.refuseElement("with placeholder constraints only is not "
-                           "supported");
+    if (!builder.isBound(*item) && !isTranslated(*item))
+      builder.getPass().problems.add(
+          *item, document::describe(*item) +
+                     " with placeholder constraints only is not supported.");
   }
 }
 

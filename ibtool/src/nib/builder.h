@@ -180,6 +180,13 @@ public:
   bool isBound(const document::Node &view) const {
     return bound.count(view.getIndex()) != 0;
   }
+  // The views that do not resize with what holds them.
+  void setFixedSize(const document::Node &view) {
+    fixedSize.insert(view.getIndex());
+  }
+  bool isFixedSize(const document::Node &view) const {
+    return fixedSize.count(view.getIndex()) != 0;
+  }
   // The views with constraints of their own that are no placeholders.
   void setLaidOut(const document::Node &view) {
     laidOut.insert(view.getIndex());
@@ -223,7 +230,7 @@ private:
   std::map<size_t, resources::Object *> parts;
   std::vector<resources::Object *> visibleWindows;
   std::map<size_t, std::vector<resources::Object *>> constraints;
-  std::set<size_t> constrained, aligned, bound, laidOut;
+  std::set<size_t> constrained, aligned, bound, laidOut, fixedSize;
 };
 
 } // namespace nib

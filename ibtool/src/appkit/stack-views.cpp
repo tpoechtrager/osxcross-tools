@@ -69,20 +69,9 @@ double readPriority(document::Reader &reader, const char *name,
 // Whether a content view of a window above the stack view does not resize with
 // it. Apple's ibtool changes the mask of such a view.
 bool isInFixedContent(const document::Node &node, nib::Builder &builder) {
-  for (const document::Node *at = &node; at->getParent();
-       at = at->getParent()) {
-    if (at->getKey() != "contentView" ||
-        at->getParent()->getName() != "window")
-      continue;
-    for (const document::Node *child : at->getChildren()) {
-      if (child->getName() != "autoresizingMask")
-        continue;
-      document::Reader mask(*child, builder.getPass().problems);
-      return !mask.flag("widthSizable", false) ||
-             !mask.flag("heightSizable", false);
-    }
-    return true;
-  }
+  for (const document::Node *at = &node; at; at = at->getParent())
+    if (builder.isFixedSize(*at))
+      return true;
   return false;
 }
 
@@ -178,12 +167,6 @@ void fillStackView(document::Reader &reader, resources::Object &object,
   if (!stacked.empty() && !builder.hasConstraints())
     reader.refuseElement("with views in a document without constraints is not "
                          "supported");
-  for (const document::Node *child : stacked) {
-    document::Reader subview(*child, builder.getPass().problems);
-    if (subview.flag("hidden", false))
-      subview.refuse("hidden");
-  }
-
   const document::Choice orientations[] = {
       {"horizontal", 0}, {"vertical", 1}, {nullptr, 0}};
   const int64_t orientation = reader.choice("orientation", orientations, 0);

@@ -39,9 +39,7 @@ bool isLaidOut(const document::Node &view, nib::Builder &builder) {
     if (!isViewList(list->getName()))
       continue;
     for (const document::Node *child : list->getChildren()) {
-      document::Reader reader(*child, builder.getPass().problems);
-      if (!builder.isBound(*child) ||
-          reader.flag("translatesAutoresizingMaskIntoConstraints", true))
+      if (!builder.isBound(*child) || isTranslated(*child))
         return false;
     }
   }

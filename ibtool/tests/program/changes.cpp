@@ -855,3 +855,73 @@ TEST("a box places its content view") {
   widen(root, "c1"); // of a box that has some
   checkRefused(root);
 }
+
+// The element of 'name' with this "id".
+xml::Element *findID(xml::Element &root, const char *name, const char *id) {
+  xml::Element *found = nullptr;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name == name && has(element, "id", id))
+      found = &element;
+  });
+  REQUIRE(found);
+  return found;
+}
+
+TEST("an order that needs a missing frame is refused") {
+  xml::Element root = load("windows/boxes.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  xml::Element *content = findID(root, "view", "c1");
+  content->children.erase(content->children.begin()); // its frame
+  for (xml::Element &list : content->children)
+    if (list.name == "subviews") {
+      xml::Element second = list.children[0];
+      second.attributes = {{"id", "v2"}};
+      second.children.resize(1);
+      list.children.push_back(second);
+    }
+  xml::Element constraint = makeConstraint("");
+  constraint.attributes = {{"id", "extra"},
+                           {"firstItem", "v2"},
+                           {"firstAttribute", "leading"},
+                           {"secondItem", "b1"},
+                           {"secondAttribute", "leading"},
+                           {"constant", "20"}};
+  for (xml::Element &list : findID(root, "box", "b1")->children)
+    if (list.name == "constraints")
+      list.children.push_back(constraint);
+  checkRefused(root);
+}
+
+TEST("a mask without its key is not read ahead") {
+  xml::Element root = load("windows/stacked.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  xml::Element *view = findID(root, "view", "cv");
+  for (xml::Element &mask : view->children)
+    if (mask.name == "autoresizingMask")
+      mask.attributes.erase(mask.attributes.begin()); // "key"
+  checkRefused(root);
+}
+
+TEST("a color with components has no name") {
+  xml::Element root = load("windows/oldlooks.xib");
+  REQUIRE(isAccepted(compileAll(root)));
+  xml::Element *cell = findID(root, "textFieldCell", "lk-1-c");
+  for (xml::Element &color : cell->children)
+    if (color.name == "color" && has(color, "key", "textColor"))
+      color.attributes = {{"key", "textColor"}, {"name", "unsupported"},
+                          {"white", "0.5"}, {"alpha", "1"},
+                          {"colorSpace", "deviceWhite"}};
+  checkRefused(root);
+}
+
+TEST("an attribute of a safe area guide is not read for placeholders") {
+  xml::Element root = load("windows/guides.xib");
+  for (const char *id : {"c1", "c2"})
+    findID(root, "constraint", id)->attributes.emplace_back("placeholder",
+                                                            "YES");
+  REQUIRE(isAccepted(compileAll(root)));
+  findID(root, "viewLayoutGuide", "g1")
+      ->attributes.emplace_back(
+          "translatesAutoresizingMaskIntoConstraints", "YES");
+  checkRefused(root);
+}
