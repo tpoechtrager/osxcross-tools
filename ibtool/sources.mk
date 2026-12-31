@@ -69,6 +69,7 @@ LIB_SRCS = \
   uikit/image-views.cpp \
   uikit/layout.cpp \
   uikit/proxies.cpp \
+  uikit/runtime-attributes.cpp \
   uikit/scene.cpp \
   uikit/views.cpp \
   uikit/walk.cpp
