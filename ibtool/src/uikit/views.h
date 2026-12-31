@@ -16,6 +16,8 @@
 
 // What all views have, and UIView.
 
+#include <initializer_list>
+
 #include "nib/builder.h"
 
 namespace uikit {
@@ -36,6 +38,13 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
 
 resources::Object *makeList(nib::Builder &builder,
                             const std::vector<resources::Object *> &items);
+
+// The data of a point, a size or four margins: a 7 and the doubles.
+util::Bytes packDoubles(std::initializer_list<double> values);
+
+// The constraints of a view without subviews.
+void setOwnConstraints(const document::Node &node, resources::Object &view,
+                       nib::Builder &builder);
 
 // The create function of views: the class of the element, or a class swapper
 // that makes the custom class in its place.

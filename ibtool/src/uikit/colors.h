@@ -31,6 +31,11 @@ struct Color {
 // of the document.
 Color makeColor(const document::Node &color, nib::Builder &builder);
 
+// The color of UIKit of this name, which is black: what a label has without
+// one of the document.
+resources::Object *makeBlackColor(const std::string &name,
+                                  nib::Builder &builder);
+
 } // namespace uikit
 
 #endif // OSXCROSS_IBTOOL_UIKIT_COLORS_H

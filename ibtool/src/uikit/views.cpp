@@ -32,18 +32,6 @@ const char *const TraitStoragesName = "traitStorages";
 
 namespace {
 
-// UIBounds and UICenter: a byte for the type of the numbers, then doubles.
-util::Bytes packDoubles(std::initializer_list<double> values) {
-  util::Bytes data(1, 7);
-  for (const double value : values) {
-    uint64_t bits;
-    static_assert(sizeof(bits) == sizeof(value), "a double of 64 bits");
-    std::memcpy(&bits, &value, sizeof(bits));
-    for (int i = 0; i < 8; ++i)
-      data.push_back(static_cast<uint8_t>(bits >> (8 * i)));
-  }
-  return data;
-}
 
 void setGeometry(document::Reader &reader, resources::Object &view,
                  const nib::Rect &rect) {
@@ -266,6 +254,19 @@ std::vector<resources::Object *> compileSubviews(document::Reader &reader,
 
 } // unnamed namespace
 
+// UIBounds and UICenter: a byte for the type of the numbers, then doubles.
+util::Bytes packDoubles(std::initializer_list<double> values) {
+  util::Bytes data(1, 7);
+  for (const double value : values) {
+    uint64_t bits;
+    static_assert(sizeof(bits) == sizeof(value), "a double of 64 bits");
+    std::memcpy(&bits, &value, sizeof(bits));
+    for (int i = 0; i < 8; ++i)
+      data.push_back(static_cast<uint8_t>(bits >> (8 * i)));
+  }
+  return data;
+}
+
 bool setViewValues(document::Reader &reader, resources::Object &view,
                    nib::Builder &builder, const Usual &usual) {
   const nib::Rect *rect = builder.getPass().frames.find(reader.getNode());
@@ -299,6 +300,19 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
                        builder.getGraph().text("NSString", identifier));
   setColors(reader, view, builder);
   return true;
+}
+
+void setOwnConstraints(const document::Node &node, resources::Object &view,
+                       nib::Builder &builder) {
+  std::vector<const document::Node *> named;
+  const std::vector<resources::Object *> constraints =
+      makeConstraints(node, builder, named);
+  if (!constraints.empty())
+    view.setObject("UIViewAutolayoutConstraints",
+                   makeList(builder, constraints));
+  Note &note = getNote(node, builder);
+  note.references.insert(note.references.end(), constraints.begin(),
+                         constraints.end());
 }
 
 resources::Object *makeViewObject(document::Reader &reader,

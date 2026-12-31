@@ -16,9 +16,7 @@
 #include <string>
 
 #include "document/resources.h"
-#include "uikit/constraints.h"
 #include "uikit/views.h"
-#include "uikit/walk.h"
 
 namespace uikit {
 
@@ -59,15 +57,7 @@ void fillImageView(document::Reader &reader, resources::Object &object,
   if (reader.has("image"))
     setImage(reader, object, builder);
 
-  std::vector<const document::Node *> named;
-  const std::vector<resources::Object *> constraints =
-      makeConstraints(node, builder, named);
-  if (!constraints.empty())
-    object.setObject("UIViewAutolayoutConstraints",
-                     makeList(builder, constraints));
-  Note &note = getNote(node, builder);
-  note.references.insert(note.references.end(), constraints.begin(),
-                         constraints.end());
+  setOwnConstraints(node, object, builder);
 }
 
 } // namespace uikit

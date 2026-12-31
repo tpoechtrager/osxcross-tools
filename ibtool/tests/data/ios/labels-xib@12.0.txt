@@ -1,0 +1,1224 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 177
+  UINibConnectionsKey object 178
+  UINibVisibleWindowsKey object 178
+  UINibAccessibilityConfigurationsKey object 178
+  UINibTraitStorageListsKey object 178
+  UINibKeyValuePairsKey object 178
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00‡y@\x00\x00\x00\x00\x00\x00å@"
+  UICenter data "\x07\x00\x00\x00\x00\x00‡i@\x00\x00\x00\x00\x00\x00|@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 48
+  UINibEncoderEmptyKey object 56
+  UINibEncoderEmptyKey object 64
+  UINibEncoderEmptyKey object 70
+  UINibEncoderEmptyKey object 78
+  UINibEncoderEmptyKey object 86
+  UINibEncoderEmptyKey object 96
+  UINibEncoderEmptyKey object 104
+  UINibEncoderEmptyKey object 112
+  UINibEncoderEmptyKey object 119
+  UINibEncoderEmptyKey object 122
+  UINibEncoderEmptyKey object 127
+  UINibEncoderEmptyKey object 132
+  UINibEncoderEmptyKey object 137
+  UINibEncoderEmptyKey object 142
+  UINibEncoderEmptyKey object 147
+  UINibEncoderEmptyKey object 152
+  UINibEncoderEmptyKey object 157
+  UINibEncoderEmptyKey object 162
+  UINibEncoderEmptyKey object 167
+  UINibEncoderEmptyKey object 172
+8 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00@@@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewContentHuggingPriority object 9
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 10
+  UIFont object 13
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UITextAlignment int8 4
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+9 NSString
+  NS.bytes data "{251, 251}"
+10 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 11
+  NSDev object 12
+11 NSString
+  NS.bytes data "l01-la-001.text"
+12 NSString
+  NS.bytes data "Hello"
+13 UIFont NSFont
+  UIFontName object 14
+  UIFontDescriptor object 15
+  UIFontPointSize double 17
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 17
+14 NSString
+  NS.bytes data ".SFUI-Regular"
+15 UIFontDescriptor
+  UIFontDescriptorAttributes object 16
+  UIFontDescriptorOptions int64 2147517444
+16 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 20
+17 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+18 NSString
+  NS.bytes data "CTFontRegularUsage"
+19 NSString
+  NS.bytes data "NSFontSizeAttribute"
+20 NSNumber
+  NS.dblval double 17
+21 UIColor NSColor
+  UISystemColorName object 22
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+22 NSString
+  NS.bytes data "labelColor"
+23 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00@K@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 24
+  UIAdjustsFontForContentSizeCategory true
+  UIFont object 13
+  UITextColor object 26
+  UIHighlightedColor object 26
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00?\x00\x00\x00\x00\x00\x00\x00@"
+  UINumberOfLines int8 0
+  UIBaselineAdjustment int8 2
+  UIAdjustsFontSizeToFit true
+  UIMinimumFontSize float 8.5
+  UILineBreakMode int8 0
+  UITextAlignment int8 1
+  UIMinimumScaleFactor float 0.5
+  UIAdjustsLetterSpacingToFit true
+  UIPreferredMaxLayoutWidth float 80
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+24 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 25
+  NSDev object 12
+25 NSString
+  NS.bytes data "l02-la-001.text"
+26 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 1
+  UIGreen float 0.5
+  UIBlue float 0
+  UIAlpha float 1
+  NSRGB data "1 0.5 0"
+  NSColorSpace int8 2
+27 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00 S@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText nil
+  UIFont object 13
+  UITextColor object 21
+  UIHighlightedColor object 28
+  UINumberOfLines int8 3
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UIMinimumFontSize float 10
+  UILineBreakMode int8 3
+  UITextAlignment int8 2
+  UIMinimumScaleFactor float 0.58823531866073608
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+28 UIColor NSColor
+  UISystemColorName object 29
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+29 NSString
+  NS.bytes data "blackColor"
+30 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00†X@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 31
+  UIFont object 13
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UILineBreakMode int8 1
+  UITextAlignment int8 3
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+31 NSString
+  NS.bytes data ""
+32 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00 ^@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 33
+  UIFont object 13
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UILineBreakMode int8 2
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+33 NSLocalizableString
+  NS.bytes data "two\x0alines"
+  NSKey object 34
+  NSDev object 35
+34 NSString
+  NS.bytes data "l05-la-001.text"
+35 NSString
+  NS.bytes data "two\x0alines"
+36 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00–a@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 37
+  UIFont object 13
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UILineBreakMode int8 5
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+37 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 38
+  NSDev object 12
+38 NSString
+  NS.bytes data "l06-la-001.text"
+39 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00êd@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 40
+  UIFont object 42
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+40 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 41
+  NSDev object 12
+41 NSString
+  NS.bytes data "l07-la-001.text"
+42 UIFont NSFont
+  UIFontName object 43
+  UIFontDescriptor object 44
+  UIFontPointSize double 12.5
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 16
+  UISystemFont true
+  NSName object 43
+  NSSize double 12.5
+43 NSString
+  NS.bytes data ".SFUI-Ultralight"
+44 UIFontDescriptor
+  UIFontDescriptorAttributes object 45
+  UIFontDescriptorOptions int64 2147517444
+45 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 46
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 47
+46 NSString
+  NS.bytes data "CTFontUltraLightUsage"
+47 NSNumber
+  NS.dblval double 12.5
+48 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00Pg@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 49
+  UIFont object 51
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+49 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 50
+  NSDev object 12
+50 NSString
+  NS.bytes data "l08-la-001.text"
+51 UIFont NSFont
+  UIFontName object 52
+  UIFontDescriptor object 53
+  UIFontPointSize double 12.5
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 4
+  UISystemFont true
+  NSName object 52
+  NSSize double 12.5
+52 NSString
+  NS.bytes data ".SFUI-Thin"
+53 UIFontDescriptor
+  UIFontDescriptorAttributes object 54
+  UIFontDescriptorOptions int64 2147517444
+54 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 55
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 47
+55 NSString
+  NS.bytes data "CTFontThinUsage"
+56 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00\x10j@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 57
+  UIFont object 59
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+57 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 58
+  NSDev object 12
+58 NSString
+  NS.bytes data "l09-la-001.text"
+59 UIFont NSFont
+  UIFontName object 60
+  UIFontDescriptor object 61
+  UIFontPointSize double 12.5
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 8
+  UISystemFont true
+  NSName object 60
+  NSSize double 12.5
+60 NSString
+  NS.bytes data ".SFUI-Light"
+61 UIFontDescriptor
+  UIFontDescriptorAttributes object 62
+  UIFontDescriptorOptions int64 2147517444
+62 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 63
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 47
+63 NSString
+  NS.bytes data "CTFontLightUsage"
+64 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00–l@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 65
+  UIFont object 67
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+65 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 66
+  NSDev object 12
+66 NSString
+  NS.bytes data "l10-la-001.text"
+67 UIFont NSFont
+  UIFontName object 14
+  UIFontDescriptor object 68
+  UIFontPointSize double 12.5
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 12.5
+68 UIFontDescriptor
+  UIFontDescriptorAttributes object 69
+  UIFontDescriptorOptions int64 2147517444
+69 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 47
+70 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00êo@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 71
+  UIFont object 73
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+71 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 72
+  NSDev object 12
+72 NSString
+  NS.bytes data "l11-la-001.text"
+73 UIFont NSFont
+  UIFontName object 74
+  UIFontDescriptor object 75
+  UIFontPointSize double 12.5
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 74
+  NSSize double 12.5
+74 NSString
+  NS.bytes data ".SFUI-Medium"
+75 UIFontDescriptor
+  UIFontDescriptorAttributes object 76
+  UIFontDescriptorOptions int64 2147517444
+76 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 77
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 47
+77 NSString
+  NS.bytes data "CTFontMediumUsage"
+78 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00(q@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 79
+  UIFont object 81
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+79 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 80
+  NSDev object 12
+80 NSString
+  NS.bytes data "l12-la-001.text"
+81 UIFont NSFont
+  UIFontName object 82
+  UIFontDescriptor object 83
+  UIFontPointSize double 12.5
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 2
+  UISystemFont true
+  NSName object 82
+  NSSize double 12.5
+82 NSString
+  NS.bytes data ".SFUI-Semibold"
+83 UIFontDescriptor
+  UIFontDescriptorAttributes object 84
+  UIFontDescriptorOptions int64 2147517444
+84 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 85
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 47
+85 NSString
+  NS.bytes data "CTFontDemiUsage"
+86 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00àr@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 87
+  UIFont object 89
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+87 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 88
+  NSDev object 12
+88 NSString
+  NS.bytes data "l13-la-001.text"
+89 UIFont NSFont
+  UIFontName object 90
+  UIFontDescriptor object 91
+  UIFontPointSize double 12.5
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 2
+  UISystemFont true
+  NSName object 90
+  NSSize double 12.5
+90 NSString
+  NS.bytes data ".SFUI-Bold"
+91 UIFontDescriptor
+  UIFontDescriptorAttributes object 92
+  UIFontDescriptorOptions int64 2147517444
+92 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 93
+  UINibEncoderEmptyKey object 94
+  UINibEncoderEmptyKey object 95
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 47
+93 NSString
+  NS.bytes data "CTFontEmphasizedUsage"
+94 NSString
+  NS.bytes data "NSCTFontUIUsageOverrideAttribute"
+95 NSString
+  NS.bytes data "CTFontBoldUsage"
+96 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00Ës@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 97
+  UIFont object 99
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+97 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 98
+  NSDev object 12
+98 NSString
+  NS.bytes data "l14-la-001.text"
+99 UIFont NSFont
+  UIFontName object 100
+  UIFontDescriptor object 101
+  UIFontPointSize double 12.5
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 2
+  UISystemFont true
+  NSName object 100
+  NSSize double 12.5
+100 NSString
+  NS.bytes data ".SFUI-Heavy"
+101 UIFontDescriptor
+  UIFontDescriptorAttributes object 102
+  UIFontDescriptorOptions int64 2147517444
+102 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 103
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 47
+103 NSString
+  NS.bytes data "CTFontHeavyUsage"
+104 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00Hu@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 105
+  UIFont object 107
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+105 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 106
+  NSDev object 12
+106 NSString
+  NS.bytes data "l15-la-001.text"
+107 UIFont NSFont
+  UIFontName object 108
+  UIFontDescriptor object 109
+  UIFontPointSize double 12.5
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 2
+  UISystemFont true
+  NSName object 108
+  NSSize double 12.5
+108 NSString
+  NS.bytes data ".SFUI-Black"
+109 UIFontDescriptor
+  UIFontDescriptorAttributes object 110
+  UIFontDescriptorOptions int64 2147517444
+110 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 111
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 47
+111 NSString
+  NS.bytes data "CTFontBlackUsage"
+112 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00®v@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 113
+  UIFont object 115
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+113 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 114
+  NSDev object 12
+114 NSString
+  NS.bytes data "l16-la-001.text"
+115 UIFont NSFont
+  UIFontName object 90
+  UIFontDescriptor object 116
+  UIFontPointSize double 14
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 2
+  UISystemFont true
+  NSName object 90
+  NSSize double 14
+116 UIFontDescriptor
+  UIFontDescriptorAttributes object 117
+  UIFontDescriptorOptions int64 2147517444
+117 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 93
+  UINibEncoderEmptyKey object 94
+  UINibEncoderEmptyKey object 95
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 118
+118 NSNumber
+  NS.dblval double 14
+119 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00\x08x@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 120
+  UIFont object 115
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+120 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 121
+  NSDev object 12
+121 NSString
+  NS.bytes data "l17-la-001.text"
+122 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00hy@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 123
+  UIFont object 125
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+123 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 124
+  NSDev object 12
+124 NSString
+  NS.bytes data "l18-la-001.text"
+125 UIFont NSFont
+  UIFontName object 14
+  UIIBTextStyle object 126
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 31
+126 NSString
+  NS.bytes data "UICTFontTextStyleTitle0"
+127 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00»z@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 128
+  UIFont object 130
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+128 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 129
+  NSDev object 12
+129 NSString
+  NS.bytes data "l19-la-001.text"
+130 UIFont NSFont
+  UIFontName object 14
+  UIIBTextStyle object 131
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 25
+131 NSString
+  NS.bytes data "UICTFontTextStyleTitle1"
+132 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00(|@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 133
+  UIFont object 135
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+133 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 134
+  NSDev object 12
+134 NSString
+  NS.bytes data "l20-la-001.text"
+135 UIFont NSFont
+  UIFontName object 14
+  UIIBTextStyle object 136
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 19
+136 NSString
+  NS.bytes data "UICTFontTextStyleTitle2"
+137 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00à}@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 138
+  UIFont object 140
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+138 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 139
+  NSDev object 12
+139 NSString
+  NS.bytes data "l21-la-001.text"
+140 UIFont NSFont
+  UIFontName object 14
+  UIIBTextStyle object 141
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 17
+141 NSString
+  NS.bytes data "UICTFontTextStyleTitle3"
+142 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00Ë~@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 143
+  UIFont object 145
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+143 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 144
+  NSDev object 12
+144 NSString
+  NS.bytes data "l22-la-001.text"
+145 UIFont NSFont
+  UIFontName object 82
+  UIIBTextStyle object 146
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 2
+  UISystemFont true
+  NSName object 82
+  NSSize double 14
+146 NSString
+  NS.bytes data "UICTFontTextStyleHeadline"
+147 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00$Ä@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 148
+  UIFont object 150
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+148 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 149
+  NSDev object 12
+149 NSString
+  NS.bytes data "l23-la-001.text"
+150 UIFont NSFont
+  UIFontName object 14
+  UIIBTextStyle object 151
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 14
+151 NSString
+  NS.bytes data "UICTFontTextStyleBody"
+152 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00‘Ä@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 153
+  UIFont object 155
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+153 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 154
+  NSDev object 12
+154 NSString
+  NS.bytes data "l24-la-001.text"
+155 UIFont NSFont
+  UIFontName object 14
+  UIIBTextStyle object 156
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 13
+156 NSString
+  NS.bytes data "UICTFontTextStyleCallout"
+157 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00ÑÅ@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 158
+  UIFont object 160
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+158 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 159
+  NSDev object 12
+159 NSString
+  NS.bytes data "l25-la-001.text"
+160 UIFont NSFont
+  UIFontName object 14
+  UIIBTextStyle object 161
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 12
+161 NSString
+  NS.bytes data "UICTFontTextStyleSubhead"
+162 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x004Ç@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 163
+  UIFont object 165
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+163 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 164
+  NSDev object 12
+164 NSString
+  NS.bytes data "l26-la-001.text"
+165 UIFont NSFont
+  UIFontName object 14
+  UIIBTextStyle object 166
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 12
+166 NSString
+  NS.bytes data "UICTFontTextStyleFootnote"
+167 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00‰Ç@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 168
+  UIFont object 170
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+168 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 169
+  NSDev object 12
+169 NSString
+  NS.bytes data "l27-la-001.text"
+170 UIFont NSFont
+  UIFontName object 14
+  UIIBTextStyle object 171
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 11
+171 NSString
+  NS.bytes data "UICTFontTextStyleCaption1"
+172 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x005@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ÄQ@\x00\x00\x00\x00\x00îÉ@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 173
+  UIFont object 175
+  UITextColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+173 NSLocalizableString
+  NS.bytes data "Hello"
+  NSKey object 174
+  NSDev object 12
+174 NSString
+  NS.bytes data "l28-la-001.text"
+175 UIFont NSFont
+  UIFontName object 14
+  UIIBTextStyle object 176
+  UIFontPointSize double 0
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 14
+  NSSize double 11
+176 NSString
+  NS.bytes data "UICTFontTextStyleCaption2"
+177 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 48
+  UINibEncoderEmptyKey object 56
+  UINibEncoderEmptyKey object 64
+  UINibEncoderEmptyKey object 70
+  UINibEncoderEmptyKey object 78
+  UINibEncoderEmptyKey object 86
+  UINibEncoderEmptyKey object 96
+  UINibEncoderEmptyKey object 104
+  UINibEncoderEmptyKey object 112
+  UINibEncoderEmptyKey object 119
+  UINibEncoderEmptyKey object 122
+  UINibEncoderEmptyKey object 127
+  UINibEncoderEmptyKey object 132
+  UINibEncoderEmptyKey object 137
+  UINibEncoderEmptyKey object 142
+  UINibEncoderEmptyKey object 147
+  UINibEncoderEmptyKey object 152
+  UINibEncoderEmptyKey object 157
+  UINibEncoderEmptyKey object 162
+  UINibEncoderEmptyKey object 167
+  UINibEncoderEmptyKey object 172
+178 NSArray
+  NSInlinedValue true
