@@ -26,6 +26,7 @@
 #include "uikit/colors.h"
 #include "uikit/constraints.h"
 #include "uikit/guides.h"
+#include "uikit/visual-effects.h"
 #include "uikit/walk.h"
 
 namespace uikit {
@@ -479,6 +480,14 @@ resources::Object *makeViewObject(document::Reader &reader,
   object->setObject("UIOriginalClassName",
                     graph.text("NSString", element.className));
   return object;
+}
+
+resources::Object *makeView(document::Reader &reader,
+                            const nib::Element &element,
+                            nib::Builder &builder) {
+  if (isEffectContent(reader.getNode()))
+    return makeEffectContentView(builder);
+  return makeViewObject(reader, element, builder);
 }
 
 resources::Object *makeList(nib::Builder &builder,

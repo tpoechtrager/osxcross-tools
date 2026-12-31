@@ -587,6 +587,13 @@ bool isWithoutEffect(const xml::Element &element,
   // A text view that does not scroll does not say that it clips.
   if (element.name == "textView" && attribute == "clipsSubviews")
     return getValue(element, "scrollEnabled") == "NO";
+  // Only a material has styles of vibrancy.
+  if (element.name == "vibrancyEffect" && attribute == "style") {
+    for (const xml::Element &child : element.children)
+      if (child.name == "blurEffect")
+        return getValue(child, "style").find("Material") == std::string::npos;
+    return false;
+  }
   // The first attribute that names a system color counts.
   return element.name == "color" &&
          ((attribute == "cocoaTouchSystemColor" &&

@@ -178,6 +178,14 @@ MEASURED = {
         UIScrollViewContentInsetAdjustmentBehavior:i UICollectionLayout:r
         UIAllowsUserInitiatedMultipleSelection:b
         UICollectionViewPrefetchingEnabled:b UISpringLoaded:b""",
+    ("uikit", "UIVisualEffectView"): VIEW_KEYS.replace(
+        "UIAutoresizingMask:i",
+        "UIAutoresizingMask:i UIShouldNotAdaptToMaterials:b") + """
+        UIVisualEffectViewEffect:r UIVisualEffectViewGroupName:r
+        UIVisualEffectViewContentView:r""",
+    ("uikit", "_UIVisualEffectContentView"): VIEW_KEYS.replace(
+        "UIAutoresizingMask:i",
+        "UIAutoresizingMask:i UIShouldNotAdaptToMaterials:b"),
     ("uikit", "UITextField"): VIEW_KEYS + """ UIHighlighted:b UISelected:b
         UIDisabled:b UIContentVerticalAlignment:i
         UIContentVerticalAlignment2:i UIContentHorizontalAlignment:i

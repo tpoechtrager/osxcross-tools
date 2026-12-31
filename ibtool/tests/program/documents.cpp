@@ -141,6 +141,8 @@ const std::vector<TestDocument> TestDocuments = {
      "ios/text-fields-xib", false, true},
     {"ios/text-views.xib",
      "ios/text-views-xib", false, true},
+    {"ios/visual-effects.xib",
+     "ios/visual-effects-xib", false, true},
     {"ios/editor-elements.xib",
      "ios/editor-elements-xib", false, true},
     {"ios/table-backgrounds.xib",

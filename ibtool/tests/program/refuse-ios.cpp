@@ -276,6 +276,11 @@ TEST("common attributes of views are no internal error on any view") {
       if (name == "tableViewCell" || name == "collectionViewCell")
         view += "<" + name + "ContentView key=\"contentView\" id=\"i\">" +
                 makeRect("0", "0", "10", "10") + "</" + name + "ContentView>";
+      // A visual effect view has a content view and an effect.
+      if (name == "visualEffectView")
+        view += "<view key=\"contentView\" id=\"i\">" +
+                makeRect("0", "0", "10", "10") +
+                "</view><blurEffect style=\"regular\"/>";
       // A collection view has a layout.
       if (name == "collectionView")
         view += "<collectionViewFlowLayout key=\"collectionViewLayout\" "
@@ -727,4 +732,27 @@ TEST("what was not measured about text fields") {
   checkRefused(make("", "<textInputTraits key=\"textInputTraits\" "
                         "keyboardType=\"asciiCapableNumberPad\"/>"),
                "\"keyboardType\"");
+}
+
+TEST("what was not measured about visual effect views") {
+  const auto make = [](const std::string &effects, const std::string &content) {
+    const std::string view = makeRect("0", "0", "100", "100");
+    return makeXib(Proxies + std::string("<view id=\"v\">") +
+                   makeRect("0", "0", "414", "896") +
+                   "<subviews><visualEffectView id=\"e\">" + view +
+                   "<view key=\"contentView\" id=\"c\">" + view + content +
+                   "</view>" + effects +
+                   "</visualEffectView></subviews></view>");
+  };
+  const std::string blur = "<blurEffect style=\"regular\"/>";
+  const std::string vibrancy =
+      "<vibrancyEffect>" + blur + "</vibrancyEffect>";
+  CHECK_EQ(compileXib(make(blur, "")).status, 0);
+  checkRefused(make("", ""), "without exactly one effect");
+  checkRefused(make(blur + vibrancy, ""), "without exactly one effect");
+  checkRefused(make("<vibrancyEffect/>", ""), "without a blur effect");
+  checkRefused(
+      make(vibrancy,
+           "<color key=\"tintColor\" systemColor=\"systemRedColor\"/>"),
+      "<color key=\"tintColor\">");
 }

@@ -29,6 +29,7 @@
 #include "uikit/text-fields.h"
 #include "uikit/text-views.h"
 #include "uikit/views.h"
+#include "uikit/visual-effects.h"
 
 namespace uikit {
 
@@ -44,9 +45,11 @@ const unsigned View =
 const nib::Element Elements[] = {
     {"placeholder", "UIProxyObject", makeProxyObject, fillProxyObject,
      nib::AsObject, nullptr, nullptr},
-    {"view", "UIView", makeViewObject, fillView,
+    {"view", "UIView", makeView, fillView,
      View | nib::MayLackID,
-     "viewController/view collectionViewCell/contentView", "subviews"},
+     "viewController/view collectionViewCell/contentView "
+     "visualEffectView/contentView",
+     "subviews"},
     {"imageView", "UIImageView", makeViewObject, fillImageView,
      View, nullptr, nullptr},
     {"tapGestureRecognizer", "UITapGestureRecognizer", makeViewObject,
@@ -72,6 +75,8 @@ const nib::Element Elements[] = {
      nullptr, nullptr},
     {"textView", "UITextView", makeViewObject, fillTextView, View, nullptr,
      nullptr},
+    {"visualEffectView", "UIVisualEffectView", makeViewObject,
+     fillVisualEffectView, View, nullptr, nullptr},
     {"collectionViewFlowLayout", "UICollectionViewFlowLayout", makeViewObject,
      fillFlowLayout, 0, "collectionView/collectionViewLayout", nullptr},
     {"collectionViewLayout", "UICollectionViewLayout", makeViewObject,

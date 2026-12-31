@@ -136,6 +136,12 @@ resources::Object *makeViewObject(document::Reader &reader,
                                   const nib::Element &element,
                                   nib::Builder &builder);
 
+// The create function of <view>, which as the content view of a visual effect
+// view has a class of its own.
+resources::Object *makeView(document::Reader &reader,
+                            const nib::Element &element,
+                            nib::Builder &builder);
+
 // The fill function of <view>.
 void fillView(document::Reader &reader, resources::Object &object,
               nib::Builder &builder);

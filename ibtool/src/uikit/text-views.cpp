@@ -21,6 +21,7 @@
 #include "uikit/scroll-views.h"
 #include "uikit/text-input.h"
 #include "uikit/views.h"
+#include "uikit/visual-effects.h"
 
 namespace uikit {
 
@@ -157,12 +158,16 @@ void setHighlight(document::Reader &reader, resources::Object &view,
                   nib::Builder &builder) {
   resources::Object *color = nullptr;
   const document::Node *node = reader.child("color", "tintColor");
-  if (!node)
-    if (const document::Node *superview = getSuperview(reader.getNode()))
+  const document::Node *superview = getSuperview(reader.getNode());
+  if (!node && superview) {
+    if (isEffectContent(*superview))
+      color = getEffectTint(*superview, builder);
+    if (!color)
       node = findTintColor(*superview);
+  }
   if (node)
     color = makeForegroundColor(*node, builder);
-  else
+  else if (!color)
     color = makeSystemColor("systemBlueColor", builder);
   if (!color)
     return;

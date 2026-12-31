@@ -94,4 +94,5 @@ LIB_SRCS = \
   uikit/text-input.cpp \
   uikit/text-views.cpp \
   uikit/views.cpp \
+  uikit/visual-effects.cpp \
   uikit/walk.cpp
