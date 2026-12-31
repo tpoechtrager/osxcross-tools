@@ -55,7 +55,6 @@ bool fromHex(const std::string &s, std::vector<uint8_t> &out) {
   return true;
 }
 
-// A hex number at POS; POS moves past it. False when there is none.
 bool hexNum(const std::string &s, size_t &pos, uint64_t &v) {
   size_t start = pos;
   v = 0;
@@ -66,7 +65,6 @@ bool hexNum(const std::string &s, size_t &pos, uint64_t &v) {
   return pos > start;
 }
 
-// A thread id of the protocol: hex, 0 (any) or -1 (all), both 0 here.
 uint64_t threadArg(const std::string &s) {
   if (s.empty() || s == "-1" || s == "0")
     return 0;

@@ -16,6 +16,9 @@
 
 #include <string>
 
+// The TCP side of the GDB stub: one debugger on 127.0.0.1 and the packet
+// framing of the protocol ($...#sum, escapes, acks). Owned by GdbStub and used
+// by its thread only; no lock.
 class GdbConnection {
 public:
   enum class Poll { NOTHING, BYTE, GONE };
@@ -31,7 +34,11 @@ public:
 
   bool isOpen() const { return fd >= 0; }
   void closeSockets();
+  // Wait for the next packet. Acks, and 0x03 while the program is stopped, are
+  // skipped. False: the connection is gone.
   bool readPacket(std::string &out);
+  // Send a packet, again while the debugger answers '-' (3 times at most).
+  // Closes the connection when it cannot write; does nothing without one.
   void send(const std::string &payload);
   // Reads one byte if one is there. GONE: the end of the connection or an error
   // of recv.

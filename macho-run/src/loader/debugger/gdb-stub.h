@@ -15,11 +15,7 @@
 #define OSXCROSS_MACHO_RUN_DEBUGGER_GDB_STUB_H
 
 // A stub of the GDB remote serial protocol (macho-run --gdb PORT) for LLDB and
-// GDB. It serves the registers and the memory of the guest, breakpoints, single
-// steps, the threads of the scheduler, stop signals and the list of the loaded
-// Mach-O images. The program stops before its first instruction until a
-// debugger connects and continues it. Unicorn only: the stub runs in the
-// execution loop of Machine::execute, between two runs of the CPU.
+// GDB. See docs/development/loader/debugger-support.md.
 
 #include <cstdint>
 #include <string>
@@ -30,6 +26,21 @@
 
 class Machine;
 
+// Serves the registers and the memory of the program, breakpoints, single
+// steps, the threads of the scheduler, stop signals and the list of the loaded
+// Mach-O images. The program stops before its first instruction until a
+// debugger connects and continues it. Unicorn only: the stub runs in the
+// execution loop of Machine::execute, between two runs of the CPU. faultLater
+// (from a hook of the CPU, core/interrupt.cpp) and imagesChanged (from dlopen
+// and dlclose, syscalls/system/dyld.cpp) are also called during a run.
+// Registers cannot be changed and the debugger is not served there: both only
+// note the event and stop the run.
+//
+// Owned by Machine. It has no lock: only the thread that runs that loop uses it
+// (with Unicorn, the threads of the program are green threads).
+//
+// The methods are in gdb-stub.cpp (running and stopping), gdb-commands.cpp
+// (the packets), gdb-registers.cpp and gdb-images.cpp.
 class GdbStub {
 public:
   GdbStub(Machine &m, int port);
@@ -73,6 +84,7 @@ public:
   // In the child of a fork: the connection belongs to the parent.
   void forked();
 
+  // A debugger is connected.
   bool active() const { return connection.isOpen(); }
 
 private:
@@ -122,47 +134,96 @@ private:
   // signature of the image list that the debugger knows
   uint64_t imagesSeen = 0;
 
-  void addReg(const std::string &name, int bits, const char *type,
-              const char *generic, int dwarf, int eh, int feature);
+  // --- Running and stopping ---
+
+  // Serve packets until the debugger resumes the program, detaches or goes
+  // away.
+  void serve();
+  // Look for bytes from the debugger while the program runs: 0x03 asks for a
+  // stop.
+  void pollInterrupt();
+  // The stop reply ("T...") of THREAD. Only the stopped thread carries the
+  // signal and the reason.
+  std::string stopReply(uint64_t thread);
+  // False when the CPU cannot set it.
+  bool setBreakpoint(uint64_t addr, bool on);
+  void dropWatchpoints();
+
+  // --- Packets ---
+
+  // One packet. False: not supported (the reply is empty). RESUME: the program
+  // runs on. The methods for one packet send their reply themselves; ARG is the
+  // packet without its first letter, P the whole packet.
+  bool handle(const std::string &p, bool &resume);
+  // Hg, Hc
+  void setThread(const std::string &p);
+  // T
+  void threadAlive(const std::string &arg);
+  // p, P
+  void readRegister(const std::string &arg);
+  void writeRegister(const std::string &arg);
+  // m, M
+  void readMemory(const std::string &arg);
+  void writeMemory(const std::string &arg);
+  // Z, z. False: not supported.
+  bool changeBreakpoint(const std::string &p);
+  // c, s, C, S. True when the program resumes.
+  bool continuePacket(char action, const std::string &arg);
+  // vCont;. True when the program resumes.
+  bool resumeThreads(const std::string &p);
+  // Resume as ACTION (c, s, C or S) says, with the signal SIG, in THREAD (0:
+  // the current one), at ADDR if HAS_ADDR. False: THREAD cannot run.
+  bool resumeAction(char action, int sig, uint64_t thread, uint64_t addr,
+                    bool hasAddr);
+  // k
+  [[noreturn]] void killProgram();
+  // D
+  void detach();
+  // The q and Q packets and jGetLoadedDynamicLibrariesInfos. False: not
+  // supported.
+  bool query(const std::string &p);
+  // qHostInfo, and qProcessInfo with PROC
+  void sendHostInfo(bool proc);
+  // jGetLoadedDynamicLibrariesInfos: with the JSON A
+  void sendLibraryInfos(const std::string &a);
+  // The reply to qXfer:...:read: "m" and a part of DATA, or "l" and the last
+  // part. RANGE: "offset,length".
+  std::string xfer(const std::string &data, const std::string &range);
+
+  // --- Registers ---
+
+  // Fill features and regs for the architecture of the program.
   void setupRegs();
   void setupRegsArm64();
   void setupRegsArm();
   void setupRegsX64();
+  // eh_frame of Darwin swaps esp and ebp
   void setupRegsI386();
+  void addReg(const std::string &name, int bits, const char *type,
+              const char *generic, int dwarf, int eh, int feature);
+  // the XML of qXfer:features
   std::string targetXml();
-  std::string librariesXml();
-  std::string imagesJson(const std::vector<uint64_t> &only);
-  // path and mach header of every loaded image
-  std::vector<std::pair<std::string, uint64_t>> imageList();
-  uint64_t imagesSignature();
-  uint64_t firstSection(uint64_t header);
-
-  void serve();
-  std::string stopReply(uint64_t thread);
-  bool handle(const std::string &p, bool &resume);
-  void setThread(const std::string &p);
-  void threadAlive(const std::string &arg);
-  void readRegister(const std::string &arg);
-  void writeRegister(const std::string &arg);
-  void readMemory(const std::string &arg);
-  void writeMemory(const std::string &arg);
-  bool changeBreakpoint(const std::string &p);
-  bool continuePacket(char action, const std::string &arg);
-  [[noreturn]] void killProgram();
-  void detach();
-  bool resumeThreads(const std::string &p);
-  void sendHostInfo(bool proc);
-  void sendLibraryInfos(const std::string &a);
-  bool query(const std::string &p);
-  bool resumeAction(char action, int sig, uint64_t thread, uint64_t addr,
-                    bool hasAddr);
+  // Read or write register N of THREAD (0: the stopped one). A register that
+  // the CPU does not know reads as zeros; writing it fails.
+  bool regIO(uint64_t thread, size_t n, std::vector<uint8_t> &v, bool write);
+  // g and G: all registers in the order of targetXml.
   std::string readRegs(uint64_t thread);
   bool writeRegs(uint64_t thread, const std::string &hex);
-  bool regIO(uint64_t thread, size_t n, std::vector<uint8_t> &v, bool write);
-  std::string xfer(const std::string &data, const std::string &range);
-  bool setBreakpoint(uint64_t addr, bool on);
-  void pollInterrupt();
-  void dropWatchpoints();
+
+  // --- Images ---
+
+  // path and mach header of every loaded image
+  std::vector<std::pair<std::string, uint64_t>> imageList();
+  // changes when the dynamic loader loads or unloads an image
+  uint64_t imagesSignature();
+  // the XML of qXfer:libraries, for GDB
+  std::string librariesXml();
+  // The reply to jGetLoadedDynamicLibrariesInfos, for LLDB. ONLY: the mach
+  // headers to report (empty: all).
+  std::string imagesJson(const std::vector<uint64_t> &only);
+  // The address of the first section of the image whose mach header is at
+  // HEADER (__TEXT,__text), as loaded.
+  uint64_t firstSection(uint64_t header);
 };
 
 #endif // OSXCROSS_MACHO_RUN_DEBUGGER_GDB_STUB_H

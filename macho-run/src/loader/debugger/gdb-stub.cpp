@@ -246,7 +246,6 @@ bool GdbStub::faultLater(const Fault &f) {
   return true;
 }
 
-// Serves packets until the debugger resumes the program (or detaches).
 void GdbStub::serve() {
   stopPending = false;
   regThread = 0;

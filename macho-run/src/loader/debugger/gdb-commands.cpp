@@ -22,8 +22,6 @@
 
 using namespace gdbproto;
 
-// The reply to qXfer:...:read: "m" and a part of DATA, or "l" and the last
-// part.
 std::string GdbStub::xfer(const std::string &data, const std::string &range) {
   size_t pos = 0;
   uint64_t off = 0, len = 0;
@@ -40,8 +38,6 @@ std::string GdbStub::xfer(const std::string &data, const std::string &range) {
   return (off + part.size() >= data.size() ? "l" : "m") + part;
 }
 
-// c, s, C, S and the actions of vCont for THREAD (0: the stopped one). True
-// when the program resumes.
 bool GdbStub::resumeAction(char action, int sig, uint64_t thread, uint64_t addr,
                            bool hasAddr) {
   if (thread && thread != m.scheduler().currentId() &&
@@ -58,8 +54,9 @@ bool GdbStub::resumeAction(char action, int sig, uint64_t thread, uint64_t addr,
   return true;
 }
 
-// Hg, Hc: the thread of the register packets; Hc is taken from vCont, c and s
 void GdbStub::setThread(const std::string &p) {
+  // Hg names the thread of the register packets; the thread of Hc is ignored,
+  // vCont, c and s say what runs.
   if (p.size() >= 2 && p[1] == 'g') {
     uint64_t t = threadArg(p.substr(2));
     std::vector<uint64_t> ids = m.scheduler().threadIds();
@@ -75,7 +72,6 @@ void GdbStub::setThread(const std::string &p) {
   connection.send("OK");
 }
 
-// T: is the thread alive
 void GdbStub::threadAlive(const std::string &arg) {
   std::vector<uint64_t> ids = m.scheduler().threadIds();
   connection.send(std::find(ids.begin(), ids.end(), threadArg(arg)) != ids.end()
@@ -160,7 +156,6 @@ void GdbStub::writeMemory(const std::string &arg) {
   connection.send(m.mem().write(addr, v.data(), v.size()) ? "OK" : "E14");
 }
 
-// Z and z. False: not supported.
 bool GdbStub::changeBreakpoint(const std::string &p) {
   // Software (0) and hardware (1) breakpoints are both code hooks of the CPU,
   // watchpoints (2 write, 3 read, 4 access) memory hooks.
@@ -207,7 +202,6 @@ bool GdbStub::changeBreakpoint(const std::string &p) {
   return true;
 }
 
-// c, s, C and S. True when the program resumes.
 bool GdbStub::continuePacket(char action, const std::string &arg) {
   size_t pos = 0;
   uint64_t sig = 0, addr = 0;
@@ -229,14 +223,12 @@ bool GdbStub::continuePacket(char action, const std::string &arg) {
   return resume;
 }
 
-// k
 void GdbStub::killProgram() {
   connection.send("X09");
   connection.closeSockets();
   throw Fail(137, "killed by the debugger");
 }
 
-// D
 void GdbStub::detach() {
   for (uint64_t a : breakpoints)
     m.cpu().setBreakpoint(a, false);
@@ -249,7 +241,6 @@ void GdbStub::detach() {
   stepping = false;
 }
 
-// vCont;. True when the program resumes.
 bool GdbStub::resumeThreads(const std::string &p) {
   // All-stop on one CPU: the first action that steps decides; otherwise the
   // program continues. A signal goes with the action of the stopped thread.
@@ -297,7 +288,6 @@ bool GdbStub::resumeThreads(const std::string &p) {
   return resume;
 }
 
-// qHostInfo and qProcessInfo (PROCESS)
 void GdbStub::sendHostInfo(bool proc) {
   const ArchInfo &ai = m.arch();
   lldb = true;
@@ -332,7 +322,6 @@ void GdbStub::sendHostInfo(bool proc) {
   connection.send(r);
 }
 
-// jGetLoadedDynamicLibrariesInfos: with the JSON A
 void GdbStub::sendLibraryInfos(const std::string &a) {
   if (a.empty()) { // does the stub have it
     connection.send("OK");
@@ -357,8 +346,6 @@ void GdbStub::sendLibraryInfos(const std::string &a) {
   connection.send(imagesJson(only));
 }
 
-// The q and Q packets and jGetLoadedDynamicLibrariesInfos. False: not
-// supported.
 bool GdbStub::query(const std::string &p) {
   if (startsWith(p, "qSupported")) {
     swbreak = p.find("swbreak+") != std::string::npos;
@@ -443,8 +430,6 @@ bool GdbStub::query(const std::string &p) {
   return false;
 }
 
-// Handles one packet. False: not supported (the reply is empty). RESUME: the
-// program runs on.
 bool GdbStub::handle(const std::string &p, bool &resume) {
   if (p.empty())
     return false;

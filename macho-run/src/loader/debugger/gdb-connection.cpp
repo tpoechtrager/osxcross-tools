@@ -26,7 +26,7 @@
 #include <unistd.h>
 
 void GdbConnection::waitForDebugger(int &port) {
-  // Not inherited by the programs that the guest starts (fcntl: macOS has no
+  // Not inherited by the programs that the program starts (fcntl: macOS has no
   // SOCK_CLOEXEC).
   listenFd = loaderFd(socket(AF_INET, SOCK_STREAM, 0));
 
@@ -91,8 +91,6 @@ GdbConnection::Poll GdbConnection::pollByte(char &c) {
   return recv(fd, &c, 1, 0) == 1 ? Poll::BYTE : Poll::GONE;
 }
 
-// Reads one packet. Acks, and 0x03 while the program is stopped, are skipped.
-// False: the connection is gone.
 bool GdbConnection::readPacket(std::string &out) {
   enum { IDLE, BODY, SUM1, SUM2 } st = IDLE;
   std::string body;
