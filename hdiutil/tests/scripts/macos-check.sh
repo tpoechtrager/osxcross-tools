@@ -14,8 +14,9 @@
 # The image is attached read-only on a mount point of its own and detached
 # again. An image that fsck rejects is not mounted. With -w only a new folder
 # is written to, and one file of the image is deleted. If the image cannot be
-# detached, the work folder stays and its path is printed. Exit status 0 if all
-# checks passed.
+# detached, or an attach names no device, the script stops, the work folder
+# stays and its path is printed. Names with a newline cannot be compared. Exit
+# status 0 if all checks passed.
 
 write=
 
@@ -35,6 +36,7 @@ fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/macos-check.XXXXXX") || exit 1
 mkdir "$work/mnt" || exit 1
 device=
+unknown=
 status=0
 
 fail() {
@@ -58,11 +60,12 @@ detach() {
   return 1
 }
 
-# Removes the work folder, but never while something is mounted in it: that
-# would delete the files of the volume and the shadow file under it.
+# Removes the work folder, but never while something may be mounted in it: that
+# would delete the files of the volume and the shadow file under it. rmdir
+# fails on a mount point.
 cleanup() {
-  if detach && mounts=$(mount) &&
-    ! printf '%s\n' "$mounts" | grep -qF "/${work##*/}/mnt "; then
+  if [ -z "$unknown" ] && detach &&
+    { [ ! -e "$work/mnt" ] || rmdir "$work/mnt"; }; then
     rm -rf "$work"
   else
     echo "not removed, detach the image first: $work" 1>&2
@@ -80,8 +83,17 @@ attach() {
     return 1
   }
 
-  device=$(awk '/^\/dev\/disk/ { print $1; exit }' "$work/attach")
-  [ -n "$device" ]
+  find_device <"$work/attach"
+}
+
+# Sets $device from the output of an attach that succeeded. Without it, the
+# image cannot be detached again.
+find_device() {
+  device=$(awk '/^\/dev\/disk/ { print $1; exit }')
+  [ -n "$device" ] && return 0
+  unknown=1
+  fail "attach named no device"
+  exit $status
 }
 
 # list <folder> <file>: one line for each entry below the folder, without the
@@ -95,10 +107,12 @@ list() {
     LC_ALL=C sort <"$work/composed" >"$2"
 }
 
-# A name with a newline in it fails too, as it is read as two names.
+# A name with a newline in it fails too, as it would be read as two names.
 list_entries() {
   (
     cd "$1" || exit 1
+    newline=$(printf '\n_')
+    split=$(find . -name "*${newline%_}*") && [ -z "$split" ] || exit 1
     find . -mindepth 1 ! -path './.fseventsd*' >"$work/names" || exit 1
 
     while IFS= read -r path; do
@@ -114,14 +128,18 @@ list_entries() {
         echo "$path file $meta ${sum%% *}"
       fi
 
-      names=$(xattr -s "$path") || : >"$work/unread"
-      printf '%s\n' "$names" | grep -v -e '^com\.apple\.provenance$' -e '^$' |
-        LC_ALL=C sort |
-        while IFS= read -r name; do
-          value=$(xattr -s -px "$name" "$path") || : >"$work/unread"
-          sum=$(printf '%s\n' "$value" | shasum)
-          echo "$path attribute $name ${sum%% *}"
-        done
+      xattr -s "$path" >"$work/attributes" &&
+        LC_ALL=C sort "$work/attributes" >"$work/sorted" || : >"$work/unread"
+
+      while IFS= read -r name; do
+        case $name in
+        "" | com.apple.provenance) continue ;;
+        esac
+
+        value=$(xattr -s -px "$name" "$path") || : >"$work/unread"
+        sum=$(printf '%s\n' "$value" | shasum) || : >"$work/unread"
+        echo "$path attribute $name ${sum%% *}"
+      done <"$work/sorted"
     done <"$work/names"
   )
 }
@@ -150,7 +168,7 @@ check_file_system() {
 if attach -nomount; then
   check_file_system
   checked=$?
-  detach
+  detach || exit $status
 else
   fail "attach -nomount"
   checked=1
@@ -175,7 +193,7 @@ if attach -mountpoint "$work/mnt"; then
   done
 
   diskutil info "$work/mnt" | grep -E 'Volume Name|File System Personality'
-  detach
+  detach || exit $status
 else
   fail "mount"
 fi
@@ -185,7 +203,9 @@ fi
 write_shadow() {
   out=$(hdiutil attach -nobrowse -noautoopen -noautofsck -owners off \
     -shadow "$work/shadow" -mountpoint "$work/mnt" "$image") || return 1
-  device=$(echo "$out" | awk '/^\/dev\/disk/ { print $1; exit }')
+  find_device <<END
+$out
+END
 
   # A new folder: names of the image could be links that lead out of it.
   new=$(mktemp -d "$work/mnt/written.XXXXXX") &&
@@ -200,7 +220,7 @@ write_shadow() {
   old=$(find "$work/mnt" -type f ! -path "$new/*" ! -path '*/.fseventsd/*' |
     head -n 1)
   [ -z "$old" ] || rm -f "$old" || return 1
-  detach
+  detach || return 1
 
   attach -shadow "$work/shadow" -nomount || return 1
   check_file_system
@@ -208,7 +228,7 @@ write_shadow() {
 
 if [ -n "$write" ]; then
   write_shadow || fail "writing to the image"
-  detach
+  detach || exit $status
 fi
 
 [ $status = 0 ] && echo "all checks passed: $image"
