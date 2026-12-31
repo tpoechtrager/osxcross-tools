@@ -90,7 +90,7 @@ bool readValue(document::Reader &reader, nib::Builder &builder,
       value = graph.text("NSString", "");
   } else if (type == "color") {
     if (const document::Node *node = reader.child("color", "value"))
-      value = makeColor(*node, builder).object;
+      value = makeForegroundColor(*node, builder);
   } else if (type == "point" || type == "size" || type == "rect") {
     if (const document::Node *node = reader.child(type.c_str(), "value")) {
       document::Reader geometry(*node, problems);

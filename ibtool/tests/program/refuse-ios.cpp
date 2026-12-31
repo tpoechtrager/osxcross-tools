@@ -18,6 +18,7 @@
 
 #include "harness/nib-query.h"
 #include "test-framework/test.h"
+#include "uikit/elements.h"
 
 namespace {
 
@@ -213,4 +214,99 @@ TEST("equal connections follow the classes of their ends") {
       sources.push_back(harness::get(archive, i, "UISource"));
   CHECK(sources == std::vector<std::string>(
                        {"UIImageView", "UILabel", "UIClassSwapper"}));
+}
+
+// Every view takes these, or says that it does not.
+TEST("common attributes of views are no internal error on any view") {
+  const char *const attributes[] = {
+      "opaque=\"NO\"",
+      "clipsSubviews=\"YES\"",
+      "userInteractionEnabled=\"NO\"",
+      "multipleTouchEnabled=\"YES\"",
+      "autoresizesSubviews=\"YES\"",
+      "hidden=\"YES\"",
+      "clearsContextBeforeDrawing=\"NO\"",
+      "alpha=\"0.5\"",
+      "tag=\"3\"",
+      "contentMode=\"center\"",
+      "semanticContentAttribute=\"forceLeftToRight\"",
+      "preservesSuperviewLayoutMargins=\"YES\"",
+      "layoutMarginsFollowReadableWidth=\"YES\"",
+      "insetsLayoutMarginsFromSafeArea=\"NO\"",
+      "horizontalHuggingPriority=\"260\"",
+      "verticalHuggingPriority=\"260\"",
+      "horizontalCompressionResistancePriority=\"760\"",
+      "verticalCompressionResistancePriority=\"760\"",
+      "restorationIdentifier=\"r\"",
+      "translatesAutoresizingMaskIntoConstraints=\"NO\"",
+      "fixedFrame=\"YES\""};
+  const char *const color = "<color key=\"%\" white=\"0.5\" alpha=\"1\" "
+                            "colorSpace=\"custom\" customColorSpace="
+                            "\"genericGamma22GrayColorSpace\"/>";
+  std::vector<std::string> children = {
+      "<edgeInsets key=\"layoutMargins\" top=\"1\" left=\"2\" "
+      "bottom=\"3\" right=\"4\"/>",
+      "<directionalEdgeInsets key=\"directionalLayoutMargins\" top=\"1\" "
+      "leading=\"2\" bottom=\"3\" trailing=\"4\"/>",
+      "<accessibility key=\"accessibilityConfiguration\" identifier=\"x\"/>",
+      "<userDefinedRuntimeAttributes><userDefinedRuntimeAttribute "
+      "type=\"boolean\" keyPath=\"k\" value=\"YES\"/>"
+      "</userDefinedRuntimeAttributes>"};
+  for (const char *key : {"tintColor", "backgroundColor"}) {
+    std::string text = color;
+    text.replace(text.find('%'), 1, key);
+    children.push_back(text);
+  }
+  size_t views = 0;
+  for (size_t i = 0; i < uikit::ElementCount; ++i) {
+    const nib::Element &element = uikit::Elements[i];
+    if (!(element.roles & nib::IsView))
+      continue;
+    ++views;
+    const std::string name = element.name;
+    const auto compileView = [&](const std::string &attribute,
+                                 const std::string &child) {
+      return compileXib(makeXib(Proxies + ("<" + name + " id=\"v\" " +
+                                           attribute + ">") +
+                                makeRect("0", "0", "10", "10") + child + "</" +
+                                name + ">"));
+    };
+    CHECK_EQ(compileView("", "").status, 0);
+    const auto check = [&](const std::string &attribute,
+                           const std::string &child) {
+      ut::Context context(name + " " + attribute + child);
+      CHECK(compileView(attribute, child).out.find("Internal error") ==
+            std::string::npos);
+    };
+    for (const char *attribute : attributes)
+      check(attribute, "");
+    for (const std::string &child : children)
+      check("", child);
+  }
+  CHECK(views >= 4);
+}
+
+TEST("what was not measured about connections and named colors") {
+  checkRefused(
+      makeXib(Proxies + std::string("<view id=\"v\">") +
+              makeRect("0", "0", "10", "10") +
+              "<connections><outletCollection property=\"gestureRecognizers\" "
+              "destination=\"t\" collectionClass=\"NSMutableArray\" "
+              "appends=\"YES\" id=\"c\"/></connections></view>"
+              "<tapGestureRecognizer id=\"t\"/>"),
+      "\"appends\"");
+  const std::string named =
+      "<objects>" + std::string(Proxies) + "<view id=\"v\">" +
+      makeRect("0", "0", "10", "10") +
+      "<color key=\"tintColor\" name=\"Accent\"/></view></objects>\n"
+      "<resources><namedColor name=\"Accent\"><color red=\"1\" "
+      "green=\"0.0\" blue=\"0.0\" alpha=\"1\" colorSpace=\"custom\" "
+      "customColorSpace=\"sRGB\"/></namedColor></resources>";
+  std::string document = makeXib("");
+  document = harness::change(document, "<objects></objects>", named);
+  // A view of another size than the screen needs iOS 17.0.
+  document = harness::change(document, "width=\"10\" height=\"10\"",
+                             "width=\"414\" height=\"896\"");
+  checkRefused(document, "named color in this place", "12.0");
+  CHECK_EQ(compileXib(document, "17.0").status, 0);
 }

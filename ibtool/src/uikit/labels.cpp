@@ -102,14 +102,7 @@ bool isNil(document::Reader &reader, const char *key, nib::Builder &builder) {
 resources::Object *readColor(document::Reader &reader, const char *key,
                              nib::Builder &builder) {
   const document::Node *node = reader.child("color", key);
-  if (!node)
-    return nullptr;
-  const Color color = makeColor(*node, builder);
-  if (color.object && color.kind == Color::NAMED &&
-      builder.getPass().target.runtime < target::Version(13, 0))
-    builder.getPass().problems.add(
-        *node, "A named color of a label is not supported before iOS 13.0.");
-  return color.object;
+  return node ? makeForegroundColor(*node, builder) : nullptr;
 }
 
 void setColors(document::Reader &reader, resources::Object &label,

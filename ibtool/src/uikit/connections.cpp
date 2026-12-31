@@ -116,8 +116,10 @@ void readConnections(const document::Node &source, nib::Builder &builder,
         entry.refuse("collectionClass");
         continue;
       }
-      // Recognizers are added to those of the view with or without it.
-      if (entry.yes("appends") && label != "gestureRecognizers")
+      // Recognizers are added to those of the view with or without it. With a
+      // class for the collection it was not measured.
+      if (entry.yes("appends") &&
+          (label != "gestureRecognizers" || !className.empty()))
         entry.refuse("appends");
       Collection *group = nullptr;
       for (Collection &other : connections.collections)

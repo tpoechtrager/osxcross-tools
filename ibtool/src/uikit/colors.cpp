@@ -337,4 +337,14 @@ Color makeColor(const document::Node &node, nib::Builder &builder) {
   return result;
 }
 
+resources::Object *makeForegroundColor(const document::Node &node,
+                                       nib::Builder &builder) {
+  const Color color = makeColor(node, builder);
+  if (color.object && color.kind == Color::NAMED &&
+      builder.getPass().target.runtime < target::Version(13, 0))
+    builder.getPass().problems.add(node, "A named color in this place is not "
+                                         "supported before iOS 13.0.");
+  return color.object;
+}
+
 } // namespace uikit

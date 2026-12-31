@@ -43,6 +43,17 @@ void setGeometry(document::Reader &reader, resources::Object &view,
   view.setData("UICenter", packDoubles({x, y}));
 }
 
+// Where 'key' stands in the archives of this class is not known if no rule
+// has it. Refuses 'attribute' then.
+bool takes(document::Reader &reader, const resources::Object &view,
+           const char *key, const char *attribute) {
+  for (const resources::KeyRule &rule : view.getRule()->keys)
+    if (rule.name == key)
+      return true;
+  reader.refuse(attribute);
+  return false;
+}
+
 // A named color of a view, as iOS before 13.0 finds it.
 void addTraitStorage(resources::Object &view, resources::Object &color,
                      nib::Builder &builder) {
@@ -129,7 +140,8 @@ void setMargins(document::Reader &reader, resources::Object &view,
                 nib::Builder &builder) {
   Note &note = getNote(reader.getNode(), builder);
   const bool preserves = reader.yes("preservesSuperviewLayoutMargins");
-  if (preserves) {
+  if (preserves && takes(reader, view, "UIViewPreservesSuperviewMargins",
+                         "preservesSuperviewLayoutMargins")) {
     view.setBoolean("UIViewPreservesSuperviewMargins", true);
     view.setInteger("UIViewPreservesSpecificSuperviewMargins", 15);
   }
@@ -176,15 +188,18 @@ void setFlags(document::Reader &reader, resources::Object &view) {
     view.setBoolean("UIClipsToBounds", true);
   if (!reader.flag("userInteractionEnabled", true))
     view.setBoolean("UIUserInteractionDisabled", true);
-  if (reader.flag("multipleTouchEnabled", false))
+  if (reader.flag("multipleTouchEnabled", false) &&
+      takes(reader, view, "UIMultipleTouchEnabled", "multipleTouchEnabled"))
     view.setBoolean("UIMultipleTouchEnabled", true);
-  if (!reader.flag("clearsContextBeforeDrawing", true))
+  if (!reader.flag("clearsContextBeforeDrawing", true) &&
+      takes(reader, view, "UIClearsContextBeforeDrawing",
+            "clearsContextBeforeDrawing"))
     view.setBoolean("UIClearsContextBeforeDrawing", false);
 
   const double alpha = reader.number("alpha", 1);
   if (!(alpha >= 0 && alpha <= 1))
     reader.refuse("alpha");
-  else if (alpha != 1)
+  else if (alpha != 1 && takes(reader, view, "UIAlpha", "alpha"))
     view.setNumber("UIAlpha", static_cast<float>(alpha));
   if (const int64_t tag = reader.integer("tag", 0))
     view.setInteger("UITag", tag);
@@ -197,8 +212,17 @@ void setFlags(document::Reader &reader, resources::Object &view) {
 
 void setColors(document::Reader &reader, resources::Object &view,
                nib::Builder &builder) {
-  if (const document::Node *node = reader.child("color", "tintColor"))
-    view.setObject("UITintColor", makeColor(*node, builder).object);
+  if (const document::Node *node = reader.child("color", "tintColor")) {
+    resources::Object *color = makeForegroundColor(*node, builder);
+    bool known = false;
+    for (const resources::KeyRule &rule : view.getRule()->keys)
+      known |= rule.name == "UITintColor";
+    if (known)
+      view.setObject("UITintColor", color);
+    else
+      document::Reader(*node, builder.getPass().problems)
+          .refuseElement("is not supported for this view");
+  }
   const document::Node *node = reader.child("color", "backgroundColor");
   if (!node)
     return;
@@ -285,7 +309,9 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
   if (!identifier.empty() &&
       builder.getNamed("restorationIdentifier " + identifier))
     reader.refuse("restorationIdentifier");
-  else if (!identifier.empty())
+  else if (!identifier.empty() &&
+           takes(reader, view, "UIRestorationIdentifier",
+                 "restorationIdentifier"))
     view.setObject("UIRestorationIdentifier",
                    builder.getNamed("restorationIdentifier " + identifier) =
                        builder.getGraph().text("NSString", identifier));

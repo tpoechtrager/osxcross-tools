@@ -36,6 +36,12 @@ Color makeColor(const document::Node &color, nib::Builder &builder);
 resources::Object *makeBlackColor(const std::string &name,
                                   nib::Builder &builder);
 
+// The object of a <color> whose use before iOS 13.0 was not measured: a named
+// one is refused there, as it may need what the view of a controller does for
+// its background.
+resources::Object *makeForegroundColor(const document::Node &node,
+                                       nib::Builder &builder);
+
 } // namespace uikit
 
 #endif // OSXCROSS_IBTOOL_UIKIT_COLORS_H
