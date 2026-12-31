@@ -11,7 +11,7 @@
         <customObject id="obj" customClass="Holder"/>
         <window title="W" releasedWhenClosed="NO" animationBehavior="default" id="w">
             <windowStyleMask key="styleMask" titled="YES"/>
-            <windowPositionMask key="initialPositionMask" leftStrut="YES" rightStrut="YES" topStrut="YES" bottomStrut="YES"/>
+            <windowPositionMask key="initialPositionMask" leftStrut="YES" bottomStrut="YES"/>
             <rect key="contentRect" x="196" y="240" width="300" height="100"/>
             <rect key="screenRect" x="0.0" y="0.0" width="2560" height="1415"/>
             <view key="contentView" id="cv">
@@ -72,6 +72,12 @@
                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                         </textFieldCell>
                     </textField>
+                    <progressIndicator maxValue="50" bezeled="NO" controlSize="small" style="bar" id="g1">
+                        <rect key="frame" x="20" y="2" width="20" height="20"/>
+                    </progressIndicator>
+                    <progressIndicator wantsLayer="YES" horizontalHuggingPriority="750" verticalHuggingPriority="750" maxValue="100" indeterminate="YES" displayedWhenStopped="NO" style="spinning" id="g2">
+                        <rect key="frame" x="20" y="24" width="20" height="20"/>
+                    </progressIndicator>
                 </subviews>
                 <constraints>
                     <constraint firstItem="l" firstAttribute="firstBaseline" secondItem="t" secondAttribute="firstBaseline" id="k4"/>

@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-// Stack views and text styles.
+// Stack views, text styles and progress indicators.
 
 #include "changes.h"
 
@@ -29,4 +29,14 @@ const std::vector<Attribute> StackViewAttributes = {
     {"font", "textStyle", "x", "body"},
     // The name has to be that of the style.
     {"font", "name", "x", NoOther},
+    {"progressIndicator", "style", "x", "spinning"},
+    {"progressIndicator", "maxValue", "x", "70"},
+    {"progressIndicator", "controlSize", "x", "mini"},
+    {"progressIndicator", "bezeled", "x", Removed},
+    {"progressIndicator", "indeterminate", "x", Removed},
+    {"progressIndicator", "displayedWhenStopped", "x", Removed},
+    // A spinning one of unknown length is refused without it.
+    {"progressIndicator", "wantsLayer", "x", NoOther},
+    {"progressIndicator", "horizontalHuggingPriority", "x", "700"},
+    {"progressIndicator", "verticalHuggingPriority", "x", "700"},
 };

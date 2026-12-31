@@ -98,6 +98,10 @@ void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
 void fillStackView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);
 
+// progress-indicators.cpp
+void fillProgressIndicator(document::Reader &reader, resources::Object &object,
+                           nib::Builder &builder);
+
 // boxes.cpp
 void fillBox(document::Reader &reader, resources::Object &object,
              nib::Builder &builder);

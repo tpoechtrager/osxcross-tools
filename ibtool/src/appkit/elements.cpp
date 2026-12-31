@@ -55,6 +55,8 @@ const nib::Element Elements[] = {
      Subview | nib::SendsActions, nullptr},
     {"popUpButtonCell", "NSPopUpButtonCell", nib::makePlain,
      fillPopUpButtonCell, 0, "popUpButton/cell"},
+    {"progressIndicator", "NSProgressIndicator", nib::makeSwappable,
+     fillProgressIndicator, Subview, nullptr},
     {"scrollView", "NSScrollView", nib::makePlain, fillScrollView, Subview,
      nullptr},
     {"scroller", "NSScroller", nib::makePlain, fillScroller, nib::IsView,
