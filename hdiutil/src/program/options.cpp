@@ -15,6 +15,7 @@
 
 #include <cerrno>
 
+#include "common/base/util/text.h"
 #include "common/base/platform/platform.h"
 #include "common/formats/compress/lzfse.h"
 #include "output/report.h"
@@ -306,33 +307,44 @@ private:
       invalid("-layout " + value);
   }
 
-  // -size <n>[b|k|m|g|t] (b: sectors), -sectors <n> or -megabytes <n>.
+  // -size <n>[b|k|m|g|t|p|e] (bytes without a unit, b: sectors, the others
+  // powers of 1024), -sectors <n> or -megabytes <n>. As with Apple's tool a
+  // number may have a fraction; what is left of a sector is dropped.
   void setSize(const std::string &option, const std::string &value) {
-    std::string digits = value;
-    uint64_t unit = option == "-megabytes" ? 2048 : 1;
+    std::string number = value;
+    // Of 'number', in 'parts' of a sector.
+    uint64_t factor = option == "-megabytes" ? 2048 : 1;
+    uint64_t parts = 1;
 
-    if (option == "-size" && !digits.empty()) {
-      const std::string suffixes = "bkmgt";
-      const size_t at = suffixes.find(
-          toLower(digits.substr(digits.size() - 1)));
+    if (option == "-size") {
+      factor = 1;
+      parts = image::SectorSize;
+      const size_t end = value.find_first_not_of("0123456789.");
 
-      if (at != std::string::npos) {
-        const uint64_t units[] = {1, 2, 2048, 2048 * 1024,
-                                  uint64_t(2048) * 1024 * 1024};
-        unit = units[at];
-        digits.erase(digits.size() - 1);
+      if (end != std::string::npos) {
+        number = value.substr(0, end);
+        std::string unit = toLower(value.substr(end));
+        const size_t power = std::string("bkmgtpe").find(unit[0]);
+        unit.erase(0, 1);
+
+        if (power == std::string::npos ||
+            (!unit.empty() && (power == 0 || (unit != "b" && unit != "ib"))))
+          return invalid(option + " " + value);
+
+        factor = power == 0 ? image::SectorSize : uint64_t(1) << (10 * power);
       }
     }
 
     // Above 2^32 blocks of 4096 bytes there is no HFS+ volume. The writer of
     // APFS has a lower limit of its own.
     const uint64_t limit = uint64_t(1) << 35;
-    uint64_t number = 0;
+    uint64_t scaled = 0;
 
-    if (!parseNumber(digits, 10, limit / unit, number) || number == 0)
+    if (!util::scaleDecimal(number, factor, scaled) || scaled / parts == 0 ||
+        scaled / parts > limit)
       return invalid(option + " " + value);
 
-    options.sectors = number * unit;
+    options.sectors = scaled / parts;
   }
 
   void setRootValue(const std::string &option, const std::string &value) {

@@ -40,7 +40,7 @@ const char *const Usage =
     "  -fs HFS+|APFS|\"Case-sensitive APFS\"\n"
     "                      file system\n"
     "  -layout GPTSPUD|NONE\n"
-    "  -size <n>[b|k|m|g|t], -sectors <n>, -megabytes <n>\n"
+    "  -size <n>[b|k|m|g|t|p|e], -sectors <n>, -megabytes <n>\n"
     "                      size of the image\n"
     "  -ov                 replace an existing image\n"
     "  -uid <id>, -gid <id>, -mode <octal>\n"

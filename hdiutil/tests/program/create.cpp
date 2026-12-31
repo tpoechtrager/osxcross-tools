@@ -218,6 +218,33 @@ TEST("create writes a disk without a partition map and of a given size") {
   CHECK(!exists("small.dmg"));
 }
 
+TEST("create takes the sizes as Apple's tool does") {
+  const Setup setup;
+  // Bytes without a unit, b for sectors, powers of 1024, rounded down.
+  const std::pair<std::string, size_t> sizes[] = {
+      {"1048576", 1048576}, {"1000000", 999936},  {"2000b", 1024000},
+      {"1.5m", 1572864},    {".5m", 524288},      {"1.m", 1048576},
+      {"10MB", 10485760},   {"1024KiB", 1048576}, {"0.001g", 1073664},
+      {"0.999999999999999999999m", 1048064}};
+
+  for (const std::pair<std::string, size_t> &size : sizes) {
+    ut::Context context(size.first);
+    create({"-quiet", "-ov", "-size", size.first, "-layout", "NONE",
+            "plain"});
+    CHECK_EQ(harness::readDisk("plain.dmg").size(), size.second);
+  }
+
+  create({"-quiet", "-ov", "-sectors", "2048.9", "-layout", "NONE", "plain"});
+  CHECK_EQ(harness::readDisk("plain.dmg").size(), 1048576u);
+  create({"-quiet", "-ov", "-megabytes", "1.5", "-layout", "NONE", "plain"});
+  CHECK_EQ(harness::readDisk("plain.dmg").size(), 1572864u);
+
+  for (const char *size : {"511", "1.5q", "1,5m", "1 m", "100s", "1bb", ".m",
+                           "0.0001k", "1e3"})
+    CHECK_CONTAINS(failure({"-size", size, "-layout", "NONE", "no"}),
+                   "Invalid argument");
+}
+
 TEST("create stores the chunks as -imagekey asks") {
   const Setup setup;
   write("src/text", std::string(100000, 't'));

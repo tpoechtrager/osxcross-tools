@@ -22,7 +22,7 @@ The other names are taken as they are.
 | `-imagekey zlib-level=<0..9>` | compression level of `UDZO`, default 1; 0 stores the data |
 | `-fs <name>` | file system: `HFS+` (default), `APFS` or `"Case-sensitive APFS"` |
 | `-layout GPTSPUD`, `-layout NONE` | with (default) or without partition table |
-| `-size <n>[b\|k\|m\|g\|t]` | size of the image; `b` counts sectors of 512 bytes |
+| `-size <n>[b\|k\|m\|g\|t\|p\|e]` | size of the image in bytes, sectors (`b`) or powers of 1024, see below |
 | `-sectors <n>`, `-megabytes <n>` | the same in sectors or MiB |
 | `-ov` | replace an existing image |
 | `-uid <id>`, `-gid <id>`, `-mode <octal>` | owner and permissions of the root folder of the volume |
@@ -33,6 +33,11 @@ The other names are taken as they are.
 
 `-anyowners`, `-noanyowners`, `-atomic`, `-noatomic` and `-verbose` are accepted and change nothing.
 `-fsargs` is ignored with a warning.
+
+A size is rounded down to whole sectors and may have a fraction, such as `1.5g`. `k` to `e` may be  
+followed by `b` or `ib`. A number without a unit counts bytes. Numbers are decimal: Apple's tool  
+reads a leading `0` as octal and `0x` as hexadecimal, and rounds fractions with more than about  
+15 digits.
 
 `UDRW` is the disk without a container: a file of the size of the disk, which can be attached and
 written to. An HFS+ volume made from a folder has no free space unless `-size` gives it some.
