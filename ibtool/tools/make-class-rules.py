@@ -80,6 +80,19 @@ VIEW_KEYS = """UIBounds:D UICenter:D UISubviews:r UIBackgroundColor:r
     UIRestorationIdentifier:r UIViewSemanticContentAttribute:i
     UIViewLargeContentStoredProperties:r"""
 MEASURED = {
+    ("uikit", "UIButton"): VIEW_KEYS + """ UIHighlighted:b UISelected:b
+        UIDisabled:b UIContentVerticalAlignment:i
+        UIContentVerticalAlignment2:i UIContentHorizontalAlignment:i
+        UIPointerInteractionEnabled:b UIButtonStatefulContent:r
+        UILineBreakMode:i UIReversesTitleShadowWhenHighlighted:b
+        UIShowsTouchWhenHighlighted:b UIAdjustsImageWhenHighlighted:b
+        UIAdjustsImageWhenDisabled:b UIButtonType:i
+        UIAdjustsImageSizeForAccessibilityContentSizeCategory:b UIFont:r
+        UIButtonRole:i UIContentEdgeInsets:D UITitleEdgeInsets:D
+        UITitleShadowOffset:D UIImageEdgeInsets:D UIBehavioralStyle:i
+        UIButtonConfiguration:r""",
+    ("uikit", "UIButtonContent"): "UITitle:r UIImage:r UIBackgroundImage:r "
+                                  "UITitleColor:r UIShadowColor:r",
     ("uikit", "UIImageView"): VIEW_KEYS + " UIImage:r",
     ("uikit", "UILabel"): VIEW_KEYS + """ UIText:r
         UIAdjustsFontForContentSizeCategory:b UIFont:r UITextColor:r
