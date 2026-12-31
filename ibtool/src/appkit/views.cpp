@@ -249,7 +249,10 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   if (superview)
     object.setObject("NSSuperview", superview);
 
-  // Set by the editor for a frame that does not fit the constraints.
+  // Set by the editor for a frame that does not fit the constraints. Apple's
+  // ibtool keeps the frames of such a view. Without it, below macOS 15.0, it
+  // places a tab or split view and the views in it by the constraints, which is
+  // not reproduced: the editor marks what it saves itself.
   reader.yes("misplaced");
   // Has no effect.
   reader.flag("fixedFrame", false);
