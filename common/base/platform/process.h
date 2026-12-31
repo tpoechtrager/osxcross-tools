@@ -14,11 +14,12 @@
 #ifndef OSXCROSS_COMMON_BASE_PLATFORM_PROCESS_H
 #define OSXCROSS_COMMON_BASE_PLATFORM_PROCESS_H
 
-// Running other programs. POSIX only: there is no win32 implementation.
+// Running other programs. POSIX only: the win32 implementation starts
+// nothing, and the functions that start a program return false.
 //
-// Both ways start a child with fork() and exec. The child gets /dev/null as
-// standard input and the pipe of the function as its output. It also
-// inherits every other descriptor of this process that is not marked
+// On POSIX, both ways start a child with fork() and exec. The child gets
+// /dev/null as standard input and the pipe of the function as its output. It
+// also inherits every other descriptor of this process that is not marked
 // FD_CLOEXEC; the functions do not close them. fork() is not safe while
 // other threads of this process fork or change descriptors at the same time:
 // do not call these functions then.

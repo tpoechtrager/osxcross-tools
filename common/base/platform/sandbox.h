@@ -15,10 +15,10 @@
 #ifndef OSXCROSS_COMMON_BASE_PLATFORM_SANDBOX_H
 #define OSXCROSS_COMMON_BASE_PLATFORM_SANDBOX_H
 
-// Running a program that is not trusted. POSIX only, and only Linux 5.12 and
-// later on x86_64 and arm64 can do it: with a user, mount, PID, network, IPC
-// and UTS namespace and a seccomp filter. The other systems, and those that
-// forbid user namespaces, always fail; the program never runs without the
+// Running a program that is not trusted. Only Linux 5.12 and later on x86_64
+// and arm64 can do it: with a user, mount, PID, network, IPC and UTS
+// namespace and a seccomp filter. The other systems, and those that forbid
+// user namespaces, always fail; the program never runs without the
 // sandbox.
 //
 // The program sees the system directories (/usr, /lib, ... and what the

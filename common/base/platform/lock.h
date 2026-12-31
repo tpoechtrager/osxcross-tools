@@ -14,7 +14,8 @@
 #ifndef OSXCROSS_COMMON_BASE_PLATFORM_LOCK_H
 #define OSXCROSS_COMMON_BASE_PLATFORM_LOCK_H
 
-// Locks between processes. POSIX only: there is no win32 implementation.
+// Locks between processes. POSIX only: the win32 implementation cannot lock
+// anything.
 
 #include <string>
 

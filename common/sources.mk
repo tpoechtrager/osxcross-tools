@@ -273,8 +273,8 @@ MODULE_SRCS_base += \
     attributes.cpp directory.cpp env.cpp file.cpp handle.cpp init.cpp \
     memory.cpp net.cpp \
     path.cpp replace.cpp server-chain.cpp terminal.cpp tree.cpp \
-    $(if $(filter win32,$(PLATFORM)),native.cpp,lock.cpp process.cpp \
-      sandbox.cpp))
+    lock.cpp process.cpp sandbox.cpp) \
+  $(if $(filter win32,$(PLATFORM)),base/platform/win32/native.cpp)
 
 # Threads (Thread, Mutex and Condition of base/platform/platform.h, and what
 # is built on them). The POSIX systems need -pthread to link them, which
