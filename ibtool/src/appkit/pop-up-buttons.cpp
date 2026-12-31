@@ -16,99 +16,108 @@
 #include "appkit/elements.h"
 
 #include <string>
+#include <vector>
 
-#include "appkit/controls.h"
+#include "appkit/button-cells.h"
 #include "appkit/fonts.h"
-#include "nib/localized-text.h"
 
 namespace appkit {
 
 namespace {
 
-// Bits of NSCellFlags.
-const uint32_t Bezel = 0x400000;
-// Bits of NSButtonFlags.
-const uint32_t PushIn = 0x80000000;
-const uint32_t LightByBackground = 0x4000000;
-const uint32_t LightByGray = 0x2000000;
-const uint32_t HasBorder = 0x800000;
-const uint32_t Inset2 = 0x4000;
-// Bits of NSButtonFlags2.
-const uint32_t RoundedBezel = 0x1;
-const uint32_t ScalesDown = 0x80;
+const uint32_t TruncatesLastLine = 0x100; // of NSCellFlags2
 
-uint32_t readBehavior(document::Reader &cell, nib::Builder &builder) {
-  const document::Node *node = cell.child("behavior", "behavior");
-  if (!node)
-    return 0;
-  document::Reader behavior(*node, builder.getPass().problems);
-  uint32_t result = 0;
-  if (behavior.yes("pushIn"))
-    result |= PushIn;
-  if (behavior.yes("lightByBackground"))
-    result |= LightByBackground;
-  if (behavior.yes("lightByGray"))
-    result |= LightByGray;
-  return result;
-}
+struct Choices {
+  std::vector<const document::Node *> items; // the <menuItem>s of the menu
+  int64_t index = -1;                        // of the selected one
+  const document::Node *shown = nullptr;     // by the cell
+  bool shownHasState = false;
+};
 
-// Compiles the menu, whose items choose themselves, and returns the chosen
-// item, which the cell shows.
-resources::Object *fillChoices(document::Reader &reader,
-                               resources::Object &cell,
-                               std::string &title, nib::Builder &builder) {
-  document::Problems &problems = builder.getPass().problems;
-  const document::Node *menu = reader.child("menu", "menu");
+// Reads which item of the menu the button shows and what states its items
+// have; the note tells the items.
+Choices readChoices(document::Reader &reader, const document::Node &menu,
+                    bool pullDown, bool alters, MenuNote &note,
+                    nib::Builder &builder) {
+  Choices choices;
   const document::Node *selected = reader.reference("selectedItem");
-  if (!menu || !selected) {
-    reader.refuseElement("without a menu and a selected item is not "
-                         "supported");
-    return nullptr;
-  }
-  builder.setParent(*menu, &cell);
-  resources::Object *object = builder.compile(*menu);
-  cell.setObject("NSMenu", object);
-
-  resources::Graph &graph = builder.getGraph();
-  resources::Object *chosen = nullptr;
-  for (const document::Node *list : menu->getChildren()) {
+  for (const document::Node *list : menu.getChildren()) {
     if (list->getName() != "items")
       continue;
-    for (const document::Node *node : list->getChildren()) {
-      resources::Object *item = builder.findObject(*node);
-      if (!item)
-        continue;
-      document::Reader entry(*node, problems);
-      // What the cell does to such items is not measured.
-      if (entry.child("menu", "submenu")) {
-        entry.refuseElement("of a pop-up button cannot have a submenu");
-        continue;
-      }
-      if (const document::Node *connections =
-              entry.child("connections", ""))
-        for (const document::Node *connection : connections->getChildren())
-          if (connection->getName() == "action")
-            entry.refuseElement("of a pop-up button cannot have an action");
-      item->setObject("NSAction",
-                      graph.text("NSString", "_popUpItemAction:"));
-      item->setObject("NSTarget", &cell);
-      if (node != selected) {
-        if (entry.has("state"))
-          entry.refuse("state");
-        continue;
-      }
-      chosen = item;
-      // The selected item is on, whether it says so or not.
-      if (entry.has("state"))
-        entry.expect("state", "on");
-      item->setInteger("NSState", 1);
-      title = readItemTitle(entry);
-    }
+    for (const document::Node *node : list->getChildren())
+      if (node->getName() == "menuItem")
+        choices.items.push_back(node);
   }
-  if (!chosen)
+  for (size_t i = 0; i < choices.items.size(); ++i)
+    if (choices.items[i] == selected)
+      choices.index = static_cast<int64_t>(i);
+  if (selected && choices.index < 0)
     reader.refuseElement("whose selected item is not in its menu is not "
                          "supported");
-  return chosen;
+  if (pullDown && !choices.items.empty())
+    choices.shown = choices.items[0];
+  else if (!pullDown && choices.index >= 0)
+    choices.shown = choices.items[choices.index];
+
+  for (const document::Node *node : choices.items) {
+    document::Reader entry(*node, builder.getPass().problems);
+    const document::Choice states[] = {
+        {"off", 0}, {"on", 1}, {"mixed", -1}, {nullptr, 0}};
+    MenuNote::Item item{entry.choice("state", states, 0),
+                        entry.flag("hidden", false)};
+    // Only the selected item of a button that alters the state is on.
+    if (!pullDown && alters) {
+      if (node == choices.shown)
+        item.state = 1;
+      else if (item.state == 1)
+        item.state = 0;
+    }
+    if (pullDown && node == choices.shown)
+      item.hidden = true;
+    if (node == choices.shown)
+      choices.shownHasState = item.state != 0;
+    note.items[node] = item;
+  }
+  return choices;
+}
+
+// Compiles the menu and writes the keys of the cell about it and the choice.
+// Returns whether the shown item has a state.
+bool fillChoices(document::Reader &reader, resources::Object &cell,
+                 const std::string *ownTitle, nib::Builder &builder) {
+  const document::Node *menu = reader.child("menu", "menu");
+  if (!menu) {
+    reader.refuseElement("without a menu is not supported");
+    return false;
+  }
+  const bool pullDown = reader.flag("pullsDown", false);
+  const bool alters = reader.flag("altersStateOfSelectedItem", true);
+  MenuNote *note = new MenuNote;
+  note->popUpCell = &cell;
+  builder.setNote(*menu, std::unique_ptr<nib::Note>(note));
+  const Choices choices =
+      readChoices(reader, *menu, pullDown, alters, *note, builder);
+  builder.setParent(*menu, &cell);
+  cell.setObject("NSMenu", builder.compile(*menu));
+
+  resources::Object *item = nullptr;
+  std::string title;
+  if (choices.shown) {
+    item = builder.findObject(*choices.shown);
+    document::Reader entry(*choices.shown, builder.getPass().problems);
+    title = readItemTitle(entry);
+  }
+  resources::Graph &graph = builder.getGraph();
+  cell.setObject("NSMenuItem", item);
+  cell.setObject("NSContents",
+                 graph.text("NSString", ownTitle ? *ownTitle : title));
+  if (choices.index)
+    cell.setInteger("NSSelectedIndex", choices.index);
+  if (pullDown)
+    cell.setBoolean("NSPullDown", true);
+  if (alters)
+    cell.setBoolean("NSAltersState", true);
+  return choices.shownHasState;
 }
 
 } // unnamed namespace
@@ -119,74 +128,61 @@ void fillPopUpButton(document::Reader &reader, resources::Object &object,
       compileCell(reader, object, "popUpButtonCell", builder);
   if (!cell)
     return;
-  const ViewClass view = {0, 250, cell->hugging, true};
+  const ViewClass view = {0, cell->horizontalHugging, cell->hugging, true};
   fillControlKeys(reader, object, *cell, view, builder);
+  fillIdentifier(reader, object, "popUpButtonCell", builder);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
 }
 
 void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
                          nib::Builder &builder) {
-  resources::Graph &graph = builder.getGraph();
-  Flags flags(CellAlways), flags2, buttonFlags, buttonFlags2;
+  Flags flags(CellAlways), flags2;
   CellLook &look = readCell(reader, builder);
   const CellValues &values = look.values;
   if (values.singleLine)
     reader.refuse("usesSingleLineMode");
   setCellBits(values, flags, flags2);
-  readCellFlags(reader, flags, flags2);
-  // A cell with a selected item is on; "state" adds nothing to that.
-  flags.set(CellStateOn);
-
+  // Below macOS 15.0, the cell has the title and the state of the shown item,
+  // from then on its own.
+  const bool ownValues =
+      builder.getPass().target.deployment >= target::Version(15, 0);
+  readCellFlags(reader, flags, flags2, /*withState=*/false);
+  const document::Choice states[] = {
+      {"off", 0}, {"on", 1}, {"mixed", 2}, {nullptr, 0}};
+  const bool ownState = reader.choice("state", states, 0) != 0;
+  flags.set(CellStateOn, ownValues && ownState);
+  const std::string ownTitle = reader.string("title", "");
+  flags2.set(TruncatesLastLine,
+             reader.flag("truncatesLastVisibleLine", false));
+  // What other types do to a pop-up button is not measured for all targets.
   reader.expect("type", "push");
-  // The priorities of a pop-up button of another look are not measured.
-  reader.expect("bezelStyle", "rounded");
-  buttonFlags2.set(RoundedBezel);
-  const document::Choice borders[] = {
-      {"border", 1}, {"bezel", 2}, {"borderAndBezel", 3}, {nullptr, 0}};
-  const int64_t border = reader.choice("borderStyle", borders, 0);
-  buttonFlags.set(HasBorder, border & 1);
-  flags.set(Bezel, border & 2);
-  look.hugging = border & 1 ? 750 : 250;
-  const document::Choice insets[] = {{"0", 0}, {"2", 1}, {nullptr, 0}};
-  buttonFlags.set(Inset2, reader.choice("inset", insets, 0) != 0);
-  const document::Choice scalings[] = {
-      {"proportionallyDown", ScalesDown}, {nullptr, 0}};
-  buttonFlags2.set(
-      static_cast<uint32_t>(reader.choice("imageScaling", scalings, 0)));
+  const ButtonLook button = readButtonLook(reader, "push", look, builder);
+  flags.set(CellBezel, button.bezel);
+  // Neither has an effect on the NIB.
+  reader.integer("tag", 0);
+  reader.flag("autoenablesItems", true);
 
-  const uint32_t behavior = readBehavior(reader, builder);
-  buttonFlags.set(behavior);
-  const uint32_t light = LightByBackground | LightByGray;
-  if (behavior != light && behavior != (light | PushIn))
-    reader.refuseElement("with this behavior is not supported");
+  const bool shownState = fillChoices(
+      reader, object, ownValues ? &ownTitle : nullptr, builder);
+  if (!ownValues)
+    flags.set(CellStateOn, shownState);
   object.setInteger("NSCellFlags", flags.value());
   object.setInteger("NSCellFlags2", flags2.value());
-  object.setInteger("NSButtonFlags", buttonFlags.value());
-  object.setInteger("NSButtonFlags2", buttonFlags2.value());
-  object.setInteger("NSBezelStyle", 1);
-  object.setInteger("NSAuxButtonType", behavior & PushIn ? 7 : 0);
-
-  // The title of the cell is replaced by that of the selected item.
-  reader.text("title", "");
-  std::string title;
-  object.setObject("NSMenuItem",
-                   fillChoices(reader, object, title, builder));
-  object.setObject("NSContents", graph.text("NSString", title));
   object.setObject("NSSupport",
                    readFont(reader, PopUpFontFlags, builder));
   object.setObject("NSControlView", builder.getParent(reader.getNode()));
-  object.setObject("NSAlternateContents", graph.text("NSString", ""));
-  object.setObject("NSKeyEquivalent", graph.text("NSString", ""));
-  object.setInteger("NSPeriodicDelay", 400);
-  object.setInteger("NSPeriodicInterval", 75);
+  fillButtonKeys(reader, object, button, nullptr, /*translate=*/false,
+                 builder);
   object.setBoolean("NSMenuItemRespectAlignment", true);
-  const document::Choice edges[] = {{"maxY", 3}, {nullptr, 0}};
-  object.setInteger("NSPreferredEdge",
-                    reader.choice("preferredEdge", edges, 1));
+  const document::Choice edges[] = {
+      {"minX", 0}, {"minY", 1}, {"maxX", 2}, {"maxY", 3}, {nullptr, 0}};
+  if (const int64_t edge = reader.choice("preferredEdge", edges, 1))
+    object.setInteger("NSPreferredEdge", edge);
   object.setBoolean("NSUsesItemFromMenu", true);
-  object.setBoolean("NSAltersState", true);
-  const document::Choice arrows[] = {
-      {"arrowAtCenter", 1}, {"noArrow", 0}, {nullptr, 0}};
+  const document::Choice arrows[] = {{"arrowAtCenter", 1},
+                                     {"arrowAtBottom", 2},
+                                     {"noArrow", 0},
+                                     {nullptr, 0}};
   if (const int64_t arrow = reader.choice("arrowPosition", arrows, 2))
     object.setInteger("NSArrowPosition", arrow);
 }

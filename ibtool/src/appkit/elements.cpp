@@ -21,6 +21,7 @@ namespace {
 
 const unsigned Subview = nib::AsSubview | nib::IsView;
 const unsigned Container = Subview | nib::AsObject;
+const unsigned Control = Subview | nib::SendsActions | nib::HasToolTip;
 
 } // unnamed namespace
 
@@ -28,8 +29,8 @@ const nib::Element Elements[] = {
     {"application", "NSCustomObject", createApplication, fillApplication,
      nib::AsObject, nullptr, nullptr},
     {"box", "NSBox", nib::makeSwappable, fillBox, Subview, nullptr, nullptr},
-    {"button", "NSButton", nib::makeSwappable, fillButton,
-     Subview | nib::SendsActions, nullptr, nullptr},
+    {"button", "NSButton", nib::makeSwappable, fillButton, Control, nullptr,
+     nullptr},
     {"buttonCell", "NSButtonCell", nib::makePlain, fillButtonCell,
      nib::SendsActions, "button/cell", nullptr},
     {"clipView", "NSClipView", nib::makePlain, fillClipView,
@@ -39,19 +40,19 @@ const nib::Element Elements[] = {
      "constraints/", nullptr},
     {"customObject", "NSCustomObject", createCustomObject, nullptr,
      nib::AsObject, nullptr, nullptr},
-    {"customView", "NSView", createCustomView, fillCustomView, Container,
-     nullptr, "subviews"},
+    {"customView", "NSView", createCustomView, fillCustomView,
+     Container | nib::HasToolTip, nullptr, "subviews"},
     {"imageCell", "NSImageCell", nib::makePlain, fillImageCell, 0,
      "imageView/cell", nullptr},
     {"imageView", "NSImageView", nib::makeSwappable, fillImageView,
-     Subview | nib::HasAccessControl, nullptr, nullptr},
+     Subview | nib::HasAccessControl | nib::HasToolTip, nullptr, nullptr},
     {"menu", "NSMenu", nib::makePlain, fillMenu,
      nib::AsObject | nib::HasAccessControl,
      "menuItem/submenu popUpButtonCell/menu application/mainMenu", nullptr},
-    {"menuItem", "NSMenuItem", nib::makePlain, fillMenuItem, nib::SendsActions,
-     "menu/items", nullptr},
+    {"menuItem", "NSMenuItem", nib::makePlain, fillMenuItem,
+     nib::SendsActions | nib::HasToolTip, "menu/items", nullptr},
     {"popUpButton", "NSPopUpButton", nib::makeSwappable, fillPopUpButton,
-     Subview | nib::SendsActions, nullptr, nullptr},
+     Control, nullptr, nullptr},
     {"popUpButtonCell", "NSPopUpButtonCell", nib::makePlain,
      fillPopUpButtonCell, 0, "popUpButton/cell", nullptr},
     {"progressIndicator", "NSProgressIndicator", nib::makeSwappable,
@@ -63,8 +64,8 @@ const nib::Element Elements[] = {
     {"stackView", "NSStackView", nib::makeSwappable, fillStackView,
      Subview | nib::HasAccessControl, nullptr,
      "subviews beginningViews middleViews endViews"},
-    {"textField", "NSTextField", nib::makeSwappable, fillTextField,
-     Subview | nib::SendsActions, nullptr, nullptr},
+    {"textField", "NSTextField", nib::makeSwappable, fillTextField, Control,
+     nullptr, nullptr},
     {"textFieldCell", "NSTextFieldCell", nib::makePlain, fillTextFieldCell,
      nib::SendsActions, "textField/cell", nullptr},
     {"textView", "NSTextView", nib::makePlain, fillTextView, nib::IsView,

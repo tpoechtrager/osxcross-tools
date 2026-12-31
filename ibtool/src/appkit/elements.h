@@ -17,6 +17,7 @@
 // The elements of macOS documents that become objects, and their functions.
 
 #include <cstddef>
+#include <map>
 #include <string>
 
 #include "nib/builder.h"
@@ -87,6 +88,18 @@ void fillTextView(document::Reader &reader, resources::Object &object,
 
 // menus.cpp: a pop-up button shows the title of its selected item.
 std::string readItemTitle(document::Reader &reader);
+
+// What the element around a <menu> says to its items.
+struct MenuNote : nib::Note {
+  // What a pop-up button gives an item instead of what the item says.
+  struct Item {
+    int64_t state; // NSState
+    bool hidden;
+  };
+  resources::Object *popUpCell = nullptr; // null for other menus
+  std::map<const document::Node *, Item> items; // of a pop-up button
+  bool disabled = false;                        // the menu of a separator
+};
 
 // pop-up-buttons.cpp
 void fillPopUpButton(document::Reader &reader, resources::Object &object,

@@ -57,8 +57,10 @@ CellValues readCellValues(document::Reader &cell) {
       Alignments[cell.choice("alignment", AlignmentNames, 4)].control;
   values.lineBreakMode = cell.choice("lineBreakMode", LineBreakNames, 0);
   const document::Choice sizes[] = {
-      {"regular", 0}, {"small", 1}, {"mini", 2}, {nullptr, 0}};
-  values.size = cell.choice("controlSize", sizes, 0);
+      {"regular", 0}, {"small", 1}, {"mini", 2}, {"large", 3}, {nullptr, 0}};
+  const int64_t size = cell.choice("controlSize", sizes, 0);
+  values.large = size == 3;
+  values.size = values.large ? 0 : size;
   values.continuous = cell.flag("continuous", false);
   values.enabled = cell.flag("enabled", true);
   values.refusesFirstResponder = cell.flag("refusesFirstResponder", false);
@@ -80,18 +82,44 @@ void setCellBits(const CellValues &values, Flags &flags, Flags &flags2) {
   flags2.set(RefusesFirstResponder, values.refusesFirstResponder);
 }
 
-void readCellFlags(document::Reader &cell, Flags &flags, Flags &flags2) {
-  const document::Choice states[] = {{"off", 0}, {"on", 1}, {nullptr, 0}};
-  flags.set(CellStateOn, cell.choice("state", states, 0) != 0);
+void readCellFlags(document::Reader &cell, Flags &flags, Flags &flags2,
+                   bool withState) {
+  if (withState) {
+    const document::Choice states[] = {{"off", 0}, {"on", 1}, {nullptr, 0}};
+    flags.set(CellStateOn, cell.choice("state", states, 0) != 0);
+  }
   const document::Choice rings[] = {{"none", 1}, {nullptr, 0}};
   flags2.set(NoCellFocusRing, cell.choice("focusRingType", rings, 0) != 0);
 }
 
-CellLook &readCell(document::Reader &cell, nib::Builder &builder) {
+CellLook &readCell(document::Reader &cell, nib::Builder &builder,
+                   bool largeSize) {
   CellLook *look = new CellLook;
   builder.setNote(cell.getNode(), std::unique_ptr<nib::Note>(look));
   look->values = readCellValues(cell);
+  if (look->values.large && !largeSize)
+    cell.refuse("controlSize");
   return *look;
+}
+
+void setLargeSize(resources::Object &object, const CellValues &values) {
+  if (!values.large)
+    return;
+  object.setInteger("NSControlSize2", 3);
+  object.setBoolean("NSControlSizeExtraLarge", false);
+}
+
+void fillIdentifier(document::Reader &reader, resources::Object &object,
+                    const char *element, nib::Builder &builder) {
+  if (!reader.has("identifier"))
+    return;
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *identifier =
+      graph.text("NSString", reader.text("identifier", ""));
+  object.setObject("NSReuseIdentifierKey", identifier);
+  if (const document::Node *node = reader.child(element, "cell"))
+    if (resources::Object *cell = builder.findObject(*node))
+      cell->setObject("NSCellIdentifier", identifier);
 }
 
 const CellLook *compileCell(document::Reader &reader,
@@ -126,6 +154,7 @@ void fillControlKeys(document::Reader &reader, resources::Object &object,
   object.setBoolean("NSAllowsLogicalLayoutDirection",
                     builder.getPass().target.localized);
   object.setInteger("NSControlSize", values.size);
+  setLargeSize(object, values);
   object.setBoolean("NSControlContinuous", values.continuous);
   object.setBoolean("NSControlRefusesFirstResponder",
                     values.refusesFirstResponder);

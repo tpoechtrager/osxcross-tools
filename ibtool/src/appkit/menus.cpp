@@ -17,6 +17,7 @@
 
 #include <string>
 
+#include "appkit/images.h"
 #include "nib/localized-text.h"
 #include "nib/properties.h"
 
@@ -93,6 +94,8 @@ void fillMenu(document::Reader &reader, resources::Object &object,
   const nib::Property properties[] = {
       {"title", nib::Property::LOCALIZED_TEXT, "NSTitle"}};
   nib::applyProperties(reader, properties, 1, object, builder);
+  if (!reader.flag("autoenablesItems", true))
+    object.setBoolean("NSNoAutoenable", true);
 
   resources::Object *list = builder.getGraph().list("NSMutableArray");
   object.setObject("NSMenuItems", list);
@@ -125,23 +128,27 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
   resources::Graph &graph = builder.getGraph();
   const document::Node &node = reader.getNode();
   const document::Node *items = node.getParent();
-  if (items && items->getParent())
-    if (resources::Object *menu = builder.getObject(*items->getParent()))
+  const document::Node *list = items ? items->getParent() : nullptr;
+  if (list)
+    if (resources::Object *menu = builder.getObject(*list))
       object.setObject("NSMenu", menu);
+  const MenuNote *note =
+      list ? static_cast<const MenuNote *>(builder.findNote(*list)) : nullptr;
 
   const bool separator = reader.yes("isSeparatorItem");
   const std::string title = readItemTitle(reader);
   if (separator && !title.empty())
     reader.refuseElement("that is a separator cannot have a title");
   if (separator)
-    for (const char *attribute : {"keyEquivalent", "enabled", "alternate"})
+    for (const char *attribute : {"keyEquivalent", "enabled", "alternate",
+                                  "state", "image", "indentationLevel"})
       if (reader.has(attribute)) {
         reader.text(attribute, "");
         reader.refuseElement("that is a separator cannot have \"" +
                              std::string(attribute) + "\"");
       }
 
-  bool disabled = separator;
+  bool disabled = separator || (note && note->disabled);
   if (!separator && reader.has("enabled")) {
     if (reader.text("enabled", "") != "NO")
       reader.refuse("enabled");
@@ -165,30 +172,72 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
   object.setBoolean("NSAllowsKeyEquivalentLocalization", true);
   object.setBoolean("NSAllowsKeyEquivalentMirroring", true);
   object.setObject("NSKeyEquiv",
-                   graph.text("NSString", reader.text("keyEquivalent", "")));
+                   graph.text("NSString", reader.string("keyEquivalent", "")));
   if (const int64_t modifiers = readModifiers(reader, separator, builder))
     object.setInteger("NSKeyEquivModMask", modifiers);
   object.setInteger("NSMnemonicLoc", 0x7fffffff);
+  const document::Choice states[] = {
+      {"off", 0}, {"on", 1}, {"mixed", -1}, {nullptr, 0}};
+  int64_t state = reader.choice("state", states, 0);
+  bool hidden = reader.flag("hidden", false);
+  if (note) {
+    const auto at = note->items.find(&node);
+    if (at != note->items.end()) {
+      state = at->second.state;
+      hidden = at->second.hidden;
+    }
+  }
+  if (state)
+    object.setInteger("NSState", state);
+  if (hidden)
+    object.setBoolean("NSIsHidden", true);
+  if (reader.has("image"))
+    object.setObject("NSImage",
+                     makeImage(reader, reader.text("image", ""), builder));
   object.setObject("NSOnImage",
                    getStateImage(builder, "NSMenuCheckmark", "{18, 16}"));
   object.setObject("NSMixedImage",
                    getStateImage(builder, "NSMenuMixedState", "{18, 4}"));
+  // The items of a pop-up button choose themselves, except those with a
+  // submenu.
+  if (note && note->popUpCell && !reader.child("menu", "submenu")) {
+    object.setObject("NSAction",
+                     graph.text("NSString", "_popUpItemAction:"));
+    object.setObject("NSTarget", note->popUpCell);
+  }
   object.setBoolean("NSHiddenInRepresentation", false);
 
-  // A tag of 0 is not measured.
-  if (reader.has("tag")) {
-    const int64_t tag = reader.integer("tag", 0);
-    if (tag == 0 || tag < -1)
-      reader.refuse("tag");
-    else
-      object.setInteger("NSTag", tag);
+  // Like Apple's ibtool, only a tag other than 0.
+  if (const int64_t tag = reader.integer("tag", 0))
+    object.setInteger("NSTag", tag);
+  if (const int64_t level = reader.integer("indentationLevel", 0))
+    object.setInteger("NSIndent", level);
+  // Only an empty title with attributes is known.
+  if (const document::Node *title =
+          reader.child("attributedString", "attributedTitle")) {
+    document::Reader attributed(*title, builder.getPass().problems);
+    if (!title->getChildren().empty())
+      attributed.refuseElement("of a menu item is only supported empty");
+    resources::Object *string =
+        graph.make("NSAttributedString", "NSAttributedString");
+    string->setObject("NSString", graph.text("NSString", ""));
+    object.setObject("NSAttributedTitle", string);
   }
 
   const document::Node *submenu = reader.child("menu", "submenu");
   if (!submenu)
     return;
-  if (separator)
-    reader.refuseElement("that is a separator cannot have a submenu");
+  // Below macOS 15.0 the items of the submenu of a separator are disabled.
+  // Those below a pop-up button choose themselves, too.
+  if (separator || (note && note->popUpCell)) {
+    MenuNote *below = new MenuNote;
+    // From macOS 15.0 on, Apple's ibtool leaves them enabled.
+    below->disabled =
+        separator &&
+        builder.getPass().target.deployment < target::Version(15, 0);
+    below->popUpCell = note ? note->popUpCell : nullptr;
+    builder.setNote(*submenu, std::unique_ptr<nib::Note>(below));
+  }
   // The action of such an item opens the submenu.
   if (reader.child("connections", ""))
     reader.refuseElement("with a submenu cannot have connections");

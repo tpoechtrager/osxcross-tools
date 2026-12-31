@@ -32,6 +32,12 @@ const std::vector<Attribute> MenuAttributes = {
     {"menuItem", "enabled", "YES", Removed},
     {"menuItem", "alternate", "NO", Removed},
     {"menuItem", "isSeparatorItem", "NO", Removed},
+    {"menuItem", "hidden", "x", Removed},
+    {"menuItem", "image", "x", NoOther},
+    {"menuItem", "indentationLevel", "x", "1"},
+    {"menuItem", "toolTip", "", "Other"},
+    {"menu", "autoenablesItems", "x", Removed},
+    {"attributedString", "key", "x", NoOther},
     {"outlet", "property", nullptr, "other"},
     {"outlet", "destination", "x", NoOther}, // has its own test
     {"action", "selector", nullptr, "other:"},

@@ -57,6 +57,7 @@ enum Role {
   SendsActions = 8,
   HasAccessControl = 16, // "propertyAccessControl" changes nothing
   Anywhere = 32,         // the compiler of the platform checks the place
+  HasToolTip = 64,
 };
 
 // What all NIBs of one pass share.

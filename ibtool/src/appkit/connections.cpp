@@ -18,15 +18,18 @@
 #include <string>
 #include <tuple>
 
+#include "nib/localized-text.h"
+
 namespace appkit {
 
 namespace {
 
-// The kinds of connections, in the order of the archive.
-enum Kind { ATTRIBUTE, OUTLET, ACTION };
+// The kinds of connections, in the order of the archive. HELP is a tool tip.
+enum Kind { ATTRIBUTE, OUTLET, ACTION, HELP };
 
 struct Connection {
   Kind kind;
+  std::string marker; // the text of a tool tip
   // Ids that are numbers come first, by their value; the others by bytes.
   bool named;
   int64_t number;
@@ -35,9 +38,9 @@ struct Connection {
   resources::Object *connector;
 
   bool operator<(const Connection &other) const {
-    return std::tie(kind, named, number, source, label) <
-           std::tie(other.kind, other.named, other.number, other.source,
-                    other.label);
+    return std::tie(kind, marker, named, number, source, label) <
+           std::tie(other.kind, other.marker, other.named, other.number,
+                    other.source, other.label);
   }
 };
 
@@ -100,6 +103,38 @@ resources::Object *makeAction(document::Reader &reader,
   return connector;
 }
 
+// The tool tip is an attribute of the element or, with line breaks, its
+// <string>.
+void readToolTip(const document::Node &source,
+                 std::vector<Connection> &connections, nib::Builder &builder) {
+  const nib::Element *element = nib::findElement(
+      builder.getPass().elements, builder.getPass().elementCount,
+      source.getName());
+  if (!element || !(element->roles & nib::HasToolTip))
+    return;
+  document::Reader reader(source, builder.getPass().problems);
+  if (!reader.has("toolTip") && !reader.child("string", "toolTip"))
+    return;
+  const std::string text = reader.string("toolTip", "");
+  // An empty one is not measured.
+  if (text.empty()) {
+    reader.refuse("toolTip");
+    return;
+  }
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *connector =
+      graph.make("NSIBHelpConnector", "NSIBHelpConnector");
+  connector->setObject("NSDestination", builder.getObject(source));
+  connector->setObject("NSFile",
+                       graph.text("NSString", "NSToolTipHelpKey"));
+  connector->setObject("NSMarker",
+                       nib::makeLocalizedText(builder, source,
+                                              "ibShadowedToolTip", text));
+  Connection connection{HELP, text, false, 0, "", "", connector};
+  setSource(connection, source.getID());
+  connections.push_back(connection);
+}
+
 void readConnections(const document::Node &source,
                      const document::Node *firstResponder,
                      std::vector<Connection> &connections,
@@ -123,7 +158,7 @@ void readConnections(const document::Node &source,
     // Apple's ibtool drops one without an id.
     if (!entry.requireID())
       continue;
-    Connection connection{action ? ACTION : OUTLET, false, 0, "", "",
+    Connection connection{action ? ACTION : OUTLET, "", false, 0, "", "",
                           nullptr};
     setSource(connection, source.getID());
     connection.connector =
@@ -147,12 +182,15 @@ std::vector<resources::Object *>
 makeConnectors(nib::Builder &builder, const document::Node *firstResponder) {
   std::vector<Connection> connections;
   for (const nib::Generated &generated : builder.getAttributeConnectors()) {
-    Connection connection{ATTRIBUTE, false, 0, "", "", generated.connector};
+    Connection connection{ATTRIBUTE, "", false, 0, "", "",
+                          generated.connector};
     setSource(connection, generated.source->getID());
     connections.push_back(connection);
   }
-  for (const document::Node *node : builder.getNodes())
+  for (const document::Node *node : builder.getNodes()) {
     readConnections(*node, firstResponder, connections, builder);
+    readToolTip(*node, connections, builder);
+  }
   std::stable_sort(connections.begin(), connections.end());
 
   std::vector<resources::Object *> connectors;

@@ -63,15 +63,34 @@ TEST("a title of a selected item as a string element") {
   }
 }
 
-TEST("a pop-up item with a submenu is refused") {
-  const std::string document = readData("windows/controls.xib");
-  checkRefused(change(document, "<menuItem title=\"Two\" tag=\"1\" "
-                                "id=\"itm-12\"/>",
-                      "<menuItem title=\"Two\" id=\"itm-12\"><menu "
-                      "key=\"submenu\" title=\"More\" id=\"sub-1\"><items>"
-                      "<menuItem title=\"Child\" id=\"sub-2\"/></items>"
-                      "</menu></menuItem>"),
-               "cannot have a submenu");
+TEST("a selected item that is not in the menu of its button is refused") {
+  checkRefused(change(readData("windows/buttons.xib"),
+                      "selectedItem=\"p2-b\"", "selectedItem=\"p1-a\""),
+               "selected item is not in its menu");
+}
+
+TEST("what Apple's tool does not take from a button is refused") {
+  const std::string document = readData("windows/buttons.xib");
+  // The size of a circular button with a border.
+  checkRefused(change(change(document, "borderStyle=\"bezel\"",
+                             "borderStyle=\"border\""),
+                      "bezelStyle=\"shadowlessSquare\"",
+                      "bezelStyle=\"circular\""),
+               "controlSize");
+  // The large size of a pop-up button is not measured.
+  checkRefused(change(document, "selectedItem=\"p2-b\"",
+                      "selectedItem=\"p2-b\" controlSize=\"large\""),
+               "controlSize");
+  checkRefused(change(document, "bezelStyle=\"shadowlessSquare\"",
+                      "bezelStyle=\"inline\""),
+               "bezelStyle");
+  checkRefused(change(document, "name=\"trash\" catalog=\"system\"",
+                      "name=\"trash\""),
+               "catalog");
+  checkRefused(change(change(document, "image=\"trash\"",
+                             "image=\"no.such.symbol\""),
+                      "name=\"trash\"", "name=\"no.such.symbol\""),
+               "whose size is not known");
 }
 
 // The versions on both sides of each border that text fields have.

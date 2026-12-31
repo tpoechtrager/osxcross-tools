@@ -1,6 +1,7 @@
 # Shared by Makefile and tests/Makefile: the sources of ibtool without
 # main.cpp, relative to src/.
 LIB_SRCS = \
+  appkit/button-cells.cpp \
   appkit/buttons.cpp \
   appkit/boxes.cpp \
   appkit/colors.cpp \

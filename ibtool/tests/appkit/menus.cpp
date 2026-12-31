@@ -176,8 +176,8 @@ TEST("what is not supported is refused and writes nothing") {
   const struct {
     const char *from, *to, *message;
   } rows[] = {
-      {"tag=\"7\"", "tag=\"7\" hidden=\"YES\"", "\"hidden\""},
-      {"tag=\"7\"", "tag=\"0\"", "\"tag\""},
+      {"tag=\"7\"", "tag=\"x\"", "\"tag\""},
+      {"tag=\"7\"", "tag=\"7\" toolTip=\"\"", "\"toolTip\""},
       {"<items>", "<items><window id=\"w\"/>", "<window>"},
       {"title=\"Disabled\"", "title=\"Disabled\" customClass=\"X\"",
        "custom class"},
@@ -190,8 +190,8 @@ TEST("what is not supported is refused and writes nothing") {
        "<point key=\"canvasLocation\" z=\"1\"", "<point"},
       {"<items>", "<items><point key=\"canvasLocation\"/>", "<point"},
       {"<objects>", "<objects><menuItem id=\"loose\"/>", "not supported here"},
-      {"<menu title=\"Main\"", "<menu title=\"Main\" autoenablesItems=\"NO\"",
-       "autoenablesItems"},
+      {"isSeparatorItem=\"YES\" id=\"itm-3\"",
+       "isSeparatorItem=\"YES\" state=\"on\" id=\"itm-3\"", "state"},
   };
   for (const auto &row : rows) {
     ut::Context context(row.to);
@@ -254,8 +254,8 @@ TEST("an AppKit class that the NIB would create itself is refused") {
 TEST("messages name the object") {
   const harness::Result result = compile(
       "menu.xib",
-      change(readData("menus/menu.xib"), "tag=\"7\"", "tag=\"-2\""), Options);
+      change(readData("menus/menu.xib"), "tag=\"7\"", "tag=\"x\""), Options);
   CHECK_CONTAINS(result.out,
-                 "menu.xib:itm-2: error: The value \"-2\" of the attribute "
+                 "menu.xib:itm-2: error: The value \"x\" of the attribute "
                  "\"tag\" of <menuItem> is not supported. [12]\n");
 }

@@ -55,6 +55,62 @@ const struct {
     {"NSUser", 32, 32},
 };
 
+// The symbols whose size is known to be 32 by 32, as ibtool 27.3 writes it,
+// whatever the size in the <resources> is.
+const char *const Symbols[] = {
+    "10.arrow.trianglehead.clockwise", "10.arrow.trianglehead.counterclockwise",
+    "airplay.audio", "antenna.radiowaves.left.and.right", "apple.terminal",
+    "applescript.fill", "arrow.2.squarepath", "arrow.backward.to.line",
+    "arrow.clockwise", "arrow.clockwise.circle", "arrow.clockwise.circle.fill",
+    "arrow.down", "arrow.down.circle", "arrow.down.doc",
+    "arrow.down.forward.and.arrow.up.backward", "arrow.down.to.line",
+    "arrow.forward.circle", "arrow.forward.folder", "arrow.forward.to.line",
+    "arrow.left.arrow.right", "arrow.right.and.line.vertical.and.arrow.left",
+    "arrow.trianglehead.2.clockwise.rotate.90", "arrow.up",
+    "arrow.up.arrow.down", "arrow.up.doc", "arrow.up.left.and.arrow.down.right",
+    "arrow.up.to.line", "backward.fill", "bandage", "bell", "book.pages",
+    "bubble.left.and.bubble.right", "character.book.closed", "character.bubble",
+    "character.cursor.ibeam", "character.textbox", "chart.bar",
+    "checkmark.square.fill", "chevron.down", "chevron.down.circle",
+    "chevron.forward", "chevron.up", "circle", "circle.dashed",
+    "command.square", "curlybraces", "cursorarrow.rays", "decrease.indent",
+    "doc.badge.plus", "document", "document.on.clipboard",
+    "document.on.document", "document.on.trash", "ellipsis", "ellipsis.circle",
+    "ellipsis.curlybraces", "eraser", "exclamationmark.triangle",
+    "exclamationmark.triangle.fill", "eye", "eyedropper.halffull",
+    "filemenu.and.selection", "finder", "folder", "folder.badge.gear",
+    "folder.badge.person.crop", "folder.fill", "forward.fill",
+    "gamecontroller.fill", "gear", "gearshape", "globe",
+    "hand.thumbsdown.hand.thumbsup", "heart", "heart.fill", "highlighter",
+    "house", "increase.indent", "infinity", "info.circle",
+    "inset.filled.bottomhalf.tophalf.rectangle",
+    "inset.filled.bottomthird.rectangle", "inset.filled.leadingthird.rectangle",
+    "inset.filled.rectangle.portrait",
+    "inset.filled.tophalf.bottomhalf.rectangle",
+    "inset.filled.topthird.rectangle", "keyboard", "line.3.horizontal",
+    "line.3.horizontal.decrease", "list.bullet", "list.bullet.indent",
+    "macwindow.badge.plus", "magnifyingglass", "megaphone", "minus.circle.fill",
+    "mug", "multiply.circle", "multiply.circle.fill", "number", "numbers",
+    "numbers.rectangle", "opticaldisc", "paintbrush", "paperplane",
+    "paperplane.fill", "paragraphsign", "pause", "pause.circle.fill", "pencil",
+    "pencil.slash", "percent", "pin", "placeholdertext.fill", "play",
+    "play.circle.fill", "play.fill", "plus", "plus.square.dashed",
+    "plus.square.on.square", "plusminus.circle", "power", "puzzlepiece",
+    "rectangle", "rectangle.and.text.magnifyingglass", "rectangle.on.rectangle",
+    "rectangle.portrait.on.rectangle.portrait", "rectangle.split.1x2",
+    "rectangle.split.2x1", "repeat", "restart", "return", "safari",
+    "safari.fill", "shuffle", "sidebar.leading", "sidebar.trailing", "sparkles",
+    "sparkles.square.filled.on.square", "speaker.wave.3.fill",
+    "square.and.arrow.down", "square.and.arrow.up", "square.and.arrow.up.fill",
+    "square.and.pencil", "square.split.1x2", "square.split.2x1", "star",
+    "star.fill", "stopwatch", "suit.heart.fill", "text.alignleft",
+    "text.alignright", "text.append", "text.bubble", "text.line.magnify",
+    "text.page.badge.magnifyingglass", "text.redaction", "text.viewfinder",
+    "textformat", "textformat.characters",
+    "textformat.characters.arrow.left.and.right", "textformat.size",
+    "textformat.size.larger", "textformat.size.smaller", "tortoise", "trash",
+    "trash.circle.fill", "xmark.circle",};
+
 // Bits of NSCellFlags of an editable image. Below macOS 15.0 it says that it
 // is selectable, too.
 const uint32_t Editable = 0x10200000;
@@ -64,8 +120,9 @@ const target::Version NoSelectable(15, 0);
 } // unnamed namespace
 
 resources::Object *makeImage(document::Reader &reader, const std::string &name,
-                             nib::Builder &builder) {
-  resources::Object *&image = builder.getNamed("image:" + name);
+                             nib::Builder &builder, bool symbol) {
+  resources::Object *&image =
+      builder.getNamed((symbol ? "symbol:" : "image:") + name);
   if (image)
     return image;
 
@@ -77,10 +134,17 @@ resources::Object *makeImage(document::Reader &reader, const std::string &name,
     document::Reader entry(*resource, pass.problems);
     width = entry.number("width", 0);
     height = entry.number("height", 0);
+    if (symbol)
+      entry.expect("catalog", "system");
   }
   // Names that start with "NS" are those of AppKit.
-  const bool system = util::startsWith(name, "NS");
-  if (system) {
+  const bool system = symbol || util::startsWith(name, "NS");
+  if (symbol) {
+    width = height = 0;
+    for (const char *known : Symbols)
+      if (name == known)
+        width = height = 32;
+  } else if (system) {
     width = height = 0;
     for (const auto &entry : SystemImages) {
       if (name != entry.name)
@@ -103,6 +167,8 @@ resources::Object *makeImage(document::Reader &reader, const std::string &name,
   image = graph.make("NSCustomResource", "NSCustomResource");
   image->setObject("NSClassName", graph.text("NSString", "NSImage"));
   image->setObject("NSResourceName", graph.text("NSString", name));
+  if (symbol)
+    image->setObject("NSCatalogName", graph.text("NSString", "system"));
   image->setObject("IBNamespaceID",
                    system ? graph.text("NSString", "system") : nullptr);
   image->setObject("IBDesignSize", size);
