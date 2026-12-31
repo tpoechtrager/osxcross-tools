@@ -41,11 +41,7 @@ std::string readDisk(const std::string &path) {
   REQUIRE(file.open(path, error));
   image::UdifImage udif;
 
-  if (!udif.open(file, error)) {
-    REQUIRE(ut::readFile(path, bytes));
-    return bytes;
-  }
-
+  REQUIRE(udif.open(file, error));
   bytes.resize(static_cast<size_t>(udif.size()));
   REQUIRE(udif.read(0, reinterpret_cast<uint8_t *>(&bytes[0]), bytes.size(),
                     error));

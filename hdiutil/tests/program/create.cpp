@@ -231,6 +231,13 @@ TEST("create writes a disk without a partition map and of a given size") {
   CHECK(!exists("small.dmg"));
 }
 
+// The size of a UDRW image, which is the disk itself.
+size_t rawSize(const std::string &path) {
+  std::string disk;
+  REQUIRE(ut::readFile(path, disk));
+  return disk.size();
+}
+
 TEST("create takes the sizes as Apple's tool does") {
   const Setup setup;
   // Bytes without a unit, b for sectors, powers of 1024, rounded down.
@@ -244,13 +251,13 @@ TEST("create takes the sizes as Apple's tool does") {
     ut::Context context(size.first);
     create({"-quiet", "-ov", "-size", size.first, "-layout", "NONE",
             "plain"});
-    CHECK_EQ(harness::readDisk("plain.dmg").size(), size.second);
+    CHECK_EQ(rawSize("plain.dmg"), size.second);
   }
 
   create({"-quiet", "-ov", "-sectors", "2048.9", "-layout", "NONE", "plain"});
-  CHECK_EQ(harness::readDisk("plain.dmg").size(), 1048576u);
+  CHECK_EQ(rawSize("plain.dmg"), 1048576u);
   create({"-quiet", "-ov", "-megabytes", "1.5", "-layout", "NONE", "plain"});
-  CHECK_EQ(harness::readDisk("plain.dmg").size(), 1572864u);
+  CHECK_EQ(rawSize("plain.dmg"), 1572864u);
 
   for (const char *size : {"511", "1.5q", "1,5m", "1 m", "100s", "1bb", ".m",
                            "0.0001k", "1e3"})
