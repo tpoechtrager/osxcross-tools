@@ -80,7 +80,8 @@ bool ClassRules::parse(const char *const *classes, size_t count,
   for (size_t i = 0; i < count; ++i) {
     const std::vector<std::string> fields = split(classes[i], '\t');
     if (fields.size() != 4 || fields[0].empty() ||
-        (fields[2] != "shared" && fields[2] != "-")) {
+        (fields[2] != "shared" && fields[2] != "number" &&
+         fields[2] != "-")) {
       error = "damaged class rule " + std::to_string(i);
       return false;
     }
@@ -95,7 +96,8 @@ bool ClassRules::parse(const char *const *classes, size_t count,
         return false;
       }
     }
-    rule.shared = fields[2] == "shared";
+    rule.byValue = fields[2] == "number";
+    rule.shared = rule.byValue || fields[2] == "shared";
 
     std::set<std::string> names;
     for (const std::string &text : split(fields[3], ' ')) {

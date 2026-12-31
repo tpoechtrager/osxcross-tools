@@ -46,16 +46,18 @@ struct ClassRule {
   std::string name;                   // of the rule: "NSTableView@10"
   std::vector<std::string> fallbacks; // for systems without the class
   bool shared;                        // equal objects are archived once
+  bool byValue;                       // NSNumber: equal numbers are equal
   std::vector<KeyRule> keys;          // in the order of the archive
 };
 
 class ClassRules {
 public:
   // One text for each class, with four fields separated by tabs: name,
-  // fallback classes ("-" or separated by commas), "shared" or "-", and the
-  // keys separated by spaces. A key is "name:type", with the type i (integer),
-  // b (boolean), f (float), d (double), D (data) or r (reference), and a "~"
-  // behind a conditional reference.
+  // fallback classes ("-" or separated by commas), "shared", "number" (shared
+  // and equal by the numeric value) or "-", and the keys separated by spaces.
+  // A key is "name:type", with the type i (integer), b (boolean), f (float),
+  // d (double), D (data) or r (reference), and a "~" behind a conditional
+  // reference.
   // Only once: the objects of a graph refer to the rules. A call that fails
   // leaves the rules empty.
   bool parse(const char *const *classes, size_t count, std::string &error);

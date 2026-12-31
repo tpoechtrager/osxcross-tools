@@ -35,7 +35,8 @@ const char *const Rules[] = {
     "Item\t-\t-\ta:r b:r flag:b count:i size:f width:d blob:D weak:r~",
     "NSData\t-\t-\tNS.bytes:D",
     "NSLocalizableString\t-\tshared\tNS.bytes:D NSKey:r",
-    "NSNumber\t-\tshared\tNS.boolval:b NS.dblval:d NS.intval:i",
+    "NSNumber\t-\tnumber\tNS.boolval:b NS.dblval:d NS.intval:i",
+    "Sample\t-\tshared\tNS.dblval:d NS.intval:i",
     "NSString\t-\tshared\tNS.bytes:D",
     "Node\t-\tshared\tnext:r"};
 
@@ -248,18 +249,36 @@ TEST("integer(1) is not boolean(true), and equal numbers are one object") {
   array->append(graph.real(0.5));
   array->append(graph.real(0.0));
   array->append(graph.real(-0.0));
+  array->append(graph.integer(0));
+  array->append(graph.integer(-13));
+  array->append(graph.real(-13));
 
   // A number with the value of an earlier one is that one, also a double for
   // an integer.
   CHECK_EQ(dump(encode(graph, *array)),
            "0 NSArray: NSInlinedValue=true -=@1 -=@2 -=@1 -=@1 -=@2 -=@3 "
-           "-=@3 -=@4 -=@5 -=@6\n"
+           "-=@3 -=@4 -=@5 -=@5 -=@5 -=@6 -=@6\n"
            "1 NSNumber: NS.intval=i8:1\n"
            "2 NSNumber: NS.boolval=true\n"
            "3 NSNumber: NS.dblval=d:13.000000\n"
            "4 NSNumber: NS.dblval=d:0.500000\n"
            "5 NSNumber: NS.dblval=d:0.000000\n"
-           "6 NSNumber: NS.dblval=d:-0.000000\n");
+           "6 NSNumber: NS.intval=i64:-13\n");
+}
+
+TEST("only the class rule of NSNumber compares numbers by their value") {
+  Graph graph(getRules());
+  Object *array = graph.list("NSArray");
+  Object *one = graph.make("Sample", "Sample");
+  one->setNumber("NS.dblval", 13);
+  Object *two = graph.make("Sample", "Sample");
+  two->setInteger("NS.intval", 13);
+  array->append(one);
+  array->append(two);
+  CHECK_EQ(dump(encode(graph, *array)),
+           "0 NSArray: NSInlinedValue=true -=@1 -=@2\n"
+           "1 Sample: NS.dblval=d:13.000000\n"
+           "2 Sample: NS.intval=i8:13\n");
 }
 
 TEST("equal objects with different pointers are one only for shared classes") {

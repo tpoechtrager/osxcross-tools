@@ -301,7 +301,7 @@ const char *const AppKitClassRules[] = {
     "NSNibOutletConnector\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSSource:r NSDestination:r NSLabel:r "
     "NSChildControllerCreationSelectorName:r",
-    "NSNumber\t-\tshared\tNSClassName:r NSOriginalClassName:r NS.boolval:b "
+    "NSNumber\t-\tnumber\tNSClassName:r NSOriginalClassName:r NS.boolval:b "
     "NS.dblval:d NS.intval:i",
     "NSNumberFormatter\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NS.attributes:r NS.positiveformat:r NS.negativeformat:r "

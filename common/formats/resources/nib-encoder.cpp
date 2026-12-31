@@ -184,6 +184,19 @@ private:
     return object.getRule() && rule && rule->shared;
   }
 
+  // NSNumber's are equal by their value: 13.0 is the same object as 13, and
+  // -0.0 the same as 0.
+  static void useInteger(Entry &entry) {
+    const double limit = 9007199254740992.0; // 2^53
+    if (entry.key != "NS.dblval" || !(std::fabs(entry.number) <= limit) ||
+        entry.number != std::floor(entry.number))
+      return;
+    entry.key = "NS.intval";
+    entry.integer = static_cast<int64_t>(entry.number);
+    entry.type = getIntegerType(entry.integer);
+    entry.number = 0;
+  }
+
   // Equal for objects whose archived values are equal. A reference within a
   // cycle of shared objects counts by the object itself.
   std::string describe(const Object &object,
@@ -191,16 +204,8 @@ private:
     std::string text;
     appendText(text, object.getClassName());
     for (Entry entry : entries) {
-      // Numbers are equal by their value, as NSNumber's are: 13.0 is the
-      // same object as 13.
-      if (entry.key == "NS.dblval" && entry.number >= -9007199254740992.0 &&
-          entry.number <= 9007199254740992.0 && entry.number == std::floor(entry.number) &&
-          !std::signbit(entry.number)) {
-        entry.key = "NS.intval";
-        entry.integer = static_cast<int64_t>(entry.number);
-        entry.type = getIntegerType(entry.integer);
-        entry.number = 0;
-      }
+      if (object.getRule()->byValue)
+        useInteger(entry);
       appendText(text, entry.key);
       appendRaw(text, entry.type);
       appendRaw(text, entry.integer);

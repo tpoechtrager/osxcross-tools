@@ -290,6 +290,7 @@ def makeRules(order, types, fallbacks):
         keyCount += len(keys)
         rules[platform].append("\t".join(
             (name, FALLBACK.get(name.split("@")[0], "-"),
+             "number" if name == "NSNumber" else
              "shared" if name in SHARED else "-", " ".join(words))))
 
     return rules, keyCount, problems

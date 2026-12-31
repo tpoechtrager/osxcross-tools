@@ -31,7 +31,7 @@ const char *const UIKitClassRules[] = {
     "NSLineHeightMultiple:d NSLineSpacing:d NSTabStops:r "
     "NSLineBreakStrategy:i UIClassName:r UIOriginalClassName:r",
     "NSMutableString\t-\t-\tNS.bytes:D UIClassName:r UIOriginalClassName:r",
-    "NSNumber\t-\tshared\tNS.dblval:d NS.intval:i UIClassName:r "
+    "NSNumber\t-\tnumber\tNS.dblval:d NS.intval:i UIClassName:r "
     "UIOriginalClassName:r",
     "NSObject\t-\t-\tUINibTopLevelObjectsKey:r UINibObjectsKey:r "
     "UINibConnectionsKey:r UINibVisibleWindowsKey:r "
