@@ -632,3 +632,20 @@ TEST("a stack view may have no width but not a negative one") {
   });
   CHECK_EQ(count, 1);
 }
+
+// Apple's tool gives the same output for both (measured with 33, 2026-12-31).
+TEST("a number next to a symbolic constant changes nothing") {
+  xml::Element root = load("windows/constraints.xib");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  int count = 0;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name != "constraint" || !has(element, "id", "v-cl"))
+      return;
+    element.attributes.emplace_back("constant", "33");
+    CHECK(compileAll(root) == original);
+    element.attributes.pop_back();
+    ++count;
+  });
+  CHECK_EQ(count, 1);
+}
