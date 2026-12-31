@@ -382,7 +382,7 @@ void rename(xml::Element &sample) {
 
 // The two tests that change every part of every document take nearly all of
 // the time. Each one is split, so that its parts run at the same time.
-const size_t Parts = 4;
+const size_t Parts = 8;
 
 // origin.xib is left out: its views are those of the other documents. So is
 // tablewidths.xib, whose columns only fit with its values.
@@ -841,6 +841,22 @@ TEST("unknown attributes and elements are refused, part 4") {
   checkUnknownNames(3);
 }
 
+TEST("unknown attributes and elements are refused, part 5") {
+  checkUnknownNames(4);
+}
+
+TEST("unknown attributes and elements are refused, part 6") {
+  checkUnknownNames(5);
+}
+
+TEST("unknown attributes and elements are refused, part 7") {
+  checkUnknownNames(6);
+}
+
+TEST("unknown attributes and elements are refused, part 8") {
+  checkUnknownNames(7);
+}
+
 TEST("wrong and other values, part 1") { checkChangedValues(0); }
 
 TEST("wrong and other values, part 2") { checkChangedValues(1); }
@@ -848,6 +864,14 @@ TEST("wrong and other values, part 2") { checkChangedValues(1); }
 TEST("wrong and other values, part 3") { checkChangedValues(2); }
 
 TEST("wrong and other values, part 4") { checkChangedValues(3); }
+
+TEST("wrong and other values, part 5") { checkChangedValues(4); }
+
+TEST("wrong and other values, part 6") { checkChangedValues(5); }
+
+TEST("wrong and other values, part 7") { checkChangedValues(6); }
+
+TEST("wrong and other values, part 8") { checkChangedValues(7); }
 
 TEST("another item or attribute of a constraint changes the output") {
   const struct {
