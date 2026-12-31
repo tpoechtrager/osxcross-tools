@@ -322,6 +322,16 @@ TEST("a segment with a label and a nil label is refused") {
                "attribute \"label\"");
 }
 
+// Only a <button> has the attribute, whatever the element above a cell has.
+TEST("imageHugsTitle of a matrix or of a column is refused") {
+  const std::string document = readData("windows/matrix.xib");
+  checkRefused(change(document, "<matrix ", "<matrix imageHugsTitle=\"YES\" "),
+               "attribute \"imageHugsTitle\"");
+  checkRefused(change(document, "<column>",
+                      "<column imageHugsTitle=\"YES\">"),
+               "attribute \"imageHugsTitle\"");
+}
+
 // Each chain is followed once: the order of 10,000 followers of a chain of
 // 10,000 took gigabytes and many seconds when each one walked the chain.
 TEST("many bindings after one are refused quickly") {

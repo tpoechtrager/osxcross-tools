@@ -46,10 +46,16 @@ resources::Object *makeBoxImage(const char *name, nib::Builder &builder) {
   return image;
 }
 
+// For the cell of a <button> with imageHugsTitle, which is a flag of the cell.
+struct HugsTitle : nib::Note {};
+
 } // unnamed namespace
 
 void fillButton(document::Reader &reader, resources::Object &object,
                 nib::Builder &builder) {
+  if (reader.flag("imageHugsTitle", false))
+    builder.setNote(reader.getNode(),
+                    std::unique_ptr<nib::Note>(new HugsTitle));
   const CellLook *cell =
       compileCell(reader, object, "buttonCell", builder);
   if (!cell)
@@ -120,10 +126,8 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
         reader.refuse(attribute);
   if (box)
     button.flags |= CheckOrRadio;
-  // The attribute is one of the <button>.
-  if (node.getParent() &&
-      document::Reader(*node.getParent(), builder.getPass().problems)
-          .flag("imageHugsTitle", false))
+  if (node.getParent() && node.getParent()->getName() == "button" &&
+      builder.findNote(*node.getParent()))
     button.flags |= ImageHugsTitle;
 
   object.setObject("NSContents",
