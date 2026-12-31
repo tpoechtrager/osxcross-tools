@@ -55,7 +55,6 @@ src/loader/macho/binding.cpp
 src/loader/macho/loader.cpp
 src/loader/macho/macho.cpp
 src/loader/syscalls/extras.cpp
-src/loader/syscalls/files-at.cpp
 src/loader/syscalls/files.cpp
 src/loader/syscalls/host-terminal.cpp
 src/loader/syscalls/kqueue.cpp
@@ -95,10 +94,10 @@ src/loader/macho/macho.cpp loadMacho
 src/loader/macho/relocations.cpp relocationFixups
 src/loader/syscalls/dyld.cpp sysDyld
 src/loader/syscalls/extras.cpp sysExtras
-src/loader/syscalls/files-at.cpp fcntlCall
+src/loader/syscalls/files/descriptor-calls.cpp openHost
+src/loader/syscalls/files/fcntl.cpp fcntlCall
+src/loader/syscalls/files/file-at.cpp sysFileAt
 src/loader/syscalls/files-at.cpp hostStat
-src/loader/syscalls/files-at.cpp openHost
-src/loader/syscalls/files-at.cpp sysFileAt
 src/loader/syscalls/files.cpp sysFileops
 src/loader/syscalls/files.cpp sysStat
 src/loader/syscalls/host.h fileError
