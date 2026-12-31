@@ -17,6 +17,7 @@
 #include "iov.h"
 #include "support/path.h"
 #include "system-version.h"
+#include "syscalls/files/file-at.h"
 #include <cerrno>
 #include <cstring>
 #include <dirent.h>
@@ -228,7 +229,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
       uint8_t first = 0;
       bool absolute = m.read(a[1], &first, 1) && first == '/';
 
-      if ((!absolute && !hostFd(a[0], dirfd)) ||
+      if ((!absolute && !descriptors.hostDirectory(a[0], dirfd)) ||
           (a[2] & ~(int64_t)darwin::SYMLINK_NO_FOLLOW)) {
         machine.setRet(a[2] & ~(int64_t)darwin::SYMLINK_NO_FOLLOW
                            ? darwin::INVALID_ARGUMENT
@@ -480,7 +481,7 @@ void Syscalls::sysFileops(uint64_t r0) {
   const auto operation = static_cast<FileOp>(op);
 
   if (op >= 32) { // the calls of files-at.cpp
-    sysFileAt(r0, b);
+    machine.setRet(FileAt(machine, descriptors, files, r0, b).run());
     return;
   }
 

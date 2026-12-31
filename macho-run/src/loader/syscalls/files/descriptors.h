@@ -68,6 +68,11 @@ public:
   // standard descriptors.
   bool openedByProgram(int fd) const;
 
+  // The directory descriptor 'fd' of an *at call for the host: AT_FDCWD of
+  // Darwin becomes that of the host. False for a number that is negative or the
+  // loader's (EBADF).
+  bool hostDirectory(int64_t fd, int &out) const;
+
   // The numbers in the table, for going through all of them.
   const std::set<int> &opened() const { return files; }
 

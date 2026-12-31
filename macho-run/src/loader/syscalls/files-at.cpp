@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// struct stat of Darwin from a file of the host, the path of a descriptor, and
-// the directory descriptors of the *at calls. The C library of the runtime
+// struct stat of Darwin from a file of the host, and the path of a descriptor.
+// The C library of the runtime
 // (macho-runtime/libc/file/file-fs.c) builds the structs of the SDK.
 #include "support/fds.h"
 #include "core/machine.h"
@@ -165,17 +165,4 @@ int hostDescriptorPath(int fd, std::string &path) {
   path.assign(buf, n);
 #endif
   return 0;
-}
-
-bool Syscalls::hostFd(int64_t fd, int &out) {
-  if (fd == darwin::AtFdCwd) {
-    out = AT_FDCWD;
-    return true;
-  }
-
-  if (fd < 0 || fd >= 0x80000000ll || descriptors.belongsToLoader(fd))
-    return false;
-
-  out = (int)fd;
-  return true;
 }

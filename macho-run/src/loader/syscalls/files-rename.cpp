@@ -108,8 +108,8 @@ void Syscalls::sysRenameFlags(uint64_t block) {
   int dirfd = AT_FDCWD, dirfd2 = AT_FDCWD;
 
   // A directory descriptor does not matter for an absolute path.
-  if ((from[0] != '/' && !hostFd(a[0], dirfd)) ||
-      (to[0] != '/' && !hostFd(a[2], dirfd2))) {
+  if ((from[0] != '/' && !descriptors.hostDirectory(a[0], dirfd)) ||
+      (to[0] != '/' && !descriptors.hostDirectory(a[2], dirfd2))) {
     machine.setRet(-darwin::BAD_DESCRIPTOR);
     return;
   }

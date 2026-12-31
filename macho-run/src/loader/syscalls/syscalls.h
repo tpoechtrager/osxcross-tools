@@ -232,11 +232,6 @@ private:
   void writeUsage(uint64_t addr, const struct rusage &ru);
   void sysStat(uint64_t r0, uint64_t r1, uint64_t r2);
   void sysFileops(uint64_t r0);
-  void sysFileAt(uint64_t r0, int64_t *b);
-  void preallocate(int fd, uint64_t store, bool &ok);
-  void fcntlCall(int fd, int cmd, int64_t arg, int64_t &result, bool &ok,
-                 int64_t &interrupted);
-  bool hostFd(int64_t fd, int &out);
   void sysSpawn(uint64_t r0);
   void sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2);
   void sysClock(uint64_t kind);

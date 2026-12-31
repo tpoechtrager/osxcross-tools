@@ -93,8 +93,6 @@ src/loader/macho/macho.cpp loadMacho
 src/loader/macho/relocations.cpp relocationFixups
 src/loader/syscalls/dyld.cpp sysDyld
 src/loader/syscalls/extras.cpp sysExtras
-src/loader/syscalls/files/fcntl.cpp fcntlCall
-src/loader/syscalls/files/file-at.cpp sysFileAt
 src/loader/syscalls/files-at.cpp hostStat
 src/loader/syscalls/files.cpp sysFileops
 src/loader/syscalls/files.cpp sysStat

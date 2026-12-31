@@ -15,6 +15,7 @@
 // served here.
 
 #include "syscalls/files/descriptors.h"
+#include "syscalls/host.h"
 #include <fcntl.h>
 
 bool Descriptors::belongsToLoader(int64_t fd) const {
@@ -31,6 +32,19 @@ bool Descriptors::isOpen(int fd) const {
 
 bool Descriptors::openedByProgram(int fd) const {
   return fd >= 3 && files.count(fd);
+}
+
+bool Descriptors::hostDirectory(int64_t fd, int &out) const {
+  if (fd == darwin::AtFdCwd) {
+    out = AT_FDCWD;
+    return true;
+  }
+
+  if (fd < 0 || fd >= 0x80000000ll || belongsToLoader(fd))
+    return false;
+
+  out = (int)fd;
+  return true;
 }
 
 void Descriptors::add(int fd, bool closeOnExec) {
