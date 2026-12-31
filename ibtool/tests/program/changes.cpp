@@ -169,11 +169,15 @@ bool isFixedPlaceholder(const xml::Element &element) {
   return false;
 }
 
+// The rows of the controls are those of macOS: they stand in front of the rows
+// of iOS with the same names.
 const Attribute *findAttribute(const std::string &element,
-                               const std::string &attribute) {
-  for (const std::vector<Attribute> *group :
-       {&DocumentAttributes, &MenuAttributes, &ViewAttributes,
-        &ConstraintAttributes, &ControlAttributes})
+                               const std::string &attribute, bool ios) {
+  std::vector<const std::vector<Attribute> *> groups = {
+      &DocumentAttributes, &MenuAttributes, &ViewAttributes,
+      &ConstraintAttributes};
+  groups.insert(ios ? groups.end() : groups.begin(), &ControlAttributes);
+  for (const std::vector<Attribute> *group : groups)
     for (const Attribute &entry : *group)
       if (element == entry.element && attribute == entry.attribute)
         return &entry;
@@ -315,7 +319,7 @@ TEST("wrong values are refused and other ones change the output") {
           continue;
         ut::Context context(std::string(document.path) + " " +
                             element.name + " " + attribute + "=" + value);
-        const Attribute *entry = findAttribute(element.name, attribute);
+        const Attribute *entry = findAttribute(element.name, attribute, isIos(root));
         CHECK(entry);
         if (!entry)
           continue;

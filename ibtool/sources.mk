@@ -8,6 +8,7 @@ LIB_SRCS = \
   appkit/controls.cpp \
   appkit/elements.cpp \
   appkit/fonts.cpp \
+  appkit/images.cpp \
   appkit/menus.cpp \
   appkit/object-data.cpp \
   appkit/objects.cpp \

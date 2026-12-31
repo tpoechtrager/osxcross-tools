@@ -177,7 +177,7 @@ uint32_t readFocusRing(document::Reader &reader) {
 } // unnamed namespace
 
 bool isView(const std::string &name) {
-  for (const char *view : {"view", "customView", "button", "textField"})
+  for (const char *view : {"view", "customView", "button", "textField", "imageView"})
     if (name == view)
       return true;
   return false;

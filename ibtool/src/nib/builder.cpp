@@ -92,8 +92,13 @@ resources::Object *Builder::compile(const document::Node &node) {
     return nullptr;
   if (!entry->filled) {
     entry->filled = true;
+    document::Reader reader(node, pass.problems);
+    // Whether the editor lets the translation change the object; both give
+    // the same output.
+    const document::Choice access[] = {
+        {"none", 0}, {"localizable", 1}, {nullptr, 0}};
+    reader.choice("propertyAccessControl", access, 0);
     if (entry->element->fill) {
-      document::Reader reader(node, pass.problems);
       entry->element->fill(reader, *entry->object, *this);
     }
   }

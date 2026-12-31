@@ -254,8 +254,8 @@ TEST("an AppKit class that the NIB would create itself is refused") {
 TEST("messages name the object") {
   const harness::Result result = compile(
       "menu.xib",
-      change(readData("menus/menu.xib"), "tag=\"7\"", "tag=\"-1\""), Options);
+      change(readData("menus/menu.xib"), "tag=\"7\"", "tag=\"-2\""), Options);
   CHECK_CONTAINS(result.out,
-                 "menu.xib:itm-2: error: The value \"-1\" of the attribute "
+                 "menu.xib:itm-2: error: The value \"-2\" of the attribute "
                  "\"tag\" of <menuItem> is not supported. [12]\n");
 }

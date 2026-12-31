@@ -61,4 +61,18 @@ const std::vector<Attribute> ControlAttributes = {
     {"textFieldCell", "borderStyle", "x", "border"},
     {"textFieldCell", "drawsBackground", "x", Removed},
     {"color", "catalog", "x", NoOther},
+    {"imageView", "horizontalHuggingPriority", "0", "700"},
+    {"imageView", "verticalHuggingPriority", "0", "700"},
+    {"imageView", "propertyAccessControl", "x", NoOther}, // no effect
+    {"imageCell", "key", "x", NoOther},
+    {"image", "width", "x", NoOther}, // no effect for one of the system
+    {"image", "height", "x", NoOther},
+    {"imageCell", "image", "x", NoOther},
+    {"imageCell", "alignment", "x", "right"},
+    {"imageCell", "refusesFirstResponder", "x", Removed},
+    {"imageCell", "animates", "x", Removed},
+    {"imageCell", "imageScaling", "x", "axesIndependently"},
+    {"imageCell", "imageFrameStyle", "x", Removed},
+    {"imageCell", "imageAlignment", "x", Removed},
+    {"imageCell", "editable", "x", Removed},
 };

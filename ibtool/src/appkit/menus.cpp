@@ -191,10 +191,10 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
                    getStateImage(builder, "NSMenuMixedState", "{18, 4}"));
   object.setBoolean("NSHiddenInRepresentation", false);
 
-  // A tag of 0 or less is not measured.
+  // A tag of 0 is not measured.
   if (reader.has("tag")) {
     const int64_t tag = reader.integer("tag", 0);
-    if (tag <= 0)
+    if (tag == 0 || tag < -1)
       reader.refuse("tag");
     else
       object.setInteger("NSTag", tag);

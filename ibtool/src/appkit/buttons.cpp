@@ -20,6 +20,7 @@
 
 #include "appkit/controls.h"
 #include "appkit/fonts.h"
+#include "appkit/images.h"
 #include "nib/localized-text.h"
 
 namespace appkit {
@@ -212,6 +213,9 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
                                           reader.text("title", "")));
   object.setObject("NSSupport", readFont(reader, builder));
   object.setObject("NSControlView", builder.getParent(node));
+  if (reader.has("image"))
+    object.setObject("NSNormalImage",
+                     makeImage(reader, reader.text("image", ""), builder));
   if (reader.has("tag"))
     object.setInteger("NSTag", reader.integer("tag", 0));
   object.setInteger("NSButtonFlags", buttonFlags.value());

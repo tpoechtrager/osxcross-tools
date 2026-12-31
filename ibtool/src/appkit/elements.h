@@ -66,6 +66,12 @@ void fillTextField(document::Reader &reader, resources::Object &object,
 void fillTextFieldCell(document::Reader &reader, resources::Object &object,
                        nib::Builder &builder);
 
+// images.cpp
+void fillImageView(document::Reader &reader, resources::Object &object,
+                   nib::Builder &builder);
+void fillImageCell(document::Reader &reader, resources::Object &object,
+                   nib::Builder &builder);
+
 // menus.cpp
 resources::Object *createMenuItem(document::Reader &reader,
                                   const nib::Element &element,

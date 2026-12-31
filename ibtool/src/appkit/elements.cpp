@@ -23,6 +23,8 @@ const nib::Element Elements[] = {
     {"buttonCell", "NSButtonCell", nib::makePlain, fillButtonCell},
     {"customObject", "NSCustomObject", createCustomObject, nullptr},
     {"customView", "NSView", createCustomView, fillCustomView},
+    {"imageCell", "NSImageCell", nib::makePlain, fillImageCell},
+    {"imageView", "NSImageView", nib::makeSwappable, fillImageView},
     {"menu", "NSMenu", nib::makePlain, fillMenu},
     {"menuItem", "NSMenuItem", createMenuItem, fillMenuItem},
     {"textField", "NSTextField", nib::makeSwappable, fillTextField},
