@@ -15,3 +15,42 @@
 
 # [macho-run] Refactor: Rename the constants that are still in capitals
 e15b7262d4255bd1666c3ee6fb6ae674dc667671
+
+# [macho-run] Refactor: Move arch.{h,cpp} to guest/
+751bf4f96565f56762cd1483ced1681206eef856
+
+# [macho-run] Refactor: Move abi.h to guest/call-numbers.h
+fe437365f7e3a7d8c11a99d435e1867af32d5749
+
+# [macho-run] Refactor: Move darwin-errors.h to guest/
+583f0e8e98ee2f8dfe82c3436b84d95bcf7bea22
+
+# [macho-run] Refactor: Rename support/fds.{h,cpp} to own-descriptors.{h,cpp}
+85510c1f96bc4e0c509fc688b07ba2a90f3cc093
+
+# [macho-run] Refactor: Move host-terminal.{h,cpp} to support/terminal-settings.{h,cpp}
+80337265cba5473c3299d304bca563c7d9b6f7a6
+
+# [macho-run] Refactor: Move ranges.h to syscalls/memory/address-ranges.h
+a12ab52b27b3265a632a7f5c1d7017899cb2dd1d
+
+# [macho-run] Refactor: Move build-info.{h,cpp} to driver/
+a7fb836c77a41c0e5bac7e42c6c0d801f23e1243
+
+# [macho-run] Refactor: Move affinity.h to support/cpu-affinity.h
+c01f49e73fa9ed7c06b9eba6e3bc52bbffbcb06a
+
+# [macho-run] Refactor: Move cpu-features.{h,cpp} to cpu/host-features.{h,cpp}
+525df9fb2816dc4396e8c4fed467ba85942529d6
+
+# [macho-run] Refactor: Rename core/host-calls.{h,cpp} to call-workers.{h,cpp}
+431e6ee525f35aebf3e24e374d24dc92bec58f11
+
+# [macho-run] Refactor: Move gdbstub.{h,cpp} to debugger/gdb-stub.{h,cpp}
+5cbe6c4251c6aa271d60dc75547bc7088f8fcc23
+
+# [macho-run] Refactor: Move the signal files to signals/
+2ac8a080872d59dbcf451d6d00040eb997f59370
+
+# [macho-run] Refactor: Rename class HostCalls to CallWorkers
+6ccec8bbbc007ec327d260d9017ad8bbc8b8e481
