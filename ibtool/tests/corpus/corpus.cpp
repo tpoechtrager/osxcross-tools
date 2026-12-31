@@ -93,3 +93,11 @@ TEST("documents that Apple refused, and expected ones") {
   result = run("0", Compiles, "exit 0\n", "2\n");
   CHECK_CONTAINS(result.out, "expected to be same: 2 is not in the reference");
 }
+
+TEST("repeated trait storages are a class of their own") {
+  const ut::RunResult result = run(
+      "0", Compiles, "echo 'tolerance storage copies: 2'\n", "1\n");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "1 same but for repeated trait storages");
+  CHECK_CONTAINS(result.out, "0 same, 0 refused");
+}
