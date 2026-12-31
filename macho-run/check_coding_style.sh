@@ -74,7 +74,6 @@ src/loader/cpu/native/fork.cpp copyProcess
 src/loader/cpu/native/native.cpp sendBlock
 src/loader/cpu/unicorn/unicorn.cpp run
 src/loader/cpu/unicorn/unicorn.cpp ucReg
-src/loader/debugger/gdb-registers.cpp setupRegs
 src/loader/driver/options.cpp parseOptions
 src/loader/guest/darwin-errors.h fileError
 src/loader/macho/binding.cpp chainedFixups

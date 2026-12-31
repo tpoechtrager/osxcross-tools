@@ -19,132 +19,153 @@
 
 using namespace gdbproto;
 
+void GdbStub::addReg(const std::string &name, int bits, const char *type,
+                     const char *generic, int dwarf, int eh, int feature) {
+  regs.push_back({name, bits, type, generic, dwarf, eh, feature});
+}
+
 // The registers in the order of GDB's standard target descriptions
 // (features/aarch64-core.xml, arm-core.xml, i386/64bit-core.xml, 64bit-sse.xml,
 // 32bit-core.xml, 32bit-sse.xml), so that GDB accepts them. LLDB takes the
 // DWARF and eh_frame numbers and the generic roles from the attributes.
 void GdbStub::setupRegs() {
   const ArchInfo &ai = m.arch();
-  auto add = [&](const std::string &n, int bits, const char *type,
-                 const char *gen, int dwarf, int eh, int feat) {
-    regs.push_back({n, bits, type, gen, dwarf, eh, feat});
-  };
 
-  if (ai.a64) {
-    features = {"org.gnu.gdb.aarch64.core", "org.gnu.gdb.aarch64.fpu"};
+  if (ai.a64)
+    setupRegsArm64();
+  else if (ai.kind == ARCH_ARM32)
+    setupRegsArm();
+  else if (ai.kind == ARCH_X86_64)
+    setupRegsX64();
+  else
+    setupRegsI386();
+}
 
-    for (int i = 0; i < 31; i++) {
-      add("x" + std::to_string(i), 64, "int",
-          i == 29   ? "fp"
-          : i == 30 ? "ra"
-                    : nullptr,
-          i, i, 0);
-    }
+void GdbStub::setupRegsArm64() {
+  features = {"org.gnu.gdb.aarch64.core", "org.gnu.gdb.aarch64.fpu"};
 
-    add("sp", 64, "data_ptr", "sp", 31, 31, 0);
-    add("pc", 64, "code_ptr", "pc", 32, 32, 0);
-    add("cpsr", 32, "int", "flags", 33, 33, 0);
-
-    for (int i = 0; i < 32; i++)
-      add("v" + std::to_string(i), 128, "uint128", nullptr, 64 + i, 64 + i, 1);
-
-    add("fpsr", 32, "int", nullptr, -1, -1, 1);
-    add("fpcr", 32, "int", nullptr, -1, -1, 1);
-  } else if (ai.kind == ARCH_ARM32) {
-    features = {"org.gnu.gdb.arm.core", "org.gnu.gdb.arm.vfp"};
-
-    for (int i = 0; i < 13; i++) // Darwin's frame pointer is r7
-      add("r" + std::to_string(i), 32, "int", i == 7 ? "fp" : nullptr, i, i, 0);
-
-    add("sp", 32, "data_ptr", "sp", 13, 13, 0);
-    add("lr", 32, "int", "ra", 14, 14, 0);
-    add("pc", 32, "code_ptr", "pc", 15, 15, 0);
-    add("cpsr", 32, "int", "flags", -1, -1, 0);
-
-    for (int i = 0; i < 32; i++) {
-      add("d" + std::to_string(i), 64, "ieee_double", nullptr, 256 + i, 256 + i,
-          1);
-    }
-
-    add("fpscr", 32, "int", nullptr, -1, -1, 1);
-  } else if (ai.kind == ARCH_X86_64) {
-    features = {"org.gnu.gdb.i386.core", "org.gnu.gdb.i386.sse"};
-    static const struct {
-      const char *n;
-      int dwarf;
-      const char *gen;
-    } Core[] = {{"rax", 0, nullptr}, {"rbx", 3, nullptr}, {"rcx", 2, nullptr},
-                {"rdx", 1, nullptr}, {"rsi", 4, nullptr}, {"rdi", 5, nullptr},
-                {"rbp", 6, "fp"},    {"rsp", 7, "sp"}};
-
-    for (auto &r : Core) {
-      add(r.n, 64, r.dwarf == 7 ? "data_ptr" : "int", r.gen, r.dwarf, r.dwarf,
-          0);
-    }
-
-    for (int i = 8; i < 16; i++)
-      add("r" + std::to_string(i), 64, "int", nullptr, i, i, 0);
-
-    add("rip", 64, "code_ptr", "pc", 16, 16, 0);
-    add("eflags", 32, "int", "flags", 49, 49, 0);
-    static const char *segs[] = {"cs", "ss", "ds", "es", "fs", "gs"};
-    static const int SegDwarf[] = {51, 52, 53, 50, 54, 55};
-
-    for (int i = 0; i < 6; i++)
-      add(segs[i], 32, "int", nullptr, SegDwarf[i], SegDwarf[i], 0);
-
-    for (int i = 0; i < 8; i++)
-      add("st" + std::to_string(i), 80, "i387_ext", nullptr, 33 + i, 33 + i, 0);
-
-    for (const char *n : {"fctrl", "fstat", "ftag", "fiseg", "fioff", "foseg",
-                          "fooff", "fop"}) {
-      add(n, 32, "int", nullptr, -1, -1, 0);
-    }
-
-    for (int i = 0; i < 16; i++) {
-      add("xmm" + std::to_string(i), 128, "uint128", nullptr, 17 + i, 17 + i,
-          1);
-    }
-
-    add("mxcsr", 32, "int", nullptr, -1, -1, 1);
-  } else { // i386: eh_frame of Darwin swaps esp and ebp
-    features = {"org.gnu.gdb.i386.core", "org.gnu.gdb.i386.sse"};
-    static const struct {
-      const char *n;
-      int dwarf, eh;
-      const char *gen;
-    } Core[] = {{"eax", 0, 0, nullptr}, {"ecx", 1, 1, nullptr},
-                {"edx", 2, 2, nullptr}, {"ebx", 3, 3, nullptr},
-                {"esp", 4, 5, "sp"},    {"ebp", 5, 4, "fp"},
-                {"esi", 6, 6, nullptr}, {"edi", 7, 7, nullptr},
-                {"eip", 8, 8, "pc"},    {"eflags", 9, 9, "flags"}};
-
-    for (auto &r : Core) {
-      add(r.n, 32,
-          r.dwarf == 8   ? "code_ptr"
-          : r.dwarf == 4 ? "data_ptr"
-                         : "int",
-          r.gen, r.dwarf, r.eh, 0);
-    }
-
-    for (const char *n : {"cs", "ss", "ds", "es", "fs", "gs"})
-      add(n, 32, "int", nullptr, -1, -1, 0);
-
-    for (int i = 0; i < 8; i++)
-      add("st" + std::to_string(i), 80, "i387_ext", nullptr, 11 + i, 12 + i, 0);
-
-    for (const char *n : {"fctrl", "fstat", "ftag", "fiseg", "fioff", "foseg",
-                          "fooff", "fop"}) {
-      add(n, 32, "int", nullptr, -1, -1, 0);
-    }
-
-    for (int i = 0; i < 8; i++) {
-      add("xmm" + std::to_string(i), 128, "uint128", nullptr, 21 + i, 21 + i,
-          1);
-    }
-
-    add("mxcsr", 32, "int", nullptr, -1, -1, 1);
+  for (int i = 0; i < 31; i++) {
+    addReg("x" + std::to_string(i), 64, "int",
+           i == 29   ? "fp"
+           : i == 30 ? "ra"
+                     : nullptr,
+           i, i, 0);
   }
+
+  addReg("sp", 64, "data_ptr", "sp", 31, 31, 0);
+  addReg("pc", 64, "code_ptr", "pc", 32, 32, 0);
+  addReg("cpsr", 32, "int", "flags", 33, 33, 0);
+
+  for (int i = 0; i < 32; i++)
+    addReg("v" + std::to_string(i), 128, "uint128", nullptr, 64 + i, 64 + i, 1);
+
+  addReg("fpsr", 32, "int", nullptr, -1, -1, 1);
+  addReg("fpcr", 32, "int", nullptr, -1, -1, 1);
+}
+
+void GdbStub::setupRegsArm() {
+  features = {"org.gnu.gdb.arm.core", "org.gnu.gdb.arm.vfp"};
+
+  for (int i = 0; i < 13; i++) { // Darwin's frame pointer is r7
+    addReg("r" + std::to_string(i), 32, "int", i == 7 ? "fp" : nullptr, i, i,
+           0);
+  }
+
+  addReg("sp", 32, "data_ptr", "sp", 13, 13, 0);
+  addReg("lr", 32, "int", "ra", 14, 14, 0);
+  addReg("pc", 32, "code_ptr", "pc", 15, 15, 0);
+  addReg("cpsr", 32, "int", "flags", -1, -1, 0);
+
+  for (int i = 0; i < 32; i++) {
+    addReg("d" + std::to_string(i), 64, "ieee_double", nullptr, 256 + i,
+           256 + i, 1);
+  }
+
+  addReg("fpscr", 32, "int", nullptr, -1, -1, 1);
+}
+
+void GdbStub::setupRegsX64() {
+  features = {"org.gnu.gdb.i386.core", "org.gnu.gdb.i386.sse"};
+  static const struct {
+    const char *n;
+    int dwarf;
+    const char *gen;
+  } Core[] = {{"rax", 0, nullptr}, {"rbx", 3, nullptr}, {"rcx", 2, nullptr},
+              {"rdx", 1, nullptr}, {"rsi", 4, nullptr}, {"rdi", 5, nullptr},
+              {"rbp", 6, "fp"},    {"rsp", 7, "sp"}};
+
+  for (auto &r : Core) {
+    addReg(r.n, 64, r.dwarf == 7 ? "data_ptr" : "int", r.gen, r.dwarf, r.dwarf,
+           0);
+  }
+
+  for (int i = 8; i < 16; i++)
+    addReg("r" + std::to_string(i), 64, "int", nullptr, i, i, 0);
+
+  addReg("rip", 64, "code_ptr", "pc", 16, 16, 0);
+  addReg("eflags", 32, "int", "flags", 49, 49, 0);
+  static const char *segs[] = {"cs", "ss", "ds", "es", "fs", "gs"};
+  static const int SegDwarf[] = {51, 52, 53, 50, 54, 55};
+
+  for (int i = 0; i < 6; i++)
+    addReg(segs[i], 32, "int", nullptr, SegDwarf[i], SegDwarf[i], 0);
+
+  for (int i = 0; i < 8; i++)
+    addReg("st" + std::to_string(i), 80, "i387_ext", nullptr, 33 + i, 33 + i,
+           0);
+
+  for (const char *n :
+       {"fctrl", "fstat", "ftag", "fiseg", "fioff", "foseg", "fooff", "fop"}) {
+    addReg(n, 32, "int", nullptr, -1, -1, 0);
+  }
+
+  for (int i = 0; i < 16; i++) {
+    addReg("xmm" + std::to_string(i), 128, "uint128", nullptr, 17 + i, 17 + i,
+           1);
+  }
+
+  addReg("mxcsr", 32, "int", nullptr, -1, -1, 1);
+}
+
+// eh_frame of Darwin swaps esp and ebp
+void GdbStub::setupRegsI386() {
+  features = {"org.gnu.gdb.i386.core", "org.gnu.gdb.i386.sse"};
+  static const struct {
+    const char *n;
+    int dwarf, eh;
+    const char *gen;
+  } Core[] = {{"eax", 0, 0, nullptr}, {"ecx", 1, 1, nullptr},
+              {"edx", 2, 2, nullptr}, {"ebx", 3, 3, nullptr},
+              {"esp", 4, 5, "sp"},    {"ebp", 5, 4, "fp"},
+              {"esi", 6, 6, nullptr}, {"edi", 7, 7, nullptr},
+              {"eip", 8, 8, "pc"},    {"eflags", 9, 9, "flags"}};
+
+  for (auto &r : Core) {
+    addReg(r.n, 32,
+           r.dwarf == 8   ? "code_ptr"
+           : r.dwarf == 4 ? "data_ptr"
+                          : "int",
+           r.gen, r.dwarf, r.eh, 0);
+  }
+
+  for (const char *n : {"cs", "ss", "ds", "es", "fs", "gs"})
+    addReg(n, 32, "int", nullptr, -1, -1, 0);
+
+  for (int i = 0; i < 8; i++)
+    addReg("st" + std::to_string(i), 80, "i387_ext", nullptr, 11 + i, 12 + i,
+           0);
+
+  for (const char *n :
+       {"fctrl", "fstat", "ftag", "fiseg", "fioff", "foseg", "fooff", "fop"}) {
+    addReg(n, 32, "int", nullptr, -1, -1, 0);
+  }
+
+  for (int i = 0; i < 8; i++) {
+    addReg("xmm" + std::to_string(i), 128, "uint128", nullptr, 21 + i, 21 + i,
+           1);
+  }
+
+  addReg("mxcsr", 32, "int", nullptr, -1, -1, 1);
 }
 
 std::string GdbStub::targetXml() {

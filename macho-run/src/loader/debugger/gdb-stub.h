@@ -122,7 +122,13 @@ private:
   // signature of the image list that the debugger knows
   uint64_t imagesSeen = 0;
 
+  void addReg(const std::string &name, int bits, const char *type,
+              const char *generic, int dwarf, int eh, int feature);
   void setupRegs();
+  void setupRegsArm64();
+  void setupRegsArm();
+  void setupRegsX64();
+  void setupRegsI386();
   std::string targetXml();
   std::string librariesXml();
   std::string imagesJson(const std::vector<uint64_t> &only);
