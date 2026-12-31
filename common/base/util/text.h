@@ -19,6 +19,7 @@
 // bytes: they do not depend on the locale, and bytes of 0x80 and above are
 // never changed or counted as white space.
 
+#include <cstdint>
 #include <string>
 
 namespace util {
@@ -49,6 +50,12 @@ std::string asciiLower(const std::string &text);
 // A message as a sentence: the first letter in upper case and a period at the
 // end, unless it ends with one or with ")".
 std::string toSentence(const std::string &message);
+
+// The number 'text' (digits, a point and digits; one of the two runs of
+// digits may be empty) times 'factor', rounded down, without the rounding of
+// floating point. UINT64_MAX if it does not fit. False for other text.
+// 'factor' must be at most UINT64_MAX / 10.
+bool scaleDecimal(const std::string &text, uint64_t factor, uint64_t &result);
 
 // Appends the Unicode code point to out, encoded as UTF-8.
 void appendUTF8(std::string &out, unsigned code);

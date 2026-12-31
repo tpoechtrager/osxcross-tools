@@ -137,6 +137,46 @@ bool isUTF8(const std::string &text) {
   return true;
 }
 
+bool scaleDecimal(const std::string &text, uint64_t factor, uint64_t &result) {
+  size_t at = 0;
+  uint64_t whole = 0;
+  bool large = false;
+
+  for (; at < text.size() && text[at] >= '0' && text[at] <= '9'; ++at) {
+    const unsigned digit = static_cast<unsigned>(text[at] - '0');
+
+    if (whole > (UINT64_MAX - digit) / 10)
+      large = true;
+    else
+      whole = whole * 10 + digit;
+  }
+
+  size_t digits = at;
+  const size_t point = at;
+
+  if (at < text.size() && text[at] == '.') {
+    for (++at; at < text.size() && text[at] >= '0' && text[at] <= '9'; ++at)
+      ++digits;
+  }
+
+  if (digits == 0 || at != text.size())
+    return false;
+
+  // The fraction of the factor rounded down, from its last digit on. No step
+  // passes 10 times the factor.
+  uint64_t part = 0;
+
+  for (size_t i = text.size(); i > point + 1; --i)
+    part = (static_cast<uint64_t>(text[i - 1] - '0') * factor + part) / 10;
+
+  if (large || (factor != 0 && whole > (UINT64_MAX - factor) / factor))
+    result = UINT64_MAX;
+  else
+    result = whole * factor + part;
+
+  return true;
+}
+
 void appendUTF8(std::string &out, unsigned code) {
   if (code < 0x80) {
     out += static_cast<char>(code);
