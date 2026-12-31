@@ -116,6 +116,12 @@ bool isEdgePair(shared::Attribute first, shared::Attribute second) {
          (first == BOTTOM && second == BOTTOM);
 }
 
+// The elements whose subviews the constraints of the views around them can be
+// about.
+bool holdsViews(const std::string &name) {
+  return name == "view" || name == "customView" || name == "visualEffectView";
+}
+
 // The views from 'view' down to 'item', without 'view'; false if 'item' is not
 // inside of 'view' through the subviews of views and custom views.
 bool getPath(const document::Node &view, const document::Node &item,
@@ -127,7 +133,7 @@ bool getPath(const document::Node &view, const document::Node &item,
       return false;
     path.push_back(at);
     at = list->getParent();
-    if (at->getName() != "view" && at->getName() != "customView")
+    if (!holdsViews(at->getName()))
       return false;
   }
   std::reverse(path.begin(), path.end());
@@ -300,11 +306,11 @@ int compare(const Entry &a, const Entry &b, const document::Node &view,
   return isBefore(a.node->getID(), b.node->getID()) ? -1 : 1;
 }
 
-// Whether 'view' may have these constraints: a view or custom view any that are
+// Whether 'view' may have these constraints: one that holds views any that are
 // supported, a control only its own size.
 bool isOwner(const document::Node &view, const std::vector<Entry> &entries) {
   const std::string &name = view.getName();
-  if (name == "view" || name == "customView")
+  if (holdsViews(name))
     return true;
   if (name != "button" && name != "imageView" && name != "popUpButton" &&
       name != "scrollView" && name != "textField")

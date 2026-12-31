@@ -21,6 +21,7 @@ LIB_SRCS = \
   appkit/scroll-views.cpp \
   appkit/text-fields.cpp \
   appkit/text-views.cpp \
+  appkit/visual-effect-views.cpp \
   appkit/views.cpp \
   appkit/windows.cpp \
   document/design-names.cpp \

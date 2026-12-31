@@ -73,6 +73,8 @@ const nib::Element Elements[] = {
      createUserDefaultsController, nullptr, nib::AsObject, nullptr},
     {"view", "NSView", nib::makeSwappable, fillView, Container,
      "window/contentView"},
+    {"visualEffectView", "NSVisualEffectView", nib::makeSwappable,
+     fillVisualEffectView, Subview | nib::HasSubviews, nullptr},
     {"window", "NSWindowTemplate", createWindow, fillWindow,
      nib::AsObject | nib::HasAccessControl, nullptr},
 };

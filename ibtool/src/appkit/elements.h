@@ -102,6 +102,10 @@ void fillStackView(document::Reader &reader, resources::Object &object,
 void fillProgressIndicator(document::Reader &reader, resources::Object &object,
                            nib::Builder &builder);
 
+// visual-effect-views.cpp
+void fillVisualEffectView(document::Reader &reader, resources::Object &object,
+                          nib::Builder &builder);
+
 // boxes.cpp
 void fillBox(document::Reader &reader, resources::Object &object,
              nib::Builder &builder);
