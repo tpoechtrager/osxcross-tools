@@ -314,6 +314,13 @@ TEST("create writes ULFO images where LZFSE is part of the build") {
   CHECK(reader.read(0, disk.data(), disk.size(), error));
 }
 
+TEST("create writes an image whose name is as long as names can be") {
+  const Setup setup;
+  const std::string name(251, 'n');
+  create({"-quiet", "-srcfolder", "src", name});
+  CHECK(exists(name + ".dmg"));
+}
+
 TEST("create adds .dmg and replaces an image only with -ov") {
   const Setup setup;
   create({"-quiet", "-srcfolder", "src", "-o", "Out.DMG"});
@@ -559,6 +566,20 @@ TEST("create keeps extended attributes, Finder information and forks") {
     CHECK_EQ(failure({"-srcfolder", "src", "bad"}),
              failed("src/hello.txt: com.apple.FinderInfo does not have 32 "
                     "bytes"));
+}
+
+TEST("create refuses the resource fork of a folder") {
+  const Setup setup;
+  const std::vector<uint8_t> fork = {'f', 'o', 'r', 'k'};
+
+  if (!platform::writeEntryAttribute("src/sub", "com.apple.ResourceFork",
+                                     fork))
+    SKIP("no extended attributes here");
+
+  CHECK_EQ(failure({"-srcfolder", "src", "out"}),
+           failed("src/sub: the resource fork of a folder or link cannot be "
+                  "stored"));
+  CHECK(!exists("out.dmg"));
 }
 
 TEST("create leaves the image out of its source folder") {
