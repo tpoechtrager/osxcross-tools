@@ -107,7 +107,8 @@ void chooseSources(const std::vector<std::string> &paths,
 
 } // unnamed namespace
 
-bool run(const Options &options, std::ostream &out, std::string &error) {
+bool run(const Options &options, std::ostream &out,
+         std::vector<std::string> &warnings, std::string &error) {
 #ifdef _WIN32
   error = "creating disk images is not supported on Windows";
   return false;
@@ -138,8 +139,14 @@ bool run(const Options &options, std::ostream &out, std::string &error) {
   if (options.puppetStrings)
     request.progress = progress.callback();
 
-  if (!diskimage::create(request, error))
+  std::string leftOut;
+
+  if (!diskimage::create(request, error, &leftOut))
     return false;
+
+  if (!leftOut.empty())
+    warnings.push_back(leftOut + ": left out of the volume, as the image "
+                                 "replaces it");
 
   if (!options.quiet)
     output::printCreated(out, options.image, options.plist);

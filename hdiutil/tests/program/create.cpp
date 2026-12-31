@@ -537,7 +537,11 @@ TEST("create keeps extended attributes, Finder information and forks") {
 TEST("create leaves the image out of its source folder") {
   const Setup setup;
   create({"-quiet", "-srcfolder", "src", "src/inner"});
-  create({"-quiet", "-ov", "-srcfolder", "src", "src/inner"});
+  const harness::Result result = harness::runTool(
+      {"create", "-quiet", "-ov", "-srcfolder", "src", "src/inner"});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "hdiutil: create: warning: src/inner.dmg: left out of "
+                       "the volume, as the image replaces it\n");
   CHECK_CONTAINS(harness::listImage("src/inner.dmg"), "files=5 folders=1\n");
 
   REQUIRE(link("src/inner.dmg", "src/other") == 0);

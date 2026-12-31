@@ -70,8 +70,16 @@ int create(const std::vector<std::string> &args, std::ostream &out,
     return 1;
   }
 
-  if (result == OPTIONS_OK && create::run(options, out, message))
-    return 0;
+  if (result == OPTIONS_OK) {
+    std::vector<std::string> late;
+    const bool done = create::run(options, out, late, message);
+
+    for (const std::string &warning : late)
+      err << "hdiutil: create: warning: " << warning << std::endl;
+
+    if (done)
+      return 0;
+  }
 
   err << "hdiutil: create failed - " << message << std::endl;
   return 1;

@@ -58,7 +58,8 @@ struct Options {
 };
 
 // Writes the image. 'out' gets the progress and the name of the image.
-bool run(const Options &options, std::ostream &out, std::string &error);
+bool run(const Options &options, std::ostream &out,
+         std::vector<std::string> &warnings, std::string &error);
 
 } // namespace create
 
