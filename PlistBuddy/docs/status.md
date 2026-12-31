@@ -32,4 +32,4 @@ fixed order or content.
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
 | OpenBSD | ✅ | |
-| Windows | ⚠️ | `TZ=Europe/Vienna` gives the time of UTC |
+| Windows | ✅ | `TZ=Europe/Vienna` gives the time of UTC |
