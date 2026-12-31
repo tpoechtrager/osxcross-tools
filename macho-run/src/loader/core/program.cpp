@@ -171,7 +171,8 @@ uint64_t Machine::prepareProgram(const Bytes &d, const CpuModel &model) {
   Bytes ld;
   uint64_t entry, mainAddr = 0;
 
-  calls->deviceLayout = ai->wide && !ai->x86 && forEmbeddedDevice(d);
+  calls->addressSpace().deviceLayout =
+      ai->wide && !ai->x86 && forEmbeddedDevice(d);
   info.cpuType = get<uint32_t>(d, 4);
   info.cpuSubtype = get<uint32_t>(d, 8);
 

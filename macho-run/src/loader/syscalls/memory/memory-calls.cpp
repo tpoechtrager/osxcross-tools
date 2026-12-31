@@ -15,6 +15,7 @@
 #include "guest/call-numbers.h"
 #include "guest/darwin-errors.h"
 #include "syscalls/blocking.h"
+#include "syscalls/memory/address-space.h"
 #include "syscalls/syscalls.h"
 #include <algorithm>
 #include <fcntl.h>
@@ -72,7 +73,7 @@ void cutRanges(std::map<uint64_t, T> &map, uint64_t a, uint64_t e) {
 
 // A MAP_SHARED mapping of a file overlaps [a, e); READ_ONLY_ONLY: one of a
 // descriptor that was not open for writing.
-bool Syscalls::fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly) {
+bool AddressSpace::fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly) {
   auto it = fileMaps.upper_bound(a);
 
   if (it != fileMaps.begin())
@@ -85,7 +86,7 @@ bool Syscalls::fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly) {
   return false;
 }
 
-void Syscalls::forgetFileMaps(uint64_t a, uint64_t e) {
+void AddressSpace::forgetFileMaps(uint64_t a, uint64_t e) {
   shmMaps.erase(shmMaps.lower_bound(a), shmMaps.lower_bound(e));
   shmIds.erase(shmIds.lower_bound(a), shmIds.lower_bound(e));
   machine.mem().forgetTails(a, e);
@@ -95,7 +96,7 @@ void Syscalls::forgetFileMaps(uint64_t a, uint64_t e) {
 
 // munmap and vm_deallocate: the mappings of mmap and of vm_allocate in [a, e).
 // What is not mapped is skipped.
-void Syscalls::unmapRange(uint64_t a, uint64_t e) {
+void AddressSpace::unmapRange(uint64_t a, uint64_t e) {
   Memory &m = machine.mem();
   uint64_t page = machine.arch().page;
   auto unmap = [&](uint64_t s, uint64_t n) {
@@ -113,7 +114,7 @@ void Syscalls::unmapRange(uint64_t a, uint64_t e) {
 }
 
 // The pages of vm_allocate in [a, e).
-void Syscalls::releaseVm(uint64_t a, uint64_t e) {
+void AddressSpace::releaseVm(uint64_t a, uint64_t e) {
   Memory &m = machine.mem();
   uint64_t page = machine.arch().page;
 
@@ -134,7 +135,7 @@ void Syscalls::releaseVm(uint64_t a, uint64_t e) {
   }
 }
 
-void Syscalls::initMaps() {
+void AddressSpace::initMaps() {
   if (!mapsReady) {
     lowMap.init(HeapBase, HeapLimit);
     highMap.init(Heap64Base, deviceLayout ? DeviceVmMax : Heap64Limit);
@@ -151,7 +152,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
   bool anon = flags & DARWIN_MAP_ANON, shared = flags & DARWIN_MAP_SHARED,
        fixed = flags & DARWIN_MAP_FIXED;
 
-  initMaps();
+  space.initMaps();
 
   // The checks of Darwin's mmap: libsyscall refuses a length of 0 and flags
   // without MAP_SHARED or MAP_PRIVATE, the kernel an unaligned offset or
@@ -172,8 +173,9 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
   int mode = 0;
 
   if (!anon) {
-    const bool known = childFile != NoChildFile || descriptors.mayBeUsed(fd);
-    fd = childFile != NoChildFile ? childFile : fd;
+    const bool known = space.childFile != AddressSpace::NoChildFile ||
+                       descriptors.mayBeUsed(fd);
+    fd = space.childFile != AddressSpace::NoChildFile ? space.childFile : fd;
 
     if (fd < 0 || !known || (mode = fcntl(fd, F_GETFL)) < 0 ||
         fstat(fd, &st) < 0) {
@@ -192,9 +194,9 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
       return -darwin::NO_DEVICE;
   }
 
-  AddrRanges *r = machine.arch().wide && !low ? &highMap : &lowMap;
+  AddrRanges *r = machine.arch().wide && !low ? &space.highMap : &space.lowMap;
   auto unmap = [&](uint64_t s, uint64_t n) {
-    forgetFileMaps(s, s + n);
+    space.forgetFileMaps(s, s + n);
     m.unmap(s, n);
   };
 
@@ -204,7 +206,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
   auto parts = [&](auto inside, auto outside) {
     uint64_t a = addr, e = addr + size;
 
-    for (AddrRanges *area : {&lowMap, &highMap}) {
+    for (AddrRanges *area : {&space.lowMap, &space.highMap}) {
       uint64_t s = std::max(a, area->begin()), t = std::min(e, area->end());
 
       if (s < t) {
@@ -227,8 +229,9 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
     bool free = addr + size > addr;
 
     if (free) {
-      parts([](AddrRanges &, uint64_t, uint64_t) {},
-            [&](uint64_t s, uint64_t t) { free = free && farFree(s, t); });
+      parts(
+          [](AddrRanges &, uint64_t, uint64_t) {},
+          [&](uint64_t s, uint64_t t) { free = free && space.farFree(s, t); });
     }
 
     if (!free)
@@ -237,12 +240,13 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
     parts([&](AddrRanges &area, uint64_t s,
               uint64_t t) { area.take(s, t, page, unmap); },
           [&](uint64_t s, uint64_t t) {
-            releaseFar(s, t);
-            releaseVm(s, t);
+            space.releaseFar(s, t);
+            space.releaseVm(s, t);
           });
   } else if (!r->alloc(size, page, &addr,
-                       anon && r == &highMap && size >= HugePage ? HugePage
-                                                                 : page)) {
+                       anon && r == &space.highMap && size >= HugePage
+                           ? HugePage
+                           : page)) {
     return -darwin::NO_MEMORY;
   }
 
@@ -255,9 +259,9 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
     ok = m.mapHostFile(addr, size, prot, fd, off, mode == O_RDWR);
 
     if (ok)
-      fileMaps[addr] = {addr + size, mode == O_RDWR};
+      space.fileMaps[addr] = {addr + size, mode == O_RDWR};
   } else if (!anon) {
-    ok = mapPrivate(addr, size, prot, fd, off, filebytes, st, !fixed);
+    ok = space.mapPrivate(addr, size, prot, fd, off, filebytes, st, !fixed);
   } else {
     ok = (shared && m.mapShared(addr, size, prot)) || m.map(addr, size, prot);
   }
@@ -267,7 +271,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
 
   if (ok && fixed) {
     parts([](AddrRanges &, uint64_t, uint64_t) {},
-          [&](uint64_t s, uint64_t t) { farMaps[s] = t; });
+          [&](uint64_t s, uint64_t t) { space.farMaps[s] = t; });
   }
 
   if (!ok) {
@@ -288,7 +292,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
 }
 
 // The program is about to cut the file ST to SIZE bytes.
-void Syscalls::beforeCut(const struct stat &st, uint64_t size) {
+void AddressSpace::beforeCut(const struct stat &st, uint64_t size) {
   for (auto it = privateMaps.begin(); it != privateMaps.end();) {
     if (it->second.ino == st.st_ino && it->second.dev == st.st_dev &&
         size < (uint64_t)st.st_size) {
@@ -302,7 +306,7 @@ void Syscalls::beforeCut(const struct stat &st, uint64_t size) {
 
 // The program is about to open the file ST for writing. Larger mappings follow
 // the file, see mapPrivate.
-void Syscalls::beforeWriting(const struct stat &st) {
+void AddressSpace::beforeWriting(const struct stat &st) {
   for (auto it = privateMaps.begin(); it != privateMaps.end();) {
     if (it->second.ino == st.st_ino && it->second.dev == st.st_dev &&
         it->second.end - it->first <= KeptMax) {
@@ -316,7 +320,7 @@ void Syscalls::beforeWriting(const struct stat &st) {
 
 // Whether the program can write to the file ST now. With many descriptors, it
 // does not look at them all.
-bool Syscalls::mayWrite(const struct stat &st) const {
+bool AddressSpace::mayWrite(const struct stat &st) const {
   const size_t lookMax = 100;
 
   if (descriptors.opened().size() > lookMax)
@@ -342,8 +346,8 @@ bool Syscalls::mayWrite(const struct stat &st) const {
 // pread for a copy of a file. UNLOCK: what is not in the page cache is read
 // without the lock of the loader, so that the other threads do not wait for the
 // disk.
-ssize_t Syscalls::readForCopy(int fd, uint8_t *buf, size_t n, uint64_t off,
-                              bool unlock) {
+ssize_t AddressSpace::readForCopy(int fd, uint8_t *buf, size_t n, uint64_t off,
+                                  bool unlock) {
 #if defined(__linux__) && defined(RWF_NOWAIT)
   if (unlock) {
     iovec v = {buf, n};
@@ -359,9 +363,9 @@ ssize_t Syscalls::readForCopy(int fd, uint8_t *buf, size_t n, uint64_t off,
 
 // mmap(MAP_PRIVATE) of the file FD (ST) with FILEBYTES bytes from OFF on.
 // RESERVED: no other thread gets the range.
-bool Syscalls::mapPrivate(uint64_t addr, uint64_t size, int prot, int fd,
-                          uint64_t off, uint64_t filebytes,
-                          const struct stat &st, bool reserved) {
+bool AddressSpace::mapPrivate(uint64_t addr, uint64_t size, int prot, int fd,
+                              uint64_t off, uint64_t filebytes,
+                              const struct stat &st, bool reserved) {
   // On macOS, changes of the file after the mmap do not show. That needs a copy
   // of the file. A small file gets it now, one up to KeptMax when the program
   // opens the file for writing. Copying them all at once would be slow for a
@@ -446,7 +450,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       return;
     }
 
-    unmapRange(r0, r0 + size);
+    space.unmapRange(r0, r0 + size);
     machine.setRet(0);
     return;
 
@@ -455,7 +459,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   case guest::Call::MPROTECT:
     if (badRange) {
       machine.setRet(-darwin::INVALID_ARGUMENT);
-    } else if ((r2 & MEM_W) && fileMapped(r0, r0 + size, true)) {
+    } else if ((r2 & MEM_W) && space.fileMapped(r0, r0 + size, true)) {
       // MAP_SHARED of a file that was opened read-only
       machine.setRet(-darwin::PERMISSION_DENIED);
     } else if (!size || m.protect(r0, size, (int)(r2 & MEM_ALL))) {
@@ -484,7 +488,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       return;
     }
 
-    for (auto &f : fileMaps) {
+    for (auto &f : space.fileMaps) {
       uint64_t a = std::max(f.first, r0), e = std::min(f.second.end, r0 + size);
       uint8_t *p = a < e ? m.hostPtr(a, e - a, false) : nullptr;
 
@@ -529,7 +533,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
         if (m.read(p, pg.data(), pg.size())) {
           for (uint8_t c : pg) {
             if (c) {
-              vec[i] = fileMapped(p, p + page, false) ? 0x03 : 0x87;
+              vec[i] = space.fileMapped(p, p + page, false) ? 0x03 : 0x87;
               break;
             }
           }
@@ -556,7 +560,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
             resident |= (c & 1) != 0;
 
           if (resident)
-            vec[i] = fileMapped(p, p + page, false) ? 0x03 : 0x87;
+            vec[i] = space.fileMapped(p, p + page, false) ? 0x03 : 0x87;
         }
       }
 #endif
@@ -602,7 +606,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       machine.setRet(-darwin::INVALID_ARGUMENT);
     else if (advice != DARWIN_ZERO)
       machine.setRet(0);
-    else if (fileMapped(a, e, false))
+    else if (space.fileMapped(a, e, false))
       machine.setRet(-darwin::NOT_PERMITTED);
     else
       machine.setRet(m.discard(a, e - a) ? 0 : -darwin::INVALID_ARGUMENT);
@@ -618,11 +622,11 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       return;
     }
 
-    if (!fileMapped(r0, r0 + size, false)) {
+    if (!space.fileMapped(r0, r0 + size, false)) {
       m.discard(r0, size);
     } else {
       for (uint64_t p = r0; p < r0 + size; p += page)
-        if (!fileMapped(p, p + page, false))
+        if (!space.fileMapped(p, p + page, false))
           m.discard(p, page);
     }
 
@@ -647,7 +651,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   case guest::Call::VM_ALLOCATE: {
     // the whole pages, as on Darwin
     const uint64_t length = roundup(size, page);
-    uint64_t pg = std::max(VmBase / page, vmFloor), n = length / page;
+    uint64_t pg = std::max(VmBase / page, space.vmFloor), n = length / page;
 
     if (pg + n > VmLimit / page)
       pg = VmBase / page;
@@ -657,7 +661,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       bool any = false;
 
       for (uint64_t p = pg; p < pg + n; p++) {
-        if (vmPages.count(p) || inFar(p * page)) {
+        if (space.vmPages.count(p) || space.inFar(p * page)) {
           busy = p;
           any = true;
         }
@@ -680,12 +684,12 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       m.mmapOrDie(addr, length, MEM_R | MEM_W);
 
       for (uint64_t p = pg; p < pg + n; p++)
-        vmPages.insert(p);
+        space.vmPages.insert(p);
     } else {
       // the area of vm_allocate is small: what does not fit there goes where
       // mmap puts its mappings
-      initMaps();
-      AddrRanges &area = machine.arch().wide ? highMap : lowMap;
+      space.initMaps();
+      AddrRanges &area = machine.arch().wide ? space.highMap : space.lowMap;
 
       if (!area.alloc(length, page, &addr)) {
         machine.setRet(darwin::MACH_NO_SPACE);
@@ -707,7 +711,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   // vm_deallocate(addr, size): also memory of mmap, as on Darwin; pages that
   // are not mapped are skipped
   case guest::Call::VM_DEALLOCATE:
-    unmapRange(r0 - r0 % page, roundup(r0 + r1, page));
+    space.unmapRange(r0 - r0 % page, roundup(r0 + r1, page));
     machine.setRet(darwin::MACH_SUCCESS);
     return;
 
@@ -732,8 +736,8 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
     // it.
     AddrRanges *area = nullptr;
 
-    if (overwrite && mapsReady && lo < hi) {
-      for (AddrRanges *r : {&lowMap, &highMap}) {
+    if (overwrite && space.mapsReady && lo < hi) {
+      for (AddrRanges *r : {&space.lowMap, &space.highMap}) {
         if (r->contains(lo * page, hi * page) &&
             r->covers(lo * page, hi * page)) {
           area = r;
@@ -742,7 +746,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
     }
 
     for (uint64_t p = lo; p < hi && !area; p++) {
-      if ((!overwrite && vmPages.count(p)) || p * page < VmBase ||
+      if ((!overwrite && space.vmPages.count(p)) || p * page < VmBase ||
           p * page >= VmLimit) {
         bad = true;
       }
@@ -760,18 +764,18 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 
     if (area) {
       area->take(lo * page, hi * page, page, [&](uint64_t s, uint64_t n) {
-        forgetFileMaps(s, s + n);
+        space.forgetFileMaps(s, s + n);
         m.unmap(s, n);
       });
     } else if (overwrite) {
-      unmapRange(lo * page, hi * page);
+      space.unmapRange(lo * page, hi * page);
     }
 
     m.mmapOrDie(target, size, MEM_R | MEM_X);
     m.mustWrite(target, data.data(), data.size());
 
     for (uint64_t p = lo; p < hi && !area; p++)
-      vmPages.insert(p);
+      space.vmPages.insert(p);
 
     m.writeWord(r0 + 4 * ws, MEM_R | MEM_X, ws);
     m.writeWord(r0 + 5 * ws, MEM_ALL, ws);
@@ -783,4 +787,76 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   throw Fail(EXIT_BAD_SYSCALL,
              fmt("unknown system call %llu at %s", (unsigned long long)num,
                  machine.where().c_str()));
+}
+
+// MORE children of vfork use the memory of this process. Such a child takes
+// over a change of the mappings at its next system call or fault. Until then it
+// would still reach the old memory at an address that has been unmapped and
+// given out again, so released addresses are not reused in that time.
+void AddressSpace::share(int more) {
+  const bool before = sharing != 0;
+  sharing += more;
+
+  if (before != (sharing != 0)) {
+    lowMap.hold(sharing != 0);
+    highMap.hold(sharing != 0);
+    vmFloor = 0;
+  }
+}
+
+// Every container as its number of words and the words.
+std::vector<uint64_t> AddressSpace::save() const {
+  std::vector<uint64_t> out = {mapsReady};
+
+  for (const AddrRanges *r : {&lowMap, &highMap})
+    r->save(out);
+
+  out.push_back(vmPages.size());
+  out.insert(out.end(), vmPages.begin(), vmPages.end());
+
+  for (const std::map<uint64_t, uint64_t> *m : {&farMaps, &shmMaps}) {
+    out.push_back(m->size());
+
+    for (auto &e : *m)
+      out.insert(out.end(), {e.first, e.second});
+  }
+
+  out.push_back(shmIds.size());
+
+  for (auto &e : shmIds)
+    out.insert(out.end(), {e.first, (uint64_t)e.second});
+
+  out.push_back(fileMaps.size());
+
+  for (auto &e : fileMaps)
+    out.insert(out.end(), {e.first, e.second.end, e.second.writable});
+
+  return out;
+}
+
+void AddressSpace::load(const std::vector<uint64_t> &words) {
+  const uint64_t *w = words.data();
+  mapsReady = *w++ != 0;
+
+  for (AddrRanges *r : {&lowMap, &highMap})
+    r->load(w);
+
+  vmPages.clear();
+  farMaps.clear();
+  shmMaps.clear();
+  shmIds.clear();
+  fileMaps.clear();
+
+  for (uint64_t n = *w++; n; n--)
+    vmPages.insert(*w++);
+
+  for (std::map<uint64_t, uint64_t> *m : {&farMaps, &shmMaps})
+    for (uint64_t n = *w++; n; n--, w += 2)
+      (*m)[w[0]] = w[1];
+
+  for (uint64_t n = *w++; n; n--, w += 2)
+    shmIds[w[0]] = (int)w[1];
+
+  for (uint64_t n = *w++; n; n--, w += 3)
+    fileMaps[w[0]] = {w[1], w[2] != 0};
 }

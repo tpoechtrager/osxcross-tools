@@ -17,6 +17,7 @@
 // AddressSanitizer reserves terabytes at fixed addresses.
 #include "core/machine.h"
 #include "support/own-descriptors.h"
+#include "syscalls/memory/address-space.h"
 #include "syscalls/syscalls.h"
 #include <algorithm>
 #include <cstdio>
@@ -74,7 +75,7 @@ uint64_t hostLimit() {
 // AddressSanitizer then puts its shadow below that end, as on a device without
 // the debug memory range (it uses that range only when the end lies above 448
 // GB).
-uint64_t Syscalls::darwinMax() {
+uint64_t AddressSpace::darwinMax() {
   const ArchInfo &a = machine.arch();
   return a.x86 ? DarwinMaxX86 : deviceLayout ? DeviceVmMax : DarwinMaxArm64;
 }
@@ -82,7 +83,7 @@ uint64_t Syscalls::darwinMax() {
 // The end of the address space that the program can map: 4 GB for 32-bit
 // programs; for 64-bit ones the smallest of the limits of the host, the CPU
 // runner and Darwin.
-uint64_t Syscalls::addressLimit() {
+uint64_t AddressSpace::addressLimit() {
   return machine.arch().wide
              ? std::min(
                    {hostLimit(), machine.mem().highestAddress(), darwinMax()})
@@ -96,8 +97,8 @@ uint64_t Syscalls::addressLimit() {
 // that a program that sizes its mappings by Darwin's limit does not choose
 // addresses there. The free parts of Reserved64Base to Reserved64Limit are
 // regions without access for an arm64 program that is not for a device.
-bool Syscalls::vmRegion(uint64_t addr, uint64_t *start, uint64_t *end,
-                        int *prot) {
+bool AddressSpace::vmRegion(uint64_t addr, uint64_t *start, uint64_t *end,
+                            int *prot) {
   Memory &m = machine.mem();
   uint64_t limit = addressLimit(), page = machine.arch().page, s, e;
   int p;
@@ -146,7 +147,7 @@ bool Syscalls::vmRegion(uint64_t addr, uint64_t *start, uint64_t *end,
 }
 
 // A MAP_FIXED mapping outside the areas of mmap holds A.
-bool Syscalls::inFar(uint64_t a) const {
+bool AddressSpace::inFar(uint64_t a) const {
   auto it = farMaps.upper_bound(a);
 
   return it != farMaps.begin() && a < std::prev(it)->second;
@@ -155,7 +156,7 @@ bool Syscalls::inFar(uint64_t a) const {
 // [a, e) is below the limit and holds nothing but MAP_FIXED mappings outside
 // the areas of mmap and memory of vm_allocate, which a new one replaces, and
 // what the runner can remove.
-bool Syscalls::farFree(uint64_t a, uint64_t e) {
+bool AddressSpace::farFree(uint64_t a, uint64_t e) {
   uint64_t s, t, page = machine.arch().page;
   int prot;
 
@@ -180,7 +181,7 @@ bool Syscalls::farFree(uint64_t a, uint64_t e) {
 }
 
 // munmap: the MAP_FIXED mappings outside the areas of mmap in [a, e).
-void Syscalls::releaseFar(uint64_t a, uint64_t e) {
+void AddressSpace::releaseFar(uint64_t a, uint64_t e) {
   auto it = farMaps.upper_bound(a);
 
   if (it != farMaps.begin())
@@ -219,7 +220,7 @@ void Syscalls::sysVmQuery(uint64_t what, uint64_t addr, uint64_t block) {
   int prot = 0;
 
   if (what == 0) {
-    if (!vmRegion(addr, &s, &e, &prot)) {
+    if (!space.vmRegion(addr, &s, &e, &prot)) {
       machine.setRet((uint64_t)-1);
       return;
     }
@@ -231,8 +232,8 @@ void Syscalls::sysVmQuery(uint64_t what, uint64_t addr, uint64_t block) {
   }
 
   if (what == 1) {
-    uint64_t b[2] = {vmRegion(machine.arch().page, &s, &e, &prot) ? s : 0,
-                     addressLimit()};
+    uint64_t b[2] = {space.vmRegion(machine.arch().page, &s, &e, &prot) ? s : 0,
+                     space.addressLimit()};
     m.mustWrite(block, b, sizeof b);
     machine.setRet(0);
     return;

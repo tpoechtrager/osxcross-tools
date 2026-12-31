@@ -18,6 +18,7 @@
 // another thread of the loader.
 #include "core/machine.h"
 #include "syscalls/blocking.h"
+#include "syscalls/memory/address-space.h"
 #include "syscalls/syscalls.h"
 #include <cerrno>
 #include <cstring>
@@ -238,14 +239,14 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
     return;
 
   case IPC_MRUN_SHMDT: {
-    auto it = shmMaps.find(a[0]);
+    auto it = space.shmMaps.find(a[0]);
 
-    if (it == shmMaps.end()) {
+    if (it == space.shmMaps.end()) {
       machine.setRet(-darwin::INVALID_ARGUMENT);
       return;
     }
 
-    unmapRange(it->first, it->first + it->second); // forgets the entry
+    space.unmapRange(it->first, it->first + it->second); // forgets the entry
     machine.setRet(0);
     return;
   }
@@ -288,7 +289,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
     // helper): count it once.
     uint64_t own = 0;
 
-    for (auto &s : shmIds)
+    for (auto &s : space.shmIds)
       own += machine.options().native && s.second == id;
 
     st[IPC_MRUN_NATTCH] =
@@ -417,10 +418,10 @@ int64_t Syscalls::shmAttach(int id, uint64_t addr, int flags) {
   if (shmctl(id, IPC_STAT, &ds) < 0)
     return -ipcError(errno);
 
-  initMaps();
+  space.initMaps();
   uint64_t size = roundup((uint64_t)ds.shm_segsz, page);
   bool readOnly = flags & SHM_RDONLY;
-  AddrRanges *r = machine.arch().wide ? &highMap : &lowMap;
+  AddrRanges *r = machine.arch().wide ? &space.highMap : &space.lowMap;
   auto unused = [](uint64_t, uint64_t) {};
 
   if (addr) {
@@ -429,7 +430,7 @@ int64_t Syscalls::shmAttach(int id, uint64_t addr, int flags) {
 
     if (addr % page || addr + size < addr ||
         (!r->contains(addr, addr + size) &&
-         !(r = &lowMap)->contains(addr, addr + size))) {
+         !(r = &space.lowMap)->contains(addr, addr + size))) {
       return -darwin::INVALID_ARGUMENT;
     }
 
@@ -450,9 +451,9 @@ int64_t Syscalls::shmAttach(int id, uint64_t addr, int flags) {
     return -darwin::NO_MEMORY;
   }
 
-  shmMaps[addr] = size;
-  shmIds[addr] = id;
+  space.shmMaps[addr] = size;
+  space.shmIds[addr] = id;
   // mprotect refuses to make a read-only attachment writable
-  fileMaps[addr] = {addr + size, !readOnly};
+  space.fileMaps[addr] = {addr + size, !readOnly};
   return (int64_t)addr;
 }

@@ -23,7 +23,7 @@
 #include "syscalls/files/descriptor-calls.h"
 #include "syscalls/files/descriptors.h"
 #include "syscalls/kqueue.h"
-#include "syscalls/memory/address-ranges.h"
+#include "syscalls/memory/address-space.h"
 
 class Signals;
 class Machine;
@@ -86,47 +86,14 @@ public:
   // At the end of this process, for the parent that reaps it: the CPU time that
   // the kernel does not give it.
   void reportTimes();
-  // A 64-bit program for iOS and the other devices: the address space ends
-  // where it ends on such a device (vm-region.cpp), and mmap stays below that.
-  bool deviceLayout = false;
-  // The program may replace and unmap [a, e), which the loader has mapped
-  // outside the areas of mmap (memory.cpp).
-  void ownMapping(uint64_t a, uint64_t e) { farMaps[a] = e; }
+
+  // The mappings of the program.
+  AddressSpace &addressSpace() { return space; }
 
 private:
   friend class DescriptorCalls;
   friend class Kqueues;
-  static const int NoChildFile = -2;
   Machine &machine;
-  std::set<uint64_t> vmPages; // page numbers of vm_allocate and vm_remap
-  // mmap below 4 GB, and for 64-bit guests above it (memory.cpp)
-  AddrRanges lowMap, highMap;
-  bool mapsReady = false;
-  // MAP_FIXED outside the areas of mmap (start, end; vm-region.cpp)
-  std::map<uint64_t, uint64_t> farMaps;
-
-  struct FileMap {
-    uint64_t end;
-    bool writable; // the descriptor was open for writing
-  };
-
-  // the MAP_SHARED mappings of files, by start
-  std::map<uint64_t, FileMap> fileMaps;
-
-  struct PrivateMap {
-    uint64_t end;
-    dev_t dev;
-    ino_t ino;
-  };
-
-  // A private mapping up to this size keeps its contents when the program
-  // itself changes the file.
-  static const uint64_t KeptMax = 1 << 20;
-  // those of Memory::mapPrivateFile, by start
-  std::map<uint64_t, PrivateMap> privateMaps;
-  // the sizes of the attached System V segments, by address
-  std::map<uint64_t, uint64_t> shmMaps;
-  std::map<uint64_t, int> shmIds; // and their ids
   // processes that the guest started and did not reap yet
   std::set<int> children;
   bool startedChild = false;
@@ -152,6 +119,7 @@ private:
   void prepareChildTimes();
   void takeChildTimes(int pid, uint64_t &user, uint64_t &system);
   Descriptors descriptors; // which descriptors are the program's
+  AddressSpace space{machine, descriptors};
   Kqueues kqueues{machine, *this};
   DescriptorCalls files{machine, *this, descriptors, kqueues};
 
@@ -174,13 +142,6 @@ private:
 
   void sysFork(bool share);
   bool parentRuns(uint64_t num);
-  void shareMemory(int more);
-  // children of vfork that use the memory of this process now
-  int sharing = 0;
-  // while there are any: vm_allocate starts at this page
-  uint64_t vmFloor = 0;
-  // while a call of the child of a vfork runs: the file to map, or -1
-  int childFile = NoChildFile;
   void dispatchCall();
   void serveCall(uint64_t num);
   void serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
@@ -196,27 +157,8 @@ private:
   void memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2);
   int64_t mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int fd,
                    uint64_t off, bool low);
-  void unmapRange(uint64_t a, uint64_t e);
-  void releaseVm(uint64_t a, uint64_t e);
-  bool inFar(uint64_t a) const;
-  void initMaps();
   int64_t shmAttach(int id, uint64_t addr, int flags);
   void sysIpc(uint64_t op, uint64_t block);
-  void forgetFileMaps(uint64_t a, uint64_t e);
-  bool fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly);
-  void beforeCut(const struct stat &st, uint64_t size);
-  void beforeWriting(const struct stat &st);
-  bool mayWrite(const struct stat &st) const;
-  ssize_t readForCopy(int fd, uint8_t *buf, size_t n, uint64_t off,
-                      bool unlock);
-  bool mapPrivate(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off,
-                  uint64_t filebytes, const struct stat &st, bool reserved);
-  // vm-region.cpp: the address space as the Mach VM calls of Darwin see it
-  uint64_t darwinMax();
-  uint64_t addressLimit();
-  bool vmRegion(uint64_t addr, uint64_t *start, uint64_t *end, int *prot);
-  bool farFree(uint64_t a, uint64_t e);
-  void releaseFar(uint64_t a, uint64_t e);
   void sysVmQuery(uint64_t what, uint64_t addr, uint64_t block);
   std::vector<std::string> pointerVector(uint64_t addr);
   std::vector<std::string> processEnv(uint64_t addr);
