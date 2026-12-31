@@ -52,4 +52,4 @@ Revoked certificates are not detected. See [Checking downloads](checks.md) for t
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
 | OpenBSD | ✅ | |
-| Windows | ⚠️ | An installed Xcode or CLT cannot be used |
+| Windows | ✅ | An installed Xcode or CLT cannot be used |
