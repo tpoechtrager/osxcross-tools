@@ -82,7 +82,6 @@ src/loader/macho/image.cpp Image
 src/loader/macho/macho.cpp loadMacho
 src/loader/macho/relocations.cpp relocationFixups
 src/loader/signals/frames.cpp deliver
-src/loader/signals/signal-calls.cpp syscall
 END
 }
 

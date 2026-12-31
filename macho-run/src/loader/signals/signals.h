@@ -315,6 +315,14 @@ private:
   uint64_t returnAddress();
   void checkOthers();
   void settle(Thread &t);
+  void sysSigaction(uint64_t signal, uint64_t action, uint64_t oldAction);
+  void sysSigprocmask(Thread &t, uint64_t how, uint64_t set, uint64_t oldSet);
+  void sysSigpending(Thread &t, uint64_t set);
+  void sysKill(Thread &t, uint64_t process, uint64_t signal);
+  void sysPthreadKill(Thread &t, uint64_t thread, uint64_t signal);
+  void sysSigaltstack(Thread &t, uint64_t stack, uint64_t oldStack);
+  void sysItimer(Thread &t, uint64_t num, uint64_t which, uint64_t arg1,
+                 uint64_t arg2);
   void sysSigsuspend(Thread &t, uint32_t mask);
   int interruptingSignal(Thread &t);
   void interruptHostCalls();
