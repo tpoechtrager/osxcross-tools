@@ -22,7 +22,7 @@
 #include "core/scheduler.h"
 #include "cpu/cpu.h"
 #include "debugger/gdb-stub.h"
-#include "driver/options.h"
+#include "core/options.h"
 #include "macho/loader.h"
 #include "signals/signals.h"
 #include "syscalls/syscalls.h"

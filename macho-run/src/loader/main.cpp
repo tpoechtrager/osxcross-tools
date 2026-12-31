@@ -20,6 +20,7 @@
 #include <nss.h>
 #endif
 #include "core/machine.h"
+#include "driver/options.h"
 
 int main(int argc, char **argv) {
 #if defined(MACHO_RUN_STATIC) && defined(__GLIBC__)

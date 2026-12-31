@@ -19,7 +19,7 @@
 #include "support/terminal-settings.h"
 #include <cstdlib>
 #include <cstring>
-#include "driver/options.h"
+#include "core/options.h"
 #include "guest/darwin-errors.h"
 #include <string>
 #include <vector>
