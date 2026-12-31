@@ -138,7 +138,11 @@ void fillImageView(document::Reader &reader, resources::Object &object,
 void fillImageCell(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
   Flags flags, flags2;
-  setCellBits(readCell(reader, builder).values, flags, flags2);
+  const CellValues &values = readCell(reader, builder).values;
+  // Apple's ibtool does not give it to the image view.
+  if (values.singleLine)
+    reader.refuse("usesSingleLineMode");
+  setCellBits(values, flags, flags2);
   readCellFlags(reader, flags, flags2);
   if (reader.flag("editable", false)) {
     flags.set(Editable);

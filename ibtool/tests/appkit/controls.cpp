@@ -138,3 +138,10 @@ TEST("the version of the tool and the character picker") {
     CHECK(compileControls(text) == expected);
   }
 }
+
+TEST("an image view that uses single line mode is refused") {
+  const std::string document = readData("windows/images.xib");
+  checkRefused(change(document, "refusesFirstResponder=\"YES\"",
+                      "usesSingleLineMode=\"YES\""),
+               "usesSingleLineMode");
+}
