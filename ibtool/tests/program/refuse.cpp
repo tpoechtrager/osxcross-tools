@@ -117,9 +117,11 @@ TEST("colors that Apple's ibtool converts, other than black and white") {
        {with("red=\"1\" green=\"1\" blue=\"1\" alpha=\"0.1234\"")},
        "\"alpha\""},
       {spaces, {with("red=\"1\" green=\"1\" blue=\"1\"")}, "without alpha"},
+      // It loads in another space than with Apple's NIB.
       {spaces,
-       {{"white=\"1\" alpha=\"0.85\"", "white=\"0.5\" alpha=\"1\""}},
-       "\"white\""},
+       {{"customColorSpace=\"sRGB\"",
+         "customColorSpace=\"genericGamma22GrayColorSpace\""}},
+       "\"customColorSpace\""},
   });
 }
 

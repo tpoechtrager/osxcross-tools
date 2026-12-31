@@ -294,8 +294,7 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
     // Black and white are the only converted colors.
     if (!isIos(root) && element.name == "color" &&
         has(element, "colorSpace", "custom") &&
-        (has(element, "customColorSpace", "sRGB") ||
-         has(element, "customColorSpace", "genericGamma22GrayColorSpace")))
+        has(element, "customColorSpace", "sRGB"))
       fixed.insert(&element);
     // A constraint that only the editor has has its own test.
     if (element.name == "constraint" && has(element, "placeholder", "YES"))

@@ -261,14 +261,13 @@ resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
   return object;
 }
 
-// A color of the spaces sRGB and genericGamma22Gray. Apple's ibtool writes it
-// as a plain color of the generic space, with converted components. Only
-// black and white, which the conversion keeps, are supported.
-resources::Object *makeConvertedColor(document::Reader &color, bool gray,
+// A color of the space sRGB. Apple's ibtool writes it as a plain color of the
+// generic space, with converted components. Only black and white, which the
+// conversion keeps, are supported. genericGamma22Gray is converted alike, but
+// loads in another space than Apple's NIB, which keeps the profile.
+resources::Object *makeConvertedColor(document::Reader &color,
                                       nib::Builder &builder) {
-  const std::vector<const char *> names =
-      gray ? std::vector<const char *>{"white"}
-           : std::vector<const char *>{"red", "green", "blue"};
+  const char *const names[] = {"red", "green", "blue"};
   const double value = readComponent(color, names[0]);
   for (const char *name : names)
     if (readComponent(color, name) != value || (value != 0 && value != 1))
@@ -278,12 +277,12 @@ resources::Object *makeConvertedColor(document::Reader &color, bool gray,
     color.refuse("alpha");
 
   std::string plain;
-  for (size_t i = 0; i < names.size(); ++i)
+  for (size_t i = 0; i < 3; ++i)
     plain += (i ? " " : "") + formatComponent(value);
   std::string components = plain + " " + formatComponent(alpha);
   if (alpha != 1)
     plain = components;
-  return getPlainColor({plain, components, gray}, builder);
+  return getPlainColor({plain, components, false}, builder);
 }
 
 } // unnamed namespace
@@ -328,8 +327,8 @@ resources::Object *readColor(document::Reader &reader, const char *key,
     const std::string custom = color.text("customColorSpace", "");
     if (custom == "calibratedWhite")
       return makeDeviceColor(color, 3, true, true, builder);
-    if (custom == "sRGB" || custom == "genericGamma22GrayColorSpace")
-      return makeConvertedColor(color, custom != "sRGB", builder);
+    if (custom == "sRGB")
+      return makeConvertedColor(color, builder);
     color.refuse("customColorSpace");
     return nullptr;
   }
