@@ -16,7 +16,7 @@
 #include "driver/mode.h"
 #include "support/color.h"
 #include "support/own-descriptors.h"
-#include "syscalls/host-terminal.h"
+#include "support/terminal-settings.h"
 #include "syscalls/mach-session.h"
 #include <algorithm>
 #include <cerrno>

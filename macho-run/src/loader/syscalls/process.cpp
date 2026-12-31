@@ -18,7 +18,7 @@
 #include "support/own-descriptors.h"
 #include "support/path.h"
 #include "support/process-times.h"
-#include "syscalls/host-terminal.h"
+#include "support/terminal-settings.h"
 #include "syscalls/mach-session.h"
 #include "syscalls/signals.h"
 #include <algorithm>

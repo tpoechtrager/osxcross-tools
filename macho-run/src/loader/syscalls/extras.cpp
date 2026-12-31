@@ -17,7 +17,7 @@
 #include "../../macho-runtime/include/mrun-extras.h"
 #include "core/machine.h"
 #include "host.h"
-#include "syscalls/host-terminal.h"
+#include "support/terminal-settings.h"
 #include <cstdlib>
 #include <cstring>
 #include "driver/options.h"

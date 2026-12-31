@@ -13,7 +13,7 @@
 
 #include "core/machine.h"
 #include "support/color.h"
-#include "syscalls/host-terminal.h"
+#include "support/terminal-settings.h"
 #include <chrono>
 #include <csignal>
 #include <sys/time.h>

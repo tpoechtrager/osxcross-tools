@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-#ifndef OSXCROSS_MACHO_RUN_SYSCALLS_HOST_TERMINAL_H
-#define OSXCROSS_MACHO_RUN_SYSCALLS_HOST_TERMINAL_H
+#ifndef OSXCROSS_MACHO_RUN_SUPPORT_TERMINAL_SETTINGS_H
+#define OSXCROSS_MACHO_RUN_SUPPORT_TERMINAL_SETTINGS_H
 
 #include <sys/types.h>
 
@@ -63,4 +63,4 @@ void execFailed();
 
 } // namespace terminal
 
-#endif // OSXCROSS_MACHO_RUN_SYSCALLS_HOST_TERMINAL_H
+#endif // OSXCROSS_MACHO_RUN_SUPPORT_TERMINAL_SETTINGS_H

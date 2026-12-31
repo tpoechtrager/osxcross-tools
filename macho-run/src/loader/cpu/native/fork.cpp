@@ -24,7 +24,7 @@
 #ifdef __linux__
 #include "native.h"
 #include "support/own-descriptors.h"
-#include "syscalls/host-terminal.h"
+#include "support/terminal-settings.h"
 #include <algorithm>
 #include <fcntl.h>
 #include <new>

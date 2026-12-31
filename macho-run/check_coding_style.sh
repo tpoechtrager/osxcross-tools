@@ -54,9 +54,9 @@ src/loader/cpu/unicorn/unicorn.cpp
 src/loader/macho/binding.cpp
 src/loader/macho/loader.cpp
 src/loader/macho/macho.cpp
+src/loader/support/terminal-settings.cpp
 src/loader/syscalls/extras.cpp
 src/loader/syscalls/files.cpp
-src/loader/syscalls/host-terminal.cpp
 src/loader/syscalls/kqueue.cpp
 src/loader/syscalls/memory.cpp
 src/loader/syscalls/net.cpp

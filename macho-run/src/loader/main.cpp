@@ -13,7 +13,7 @@
 
 #include "support/own-descriptors.h"
 #include "support/path.h"
-#include "syscalls/host-terminal.h"
+#include "support/terminal-settings.h"
 #include <csignal>
 #include <cstdlib>
 #if defined(MACHO_RUN_STATIC) && defined(__GLIBC__)

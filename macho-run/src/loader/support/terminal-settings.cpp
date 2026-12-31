@@ -18,7 +18,7 @@
 // "macho-run-tty.<pid>". Another run finds it by that name among its ancestors,
 // so host programs in between (a shell, env -i) do not hide it, and sends it
 // the settings before its first change.
-#include "syscalls/host-terminal.h"
+#include "support/terminal-settings.h"
 #include <csignal>
 
 #ifndef __linux__

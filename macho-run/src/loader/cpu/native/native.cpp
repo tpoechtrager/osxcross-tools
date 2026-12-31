@@ -48,7 +48,7 @@
 #include "support/interface.h"
 #include "support/own-descriptors.h"
 #include "support/process-times.h"
-#include "syscalls/host-terminal.h"
+#include "support/terminal-settings.h"
 
 #include "native.h"
 
