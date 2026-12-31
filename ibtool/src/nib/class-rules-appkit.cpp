@@ -805,7 +805,7 @@ const char *const AppKitClassRules[] = {
     "NSTreeContentChildrenKey:r",
     "NSURL\t-\t-\tNSClassName:r NSOriginalClassName:r NS.base:r NS.relative:r",
     "NSUserDefaultsController\t-\t-\tNSClassName:r NSOriginalClassName:r "
-    "NSDeclaredKeys:r NSSharedInstance:b NSAppliesImmediately:b",
+    "NSDeclaredKeys:r NSAppliesImmediately:b NSSharedInstance:b",
     "NSValue\t-\t-\tNSClassName:r NSOriginalClassName:r NS.special:i "
     "NS.edgeval.top:d NS.sizeval:r NS.edgeval.left:d NS.edgeval.bottom:d "
     "NS.edgeval.right:d",

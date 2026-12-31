@@ -364,3 +364,11 @@ TEST("nested stack views with buttons in a view without a window") {
   checkRefused(change(document, "</objects>", stack),
                "in a stack view of a view without a window");
 }
+
+TEST("appliesImmediately of the shared defaults controller is refused") {
+  checkRefused(change(readData("windows/bindings.xib"),
+                      "representsSharedInstance=\"YES\"",
+                      "representsSharedInstance=\"YES\" "
+                      "appliesImmediately=\"YES\""),
+               "appliesImmediately");
+}

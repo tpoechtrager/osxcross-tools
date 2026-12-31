@@ -122,9 +122,34 @@ resources::Object *createUserDefaultsController(document::Reader &reader,
   if (builder.getPass().head.storyboard)
     reader.refuseElement("is only supported in XIBs");
   resources::Object *object = nib::makePlain(reader, element, builder);
-  if (!reader.flag("representsSharedInstance", false))
-    reader.refuseElement("is only supported for the shared instance");
-  object->setBoolean("NSSharedInstance", true);
+  if (reader.flag("representsSharedInstance", false)) {
+    object->setBoolean("NSSharedInstance", true);
+    // The shared one has no NSAppliesImmediately; "YES" is not measured.
+    if (reader.has("appliesImmediately") &&
+        reader.flag("appliesImmediately", false))
+      reader.refuse("appliesImmediately");
+  } else if (reader.flag("appliesImmediately", true)) {
+    object->setBoolean("NSAppliesImmediately", true);
+  }
+  if (const document::Node *list = reader.child("declaredKeys", "")) {
+    document::Reader entry(*list, builder.getPass().problems);
+    resources::Graph &graph = builder.getGraph();
+    resources::Object *keys = graph.list("NSMutableArray");
+    bool any = false;
+    for (const document::Node *child : list->getChildren()) {
+      if (child->getName() != "string")
+        continue; // reported as unread
+      document::Reader key(*child, builder.getPass().problems);
+      const std::string text = key.content();
+      if (text.empty())
+        key.refuseElement("needs a text");
+      keys->append(graph.text("NSString", text));
+      any = true;
+    }
+    // Apple's ibtool leaves out an empty list.
+    if (any)
+      object->setObject("NSDeclaredKeys", keys);
+  }
   return object;
 }
 
