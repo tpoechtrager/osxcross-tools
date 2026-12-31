@@ -20,7 +20,7 @@
                     <stepper horizontalHuggingPriority="750" verticalHuggingPriority="750" tag="2" identifier="count" id="s-one">
                         <rect key="frame" x="20" y="20" width="19" height="28"/>
                         <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                        <stepperCell key="cell" continuous="YES" alignment="left" minValue="1" maxValue="10" doubleValue="3" increment="0.5" valueWraps="YES" controlSize="small" tag="4" sendsActionOnEndEditing="YES" id="s-one-cell">
+                        <stepperCell key="cell" continuous="YES" alignment="left" minValue="1" maxValue="10" doubleValue="3" increment="0.5" valueWraps="YES" controlSize="small" tag="4" sendsActionOnEndEditing="YES" id="s-one-cell" customClass="StepCell">
                             <font key="font" metaFont="message" size="11"/>
                         </stepperCell>
                     </stepper>
@@ -32,7 +32,7 @@
                     <slider verticalHuggingPriority="750" id="l-one">
                         <rect key="frame" x="100" y="20" width="100" height="26"/>
                         <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                        <sliderCell key="cell" continuous="YES" state="on" alignment="left" minValue="1" maxValue="9" doubleValue="5" tickMarkPosition="above" numberOfTickMarks="5" allowsTickMarkValuesOnly="YES" sliderType="linear" id="l-one-cell"></sliderCell>
+                        <sliderCell key="cell" continuous="YES" state="on" alignment="left" minValue="1" maxValue="9" doubleValue="5" tickMarkPosition="above" numberOfTickMarks="5" allowsTickMarkValuesOnly="YES" sliderType="linear" id="l-one-cell" customClass="LevelCell"></sliderCell>
                     </slider>
                     <slider verticalHuggingPriority="750" id="l-two">
                         <rect key="frame" x="220" y="20" width="19" height="100"/>
@@ -42,7 +42,7 @@
                     <secureTextField verticalHuggingPriority="750" tag="5" identifier="secret" textCompletion="NO" preferredMaxLayoutWidth="120" id="p-one">
                         <rect key="frame" x="260" y="20" width="100" height="21"/>
                         <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                        <secureTextFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" borderStyle="bezel" placeholderString="Password" drawsBackground="YES" usesSingleLineMode="YES" id="p-one-cell">
+                        <secureTextFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" borderStyle="bezel" placeholderString="Password" drawsBackground="YES" usesSingleLineMode="YES" id="p-one-cell" customClass="SecretCell">
                             <font key="font" metaFont="system"/>
                             <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
@@ -63,7 +63,7 @@
                     <textField verticalHuggingPriority="750" id="r-one">
                         <rect key="frame" x="260" y="80" width="100" height="21"/>
                         <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" borderStyle="bezel" bezelStyle="round" id="r-one-cell">
+                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" borderStyle="bezel" bezelStyle="round" id="r-one-cell" customClass="RoundCell">
                             <font key="font" metaFont="system"/>
                             <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
@@ -72,7 +72,7 @@
                     <comboBox verticalHuggingPriority="750" tag="3" identifier="list" textCompletion="NO" id="c-one">
                         <rect key="frame" x="260" y="110" width="120" height="26"/>
                         <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                        <comboBoxCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" borderStyle="bezel" title="two" placeholderString="Pick" drawsBackground="YES" numberOfVisibleItems="5" completes="NO" truncatesLastVisibleLine="YES" id="c-one-cell">
+                        <comboBoxCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" borderStyle="bezel" title="two" placeholderString="Pick" drawsBackground="YES" numberOfVisibleItems="5" completes="NO" truncatesLastVisibleLine="YES" id="c-one-cell" customClass="ListCell">
                             <font key="font" metaFont="system"/>
                             <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
@@ -94,7 +94,7 @@
                     <searchField verticalHuggingPriority="750" tag="4" identifier="find" textCompletion="NO" id="f-one">
                         <rect key="frame" x="260" y="170" width="120" height="22"/>
                         <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                        <searchFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" borderStyle="bezel" placeholderString="Find" bezelStyle="round" continuous="YES" sendsSearchStringImmediately="YES" sendsWholeSearchString="YES" recentsAutosaveName="Recent" maximumRecents="10" id="f-one-cell">
+                        <searchFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" borderStyle="bezel" placeholderString="Find" bezelStyle="round" continuous="YES" sendsSearchStringImmediately="YES" sendsWholeSearchString="YES" recentsAutosaveName="Recent" maximumRecents="10" id="f-one-cell" customClass="FindCell">
                             <font key="font" metaFont="system"/>
                             <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
