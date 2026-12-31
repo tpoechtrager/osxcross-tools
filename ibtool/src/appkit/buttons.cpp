@@ -18,6 +18,7 @@
 #include <string>
 
 #include "appkit/button-cells.h"
+#include "appkit/colors.h"
 #include "appkit/fonts.h"
 #include "appkit/images.h"
 #include "nib/localized-text.h"
@@ -57,6 +58,12 @@ void fillButton(document::Reader &reader, resources::Object &object,
   fillControlKeys(reader, object, *cell, view, builder);
   fillIdentifier(reader, object, "buttonCell", builder);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
+  // The cell has the tint color of the button.
+  if (resources::Object *color =
+          readColor(reader, "contentTintColor", builder))
+    if (const document::Node *node = reader.child("buttonCell", "cell"))
+      if (resources::Object *own = builder.findObject(*node))
+        own->setObject("NSContentTintColor", color);
 }
 
 void fillButtonCell(document::Reader &reader, resources::Object &object,
