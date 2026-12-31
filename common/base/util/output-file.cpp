@@ -124,7 +124,6 @@ bool OutputFile::open(
     mode = info.mode & 0600;
 
   const std::string directory = getDirName(destination);
-  const std::string name = getBaseName(destination);
 
   // A random name in the directory; 100 tries, as names are taken only by
   // other processes.
@@ -136,9 +135,10 @@ bool OutputFile::open(
       return false;
     }
 
+    // Without the name of the destination, which may be as long as a name
+    // can be.
     const std::string candidate =
-        joinPath(directory, "." + name + ".tmp-" +
-                                toHex(random, sizeof(random)));
+        joinPath(directory, ".tmp-" + toHex(random, sizeof(random)));
 
     if (writer.create(candidate, mode)) {
       temporary = candidate;
