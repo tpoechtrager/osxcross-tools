@@ -46,10 +46,37 @@ void readCapability(const Node &node, Problems &problems, bool ios) {
     version = "11.0";
   else if (ios && name == "Image references")
     version = "12.0";
+  // Of macOS, measured with a XIB that has nothing of what they announce,
+  // which is checked where it is used.
+  else if (!ios && name == "System colors introduced in macOS 10.14")
+    version = "10.0";
+  else if (!ios && name == "Named colors")
+    version = "9.0";
+  else if (!ios && name == "the Touch Bar")
+    version = "8.1";
+  else if (!ios &&
+           (name == "Search Toolbar Item" || name == "Image references" ||
+            name == "NSView safe area layout guides"))
+    version = "12.0";
+  else if (!ios && name == "Alignment constraints to the first baseline")
+    version = "6.0";
   if (version)
     capability.expect("minToolsVersion", version);
   else
     capability.refuse("name");
+}
+
+void readPlugIn(const Node &node, Problems &problems, bool ios) {
+  Reader plugIn(node, problems);
+  // These change nothing without their classes, which are checked where they
+  // are used.
+  const std::string identifier = plugIn.text("identifier", "");
+  if (ios ? identifier != "com.apple.InterfaceBuilder.IBCocoaTouchPlugin"
+          : identifier != "com.apple.InterfaceBuilder.CocoaPlugin" &&
+                identifier != "com.apple.InterfaceBuilder.CocoaDFRPlugin" &&
+                identifier != "com.apple.WebKitIBPlugin" &&
+                identifier != "com.apple.WebKit2IBPlugin")
+    plugIn.refuse("identifier");
 }
 
 void readDependencies(const Node &node, Problems &problems, bool ios) {
@@ -59,10 +86,7 @@ void readDependencies(const Node &node, Problems &problems, bool ios) {
       Reader deployment(*child, problems);
       deployment.expect("identifier", ios ? "iOS" : "macosx");
     } else if (child->getName() == "plugIn") {
-      Reader plugIn(*child, problems);
-      plugIn.expect("identifier",
-             ios ? "com.apple.InterfaceBuilder.IBCocoaTouchPlugin"
-                 : "com.apple.InterfaceBuilder.CocoaPlugin");
+      readPlugIn(*child, problems, ios);
     } else if (child->getName() == "capability") {
       readCapability(*child, problems, ios);
     }
