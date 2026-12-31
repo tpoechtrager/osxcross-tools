@@ -12,6 +12,38 @@
  ***********************************************************************/
 
 #include "bytes.h"
+#include <cstring>
+#include <sys/mman.h>
+#include <unistd.h>
+
+uint8_t *hostBlock(const Bytes &d, uint64_t off, uint64_t filesize,
+                   uint64_t size) {
+  if (!d.mapped() || filesize > size || off + filesize > d.size())
+    return nullptr;
+
+  uint64_t foff = d.fileOff() + off;
+  const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
+
+  if (foff % page)
+    return nullptr;
+
+  void *p = mmap(nullptr, size, PROT_READ | PROT_WRITE,
+                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (p == MAP_FAILED)
+    return nullptr;
+
+  // a mapping of a part of a host page would show the file behind FILESIZE
+  uint64_t fp = filesize & ~(page - 1);
+  if (fp && mmap(p, fp, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, d.fd(),
+                 foff) == MAP_FAILED) {
+    munmap(p, size);
+    return nullptr;
+  }
+
+  memcpy((uint8_t *)p + fp, d.data() + off + fp,
+         filesize - fp); // the last partial page: the zeros after it stay
+  return (uint8_t *)p;
+}
 
 std::string cstrAt(const Bytes &d, uint64_t off) {
   if (off > d.size())
