@@ -49,6 +49,7 @@ const struct {
     {"NSRemoveTemplate", 18, 4},
     {"NSRevealFreestandingTemplate", 19, 19},
     {"NSShareTemplate", 19, 22},
+    {"NSSmartBadgeTemplate", 14, 14},
     {"NSStatusAvailable", 16, 16},
     {"NSStopProgressTemplate", 17, 15},
     {"NSUser", 32, 32},
