@@ -2,6 +2,7 @@
 // flags}; a negative result is -errno of Darwin.
 #include "core/machine.h"
 #include "host.h"
+#include "support/darwin-errors.h"
 #include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
@@ -19,7 +20,6 @@ namespace {
 // RESOLVE_BENEATH have no counterpart here.
 constexpr uint64_t Secluded = 1, Swap = 2, Exclusive = 4, NoFollowAny = 0x10,
                    ResolveBeneath = 0x20;
-constexpr int ENotSup = 45; // ENOTSUP of Darwin
 
 #ifdef __linux__
 // True when TO lies in the directory FROM, which no file system lets rename()
@@ -87,7 +87,7 @@ void Syscalls::sysRenameFlags(uint64_t block) {
   }
 
   if (flags & (Secluded | NoFollowAny | ResolveBeneath)) {
-    machine.setRet(-ENotSup);
+    machine.setRet(-darwin::NotSupported);
     return;
   }
 
@@ -122,7 +122,7 @@ void Syscalls::sysRenameFlags(uint64_t block) {
     if (errno == ENOSYS ||
         (!movesIntoItself(dirfd, from, dirfd2, to) &&
          !((flags & Swap) && movesIntoItself(dirfd2, to, dirfd, from)))) {
-      machine.setRet(-ENotSup);
+      machine.setRet(-darwin::NotSupported);
       return;
     }
 
@@ -130,7 +130,7 @@ void Syscalls::sysRenameFlags(uint64_t block) {
   }
 #else
   if (flags) {
-    machine.setRet(-ENotSup);
+    machine.setRet(-darwin::NotSupported);
     return;
   }
 

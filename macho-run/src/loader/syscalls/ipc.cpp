@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../../macho-runtime/include/mrunipc.h"
+#include "support/darwin-errors.h"
 
 namespace {
 // <sys/ipc.h>, <sys/sem.h> and <sys/shm.h> of Darwin. IPC_CREAT, IPC_EXCL,
@@ -28,13 +29,6 @@ enum {
   D_GETZCNT = 7,
   D_SETVAL = 8,
   D_SETALL = 9
-};
-enum {
-  D_EINVAL = 22,
-  D_ENOMEM = 12,
-  D_EFAULT = 14,
-  D_EIDRM = 90,
-  D_ENOMSG = 91
 };
 const size_t MaxMessage = 1 << 20; // above the msgmax of any host
 
@@ -50,10 +44,10 @@ union semun {
 int ipcError(int error) {
 #ifndef __APPLE__
   if (error == EIDRM)
-    return D_EIDRM;
+    return darwin::IdentifierRemoved;
 
   if (error == ENOMSG)
-    return D_ENOMSG;
+    return darwin::NoMessage;
 #endif
   return processError(error);
 }
@@ -79,7 +73,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
   uint64_t a[8];
 
   if (!machine.mem().read(block, a, sizeof a)) {
-    machine.setRet(-D_EFAULT);
+    machine.setRet(-darwin::BadAddress);
     return;
   }
 
@@ -107,14 +101,15 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
 
   case IPC_MRUN_SEMOP: { // semop(id, sops, nsops): struct sembuf is the same
     if (a[2] == 0 || a[2] > 4096) {
-      machine.setRet(a[2] ? -7 /* E2BIG */ : -D_EINVAL);
+      machine.setRet(a[2] ? -darwin::ArgumentListTooLong
+                          : -darwin::InvalidArgument);
       return;
     }
 
     std::vector<sembuf> ops(a[2]);
 
     if (!m.read(a[1], ops.data(), ops.size() * sizeof(sembuf))) {
-      machine.setRet(-D_EFAULT);
+      machine.setRet(-darwin::BadAddress);
       return;
     }
 
@@ -166,7 +161,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
 
     if (cmd != IPC_STAT && cmd != IPC_SET && cmd != D_GETALL &&
         cmd != D_SETALL) {
-      machine.setRet(-D_EINVAL);
+      machine.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -195,7 +190,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       st[IPC_MRUN_COUNT] = ds.sem_nsems;
       st[IPC_MRUN_OTIME] = ds.sem_otime;
       st[IPC_MRUN_CTIME] = ds.sem_ctime;
-      machine.setRet(m.store(a[3], st, sizeof st) ? 0 : -D_EFAULT);
+      machine.setRet(m.store(a[3], st, sizeof st) ? 0 : -darwin::BadAddress);
       return;
     }
 
@@ -204,7 +199,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
 
     if (cmd == D_SETALL) {
       if (!m.read(a[3], values.data(), values.size() * 2)) {
-        machine.setRet(-D_EFAULT);
+        machine.setRet(-darwin::BadAddress);
         return;
       }
 
@@ -216,7 +211,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
     machine.setRet(r < 0 ? result(r)
                    : m.store(a[3], values.data(), values.size() * 2)
                        ? 0
-                       : -D_EFAULT);
+                       : -darwin::BadAddress);
     return;
   }
 
@@ -232,7 +227,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
     auto it = shmMaps.find(a[0]);
 
     if (it == shmMaps.end()) {
-      machine.setRet(-D_EINVAL);
+      machine.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -251,7 +246,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
     }
 
     if (cmd != IPC_STAT && cmd != IPC_SET) {
-      machine.setRet(-D_EINVAL);
+      machine.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -262,7 +257,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
 
     if (cmd == IPC_SET) {
       if (!m.read(a[2], st, sizeof st)) {
-        machine.setRet(-D_EFAULT);
+        machine.setRet(-darwin::BadAddress);
         return;
       }
 
@@ -287,7 +282,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
     st[IPC_MRUN_OTIME] = ds.shm_atime;
     st[IPC_MRUN_RTIME] = ds.shm_dtime;
     st[IPC_MRUN_CTIME] = ds.shm_ctime;
-    machine.setRet(m.store(a[2], st, sizeof st) ? 0 : -D_EFAULT);
+    machine.setRet(m.store(a[2], st, sizeof st) ? 0 : -darwin::BadAddress);
     return;
   }
 
@@ -301,7 +296,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
     const size_t n = a[2];
 
     if (n > MaxMessage) {
-      machine.setRet(-D_EINVAL);
+      machine.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -309,7 +304,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
     msg[0] = (long)(int64_t)a[4];
 
     if (n && !m.read(a[1], msg.data() + 1, n)) {
-      machine.setRet(-D_EFAULT);
+      machine.setRet(-darwin::BadAddress);
       return;
     }
 
@@ -337,7 +332,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
 
       if ((r && !m.store(a[1], msg.data() + 1, (size_t)r)) ||
           !m.store(a[5], &mtype, 8)) {
-        r = -D_EFAULT;
+        r = -darwin::BadAddress;
       }
     }
 
@@ -355,7 +350,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
     }
 
     if (cmd != IPC_STAT && cmd != IPC_SET) {
-      machine.setRet(-D_EINVAL);
+      machine.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -366,7 +361,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
 
     if (cmd == IPC_SET) {
       if (!m.read(a[2], st, sizeof st)) {
-        machine.setRet(-D_EFAULT);
+        machine.setRet(-darwin::BadAddress);
         return;
       }
 
@@ -389,12 +384,12 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
     st[IPC_MRUN_OTIME] = ds.msg_stime;
     st[IPC_MRUN_RTIME] = ds.msg_rtime;
     st[IPC_MRUN_CTIME] = ds.msg_ctime;
-    machine.setRet(m.store(a[2], st, sizeof st) ? 0 : -D_EFAULT);
+    machine.setRet(m.store(a[2], st, sizeof st) ? 0 : -darwin::BadAddress);
     return;
   }
 
   default:
-    machine.setRet(-D_EINVAL);
+    machine.setRet(-darwin::InvalidArgument);
   }
 }
 
@@ -421,24 +416,24 @@ int64_t Syscalls::shmAttach(int id, uint64_t addr, int flags) {
     if (addr % page || addr + size < addr ||
         (!r->contains(addr, addr + size) &&
          !(r = &lowMap)->contains(addr, addr + size))) {
-      return -D_EINVAL;
+      return -darwin::InvalidArgument;
     }
 
     uint8_t b;
 
     for (uint64_t p = addr; p < addr + size; p += page)
       if (m.read(p, &b, 1))
-        return -D_EINVAL;
+        return -darwin::InvalidArgument;
 
     r->take(addr, addr + size, page, unused);
   } else if (!r->alloc(size, page, &addr)) {
-    return -D_ENOMEM;
+    return -darwin::NoMemory;
   }
 
   if (!m.mapShm(addr, size, readOnly ? MEM_R : MEM_R | MEM_W, id, ds.shm_segsz,
                 readOnly)) {
     r->release(addr, addr + size, page, unused);
-    return -D_ENOMEM;
+    return -darwin::NoMemory;
   }
 
   shmMaps[addr] = size;

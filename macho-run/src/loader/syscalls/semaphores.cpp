@@ -11,6 +11,7 @@
 // signal of the guest ends a wait with EINTR.
 #include "core/machine.h"
 #include "host.h"
+#include "support/darwin-errors.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -27,22 +28,21 @@ namespace {
 enum SemOp { Close = 0, Post = 1, TryWait = 2, Wait = 3, Unlink = 4 };
 enum { SemRetry = 0x4000, NameMax = 30, ValueMax = 32767 };
 // <errno.h> of Darwin.
-enum { NoEntry = 2, Exists = 17, TooMany = 24 };
 
 int semError(int e) {
   switch (e) {
   case ENOENT:
-    return NoEntry;
+    return darwin::NoEntry;
   case EEXIST:
-    return Exists;
+    return darwin::FileExists;
   case EACCES:
   case EPERM:
     return darwin::PermissionDenied;
   case EMFILE:
   case ENFILE:
-    return TooMany;
+    return darwin::TooManyOpenFiles;
   case EAGAIN:
-    return darwin::TryAgain;
+    return darwin::WouldBlock;
   case ENAMETOOLONG:
     return darwin::NameTooLong;
   default:
@@ -218,7 +218,7 @@ bool guestName(Memory &m, uint64_t addr, std::string &name, int &error) {
     char c;
 
     if (!m.read(addr + i, &c, 1)) {
-      error = 14; // EFAULT
+      error = darwin::BadAddress;
       return false;
     }
 

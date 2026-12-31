@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include "driver/options.h"
+#include "support/darwin-errors.h"
 #include <string>
 #include <vector>
 #include <sys/types.h>
@@ -22,22 +23,13 @@
 
 namespace {
 
-constexpr int ENotSup = 45; // ENOTSUP
-constexpr int EFault = 14;
-
 #ifdef __linux__
-constexpr int ENoAttr = 93; // ENOATTR of Darwin
-constexpr int ERange = 34;
-constexpr int ENameTooLong = 63;
-constexpr int EInval = 22;
-constexpr int EBadF = 9;
-constexpr int ENotTty = 25;
 
 constexpr uint64_t XattrNoFollow = 1, XattrCreate = 2, XattrReplace = 4;
 
 int64_t fail() {
   if (errno == ENODATA)
-    return -ENoAttr;
+    return -darwin::NoAttribute;
 
   return -fileError(errno);
 }
@@ -305,13 +297,13 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
   uint64_t a[8];
 
   if (!m.read(block, a, sizeof a)) {
-    machine.setRet(-EFault);
+    machine.setRet(-darwin::BadAddress);
     return;
   }
 
 #ifndef __linux__
   (void)op;
-  machine.setRet(-ENotSup);
+  machine.setRet(-darwin::NotSupported);
 #else
   // Reads the guest's name: false when it is missing or too long for a name of
   // the host (ERANGE of Darwin).
@@ -322,7 +314,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
   auto fdOf = [&](uint64_t v) { return (int)(int64_t)v; };
   auto checkFd = [&](int fd) { return fd <= 2 || files.count(fd) != 0; };
   std::string path, attr;
-  int64_t r = -ENotSup;
+  int64_t r = -darwin::NotSupported;
 
   switch (op) {
   case EXTRAS_GETXATTR:
@@ -334,18 +326,18 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
                                              : 5]);
 
     if (fd >= 0 && !checkFd(fd)) {
-      r = -EBadF;
+      r = -darwin::BadDescriptor;
       break;
     }
 
     if (fd < 0 && (a[0] == 0 || (path = m.path(a[0])).empty())) {
-      r = -EFault;
+      r = -darwin::BadAddress;
       break;
     }
 
     if (op != EXTRAS_LISTXATTR) {
       if (!a[1] || !name(a[1], attr)) {
-        r = attr.empty() ? -EInval : -ENameTooLong;
+        r = attr.empty() ? -darwin::InvalidArgument : -darwin::NameTooLong;
         break;
       }
     }
@@ -359,12 +351,12 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
                 nofollow);
 
       if (r > 0 && a[2] && !m.store(a[2], buf.data(), (size_t)r))
-        r = -EFault;
+        r = -darwin::BadAddress;
     } else if (op == EXTRAS_SETXATTR) {
       std::vector<char> buf(a[3]);
 
       if (a[3] && (!a[2] || !m.read(a[2], buf.data(), buf.size()))) {
-        r = -EFault;
+        r = -darwin::BadAddress;
         break;
       }
 
@@ -382,10 +374,10 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
       if (!a[1] || a[2] == 0) {
         r = (int64_t)names.size();
       } else if (names.size() > a[2]) {
-        r = -ERange;
+        r = -darwin::OutOfRange;
       } else {
         r = m.store(a[1], names.data(), names.size()) ? (int64_t)names.size()
-                                                      : -EFault;
+                                                      : -darwin::BadAddress;
       }
     }
 
@@ -398,7 +390,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     int fd = fdOf(a[0]);
 
     if (fd < 3 || !files.count(fd)) {
-      r = -EBadF;
+      r = -darwin::BadDescriptor;
       break;
     }
 
@@ -406,7 +398,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
 
     // not the master of a pseudo terminal
     if (ptsname_r(fd, probe, sizeof probe) != 0) {
-      r = -ENotTty;
+      r = -darwin::NotTerminal;
       break;
     }
 
@@ -418,11 +410,11 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
       char buf[128];
 
       if (ptsname_r(fd, buf, sizeof buf) != 0) {
-        r = -ENotTty;
+        r = -darwin::NotTerminal;
       } else {
         size_t n = strlen(buf) + 1;
 
-        r = n <= a[2] && m.store(a[1], buf, n) ? 0 : -ERange;
+        r = n <= a[2] && m.store(a[1], buf, n) ? 0 : -darwin::OutOfRange;
       }
     }
 
@@ -435,12 +427,12 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     mrun_termios d;
 
     if (!guestTerminal(fd)) {
-      r = -ENotTty;
+      r = -darwin::NotTerminal;
     } else if (tcgetattr(fd, &t) < 0) {
       r = -fileError(errno);
     } else {
       termiosToDarwin(t, d);
-      r = m.store(a[1], &d, sizeof d) ? 0 : -EFault;
+      r = m.store(a[1], &d, sizeof d) ? 0 : -darwin::BadAddress;
     }
 
     break;
@@ -453,12 +445,12 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     int64_t g = 0;
 
     if (!guestTerminal(fd)) {
-      r = -ENotTty;
+      r = -darwin::NotTerminal;
       break;
     }
 
     if (a[1] > 2 || !m.read(a[2], &d, sizeof d)) {
-      r = a[1] > 2 ? -EInval : -EFault;
+      r = a[1] > 2 ? -darwin::InvalidArgument : -darwin::BadAddress;
       break;
     }
 
@@ -490,7 +482,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     ws.ws_col = (unsigned short)a[2];
 
     if (!ownPty(fd))
-      r = -ENotTty;
+      r = -darwin::NotTerminal;
     else
       r = ioctl(fd, TIOCSWINSZ, &ws) < 0 ? -fileError(errno) : 0;
 
@@ -525,7 +517,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     r = (int64_t)data.size();
 
     if (a[0] && data.size() <= a[1] && !m.store(a[0], data.data(), data.size()))
-      r = -EFault;
+      r = -darwin::BadAddress;
 
     break;
   }
@@ -534,7 +526,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     int fd = fdOf(a[0]);
 
     if (fd < 3 || !files.count(fd))
-      r = -EBadF;
+      r = -darwin::BadDescriptor;
     else
       r = ioctl(fd, TIOCSCTTY, 0) < 0 ? -fileError(errno) : 0;
 
@@ -545,7 +537,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     pid_t pg = tcgetpgrp(fdOf(a[0]));
 
     r = pg < 0 ? -(errno == ENOTTY && fdOf(a[0]) > 2 && !files.count(fdOf(a[0]))
-                       ? EBadF
+                       ? darwin::BadDescriptor
                        : fileError(errno))
                : pg;
     break;
@@ -555,7 +547,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     int fd = fdOf(a[0]), res = 0;
 
     if (!guestTerminal(fd)) {
-      r = -ENotTty;
+      r = -darwin::NotTerminal;
     } else if (int64_t g = machine.blockingCall(
                    true, res, [&] { return tcsetpgrp(fd, (pid_t)a[1]); })) {
       r = g;
@@ -572,7 +564,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     socklen_t len = sizeof domain, credLen = sizeof cred;
 
     if (!checkFd(fd)) {
-      r = -EBadF;
+      r = -darwin::BadDescriptor;
     } else if (getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) ||
                (domain == AF_UNIX &&
                 getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &credLen))) {
@@ -585,7 +577,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     } else {
       uint32_t id[2] = {cred.uid, cred.gid};
 
-      r = m.store(a[1], id, sizeof id) ? 0 : -EFault;
+      r = m.store(a[1], id, sizeof id) ? 0 : -darwin::BadAddress;
     }
 
     break;
@@ -600,7 +592,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     int res = 0;
 
     if (!guestTerminal(fd)) {
-      r = -ENotTty;
+      r = -darwin::NotTerminal;
       break;
     }
 

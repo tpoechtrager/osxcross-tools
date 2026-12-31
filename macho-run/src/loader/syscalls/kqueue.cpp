@@ -25,6 +25,7 @@
 #include "syscalls/kqueue.h"
 #include "core/machine.h"
 #include "host.h"
+#include "support/darwin-errors.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -119,8 +120,6 @@ enum : uint32_t {
   NoteFfctrlMask = 0xc0000000u,
   NoteFflagsMask = 0x00ffffffu,
 };
-
-enum Error { ESrch = 3, EIntr = 4, EBadf = 9, ENoent = 2, EInval = 22 };
 
 enum class Kind { Other, File, Pipe, Socket, Listen };
 
@@ -662,7 +661,7 @@ int Kqueues::attach(Queue &q, Knote &k) {
 
     if (e.ident > 0x7fffffff || !(fd <= 2 || calls.files.count(fd)) ||
         fstat(fd, &st) != 0) {
-      return EBadf;
+      return darwin::BadDescriptor;
     }
 
     if (S_ISREG(st.st_mode))
@@ -697,7 +696,7 @@ int Kqueues::attach(Queue &q, Knote &k) {
     }
 
     if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
-      return EInval;
+      return darwin::InvalidArgument;
 
     k.size = st.st_size;
     k.nlink = st.st_nlink;
@@ -724,7 +723,7 @@ int Kqueues::attach(Queue &q, Knote &k) {
   case FProc: {
     if (e.ident > 0x7fffffff || (int)e.ident <= 0 ||
         (kill((int)e.ident, 0) != 0 && errno == ESRCH)) {
-      return ESrch;
+      return darwin::NoProcess;
     }
 
 #ifdef __linux__
@@ -735,7 +734,7 @@ int Kqueues::attach(Queue &q, Knote &k) {
 
   case FSignal:
     if (e.ident >= (uint64_t)NSIG_D)
-      return EInval;
+      return darwin::InvalidArgument;
 
     k.sigSeen = sigCount[e.ident].load();
     m.sigs.watchSignal((int)e.ident);
@@ -746,7 +745,7 @@ int Kqueues::attach(Queue &q, Knote &k) {
         e.fflags & (NoteSeconds | NoteUseconds | NoteNseconds | NoteMachtime);
 
     if (unit & (unit - 1))
-      return EInval;
+      return darwin::InvalidArgument;
 
     double scale = unit == NoteSeconds    ? 1
                    : unit == NoteUseconds ? 1e-6
@@ -770,7 +769,7 @@ int Kqueues::attach(Queue &q, Knote &k) {
     return 0;
 
   default:
-    return EInval;
+    return darwin::InvalidArgument;
   }
 }
 
@@ -798,12 +797,12 @@ int Kqueues::apply(Queue &q, const KEvent &ch) {
   case FUser:
     break;
   default:
-    return EInval;
+    return darwin::InvalidArgument;
   }
 
   if (ch.flags & EvDelete) {
     if (!k)
-      return ENoent;
+      return darwin::NoEntry;
 
     detach(q, *k);
     q.notes.erase(q.notes.begin() + at);
@@ -812,7 +811,7 @@ int Kqueues::apply(Queue &q, const KEvent &ch) {
 
   if (!k) {
     if (!(ch.flags & EvAdd))
-      return ENoent;
+      return darwin::NoEntry;
 
     std::unique_ptr<Knote> n(new Knote);
     n->kev = ch;
@@ -1275,7 +1274,7 @@ int64_t Kqueues::kevent(const uint64_t *a) {
   Queue *q = find(fd);
 
   if (!q)
-    return -EBadf;
+    return -darwin::BadDescriptor;
 
   if (nev < 0)
     nev = 0;
@@ -1285,10 +1284,10 @@ int64_t Kqueues::kevent(const uint64_t *a) {
   if (!q->flavor)
     q->flavor = flavor;
   else if (q->flavor != flavor)
-    return -EInval;
+    return -darwin::InvalidArgument;
 
   if (nch < 0 || nch > 1 << 20 || nev > 1 << 20)
-    return -EInval;
+    return -darwin::InvalidArgument;
 
   std::vector<KEvent> out;
 
@@ -1301,7 +1300,7 @@ int64_t Kqueues::kevent(const uint64_t *a) {
     KEvent ch;
 
     if (!mem.read(a[1] + (uint64_t)i * sizeof ch, &ch, sizeof ch))
-      return -14; // EFAULT
+      return -darwin::BadAddress;
 
     int err = apply(*q, ch);
 
@@ -1328,7 +1327,7 @@ int64_t Kqueues::kevent(const uint64_t *a) {
     q = findId(id);
 
     if (!q)
-      return -EBadf;
+      return -darwin::BadDescriptor;
 
     // KEVENT_FLAG_ERROR_EVENTS: only the errors of the changes
     if (out.empty() && !(flags & 2))
@@ -1336,7 +1335,7 @@ int64_t Kqueues::kevent(const uint64_t *a) {
 
     if (!out.empty()) {
       if (!mem.store(a[3], out.data(), out.size() * sizeof(KEvent)))
-        return -14;
+        return -darwin::BadAddress;
 
       // A signal that the kqueue counts also runs its handler, before the call
       // returns (the event is not lost).
@@ -1431,7 +1430,7 @@ int64_t Kqueues::kevent(const uint64_t *a) {
       q = findId(id);
 
       if (!q)
-        return -EBadf;
+        return -darwin::BadDescriptor;
 
       // A signal that the kqueue counts gives an event instead (the handler
       // runs and kevent returns the event).
@@ -1451,7 +1450,7 @@ int64_t Kqueues::call(uint64_t op, uint64_t block) {
   uint64_t a[8];
 
   if (!m.mem().read(block, a, sizeof a))
-    return -14;
+    return -darwin::BadAddress;
 
-  return op == 1 ? kevent(a) : -EInval;
+  return op == 1 ? kevent(a) : -darwin::InvalidArgument;
 }

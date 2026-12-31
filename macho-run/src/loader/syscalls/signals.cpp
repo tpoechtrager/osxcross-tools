@@ -5,6 +5,7 @@
 #include "syscalls/mach-session.h"
 #include "core/machine.h"
 #include "syscalls/host.h"
+#include "support/darwin-errors.h"
 #include <sys/stat.h>
 #include <algorithm>
 #include <cerrno>
@@ -68,14 +69,6 @@ enum {
   D_SA_SIGINFO = 64
 };
 enum { D_SS_ONSTACK = 1, D_SS_DISABLE = 4, D_MINSIGSTKSZ = 32768 };
-enum {
-  D_EPERM = 1,
-  D_ESRCH = 3,
-  D_EINTR = 4,
-  D_ENOMEM = 12,
-  D_EFAULT = 14,
-  D_EINVAL = 22
-};
 
 // Linux has neither SIGEMT nor SIGINFO. SIGSTKFLT, which ends a process too and
 // has no Darwin number, stands for SIGEMT: a parent under the emulator sees a
@@ -1542,7 +1535,7 @@ void Signals::sysSigsuspend(Thread &t, uint32_t mask) {
 
   if (ready()) {
     // the handler runs with MASK; its sigreturn restores the mask from before
-    m.setRet(-D_EINTR);
+    m.setRet(-darwin::Interrupted);
     t.sync = true;
     return;
   }
@@ -1568,7 +1561,7 @@ void Signals::syscall(uint64_t num) {
 
     // also a query, as xnu
     if (sig <= 0 || sig >= NSIG_D || sig == D_KILL || sig == D_STOP) {
-      m.setRet(-D_EINVAL);
+      m.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -1588,14 +1581,14 @@ void Signals::syscall(uint64_t num) {
       memcpy(b + ws + 4, &fl, 4);
 
       if (!mem.store(r2, b, ws + 8)) {
-        m.setRet(-D_EFAULT);
+        m.setRet(-darwin::BadAddress);
         return;
       }
     }
 
     if (r1) {
       if (!mem.read(r1, b, ws + 8)) {
-        m.setRet(-D_EFAULT);
+        m.setRet(-darwin::BadAddress);
         return;
       }
 
@@ -1637,7 +1630,7 @@ void Signals::syscall(uint64_t num) {
 
     if (r1) {
       if (!mem.read(r1, &s, 4)) {
-        m.setRet(-D_EFAULT);
+        m.setRet(-darwin::BadAddress);
         return;
       }
 
@@ -1648,7 +1641,7 @@ void Signals::syscall(uint64_t num) {
       } else if (r0 == 3) {
         t.mask = s;
       } else {
-        m.setRet(-D_EINVAL);
+        m.setRet(-darwin::InvalidArgument);
         return;
       }
 
@@ -1673,7 +1666,7 @@ void Signals::syscall(uint64_t num) {
 
     collectHost();
     s = procPending | t.pending;
-    m.setRet(mem.store(r0, &s, 4) ? 0 : -D_EFAULT);
+    m.setRet(mem.store(r0, &s, 4) ? 0 : -darwin::BadAddress);
     return;
   }
 
@@ -1683,7 +1676,7 @@ void Signals::syscall(uint64_t num) {
     int sig = (int)r1;
 
     if (sig < 0 || sig >= NSIG_D) {
-      m.setRet(-D_EINVAL);
+      m.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -1704,7 +1697,7 @@ void Signals::syscall(uint64_t num) {
     int hs = toHost(sig);
 
     if (sig && !hs) {
-      m.setRet(-D_EINVAL);
+      m.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -1716,7 +1709,7 @@ void Signals::syscall(uint64_t num) {
     int sig = (int)r1;
 
     if (sig < 0 || sig >= NSIG_D) {
-      m.setRet(-D_EINVAL);
+      m.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -1724,7 +1717,7 @@ void Signals::syscall(uint64_t num) {
       auto it = threads.find(r0);
 
       if (it == threads.end()) { // it has just ended
-        m.setRet(-D_ESRCH);
+        m.setRet(-darwin::NoProcess);
         return;
       }
 
@@ -1772,7 +1765,7 @@ void Signals::syscall(uint64_t num) {
       memcpy(b + 2 * ws, &fl, 4);
 
       if (!mem.store(r1, b, 2 * ws + 4)) {
-        m.setRet(-D_EFAULT);
+        m.setRet(-darwin::BadAddress);
         return;
       }
     }
@@ -1782,7 +1775,7 @@ void Signals::syscall(uint64_t num) {
       uint32_t fl = 0;
 
       if (!mem.read(r0, b, 2 * ws + 4)) {
-        m.setRet(-D_EFAULT);
+        m.setRet(-darwin::BadAddress);
         return;
       }
 
@@ -1791,17 +1784,17 @@ void Signals::syscall(uint64_t num) {
       memcpy(&fl, b + 2 * ws, 4);
 
       if (onAlt) {
-        m.setRet(-D_EPERM);
+        m.setRet(-darwin::NotPermitted);
         return;
       }
 
       if (fl & ~(uint32_t)D_SS_DISABLE) {
-        m.setRet(-D_EINVAL);
+        m.setRet(-darwin::InvalidArgument);
         return;
       }
 
       if (!(fl & D_SS_DISABLE) && size < D_MINSIGSTKSZ) {
-        m.setRet(-D_ENOMEM);
+        m.setRet(-darwin::NoMemory);
         return;
       }
 
@@ -1819,7 +1812,7 @@ void Signals::syscall(uint64_t num) {
   // ITIMER_PROF
   case guest::Call::GetITimer: {
     if (r0 > 2) {
-      m.setRet(-D_EINVAL);
+      m.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -1849,7 +1842,7 @@ void Signals::syscall(uint64_t num) {
       memcpy(b + tv + ws, &lu, 4);
 
       if (!mem.store(outAddr, b, 2 * tv)) {
-        m.setRet(-D_EFAULT);
+        m.setRet(-darwin::BadAddress);
         return;
       }
     }
@@ -1858,7 +1851,7 @@ void Signals::syscall(uint64_t num) {
       uint8_t b[32] = {};
 
       if (!mem.read(r1, b, 2 * tv)) {
-        m.setRet(-D_EFAULT);
+        m.setRet(-darwin::BadAddress);
         return;
       }
 
@@ -1875,7 +1868,7 @@ void Signals::syscall(uint64_t num) {
       }
 
       if (isec < 0 || vsec < 0 || iu >= 1000000 || vu >= 1000000) {
-        m.setRet(-D_EINVAL);
+        m.setRet(-darwin::InvalidArgument);
         return;
       }
 
@@ -2125,7 +2118,7 @@ int64_t Signals::interruptCall(bool restartable) {
   t.sync = true;
   return restartable && act[sig].handler > 1 && (act[sig].flags & D_SA_RESTART)
              ? -RETRY
-             : -D_EINTR;
+             : -darwin::Interrupted;
 }
 
 void Signals::waitMaskBegin(uint32_t mask) {

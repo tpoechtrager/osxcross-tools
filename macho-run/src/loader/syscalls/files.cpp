@@ -394,7 +394,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     struct tm tmv;
 
     if (!gmtime_r(&t, &tmv)) {
-      machine.setRet(darwin::Overflow);
+      machine.setRet(darwin::ValueTooLarge);
       return;
     }
 

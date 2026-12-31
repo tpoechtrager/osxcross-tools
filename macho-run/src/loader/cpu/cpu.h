@@ -8,6 +8,7 @@
 #include <vector>
 #include "core/arch.h"
 #include "cpu/memory.h"
+#include "support/darwin-errors.h"
 
 // Registers by role; each runner maps them to its own register numbers per
 // architecture.
@@ -225,7 +226,7 @@ public:
     (void)a0;
     (void)a1;
     (void)id;
-    return 45;
+    return darwin::NotSupported;
   }
 
   // of the thread of the loader that handles a call; 0: not known
@@ -237,12 +238,12 @@ public:
   // itself stops when its call returns.
   virtual int suspendThread(uint64_t id) {
     (void)id;
-    return 5;
+    return darwin::MachFailure;
   }
 
   virtual int resumeThread(uint64_t id) {
     (void)id;
-    return 5;
+    return darwin::MachFailure;
   }
 
   virtual int accessThread(uint64_t id, std::vector<uint64_t> &state,
@@ -250,7 +251,7 @@ public:
     (void)id;
     (void)state;
     (void)write;
-    return 5;
+    return darwin::MachFailure;
   }
 
   // Around a host call that can block: BEGIN releases the lock of the loader

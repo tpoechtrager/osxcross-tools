@@ -5,6 +5,7 @@
 // written before the call runs.
 #include "core/machine.h"
 #include "host.h"
+#include "support/darwin-errors.h"
 #include <cstdio>
 #include <cstring>
 
@@ -131,15 +132,15 @@ const char *errnoName(int64_t e) {
     return NAMES[e];
 
   switch (e) {
-  case 45:
+  case darwin::NotSupported:
     return "ENOTSUP";
-  case 62:
+  case darwin::TooManySymbolicLinks:
     return "ELOOP";
-  case 63:
+  case darwin::NameTooLong:
     return "ENAMETOOLONG";
-  case 66:
+  case darwin::NotEmpty:
     return "ENOTEMPTY";
-  case 84:
+  case darwin::ValueTooLarge:
     return "EOVERFLOW";
   }
 
@@ -614,10 +615,10 @@ void Syscalls::dispatchTraced() {
       break;
 
     case Result::Kern:
-      res = v == 0   ? "0"
-            : v == 3 ? "KERN_NO_SPACE (3)"
-            : v == 4 ? "KERN_INVALID_ARGUMENT (4)"
-                     : dec(v);
+      res = v == 0                             ? "0"
+            : v == darwin::MachNoSpace         ? "KERN_NO_SPACE (3)"
+            : v == darwin::MachInvalidArgument ? "KERN_INVALID_ARGUMENT (4)"
+                                               : dec(v);
       break;
 
     default:

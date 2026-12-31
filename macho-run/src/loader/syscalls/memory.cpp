@@ -1,4 +1,5 @@
 #include "core/machine.h"
+#include "support/darwin-errors.h"
 #include <algorithm>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -6,9 +7,6 @@
 #include <sys/uio.h>
 #include <unistd.h>
 #include <vector>
-
-// Mach VM calls return kern_return_t directly, unlike mmap.
-enum KernelResult { Success = 0, NoSpace = 3, InvalidArgument = 4 };
 
 namespace {
 // <sys/mman.h> of Darwin.
@@ -21,18 +19,6 @@ enum MapFlag : uint64_t {
 enum SyncFlag : uint64_t { MsAsync = 0x1, MsSync = 0x10, MsAll = 0x1f };
 enum { DarwinPageout = 10, DarwinZero = 11 }; // madvise
 enum { InheritNone = 2 }; // minherit: share 0, copy 1, none 2
-// The errno values of Darwin that these calls return (the same numbers as on
-// Linux).
-enum Error {
-  NotPermitted = 1,
-  BadDescriptor = 9,
-  NoMemory = 12,
-  Access = 13,
-  BadAddress = 14,
-  NoDevice = 19,
-  Invalid = 22,
-  NotSupported = 45
-};
 // Removes [a, e) from MAP, whose ranges are keyed by their start and have an
 // end. What a range has outside stays.
 template <class T>
@@ -152,13 +138,13 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
   // MAP_FIXED address.
   if (len == 0 || size < len || !(flags & (MapShared | MapPrivate)) ||
       (fixed && addr % page) || (!anon && off % page)) {
-    return -Invalid;
+    return -darwin::InvalidArgument;
   }
 
   // A 32-bit macho-run cannot hold it, and size_t would keep only the low 32
   // bits.
   if (size != (size_t)size)
-    return -NoMemory;
+    return -darwin::NoMemory;
 
   prot &= MEM_ALL;
   struct stat st;
@@ -170,19 +156,19 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
 
     if (fd < 0 || !known || (mode = fcntl(fd, F_GETFL)) < 0 ||
         fstat(fd, &st) < 0) {
-      return -BadDescriptor;
+      return -darwin::BadDescriptor;
     }
 
     mode &= O_ACCMODE;
 
     if (S_ISFIFO(st.st_mode) || S_ISSOCK(st.st_mode) || S_ISDIR(st.st_mode))
-      return -Invalid;
+      return -darwin::InvalidArgument;
 
     if (mode == O_WRONLY || (shared && (prot & MEM_W) && mode != O_RDWR))
-      return -Access;
+      return -darwin::PermissionDenied;
 
     if (!S_ISREG(st.st_mode))
-      return -NoDevice;
+      return -darwin::NoDevice;
   }
 
   AddrRanges *r = machine.arch().wide && !low ? &highMap : &lowMap;
@@ -225,7 +211,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
     }
 
     if (!free)
-      return -NoMemory;
+      return -darwin::NoMemory;
 
     parts([&](AddrRanges &area, uint64_t s,
               uint64_t t) { area.take(s, t, page, unmap); },
@@ -236,7 +222,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
   } else if (!r->alloc(size, page, &addr,
                        anon && r == &highMap && size >= HugePage ? HugePage
                                                                  : page)) {
-    return -NoMemory;
+    return -darwin::NoMemory;
   }
 
   const uint64_t filebytes = !anon && (uint64_t)st.st_size > off
@@ -274,7 +260,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags,
       r->cancel(addr, size, page);
     }
 
-    return anon || !shared ? -NoMemory : -NoDevice;
+    return anon || !shared ? -darwin::NoMemory : -darwin::NoDevice;
   }
 
   return (int64_t)addr;
@@ -433,7 +419,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 
   case guest::Call::Munmap: // munmap(addr, len): what is not mapped is skipped
     if (badRange || size == 0) {
-      machine.setRet(-Invalid);
+      machine.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -445,16 +431,17 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   // the hardened runtime
   case guest::Call::Mprotect:
     if (badRange) {
-      machine.setRet(-Invalid);
+      machine.setRet(-darwin::InvalidArgument);
     } else if ((r2 & MEM_W) && fileMapped(r0, r0 + size, true)) {
-      machine.setRet(-Access); // MAP_SHARED of a file that was opened read-only
+      // MAP_SHARED of a file that was opened read-only
+      machine.setRet(-darwin::PermissionDenied);
     } else if (!size || m.protect(r0, size, (int)(r2 & MEM_ALL))) {
       if (size && (r2 & MEM_X))
         m.codeAdded(r0, size);
 
       machine.setRet(0);
     } else {
-      machine.setRet(-NoMemory);
+      machine.setRet(-darwin::NoMemory);
     }
 
     return;
@@ -464,12 +451,12 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   case guest::Call::Msync:
     if (badRange || (r2 & ~(uint64_t)MsAll) ||
         (r2 & (MsAsync | MsSync)) == (MsAsync | MsSync)) {
-      machine.setRet(-Invalid);
+      machine.setRet(-darwin::InvalidArgument);
       return;
     }
 
     if (!m.covered(r0, size)) {
-      machine.setRet(-NoMemory);
+      machine.setRet(-darwin::NoMemory);
       return;
     }
 
@@ -550,7 +537,8 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 #endif
     }
 
-    machine.setRet(m.store(r2, vec.data(), vec.size()) ? 0 : -BadAddress);
+    machine.setRet(m.store(r2, vec.data(), vec.size()) ? 0
+                                                       : -darwin::BadAddress);
     return;
   }
 
@@ -562,9 +550,10 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
     uint64_t a = r0 - r0 % page, e = roundup(r0 + r1, page);
 
     if (e < a || (num == guest::Call::Minherit && r2 > InheritNone))
-      machine.setRet(-Invalid);
+      machine.setRet(-darwin::InvalidArgument);
     else if (!m.covered(a, e - a))
-      machine.setRet(num == guest::Call::Minherit ? -Invalid : -NoMemory);
+      machine.setRet(num == guest::Call::Minherit ? -darwin::InvalidArgument
+                                                  : -darwin::NoMemory);
     else
       machine.setRet(0);
 
@@ -579,19 +568,19 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
     int advice = (int)r2;
 
     if (advice == DarwinPageout)
-      machine.setRet(-NotSupported);
+      machine.setRet(-darwin::NotSupported);
     else if (advice < 0 || advice > DarwinZero)
-      machine.setRet(-Invalid);
+      machine.setRet(-darwin::InvalidArgument);
     else if (r1 == 0)
       machine.setRet(0);
     else if (r0 + r1 < r0 || e < a || !m.covered(a, e - a))
-      machine.setRet(-Invalid);
+      machine.setRet(-darwin::InvalidArgument);
     else if (advice != DarwinZero)
       machine.setRet(0);
     else if (fileMapped(a, e, false))
-      machine.setRet(-NotPermitted);
+      machine.setRet(-darwin::NotPermitted);
     else
-      machine.setRet(m.discard(a, e - a) ? 0 : -Invalid);
+      machine.setRet(m.discard(a, e - a) ? 0 : -darwin::InvalidArgument);
 
     return;
   }
@@ -600,7 +589,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   // The pages of a shared file mapping are skipped.
   case guest::Call::Discard:
     if (badRange || !m.covered(r0, size)) {
-      machine.setRet(-Invalid);
+      machine.setRet(-darwin::InvalidArgument);
       return;
     }
 
@@ -615,6 +604,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
     machine.setRet(0);
     return;
 
+  // The Mach VM calls return a kern_return_t, unlike mmap.
   case guest::Call::VmQuery:
     sysVmQuery(r0, r1, r2);
     return;
@@ -657,7 +647,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
     uint64_t addr = pg * page;
 
     if (size == 0 || length < size || length != (size_t)length) {
-      machine.setRet(NoSpace);
+      machine.setRet(darwin::MachNoSpace);
       return;
     } // KERN_NO_SPACE
 
@@ -673,19 +663,19 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       AddrRanges &area = machine.arch().wide ? highMap : lowMap;
 
       if (!area.alloc(length, page, &addr)) {
-        machine.setRet(NoSpace);
+        machine.setRet(darwin::MachNoSpace);
         return;
       }
 
       if (!m.map(addr, length, MEM_R | MEM_W)) {
         area.cancel(addr, length, page);
-        machine.setRet(NoSpace);
+        machine.setRet(darwin::MachNoSpace);
         return;
       }
     }
 
     m.writeWord(r0, addr, ws);
-    machine.setRet(Success);
+    machine.setRet(darwin::MachSuccess);
     return;
   }
 
@@ -693,7 +683,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   // are not mapped are skipped
   case guest::Call::VmDeallocate:
     unmapRange(r0 - r0 % page, roundup(r0 + r1, page));
-    machine.setRet(Success);
+    machine.setRet(darwin::MachSuccess);
     return;
 
   // vm_remap(block): block = target, size, src, flags; returns cur and max
@@ -708,7 +698,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
     bool overwrite = flags == VM_FLAGS_OVERWRITE;
 
     if ((flags && !overwrite) || target % page || src % page || size % page) {
-      machine.setRet(InvalidArgument);
+      machine.setRet(darwin::MachInvalidArgument);
       return;
     } // KERN_INVALID_ARGUMENT: only a fixed address
 
@@ -736,7 +726,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
     if (bad) {
       // KERN_NO_SPACE: without VM_FLAGS_OVERWRITE the target must be a free
       // hole
-      machine.setRet(NoSpace);
+      machine.setRet(darwin::MachNoSpace);
       return;
     }
 
@@ -760,7 +750,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 
     m.writeWord(r0 + 4 * ws, MEM_R | MEM_X, ws);
     m.writeWord(r0 + 5 * ws, MEM_ALL, ws);
-    machine.setRet(Success);
+    machine.setRet(darwin::MachSuccess);
     return;
   }
   }

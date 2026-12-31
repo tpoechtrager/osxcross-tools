@@ -9,6 +9,7 @@
 #include "core/scheduler.h"
 #include "core/machine.h"
 #include "macho/macho.h"
+#include "support/darwin-errors.h"
 
 Scheduler::~Scheduler() {
   // The CPU (a member of Machine declared before the scheduler) is still alive
@@ -542,14 +543,13 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
 // not started); its registers are read and written by loading the context into
 // the CPU for a moment.
 void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
-  enum { KernSuccess = 0, KernInvalidArgument = 4, KernFailure = 5 };
   Cpu &c = m.cpu();
   const int width = m.arch().a64 ? 8 : m.arch().ws; // of a register in BUF
   std::vector<uint64_t> v;
 
   if (op == 3) {
     if (size > 64) {
-      m.setRet(KernInvalidArgument);
+      m.setRet(darwin::MachInvalidArgument);
       return;
     }
 
@@ -570,11 +570,11 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
     int k = op == 0   ? c.suspendThread(id)
             : op == 1 ? c.resumeThread(id)
             : op <= 3 ? c.accessThread(id, v, op == 3)
-                      : KernInvalidArgument;
+                      : darwin::MachInvalidArgument;
 
     if (op != 2)
       m.setRet(k);
-    else if (k != KernSuccess)
+    else if (k != darwin::MachSuccess)
       m.setRet(-(int64_t)k);
     else
       returnState();
@@ -589,14 +589,15 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
       th = t.get();
 
   if (!th) {
-    m.setRet(op == 2 ? -(int64_t)KernInvalidArgument : KernInvalidArgument);
+    m.setRet(op == 2 ? -(int64_t)darwin::MachInvalidArgument
+                     : darwin::MachInvalidArgument);
     return;
   }
 
   switch (op) {
   case 0: // thread_suspend
     th->suspended++;
-    m.setRet(KernSuccess);
+    m.setRet(darwin::MachSuccess);
 
     if (th == cur) { // it stops until another thread resumes it
       switch_ = true;
@@ -607,12 +608,12 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
 
   case 1: // thread_resume
     if (!th->suspended) {
-      m.setRet(KernFailure);
+      m.setRet(darwin::MachFailure);
       return;
     }
 
     th->suspended--;
-    m.setRet(KernSuccess);
+    m.setRet(darwin::MachSuccess);
     return;
 
   case 2:
@@ -668,12 +669,12 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
       return;
     }
 
-    m.setRet(KernSuccess);
+    m.setRet(darwin::MachSuccess);
     return;
   }
 
   default:
-    m.setRet(KernInvalidArgument);
+    m.setRet(darwin::MachInvalidArgument);
     return;
   }
 }

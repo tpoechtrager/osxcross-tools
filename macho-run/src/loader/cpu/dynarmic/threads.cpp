@@ -5,6 +5,7 @@
 #include "dynarmic.h"
 #include "support/fds.h"
 #include "syscalls/abi.h"
+#include "support/darwin-errors.h"
 #include <algorithm>
 #include <chrono>
 #include <csignal>
@@ -23,14 +24,6 @@
 namespace dynarmic {
 
 const HaltReason Interruption = HaltReason::UserDefined2;
-
-// Mach kernel results (mach/kern_return.h).
-enum {
-  KernSuccess = 0,
-  KernInvalidArgument = 4,
-  KernFailure = 5,
-  KernTerminated = 37
-};
 
 static double nowS() {
   timespec ts;
@@ -588,7 +581,7 @@ int DynarmicCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
       dropEnded();
     });
   } catch (std::system_error &) {
-    return 35; // EAGAIN
+    return darwin::WouldBlock;
   }
 
   // The lock is held: the thread has not looked at anything yet.
@@ -664,32 +657,32 @@ int DynarmicCpu::suspendThread(uint64_t id) {
   Thread *t = findThread(id);
 
   if (!t)
-    return KernInvalidArgument;
+    return darwin::MachInvalidArgument;
 
   t->suspended++;
   setStopped(*t);
 
   if (t == tc)
-    return KernSuccess; // serve() keeps the answer to this call
+    return darwin::MachSuccess; // serve() keeps the answer to this call
 
   const bool alive = waitStopped(*t);
   dropEnded(); // T may be gone now
-  return alive ? KernSuccess : KernTerminated;
+  return alive ? darwin::MachSuccess : darwin::MachTerminated;
 }
 
 int DynarmicCpu::resumeThread(uint64_t id) {
   Thread *t = findThread(id);
 
   if (!t)
-    return KernInvalidArgument;
+    return darwin::MachInvalidArgument;
 
   if (!t->suspended)
-    return KernFailure;
+    return darwin::MachFailure;
 
   t->suspended--;
   setStopped(*t);
   t->cv.notify_all();
-  return KernSuccess;
+  return darwin::MachSuccess;
 }
 
 int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
@@ -697,7 +690,7 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
   Thread *t = findThread(id);
 
   if (!t)
-    return KernInvalidArgument;
+    return darwin::MachInvalidArgument;
 
   // The program sees lr without a signature, which stays unless the program
   // changes lr.
@@ -725,7 +718,7 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
 
   if (t == tc) {
     access();
-    return KernSuccess;
+    return darwin::MachSuccess;
   }
 
   // As xnu, hold a thread that is not suspended meanwhile.
@@ -744,7 +737,7 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
   }
 
   dropEnded(); // T may be gone now
-  return alive ? KernSuccess : KernTerminated;
+  return alive ? darwin::MachSuccess : darwin::MachTerminated;
 }
 
 // ---- fork ----

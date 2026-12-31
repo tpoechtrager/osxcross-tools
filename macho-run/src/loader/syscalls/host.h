@@ -7,23 +7,11 @@
 #ifdef __linux__
 #include <sys/sysmacros.h>
 #endif
+#include "support/darwin-errors.h"
 
 // File operations preserve zero. Process calls need an errno even if
 // the host did not set one, and translate two additional Linux errors.
 namespace darwin {
-enum Error {
-  BadDescriptor = 9,
-  NotConnected = 57,
-  PermissionDenied = 13,
-  InvalidArgument = 22,
-  TryAgain = 35,
-  TooManyLinks = 62,
-  NameTooLong = 63,
-  NotSupported = 45,
-  NotEmpty = 66,
-  Overflow = 84
-};
-
 enum OpenFlag {
   NonBlock = 0x4,
   Append = 0x8,
@@ -79,122 +67,122 @@ inline int fileError(int error) {
 #if defined(__linux__)
   switch (error) {
   case EAGAIN:
-    return 35;
+    return darwin::WouldBlock;
   case EDEADLK:
-    return 11;
+    return darwin::Deadlock;
   case ENAMETOOLONG:
     return darwin::NameTooLong;
   case ENOLCK:
-    return 77;
+    return darwin::NoLocks;
   case ENOSYS:
-    return 78;
+    return darwin::NotImplemented;
   case ENOTEMPTY:
     return darwin::NotEmpty;
   case ELOOP:
-    return darwin::TooManyLinks;
+    return darwin::TooManySymbolicLinks;
   case ENOMSG:
-    return 91;
+    return darwin::NoMessage;
   case EIDRM:
-    return 90;
+    return darwin::IdentifierRemoved;
   case ENOSTR:
-    return 99;
+    return darwin::NotStream;
   case ENODATA:
-    return 96;
+    return darwin::NoDataAvailable;
   case ETIME:
-    return 101;
+    return darwin::StreamTimeout;
   case ENOSR:
-    return 98;
+    return darwin::NoStreamResources;
   case EREMOTE:
-    return 71;
+    return darwin::TooManyRemoteLevels;
   case ENOLINK:
-    return 97;
+    return darwin::NoLink;
   case EPROTO:
-    return 100;
+    return darwin::ProtocolError;
   case EMULTIHOP:
-    return 95;
+    return darwin::Multihop;
   case EBADMSG:
-    return 94;
+    return darwin::BadMessage;
   case EOVERFLOW:
-    return darwin::Overflow;
+    return darwin::ValueTooLarge;
   case EILSEQ:
-    return 92;
+    return darwin::IllegalSequence;
   case EUSERS:
-    return 68;
+    return darwin::TooManyUsers;
   case ENOTSOCK:
-    return 38;
+    return darwin::NotSocket;
   case EDESTADDRREQ:
-    return 39;
+    return darwin::NoDestinationAddress;
   case EMSGSIZE:
-    return 40;
+    return darwin::MessageTooLong;
   case EPROTOTYPE:
-    return 41;
+    return darwin::WrongProtocolType;
   case ENOPROTOOPT:
-    return 42;
+    return darwin::NoProtocolOption;
   case EPROTONOSUPPORT:
-    return 43;
+    return darwin::ProtocolNotSupported;
   case ESOCKTNOSUPPORT:
-    return 44;
+    return darwin::SocketTypeNotSupported;
   case EOPNOTSUPP: // also ENOTSUP
     return darwin::NotSupported;
   case EPFNOSUPPORT:
-    return 46;
+    return darwin::ProtocolFamilyNotSupported;
   case EAFNOSUPPORT:
-    return 47;
+    return darwin::AddressFamilyNotSupported;
   case EADDRINUSE:
-    return 48;
+    return darwin::AddressInUse;
   case EADDRNOTAVAIL:
-    return 49;
+    return darwin::AddressNotAvailable;
   case ENETDOWN:
-    return 50;
+    return darwin::NetworkDown;
   case ENETUNREACH:
-    return 51;
+    return darwin::NetworkUnreachable;
   case ENETRESET:
-    return 52;
+    return darwin::NetworkReset;
   case ECONNABORTED:
-    return 53;
+    return darwin::ConnectionAborted;
   case ECONNRESET:
-    return 54;
+    return darwin::ConnectionReset;
   case ENOBUFS:
-    return 55;
+    return darwin::NoBufferSpace;
   case EISCONN:
-    return 56;
+    return darwin::AlreadyConnected;
   case ENOTCONN:
-    return 57;
+    return darwin::NotConnected;
   case ESHUTDOWN:
-    return 58;
+    return darwin::SocketShutDown;
   case ETOOMANYREFS:
-    return 59;
+    return darwin::TooManyReferences;
   case ETIMEDOUT:
-    return 60;
+    return darwin::TimedOut;
   case ECONNREFUSED:
-    return 61;
+    return darwin::ConnectionRefused;
   case EHOSTDOWN:
-    return 64;
+    return darwin::HostDown;
   case EHOSTUNREACH:
-    return 65;
+    return darwin::HostUnreachable;
   case EALREADY:
-    return 37;
+    return darwin::AlreadyInProgress;
   case EINPROGRESS:
-    return 36;
+    return darwin::InProgress;
   case ESTALE:
-    return 70;
+    return darwin::StaleHandle;
   case EDQUOT:
-    return 69;
+    return darwin::QuotaExceeded;
   case ECANCELED:
-    return 89;
+    return darwin::Canceled;
   case EOWNERDEAD:
-    return 105;
+    return darwin::OwnerDied;
   case ENOTRECOVERABLE:
-    return 104;
+    return darwin::NotRecoverable;
   }
 #elif !defined(__APPLE__)
   switch (error) {
   case ENAMETOOLONG:
     return darwin::NameTooLong;
   case ELOOP:
-    return darwin::TooManyLinks;
+    return darwin::TooManySymbolicLinks;
   case EOVERFLOW:
-    return darwin::Overflow;
+    return darwin::ValueTooLarge;
   case ENOTEMPTY:
     return darwin::NotEmpty;
   }
@@ -205,7 +193,7 @@ inline int fileError(int error) {
 inline int processError(int error) {
 #ifndef __APPLE__
   if (error == EAGAIN)
-    return darwin::TryAgain;
+    return darwin::WouldBlock;
 
   if (error == EOPNOTSUPP)
     return darwin::NotSupported;

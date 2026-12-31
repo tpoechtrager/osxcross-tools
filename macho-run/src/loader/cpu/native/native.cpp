@@ -115,14 +115,6 @@ static const char *sigName(int sig) {
   }
 }
 
-// Mach kernel results (mach/kern_return.h).
-enum {
-  KernSuccess = 0,
-  KernInvalidArgument = 4,
-  KernFailure = 5,
-  KernTerminated = 37
-};
-
 thread_local NativeCpu::Chan *NativeCpu::tc = nullptr;
 thread_local std::unique_lock<std::mutex> *NativeCpu::tlk = nullptr;
 
@@ -1308,30 +1300,30 @@ int NativeCpu::suspendThread(uint64_t id) {
   Chan *ch = findThread(id);
 
   if (!ch)
-    return KernInvalidArgument;
+    return darwin::MachInvalidArgument;
 
   ch->suspended++;
   setStop(*ch);
 
   if (ch == tc)
-    return KernSuccess; // serve() keeps the answer to this call
+    return darwin::MachSuccess; // serve() keeps the answer to this call
 
-  return waitStopped(*ch) ? KernSuccess : KernTerminated;
+  return waitStopped(*ch) ? darwin::MachSuccess : darwin::MachTerminated;
 }
 
 int NativeCpu::resumeThread(uint64_t id) {
   Chan *ch = findThread(id);
 
   if (!ch)
-    return KernInvalidArgument;
+    return darwin::MachInvalidArgument;
 
   if (!ch->suspended)
-    return KernFailure;
+    return darwin::MachFailure;
 
   ch->suspended--;
   setStop(*ch);
   ch->cv.notify_all();
-  return KernSuccess;
+  return darwin::MachSuccess;
 }
 
 int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
@@ -1339,7 +1331,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
   Chan *ch = findThread(id);
 
   if (!ch)
-    return KernInvalidArgument;
+    return darwin::MachInvalidArgument;
 
   if (ch == tc) {
     if (write)
@@ -1347,7 +1339,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
     else
       state = threadState();
 
-    return KernSuccess;
+    return darwin::MachSuccess;
   }
 
   // As xnu, hold a thread that is not suspended meanwhile.
@@ -1380,7 +1372,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
     ch->cv.notify_all();
   }
 
-  return alive ? KernSuccess : KernTerminated;
+  return alive ? darwin::MachSuccess : darwin::MachTerminated;
 }
 
 void NativeCpu::serve(Chan &ch, std::unique_lock<std::mutex> &l) {
@@ -1588,7 +1580,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
 
   if (!helperHasRoom() || (freeRecords.empty() && usedRecords == SharedCount) ||
       socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
-    return 35; // EAGAIN
+    return darwin::WouldBlock;
   }
 
   sv[0] = loaderFd(sv[0]);
@@ -1612,7 +1604,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
   } catch (const std::system_error &) {
     close(sv[0]);
     close(sv[1]);
-    return 35; // EAGAIN
+    return darwin::WouldBlock;
   }
 
   if (freeRecords.empty()) {
@@ -1679,6 +1671,7 @@ std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch,
 
 #include "cpu/cpu.h"
 #include "support/bytes.h"
+#include "support/darwin-errors.h"
 
 uint64_t hostLowestAddress() { return 0; }
 
