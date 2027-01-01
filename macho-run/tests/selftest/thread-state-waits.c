@@ -2,10 +2,12 @@
 // - registers set while the call waits take effect, except the result register, which the call writes when it ends,
 // - registers set after the call has ended replace all, also the result,
 // - a new pc set while the call waits does not end the call: the thread goes on there when the call has ended, with
-//   the result in the result register.
+//   the result in the result register,
+// - registers set while a signal handler returns replace those of the context that it returns to.
 #include <errno.h>
 #include <mach/mach.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,6 +101,19 @@ __attribute__((used)) void stub_c(uintptr_t result, uintptr_t kept_reg) {
   pthread_exit(0);
 }
 
+static volatile int handled;
+static void handler(int sig) {
+  (void)sig;
+  handled = 1;
+}
+
+static void *raiser(void *arg) {
+  raise(SIGUSR1);
+  usleep(2000000); // not long enough to be suspended here in a run without delays
+  done = 1;
+  return arg;
+}
+
 static state_t get(thread_act_t t) {
   state_t s;
   mach_msg_type_number_t n = COUNT;
@@ -184,11 +199,35 @@ end:
   close(fds[1]);
 }
 
+// A new pc and a register, set as soon as the handler has run: around its return.
+static void handler_return(void) {
+  timed = 0, scenario = 5;
+  done = stubbed = handled = 0;
+  signal(SIGUSR1, handler);
+  pthread_t t;
+  CHECK(pthread_create(&t, 0, raiser, 0) == 0);
+
+  while (!handled)
+    usleep(1000);
+
+  usleep(50000);
+  thread_act_t m = pthread_mach_thread_np(t);
+  CHECK(thread_suspend(m) == KERN_SUCCESS);
+  state_t s = get(m);
+  KEPT(s) = 0x2222;
+  SET_PC(s, stub);
+  set(m, &s);
+  CHECK(thread_resume(m) == KERN_SUCCESS);
+  CHECK(pthread_join(t, 0) == 0);
+  CHECK(stubbed && !done && stub_kept == 0x2222);
+}
+
 int main(void) {
   for (int which = 1; which <= 4; which++)
     run(0, which);
   run(1, 1);
   run(1, 4);
+  handler_return();
   if (fails)
     return 1;
   puts("thread-state-waits: ok");

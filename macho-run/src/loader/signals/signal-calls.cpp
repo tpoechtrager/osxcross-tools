@@ -410,9 +410,17 @@ void Signals::syscall(uint64_t num) {
     sysPthreadKill(t, r0, r1);
     return;
 
-  // sigreturn(uc): runLoopPoint or threadPoint restores the registers
+  // sigreturn(uc). With real threads the registers are restored in the call:
+  // thread_set_state of another thread can follow at once, while the thread is
+  // suspended at the end of the call. Else runLoopPoint restores them.
   case guest::Call::SIG_RETURN:
     t.returnUc = r0;
+
+    if (m.cpu().realThreads()) {
+      sigreturn(t);
+      t.sync = true; // a signal that the handler left pending arrives now
+    }
+
     return;
 
   // sigaltstack(ss, oss): stack_t of Darwin (ss_sp, ss_size, ss_flags)

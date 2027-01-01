@@ -464,12 +464,6 @@ void Signals::threadPoint(bool afterCall) {
   bool sync = t.sync;
   t.sync = false;
 
-  // a signal that the handler left pending arrives now, as after sigprocmask
-  if (t.returnUc) {
-    sigreturn(t);
-    sync = true;
-  }
-
   uint64_t pc = afterCall ? returnAddress() : m.reg(Reg::PC);
   deliverPending(t, !sync, pc, !afterCall);
 
