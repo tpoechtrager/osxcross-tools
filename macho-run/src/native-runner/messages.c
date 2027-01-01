@@ -176,13 +176,15 @@ static void map_file_again(const u64 *op) {
 static void context_operation(struct helper_thread *t, const u64 *op) {
   if (!t->cur_uc || (op[0] < SET_SLICE && op[1] >= CONTEXT_SLOTS))
     die(121);
+#if defined(__aarch64__)
+  /* a signal handler of the program starts and returns without one */
+  if (op[0] == CTX_SAVE || op[0] == CTX_RESTORE)
+    t->exclusive.size = 0;
+#endif
   if (op[0] == CTX_SAVE) {
     ctx_save(t->cur_uc, op[1]);
   } else if (op[0] == CTX_RESTORE) {
     ctx_restore(t->cur_uc, op[1]);
-#if defined(__aarch64__)
-    t->exclusive.size = 0;
-#endif
     new_slice = 1;
   } else {
     slice_us = op[1];

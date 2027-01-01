@@ -48,6 +48,10 @@ public:
   Scheduler(const Scheduler &) = delete;
   Scheduler &operator=(const Scheduler &) = delete;
 
+  // Clears the exclusive monitor of ARM: before another thread gets the CPU,
+  // and where a signal handler starts and returns.
+  void clearMonitor();
+
   // Called once before the run: finds the part of the C library that is never
   // preempted (section __mrunlibc) and maps the clrex page. LIB_IMG is the
   // image of the C library (or of the static program).
@@ -285,9 +289,6 @@ private:
   // deadlock. FIRED: the timer fired while no thread had a timeout.
   void advanceClock(double t, double timer, const Blocked &b, const Waits &w,
                     bool &fired);
-
-  // Clears the exclusive monitor of ARM before another thread gets the CPU.
-  void clearMonitor();
 
   // Sets the registers of a thread that has not run yet.
   void startThread(Thread *th);

@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "core/machine.h"
+#include "core/scheduler.h"
 #include "signals/numbers.h"
 #include "signals/signals.h"
 #include "guest/darwin-errors.h"
@@ -237,6 +238,10 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
     c.setReg(Reg::CPSR,
              c.reg(Reg::CPSR) & ~(ai.x86 ? 0x400ull : 0x0600fc00ull));
 
+  // the handler does not take over an exclusive load of the interrupted code
+  if (!c.realThreads())
+    m.scheduler().clearMonitor();
+
   c.setReg(Reg::PC, tramp);
   c.setReg(Reg::ARG0, a.handler);
   c.setReg(Reg::ARG1, sig);
@@ -286,6 +291,10 @@ void Signals::sigreturn(Thread &t) {
     st[LR] = keepSignature(c, c.threadState()[LR], st[LR]);
 
   c.setThreadState(st);
+
+  if (!c.realThreads())
+    m.scheduler().clearMonitor();
+
   t.mask = (uint32_t)get(bu, 4, 4) & ~Unblockable;
   masksChanged();
 }

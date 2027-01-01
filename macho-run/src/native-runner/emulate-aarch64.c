@@ -414,6 +414,7 @@ enum mrun_result emulate_unaligned(uint32_t insn, struct mrun_state *s,
 
   if ((insn & 0x3fa00000) == 0x08000000 && !is_load) { /* stxr, stlxr */
     if (x->size != size + 1 || x->address != address) {
+      x->size = 0; /* a store exclusive ends the reservation, stored or not */
       set_reg(s, rs, 1);
       return MRUN_DONE;
     }

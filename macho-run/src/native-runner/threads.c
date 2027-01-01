@@ -63,6 +63,11 @@ int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 record_number) {
   c->cur_uc = 0;
   c->spawn_failed = 0;
   c->pstate_bits = 0;
+  /* not those of the thread that had the slot before */
+  c->waited = 0;
+#if defined(__aarch64__)
+  c->exclusive.size = 0;
+#endif
   c->record = (struct record *)shared_table[record_number];
   for (int i = 0; i < REGS; i++)
     c->report.regs[i] = 0;
