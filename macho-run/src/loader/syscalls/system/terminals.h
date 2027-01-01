@@ -48,7 +48,10 @@ private:
 #ifdef __linux__
   Machine &machine;
 
+  // A terminal of the program: one of its descriptors, standard ones too, that
+  // is a terminal of the host.
   bool guestTerminal(int fd);
+  // A pseudo terminal that the program opened.
   bool ownPty(int fd);
 
   // grantpt, unlockpt and ptsname

@@ -176,7 +176,8 @@ int64_t FileCalls::info(uint64_t r0, uint64_t r1, uint64_t r2) {
   case FileInfo::DESCRIPTOR_PATH:
     return pathInfo(query, r0, r1);
 
-  // math functions in macho-runtime/clang/clang-time-math.c
+  // math functions for programs that were statically linked with an older
+  // runtime
   case FileInfo::MATH:
     return hostMath(machine.mem(), r0, r1);
 

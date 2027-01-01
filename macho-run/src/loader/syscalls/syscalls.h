@@ -36,8 +36,9 @@ class Machine;
 
 // The system calls of the program. Machine owns the one object, which holds the
 // state that lasts between calls in the objects below. A call runs on the
-// thread that runs the program's thread, or with green threads on a worker,
-// with the lock of the loader, which some calls drop while they wait.
+// thread of the loader that serves the thread of the program, or with green
+// threads on a worker, with the lock of the loader, which some calls drop while
+// they wait.
 class Syscalls {
 public:
   explicit Syscalls(Machine &machine) : machine(machine) {

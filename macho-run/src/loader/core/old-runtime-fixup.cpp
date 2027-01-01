@@ -14,10 +14,11 @@
 #include "guest/call-numbers.h"
 #include "machine.h"
 
-// Bridge the old statically linked macho-runtime/clang/clang-unsupported.c in
-// memory only: match the complete ENOSYS stub (apart from the displacement of
-// bl ___error). Newly linked programs use the ordinary
-// macho-runtime/syscalls/sys*.S wrappers instead.
+// Programs that were statically linked with an older runtime carry its stubs of
+// the process functions (fork, exec, wait, posix_spawn, dup2), which only fail
+// with ENOSYS (its clang/clang-unsupported.c). Replaces them in memory: the
+// complete stub has to match, apart from the displacement of "bl ___error".
+// Programs linked now call the wrappers in macho-runtime/syscalls.
 void Machine::installProcessStubs(const SymMap &syms) {
   if (!syms.count("_fork") || !syms.count("_execve") || !syms.count("_wait4"))
     return;
