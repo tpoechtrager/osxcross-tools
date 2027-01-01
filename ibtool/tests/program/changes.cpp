@@ -172,15 +172,17 @@ bool isFixedPlaceholder(const xml::Element &element) {
   return false;
 }
 
-// The rows of the controls are those of macOS: they stand in front of the rows
-// of iOS with the same names.
-const Attribute *findAttribute(const std::string &element,
-                               const std::string &attribute, bool ios) {
+// The first row of an attribute. The rows of the controls are those of macOS.
+// For macOS they stand in front of the other rows with the same names; for iOS
+// the rows of iOS come first if 'iosRows', and those of the controls last.
+const Attribute *findRow(const std::string &element,
+                         const std::string &attribute, bool ios,
+                         bool iosRows) {
   std::vector<const std::vector<Attribute> *> groups = {
       &DocumentAttributes,   &MenuAttributes,      &ViewAttributes,
       &ConstraintAttributes, &StackViewAttributes, &TableAttributes};
   groups.insert(ios ? groups.end() : groups.begin(), &ControlAttributes);
-  if (ios)
+  if (iosRows)
     groups.insert(groups.begin(), &IosAttributes);
   for (const std::vector<Attribute> *group : groups)
     for (const Attribute &entry : *group)
@@ -191,6 +193,28 @@ const Attribute *findAttribute(const std::string &element,
       if (attribute == entry.attribute)
         return &entry;
   return nullptr;
+}
+
+// The rows to test an attribute with. A storyboard of iOS has the row of iOS,
+// except for the device, which decides the size of its views, and the row that
+// the other tables have, with their invalid and other values.
+std::vector<const Attribute *> findAttributes(const std::string &element,
+                                              const std::string &attribute,
+                                              bool ios, bool storyboard) {
+  std::vector<const Attribute *> rows;
+  const bool iosRows = ios && !(storyboard && element == "device");
+  if (const Attribute *row = findRow(element, attribute, ios, iosRows))
+    rows.push_back(row);
+  if (ios && storyboard && iosRows) {
+    const Attribute *other = findRow(element, attribute, ios, false);
+    // RemovedIfLaidOut says for which views Removed holds.
+    const bool covered = other && other->other == Removed && !rows.empty() &&
+                         rows[0]->other &&
+                         rows[0]->other == std::string(RemovedIfLaidOut);
+    if (other && !covered && (rows.empty() || other != rows[0]))
+      rows.push_back(other);
+  }
+  return rows;
 }
 
 bool has(const xml::Element &element, const std::string &name,
@@ -634,9 +658,9 @@ bool isLaidOut(xml::Element &root, const xml::Element &element) {
         continue;
       for (const xml::Element &constraint : child.children) {
         const std::string first = getValue(constraint, "firstItem");
-        if (getValue(constraint, "placeholder") != "YES" &&
-            (first == id || getValue(constraint, "secondItem") == id ||
-             (first.empty() && &parent == &element)))
+        // A placeholder counts too, although it has no object.
+        if (first == id || getValue(constraint, "secondItem") == id ||
+            (first.empty() && &parent == &element))
           laidOut = true;
       }
     }
@@ -786,10 +810,10 @@ void checkChangedValues(size_t part) {
           element.attributes[i].second = value;
           continue;
         }
-        const Attribute *entry =
-            findAttribute(element.name, attribute, isIos(root));
-        CHECK(entry);
-        if (!entry)
+        const std::vector<const Attribute *> rows = findAttributes(
+            element.name, attribute, isIos(root), document.storyboard);
+        CHECK(!rows.empty());
+        if (rows.empty())
           continue;
 
         if (element.name == "customObject" && attribute == "customClass" &&
@@ -799,41 +823,43 @@ void checkChangedValues(size_t part) {
           element.attributes[i].second = value;
           continue;
         }
-        if (entry->wrong) {
-          element.attributes[i].second = entry->wrong;
-          checkRefused(root);
-          element.attributes[i].second = value;
-        }
-        if (hasToFit(document.path, element, attribute) ||
-            isWithoutEffect(element, attribute))
-          continue;
-        const bool ifLaidOut =
-            entry->other && entry->other == std::string(RemovedIfLaidOut);
-        if (entry->other == Removed || ifLaidOut) {
-          const bool changes = !ifLaidOut || isLaidOut(root, element);
-          const auto removed = element.attributes[i];
-          element.attributes.erase(element.attributes.begin() + i);
-          if (changes)
-            checkChanged(root, original);
-          else
-            CHECK(compileAll(root) == original);
-          element.attributes.insert(element.attributes.begin() + i, removed);
-        } else if (entry->other == std::string(OtherInMask)) {
-          const std::string id = findOtherInMask(root, element);
-          if (!id.empty()) {
-            element.attributes[i].second = id;
-            checkChanged(root, original);
+        for (const Attribute *entry : rows) {
+          if (entry->wrong) {
+            element.attributes[i].second = entry->wrong;
+            checkRefused(root);
             element.attributes[i].second = value;
           }
-        } else if (*entry->other && value != entry->other) {
-          element.attributes[i].second = entry->other;
-          if (isOfTie(document.path, element, attribute, value)) {
-            CHECK_EQ(compile(root, target::Version(14, 0)), "");
-            CHECK(compile(root, target::Version(15, 0)) != original[1]);
-          } else {
-            checkChanged(root, original);
+          if (hasToFit(document.path, element, attribute) ||
+              isWithoutEffect(element, attribute))
+            continue;
+          const bool ifLaidOut =
+              entry->other && entry->other == std::string(RemovedIfLaidOut);
+          if (entry->other == Removed || ifLaidOut) {
+            const bool changes = !ifLaidOut || isLaidOut(root, element);
+            const auto removed = element.attributes[i];
+            element.attributes.erase(element.attributes.begin() + i);
+            if (changes)
+              checkChanged(root, original);
+            else
+              CHECK(compileAll(root) == original);
+            element.attributes.insert(element.attributes.begin() + i, removed);
+          } else if (entry->other == std::string(OtherInMask)) {
+            const std::string id = findOtherInMask(root, element);
+            if (!id.empty()) {
+              element.attributes[i].second = id;
+              checkChanged(root, original);
+              element.attributes[i].second = value;
+            }
+          } else if (*entry->other && value != entry->other) {
+            element.attributes[i].second = entry->other;
+            if (isOfTie(document.path, element, attribute, value)) {
+              CHECK_EQ(compile(root, target::Version(14, 0)), "");
+              CHECK(compile(root, target::Version(15, 0)) != original[1]);
+            } else {
+              checkChanged(root, original);
+            }
+            element.attributes[i].second = value;
           }
-          element.attributes[i].second = value;
         }
       }
     });

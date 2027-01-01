@@ -22,7 +22,7 @@
 const char *const Removed = nullptr;
 // There is only one valid value.
 const char *const NoOther = "";
-// Of translatesAutoresizingMaskIntoConstraints in XIBs of iOS: removing it
+// Of translatesAutoresizingMaskIntoConstraints in documents of iOS: removing it
 // changes the output only of a view that is at the top, arranged by a stack
 // view or named by a constraint, and nothing of the others.
 const char *const RemovedIfLaidOut = "removed if laid out";
