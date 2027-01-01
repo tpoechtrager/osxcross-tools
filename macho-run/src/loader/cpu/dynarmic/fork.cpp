@@ -101,12 +101,13 @@ pid_t DynarmicCpu::forkProcess(const std::function<pid_t()> &hostFork) {
 void DynarmicCpu::becomeChild(Thread &t) {
   // The other threads are never deleted: they waited on their condition
   // variables, and destroying one with a waiter blocks.
-  for (auto &w : workers)
+  for (auto &w : spawnedThreads)
     if (w.get() != &t)
       w.release();
 
-  workers.erase(std::remove(workers.begin(), workers.end(), nullptr),
-                workers.end());
+  spawnedThreads.erase(
+      std::remove(spawnedThreads.begin(), spawnedThreads.end(), nullptr),
+      spawnedThreads.end());
   threads.clear();
   threads[t.id] = &t;
   liveThreads = 1;

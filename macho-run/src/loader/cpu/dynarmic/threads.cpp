@@ -303,12 +303,12 @@ void DynarmicCpu::threadEnded(Thread &t) {
 // Deletes the threads that have ended and that no other thread uses any more.
 // Whoever gives up its use of a thread calls this.
 void DynarmicCpu::dropEnded() {
-  workers.erase(std::remove_if(workers.begin(), workers.end(),
-                               [](const std::unique_ptr<Thread> &w) {
-                                 return w->served && !w->stopWaiters &&
-                                        !w->inspected;
-                               }),
-                workers.end());
+  spawnedThreads.erase(
+      std::remove_if(spawnedThreads.begin(), spawnedThreads.end(),
+                     [](const std::unique_ptr<Thread> &w) {
+                       return w->served && !w->stopWaiters && !w->inspected;
+                     }),
+      spawnedThreads.end());
 }
 
 // MACHO_RUN_TEST_STATS=1: for the tests.
@@ -317,7 +317,7 @@ void DynarmicCpu::reportCounts() const {
 
   if (on && !strcmp(on, "1")) {
     const auto kept = std::count_if(
-        workers.begin(), workers.end(),
+        spawnedThreads.begin(), spawnedThreads.end(),
         [](const std::unique_ptr<Thread> &w) { return w->served; });
     fprintf(stderr,
             "macho-run: ended threads kept: %zd, translations dropped: %u\n",
@@ -425,7 +425,7 @@ int DynarmicCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
 
   // The lock is held: the thread has not looked at anything yet.
   threads[id] = raw;
-  workers.push_back(std::move(t));
+  spawnedThreads.push_back(std::move(t));
   liveThreads++;
   return 0;
 }

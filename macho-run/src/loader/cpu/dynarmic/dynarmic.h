@@ -348,7 +348,7 @@ private:
       *currentLock; // its hold of the lock
   // the first thread; with green threads the only one
   Thread mainThread{*this, 1};
-  std::vector<std::unique_ptr<Thread>> workers;
+  std::vector<std::unique_ptr<Thread>> spawnedThreads;
   // those that have not ended, by their numbers
   std::map<uint64_t, Thread *> threads;
   std::mutex lock;                     // of the state of the loader
