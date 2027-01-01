@@ -47,13 +47,17 @@ Size readSize(document::Reader &reader, const char *key,
 }
 
 // A spacing of 10, the usual one of the class, is not written. Without the
-// attribute it is 0.
+// attribute it is 0. A storyboard compares in single precision and has no -0.
 void setSpacing(document::Reader &reader, const char *attribute,
-                const char *key, resources::Object &layout) {
-  const double spacing = reader.number(attribute, 0);
-  if (std::fabs(spacing) > std::numeric_limits<float>::max())
+                const char *key, resources::Object &layout, bool storyboard) {
+  double spacing = reader.number(attribute, 0);
+  if (std::fabs(spacing) > std::numeric_limits<float>::max()) {
     reader.refuse(attribute);
-  else if (spacing != 10)
+    return;
+  }
+  if (storyboard)
+    spacing = static_cast<float>(spacing) + 0.0f;
+  if (spacing != 10)
     layout.setNumber(key, static_cast<float>(spacing));
 }
 
@@ -103,8 +107,11 @@ void fillFlowLayout(document::Reader &reader, resources::Object &object,
                     nib::Builder &builder) {
   if (!reader.requireID())
     return;
-  setSpacing(reader, "minimumLineSpacing", "UILineSpacing", object);
-  setSpacing(reader, "minimumInteritemSpacing", "UIInteritemSpacing", object);
+  const bool storyboard = builder.getPass().head.storyboard;
+  setSpacing(reader, "minimumLineSpacing", "UILineSpacing", object,
+             storyboard);
+  setSpacing(reader, "minimumInteritemSpacing", "UIInteritemSpacing", object,
+             storyboard);
   if (reader.choice("scrollDirection", ScrollDirections, 0))
     object.setInteger("UIScrollDirection", 1);
 

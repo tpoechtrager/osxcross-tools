@@ -203,4 +203,6 @@ const std::vector<TestDocument> TestDocuments = {
      true, true},
     {"ios/recognizers-order.storyboard", "ios/recognizers-order-storyboard",
      true, true},
+    {"ios/flow-spacing.storyboard", "ios/flow-spacing-storyboard", true,
+     true},
 };
