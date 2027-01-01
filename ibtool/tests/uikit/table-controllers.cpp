@@ -63,3 +63,14 @@ TEST("a table view controller has a table view and no layout guides") {
   checkRefused("dataMode=\"prototypes\"", "dataMode=\"other\"",
                "\"dataMode\"");
 }
+
+// Apple's ibtool writes the same for it with and without the element.
+TEST("an empty list of sections beside prototypes changes nothing") {
+  const std::string text =
+      harness::readData("ios/table-controllers.storyboard");
+  const size_t at = text.find("</tableView>");
+  REQUIRE(at != std::string::npos);
+  std::string with = text;
+  with.insert(at, "<sections/>");
+  harness::checkSameOutput(text, with);
+}

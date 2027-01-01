@@ -120,6 +120,15 @@ void fillTableView(document::Reader &reader, resources::Object &object,
     compileStaticSections(reader, builder);
   else if (reader.has("dataMode"))
     reader.expect("dataMode", "prototypes");
+  // Interface Builder leaves an empty list of sections beside prototypes.
+  if (!hasStaticCells(reader.getNode()))
+    if (const document::Node *sections =
+            document::findChild(reader.getNode(), "sections", ""))
+      if (sections->getChildren().empty()) {
+        document::Reader(*reader.child("sections", ""),
+                         builder.getPass().problems);
+        builder.leaveOut(*sections);
+      }
 
   object.setInteger("UITableViewStyle", style);
   object.setInteger("UIStyle", style ? 1 : 0);
