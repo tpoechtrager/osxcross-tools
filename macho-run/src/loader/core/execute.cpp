@@ -231,6 +231,8 @@ int Machine::execute(uint64_t entry) {
 
     // a stop for the debugger, in the thread that ran
     if (gdb && gdb->afterRun()) {
+      // A step over the sigreturn call ends here, before runLoopPoint.
+      sigs->completeReturn();
       start = reg(Reg::PC);
       continue;
     }

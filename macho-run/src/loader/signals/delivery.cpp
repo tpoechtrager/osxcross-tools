@@ -444,6 +444,13 @@ void Signals::checkOthers() {
   }
 }
 
+void Signals::completeReturn() {
+  Thread &t = cur();
+
+  if (t.returnUc)
+    sigreturn(t);
+}
+
 bool Signals::runLoopPoint(bool beforeSwitch) {
   bool was = stopped.exchange(false);
   Thread &t = cur();

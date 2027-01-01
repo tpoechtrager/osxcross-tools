@@ -84,6 +84,10 @@ public:
   // would end it). Throws Fail for a fault without a handler.
   bool runLoopPoint(bool beforeSwitch);
 
+  // Only the sigreturn of runLoopPoint, for a stop of the debugger between the
+  // two: it shows the registers that the program goes on with.
+  void completeReturn();
+
   // Real threads: after a system call or an interruption of the current thread,
   // before it continues.
   void threadPoint(bool afterCall);

@@ -79,6 +79,16 @@ void GdbStub::threadAlive(const std::string &arg) {
                       : "E01");
 }
 
+// The thread of p and P: that of ";thread:" behind 'pos', else that of Hg.
+uint64_t GdbStub::registerThread(const std::string &arg, size_t pos) const {
+  const size_t at = arg.find(";thread:", pos);
+
+  if (at == std::string::npos)
+    return regThread;
+
+  return threadArg(arg.substr(at + 8, arg.find(';', at + 8) - at - 8));
+}
+
 void GdbStub::readRegister(const std::string &arg) {
   size_t pos = 0;
   uint64_t n = 0;
@@ -89,13 +99,8 @@ void GdbStub::readRegister(const std::string &arg) {
     return;
   }
 
-  uint64_t t = regThread;
-
-  if (arg.compare(pos, 8, ";thread:") == 0)
-    t = threadArg(arg.substr(pos + 8, arg.find(';', pos + 8) - pos - 8));
-
-  regIO(t, (size_t)n, v, false);
-  connection.send(toHex(v.data(), v.size()));
+  const bool found = regIO(registerThread(arg, pos), (size_t)n, v, false);
+  connection.send(found ? toHex(v.data(), v.size()) : "E01");
 }
 
 void GdbStub::writeRegister(const std::string &arg) {
@@ -110,7 +115,8 @@ void GdbStub::writeRegister(const std::string &arg) {
     return;
   }
 
-  connection.send(regIO(regThread, (size_t)n, v, true) ? "OK" : "E01");
+  const bool done = regIO(registerThread(arg, eq), (size_t)n, v, true);
+  connection.send(done ? "OK" : "E01");
 }
 
 void GdbStub::readMemory(const std::string &arg) {
@@ -241,46 +247,63 @@ void GdbStub::detach() {
   stepping = false;
 }
 
+namespace {
+
+// One action of vCont: c, s, or C and S with a signal, each for all threads or
+// ":" and one thread.
+bool parseAction(const std::string &a, char &act, int &sig, uint64_t &thread) {
+  size_t pos = 1;
+  uint64_t s = 0;
+
+  if (a.empty() || !strchr("csCS", a[0]))
+    return false;
+
+  if ((a[0] == 'C' || a[0] == 'S') && !hexNum(a, pos, s))
+    return false;
+
+  if (pos < a.size() && a[pos] != ':')
+    return false;
+
+  act = a[0];
+  sig = (int)s;
+  thread = pos < a.size() ? threadArg(a.substr(pos + 1)) : 0;
+  return true;
+}
+
+} // namespace
+
 bool GdbStub::resumeThreads(const std::string &p) {
   // All-stop on one CPU: the first action that steps decides; otherwise the
   // program continues. A signal goes with the action of the stopped thread.
   char act = 'c';
   int sig = 0;
   uint64_t thread = 0;
-  size_t pos = 6;
+  bool steps = false, valid = true;
 
-  while (pos < p.size()) {
-    size_t end = p.find(';', pos);
-    std::string a =
-        p.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
-    pos = end == std::string::npos ? p.size() : end + 1;
+  // An action that the stub does not know must not resume the program.
+  for (size_t pos = 6; valid && pos <= p.size();) {
+    const size_t end = std::min(p.find(';', pos), p.size());
+    char a = 0;
+    int s = 0;
+    uint64_t t = 0;
+    valid = parseAction(p.substr(pos, end - pos), a, s, t);
+    pos = end + 1;
 
-    if (a.empty())
+    if (!valid || steps)
       continue;
 
-    uint64_t t = 0, s = 0;
-    size_t colon = a.find(':'), q = 1;
-
-    if (colon != std::string::npos)
-      t = threadArg(a.substr(colon + 1));
-
-    if (a[0] == 'C' || a[0] == 'S')
-      hexNum(a, q, s);
-
-    if (a[0] == 's' || a[0] == 'S') {
-      act = a[0];
+    if (a == 's' || a == 'S') {
+      act = a;
       thread = t;
-      sig = (int)s;
-      break;
-    }
-
-    if ((a[0] == 'C') && (t == 0 || t == stopThread)) {
+      sig = s;
+      steps = true;
+    } else if (a == 'C' && (t == 0 || t == stopThread)) {
       act = 'C';
-      sig = (int)s;
+      sig = s;
     }
   }
 
-  bool resume = resumeAction(act, sig, thread, 0, false);
+  const bool resume = valid && resumeAction(act, sig, thread, 0, false);
 
   if (!resume)
     connection.send("E01");

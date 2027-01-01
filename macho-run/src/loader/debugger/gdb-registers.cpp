@@ -237,20 +237,29 @@ std::string GdbStub::readRegs(uint64_t thread) {
 
 bool GdbStub::writeRegs(uint64_t thread, const std::string &hex) {
   std::vector<uint8_t> all;
+  size_t size = 0;
 
-  if (!fromHex(hex, all))
+  for (const RegDef &r : regs)
+    size += (size_t)r.bits / 8;
+
+  // All registers or nothing.
+  if (!fromHex(hex, all) || all.size() != size ||
+      !m.scheduler().withThread(thread ? thread : stopThread, [] {}))
     return false;
 
   size_t off = 0;
 
-  for (size_t i = 0; i < regs.size() && off < all.size(); i++) {
+  for (size_t i = 0; i < regs.size(); i++) {
     size_t n = (size_t)regs[i].bits / 8;
-
-    if (off + n > all.size())
-      break;
-
     std::vector<uint8_t> v(all.begin() + off, all.begin() + off + n);
-    regIO(thread, i, v, true);
+    std::vector<uint8_t> old;
+    regIO(thread, i, old, false);
+
+    // Writing a segment register of x86 again resets the base address that
+    // belongs to it, so only what changes is written.
+    if (v != old)
+      regIO(thread, i, v, true);
+
     off += n;
   }
 

@@ -160,6 +160,7 @@ private:
   // T
   void threadAlive(const std::string &arg);
   // p, P
+  uint64_t registerThread(const std::string &arg, size_t pos) const;
   void readRegister(const std::string &arg);
   void writeRegister(const std::string &arg);
   // m, M

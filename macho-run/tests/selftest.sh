@@ -1844,6 +1844,18 @@ tty_check() {
   n=$((n+1))
   python3 "$B/tests/tty-host.py" "$OUT/tty-settings" "$OUT/tty-password" "$MACHO_RUN_LOADER" $RUN_OPT || fail=$((fail+1))
 }
+# A session of the debugger stub (macho-run --gdb, Unicorn only) in the protocol itself (selftest/gdb-session.c,
+# tests/gdb-session.py): the packets for threads, registers, memory, break- and watchpoints, steps and resuming.
+gdbsession_check() {
+  local tm=
+  [ "$MODES" = none ] || tm=-mthumb
+  command -v python3 > /dev/null || return 0
+  n=$((n+1))
+  "$CLANG_REF" -O0 $tm -c "$TS/gdb-session.c" -o "$OUT/gdb-session.o" 2> "$OUT/gdb-session.cc.log" \
+    && "$CLANG_REF" -fuse-ld="$LD" "$OUT/gdb-session.o" -o "$OUT/gdb-session" 2> "$OUT/gdb-session.ld.log" ||
+    { echo "FAIL gdb-session: does not build"; fail=$((fail+1)); return; }
+  timeout 180 python3 -I "$B/tests/gdb-session.py" "$OUT/gdb-session" "$MACHO_RUN_LOADER" $MODE_OPT || fail=$((fail+1))
+}
 # AddressSanitizer reports (tests/asan/run.sh builds its own programs for macOS, x86_64 and arm64, in the mode of this
 # run; skipped without LLVM's ASan runtime).
 asan_check() {
@@ -2337,6 +2349,7 @@ stdio_tty_check
 [[ tty-settings =~ $MACHO_RUN_ONLY ]] && tty_check
 [[ mach-session =~ $MACHO_RUN_ONLY ]] && mach_session_check
 [ -z "$NATIVE_OPT" ] && [ "$EMULATOR" = --unicorn ] && [[ gdbstub =~ $MACHO_RUN_ONLY ]] && gdbstub_check
+[ -z "$NATIVE_OPT" ] && [ "$EMULATOR" = --unicorn ] && [[ gdb-session =~ $MACHO_RUN_ONLY ]] && gdbsession_check
 echo "selftest: $n checks, $fail failed"; [ $fail = 0 ]; exit; }
 # Raw exit: atexit handlers do not run when main returns with crt1-raw.o.
 "$LINK_STATIC" --raw-exit -o "$OUT/print-raw" "$OUT/print${MODES%% *}.o" 2>/dev/null
@@ -2967,5 +2980,6 @@ helper_dies_check
 helper_dies_waiting_check
 mach_session_check
 [ -z "$NATIVE_OPT" ] && [ "$EMULATOR" = --unicorn ] && gdbstub_check
+[ -z "$NATIVE_OPT" ] && [ "$EMULATOR" = --unicorn ] && gdbsession_check
 echo "selftest: $n checks, $fail failed"
 [ $fail = 0 ]
