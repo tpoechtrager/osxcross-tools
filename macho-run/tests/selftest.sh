@@ -731,7 +731,7 @@ TABLE="$TABLE
 random-numbers random-numbers 0 -- --timeout 120"
 # No wake calls for nobody, and no lost wakeup.
 TABLE="$TABLE
-wake-without-waiters wake-without-waiters 0 -- --timeout 120$([ $KIND = x86_64 ] && [ $REAL = 1 ] && echo " --env EXPECT=direct")"
+wake-without-waiters wake-without-waiters 0 -- --timeout 120 --env FORK_IN_WAIT=1$([ $KIND = x86_64 ] && [ $REAL = 1 ] && echo " --env EXPECT=direct")"
 # File calls without SIGSYS and the socket, also with a handler, new registers or a wait in the middle. With one CPU the
 # loader does not poll, and all calls raise SIGSYS.
 TABLE="$TABLE
