@@ -43,6 +43,12 @@ struct Variant {
   bool otherColor = false;
   bool otherClass = false;     // of the class swapper
   bool otherEmbedded = false;  // the archive in the UINib
+  // A second outlet and two collections of two members each, in the order that
+  // these say.
+  bool more = false;
+  bool reversedOutlets = false;
+  bool reversedMembers = false;
+  bool reversedCollections = false;
 };
 
 util::Bytes encode(const resources::Graph &graph,
@@ -119,6 +125,32 @@ NibArchive makeArchive(const Variant &variant = Variant()) {
   top->append(cell);
   resources::Object *connections = graph.list("NSArray");
   connections->append(outlet);
+  if (variant.more) {
+    resources::Object *second = graph.make("UIRuntimeOutletConnection",
+                                           "UIRuntimeOutletConnection");
+    second->setObject("UILabel", graph.text("NSString", "other"));
+    second->setObject("UISource", controller);
+    second->setObject("UIDestination", subviews[1]);
+    connections = graph.list("NSArray");
+    resources::Object *collections[2];
+    const char *const labels[] = {"first", "second"};
+    for (int i = 0; i < 2; ++i) {
+      resources::Object *members = graph.list("NSMutableArray");
+      members->append(subviews[variant.reversedMembers]);
+      members->append(subviews[!variant.reversedMembers]);
+      collections[i] = graph.make("UIRuntimeOutletCollectionConnection",
+                                  "UIRuntimeOutletCollectionConnection");
+      collections[i]->setObject("UILabel",
+                                graph.text("NSString", labels[i]));
+      collections[i]->setObject("UISource", controller);
+      collections[i]->setObject("UIDestination", members);
+    }
+    for (int i = 0; i < 2; ++i)
+      connections->append(
+          collections[variant.reversedCollections ? !i : i]);
+    connections->append(variant.reversedOutlets ? second : outlet);
+    connections->append(variant.reversedOutlets ? outlet : second);
+  }
   if (variant.collection != Variant::NONE) {
     resources::Object *destination = list;
     if (variant.collection == Variant::OBJECT) {
@@ -596,6 +628,30 @@ TEST("only a storyboard may have its connections in another order") {
   makeAppKit(dir + "/a.nib", "NSNibControlConnector", false, "1");
   makeAppKit(dir + "/b.nib", "NSNibControlConnector", true, "1");
   CHECK(!compare(dir + "/a.nib", dir + "/b.nib").same());
+}
+
+TEST("a storyboard of UIKit has only its collections in any order") {
+  Variant usual;
+  usual.more = true;
+  const auto check = [&](const Variant &variant, const std::string &name,
+                         bool same) {
+    ut::Context context(name);
+    const std::string a = ut::tmpDir() + "/a" + name,
+                      b = ut::tmpDir() + "/b" + name;
+    write(a + "/x.nib", makeArchive(usual));
+    write(b + "/x.nib", makeArchive(variant));
+    CHECK_EQ(compare(a, b).same(), same);
+  };
+  Variant outlets = usual, members = usual, collections = usual;
+  outlets.reversedOutlets = true;
+  members.reversedMembers = true;
+  collections.reversedCollections = true;
+  check(outlets, ".storyboardc", false);
+  check(members, ".storyboardc", false);
+  check(collections, ".storyboardc", true);
+  // A XIB has the members in any order, too.
+  check(members, "", true);
+  check(outlets, "", false);
 }
 
 TEST("the text of a reference needs an archive with its numbers") {

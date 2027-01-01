@@ -639,18 +639,18 @@ void sortConnections(Tree &tree, bool storyboard, Sorting &sorting) {
       sortItems(archive, list, signatures, nullptr, sorting, set);
   };
   for (size_t i = 0; i < archive.objects.size(); ++i) {
-    // The destinations of an outlet collection are in any order, as is a set.
+    // The destinations of an outlet collection of a XIB are in any order, as
+    // is a set. Those of a storyboard follow the document.
     if (getClass(archive, i) == "NSSet")
       sort(i, true);
-    if (getClass(archive, i) == "UIRuntimeOutletCollectionConnection")
+    if (!storyboard &&
+        getClass(archive, i) == "UIRuntimeOutletCollectionConnection")
       sort(follow(archive, i, "UIDestination"), true);
   }
   const size_t connections = follow(archive, 0, "UINibConnectionsKey");
-  if (storyboard) {
-    sort(connections, false);
-  } else if (isSortable(archive, connections, references)) {
-    // Apple's ibtool writes the outlet collections of a XIB in an order that
-    // changes from run to run.
+  if (isSortable(archive, connections, references)) {
+    // Apple's ibtool writes several outlet collections of a NIB in an order
+    // that changes from run to run.
     const bool permuted = sorting.permuted;
     sorting.permuted = false;
     sortItems(archive, connections, signatures,

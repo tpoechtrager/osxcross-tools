@@ -56,17 +56,17 @@ void sortEmbeddedTables(Tree &tree);
 struct Sorting {
   bool distinct = true;  // false: two connections cannot be told apart
   bool permuted = false; // some list has another order now
-  // the outlet collections of a XIB of iOS have another order now
+  // the outlet collections of a NIB of iOS have another order now
   bool collections = false;
   // false: NSOidsKeys does not have the connections in the order of their list
   bool keysFollow = true;
 };
 
 // The tolerances of the order of connections and sets. 'storyboard': all
-// kinds of connections may be in another order, else only NSNibConnector and
-// those of accessibility. The outlet collections among the connections of a XIB
-// of iOS may be in any order among themselves. NSOidsKeys follows the
-// permutation of a list.
+// kinds of connections of AppKit may be in another order, else only
+// NSNibConnector and those of accessibility. In a NIB of UIKit, only the outlet
+// collections may be in any order among themselves, and in a XIB also the
+// destinations of one. NSOidsKeys follows the permutation of a list.
 void sortConnections(Tree &tree, bool storyboard, Sorting &sorting);
 
 // Whether an NSColorSpace has a color profile, "NSICC".

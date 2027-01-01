@@ -444,7 +444,7 @@ bool writeProduct(const std::string &path, const std::string &name,
     sortConnections(tree, storyboard, sorting);
     if (!sorting.distinct || !sorting.keysFollow)
       return false;
-    if (sorting.permuted)
+    if (sorting.permuted || sorting.collections)
       renumber(tree);
     if (storyboard && tree.archive.trailer.empty())
       replaceUUIDs(tree, uuids);
