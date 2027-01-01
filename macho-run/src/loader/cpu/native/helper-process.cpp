@@ -60,7 +60,7 @@ const char *sigName(int sig) {
 // program: htop and ps show it in the column of the command. The name has 15
 // characters at most.
 void NativeCpu::pushName() {
-  const std::string &p = guestArgv[0];
+  const std::string &p = programArgv[0];
   std::string name =
       p.substr(p.rfind('/') == std::string::npos ? 0 : p.rfind('/') + 1)
           .substr(0, 15);
@@ -119,7 +119,7 @@ static long long helperInterface(const std::string &path) {
   // helper (which ignores its argv).
   std::vector<char *> gav;
 
-  for (auto &a : guestArgv)
+  for (auto &a : programArgv)
     gav.push_back(const_cast<char *>(a.c_str()));
 
   gav.push_back(nullptr);

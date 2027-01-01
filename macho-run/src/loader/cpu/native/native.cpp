@@ -59,7 +59,7 @@ __thread std::unique_lock<std::mutex> *NativeCpu::currentLock = nullptr;
 NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string> &argv,
                      CpuHandler *h, bool realThreads)
     : handler(h), x86(arch == ARCH_X86_64), i386(arch == ARCH_I386),
-      real(realThreads), guestArgv(argv) {
+      real(realThreads), programArgv(argv) {
 #ifdef __linux__
   if (!real)
     affinity.reset(new RunnerAffinity);

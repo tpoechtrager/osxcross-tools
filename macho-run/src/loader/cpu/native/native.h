@@ -619,7 +619,7 @@ private:
   static __thread std::unique_lock<std::mutex>
       *currentLock; // its hold of the lock
   bool real;
-  std::vector<std::string> guestArgv; // the program and its arguments
+  std::vector<std::string> programArgv; // the program and its arguments
   // real threads: the lock of the loader state
   std::mutex lock;
   std::condition_variable threadEndCv; // the program ended, or a thread ended

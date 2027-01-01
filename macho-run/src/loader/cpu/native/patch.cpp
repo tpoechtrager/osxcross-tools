@@ -117,7 +117,7 @@ void NativeCpu::printCounters() {
     return;
 
   std::string line =
-      fmt("macho-run: %s: instructions of process %d:", guestArgv[0].c_str(),
+      fmt("macho-run: %s: instructions of process %d:", programArgv[0].c_str(),
           (int)getpid());
   auto add = [&](const char *what, const Counter *counts) {
     std::map<std::string, uint64_t> sums; // several kinds belong to a feature
