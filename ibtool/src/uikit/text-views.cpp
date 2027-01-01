@@ -114,7 +114,9 @@ void setText(document::Reader &reader, resources::Object &view,
   resources::Graph &graph = builder.getGraph();
   const char *stringClass = getStringClass(reader, text);
   resources::Object *plain = nullptr, *attributedText = nullptr;
-  if (builder.getPass().target.localized) {
+  // Apple's ibtool does not localize the text of a text view with a custom
+  // class.
+  if (builder.getPass().target.localized && !reader.has("customClass")) {
     const bool isShort = isShortString(text);
     resources::Object *unshared = nullptr;
     resources::Object *&localized =
