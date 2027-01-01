@@ -195,6 +195,13 @@ private:
   void waitOnWordOrSignal(uint64_t address, uint64_t value);
   void exitThread(uint64_t word);
 
+  Thread *findThread(uint64_t id);
+  void returnState(const std::vector<uint64_t> &v, uint64_t buf, uint64_t size);
+  void accessState(std::vector<uint64_t> &v, bool put);
+  void accessSavedState(Thread *th, std::vector<uint64_t> &v, bool put);
+  void controlHostThread(uint64_t op, uint64_t id, std::vector<uint64_t> &v,
+                         uint64_t buf, uint64_t size);
+
   // The current thread waits on the address KEY, whose word holds VALUE, for at
   // most US microseconds (all ones: no limit). Ends the run.
   void block(uint64_t key, uint32_t value, uint64_t us);

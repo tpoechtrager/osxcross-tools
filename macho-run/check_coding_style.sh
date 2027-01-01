@@ -63,7 +63,6 @@ longFunctions() {
 src/loader/core/execute.cpp execute
 src/loader/core/old-runtime-fixup.cpp installProcessStubs
 src/loader/core/program.cpp prepareProgram
-src/loader/core/scheduler-control.cpp control
 src/loader/core/scheduler.cpp pick
 src/loader/cpu/dynarmic/threads.cpp localCall
 src/loader/cpu/native/fork.cpp copyMemory

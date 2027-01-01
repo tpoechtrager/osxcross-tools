@@ -53,6 +53,92 @@ void Scheduler::startThread(Thread *th) {
   c.setReg(Reg::PC, m.mem().stripPointer(th->entry));
 }
 
+Scheduler::Thread *Scheduler::findThread(uint64_t id) {
+  Thread *th = nullptr;
+
+  for (auto &t : order)
+    if (t->id == id && t->state != DONE)
+      th = t.get();
+
+  return th;
+}
+
+// Write the registers V to BUF, SIZE at most, and return their number.
+void Scheduler::returnState(const std::vector<uint64_t> &v, uint64_t buf,
+                            uint64_t size) {
+  const int width = m.arch().a64 ? 8 : m.arch().ws;
+  const size_t n = std::min<size_t>(v.size(), (size_t)size);
+
+  for (size_t i = 0; i < n; i++)
+    m.mem().writeWord(buf + i * width, v[i], width);
+
+  m.setRet(n);
+}
+
+// The program sees lr without a signature, which stays unless the program
+// changes lr.
+void Scheduler::accessState(std::vector<uint64_t> &v, bool put) {
+  Cpu &c = m.cpu();
+  std::vector<uint64_t> now = c.threadState();
+
+  if (put) {
+    if (m.arch().a64 && v.size() > LR)
+      v[LR] = keepSignature(m.mem(), now[LR], v[LR]);
+
+    c.setThreadState(v);
+  } else {
+    v = now;
+
+    if (m.arch().a64)
+      v[LR] = m.mem().stripPointer(v[LR]);
+  }
+}
+
+void Scheduler::accessSavedState(Thread *th, std::vector<uint64_t> &v,
+                                 bool put) {
+  Cpu &c = m.cpu();
+
+  // Load the context of the thread, read or change it, and put the running
+  // thread's back.
+  Cpu::Context mine = c.contextSave();
+
+  if (th->ctx)
+    c.contextRestore(th->ctx);
+  else
+    startThread(th);
+
+  accessState(v, put);
+
+  if (put) {
+    Cpu::Context fresh = c.contextSave();
+
+    if (th->ctx)
+      c.contextFree(th->ctx);
+
+    th->ctx = fresh;
+  }
+
+  c.contextRestore(mine);
+  c.contextFree(mine);
+}
+
+void Scheduler::controlHostThread(uint64_t op, uint64_t id,
+                                  std::vector<uint64_t> &v, uint64_t buf,
+                                  uint64_t size) {
+  Cpu &c = m.cpu();
+  int k = op == 0   ? c.suspendThread(id)
+          : op == 1 ? c.resumeThread(id)
+          : op <= 3 ? c.accessThread(id, v, op == 3)
+                    : darwin::MACH_INVALID_ARGUMENT;
+
+  if (op != 2)
+    m.setRet(k);
+  else if (k != darwin::MACH_SUCCESS)
+    m.setRet(-(int64_t)k);
+  else
+    returnState(v, buf, size);
+}
+
 // thread_suspend, thread_resume, thread_get_state (it returns the number of
 // registers or the negative Mach kernel result) and thread_set_state. With real
 // threads the CPU does it. Otherwise another thread has a saved context (or has
@@ -73,36 +159,12 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
       v.push_back(m.mem().readWord(buf + i * width, width));
   }
 
-  auto returnState = [&] {
-    const size_t n = std::min<size_t>(v.size(), (size_t)size);
-
-    for (size_t i = 0; i < n; i++)
-      m.mem().writeWord(buf + i * width, v[i], width);
-
-    m.setRet(n);
-  };
-
   if (c.realThreads()) {
-    int k = op == 0   ? c.suspendThread(id)
-            : op == 1 ? c.resumeThread(id)
-            : op <= 3 ? c.accessThread(id, v, op == 3)
-                      : darwin::MACH_INVALID_ARGUMENT;
-
-    if (op != 2)
-      m.setRet(k);
-    else if (k != darwin::MACH_SUCCESS)
-      m.setRet(-(int64_t)k);
-    else
-      returnState();
-
+    controlHostThread(op, id, v, buf, size);
     return;
   }
 
-  Thread *th = nullptr;
-
-  for (auto &t : order)
-    if (t->id == id && t->state != DONE)
-      th = t.get();
+  Thread *th = findThread(id);
 
   if (!th) {
     m.setRet(op == 2 ? -(int64_t)darwin::MACH_INVALID_ARGUMENT
@@ -135,53 +197,14 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
   case 2:
   case 3: {
     const bool put = op == 3;
-    // the program sees lr without a signature, which stays unless the program
-    // changes lr
-    auto access = [&] {
-      std::vector<uint64_t> now = c.threadState();
 
-      if (put) {
-        if (m.arch().a64 && v.size() > LR)
-          v[LR] = keepSignature(m.mem(), now[LR], v[LR]);
-
-        c.setThreadState(v);
-      } else {
-        v = now;
-
-        if (m.arch().a64)
-          v[LR] = m.mem().stripPointer(v[LR]);
-      }
-    };
-
-    if (th == cur) {
-      access();
-    } else {
-      // Load the context of the thread, read or change it, and put the running
-      // thread's back.
-      Cpu::Context mine = c.contextSave();
-
-      if (th->ctx)
-        c.contextRestore(th->ctx);
-      else
-        startThread(th);
-
-      access();
-
-      if (put) {
-        Cpu::Context fresh = c.contextSave();
-
-        if (th->ctx)
-          c.contextFree(th->ctx);
-
-        th->ctx = fresh;
-      }
-
-      c.contextRestore(mine);
-      c.contextFree(mine);
-    }
+    if (th == cur)
+      accessState(v, put);
+    else
+      accessSavedState(th, v, put);
 
     if (!put) {
-      returnState();
+      returnState(v, buf, size);
       return;
     }
 
@@ -214,11 +237,7 @@ bool Scheduler::withThread(uint64_t id, const std::function<void()> &fn) {
     return true;
   }
 
-  Thread *th = nullptr;
-
-  for (auto &t : order)
-    if (t->id == id && t->state != DONE)
-      th = t.get();
+  Thread *th = findThread(id);
 
   if (!th)
     return false;
