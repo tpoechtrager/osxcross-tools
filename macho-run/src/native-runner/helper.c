@@ -299,6 +299,21 @@ static inline long sc(long n, long a, long b, long c, long d, long e, long f) {
 }
 #endif
 
+/* The system calls of the runtime that the helper answers or looks at
+ * (src/loader/guest/call-numbers.h has all of them). */
+enum {
+  CALL_WAIT = 0x1008,
+  CALL_THREAD_WAIT = 0x1011,
+  CALL_THREAD_WAKE = 0x1012,
+  CALL_THREAD_YIELD = 0x1013,
+  CALL_THREAD_EXIT = 0x1014,
+  CALL_CLOCK = 0x1016,
+  CALL_DIRECT = 0x1020,
+  CALL_CACHE_FLUSH = 0x1041,
+  CALL_THREAD_POINTER = 0x1070,
+  CALL_THREAD_WAIT_SIGNAL = 0x1100,
+};
+
 __attribute__((noreturn)) static void die(int code) {
   for (;;)
     sc(NR_exit_group, code, 0, 0, 0, 0, 0);
@@ -1128,18 +1143,18 @@ static int local_call(struct helper_thread *t, reg_t *r) {
   /* mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 value
    * differs. Not the private futex of the process: the kernel wakes the tid
    * word of a thread that ends with a shared one, and the guest memory is a
-   * shared mapping. mrun_fwait_sig (0x1100): the SIGALRM of the loader ends the
+   * shared mapping. mrun_fwait_sig: the SIGALRM of the loader ends the
    * wait (on_alarm ignores it here), and the call goes to the loader, which
    * says whether the program has a signal to take (3) or the wait goes on (4).
    */
-  if (num == 0x1011 || num == 0x1100) {
+  if (num == CALL_THREAD_WAIT || num == CALL_THREAD_WAIT_SIGNAL) {
     static const u64 alrm = 1ull << (SIGALRM - 1);
     u64 us = r[S_A0 + 2] & word_mask;
     long k;
     int stop;
 
     wait_begin(t->record, r);
-    if (num == 0x1100) {
+    if (num == CALL_THREAD_WAIT_SIGNAL) {
       /* Most waits for a mutex end within microseconds: they do without the two
        * calls for the signal mask. */
       const u64 first = us < 100 ? us : 100;
@@ -1161,14 +1176,15 @@ static int local_call(struct helper_thread *t, reg_t *r) {
     }
 
     stop = wait_end(t->record);
-    if (num == 0x1100 && k == -4)
+    if (num == CALL_THREAD_WAIT_SIGNAL && k == -4)
       return 0;
     /* ETIMEDOUT, EAGAIN; a signal or a bad address ends the wait */
     r[S_RET] = k == -110 ? 1 : k == -11 ? 2 : 0;
     return stop ? 2 : 1;
   }
 
-  if (num == 0x1012) { /* mrun_fwake(address, n or -1): the number woken */
+  if (num ==
+      CALL_THREAD_WAKE) { /* mrun_fwake(address, n or -1): the number woken */
     long n =
         word_mask == 0xffffffffull ? (long)(int)r[S_A0 + 1] : (long)r[S_A0 + 1];
     long k = sc(NR_futex, (long)(r[S_A0] & word_mask), 1,
@@ -1178,7 +1194,7 @@ static int local_call(struct helper_thread *t, reg_t *r) {
     return 1;
   }
 
-  if (num == 0x1013) { /* mrun_tyield */
+  if (num == CALL_THREAD_YIELD) { /* mrun_tyield */
     sc(NR_sched_yield, 0, 0, 0, 0, 0, 0);
     return 1;
   }
@@ -1186,7 +1202,7 @@ static int local_call(struct helper_thread *t, reg_t *r) {
   /* mrun_clock(kind): nanoseconds of the Linux clock KIND (0 to 3, as the
    * loader). Low word in the result register, the high word of a 32-bit ARM
    * guest in the second argument register. */
-  if (num == 0x1016) {
+  if (num == CALL_CLOCK) {
     uptr ts[2];
     u64 ns = 0;
 
@@ -1200,7 +1216,7 @@ static int local_call(struct helper_thread *t, reg_t *r) {
   }
 
 #if defined(__x86_64__)
-  if (num == 0x1020) { /* mrun_direct(function), see mrun-interface.h */
+  if (num == CALL_DIRECT) { /* mrun_direct(function), see mrun-interface.h */
     static void *const functions[] = {
         [MRUN_DIRECT_CLOCK] = mrun_direct_clock,
         [MRUN_DIRECT_WAKE] = mrun_direct_wake,
@@ -1220,7 +1236,7 @@ static int local_call(struct helper_thread *t, reg_t *r) {
   /* mrun_texit(tid): the thread ends. The guest does not use its stack any more
    * (the handler runs on the signal stack), so the word *tid can be cleared and
    * its waiters woken now. */
-  if (num == 0x1014) {
+  if (num == CALL_THREAD_EXIT) {
     u64 tid = r[S_A0] & word_mask;
 
     if (tid) {
@@ -1293,7 +1309,7 @@ static void interrupted(struct helper_thread *t, void *uc, void *info,
   (void)info;
 #endif
 #if defined(__i386__) || defined(__x86_64__)
-  if (kind == TRAP_SYSCALL && t->report.regs[S_NUM] == 0x1070) {
+  if (kind == TRAP_SYSCALL && t->report.regs[S_NUM] == CALL_THREAD_POINTER) {
     set_tp(t->report.regs, uc);
     to_uc(t->report.regs, uc);
     return;
@@ -1302,7 +1318,8 @@ static void interrupted(struct helper_thread *t, void *uc, void *info,
   if (kind == TRAP_SYSCALL) {
     u64 num = t->report.regs[S_NUM] & word_mask;
 
-    t->waited = num == 0x1011 || num == 0x1100 || num == 0x1008 /* wait4 */
+    t->waited = num == CALL_THREAD_WAIT || num == CALL_THREAD_WAIT_SIGNAL ||
+                        num == CALL_WAIT
                     ? t->report.regs[S_PC]
                     : 0;
   }
@@ -1330,8 +1347,7 @@ static void interrupted(struct helper_thread *t, void *uc, void *info,
 }
 
 #if defined(__aarch64__) || defined(__arm__)
-/* CACHE_FLUSH in src/loader/guest/call-numbers.h */
-enum { SYS_CACHE_FLUSH = 0x1041, S_NUMBER = sizeof(reg_t) == 8 ? 16 : 12 };
+enum { S_NUMBER = sizeof(reg_t) == 8 ? 16 : 12 };
 
 /* The instruction cache of some CPUs, such as the Cortex-A53, is indexed with
  * the virtual address. It only forgets old code when that is invalidated at the
@@ -1367,7 +1383,7 @@ static void flush_code(uptr start, uptr size) {
 static void on_sigsys(int sig, void *info, void *uc) {
   (void)sig;
 #if defined(__aarch64__) || defined(__arm__)
-  if (UC_REGS(uc)[S_NUMBER] == SYS_CACHE_FLUSH)
+  if (UC_REGS(uc)[S_NUMBER] == CALL_CACHE_FLUSH)
     flush_code(UC_REGS(uc)[0], UC_REGS(uc)[1]);
 #endif
   interrupted(CURRENT_THREAD(), uc, info, TRAP_SYSCALL);
