@@ -33,20 +33,22 @@ Supported:
 - **Containers:** views, boxes, visual effect views, stack views, scroll views, split views, tab views
 - **Controls:** buttons, check boxes, radio buttons, pop-up buttons, sliders, steppers, segmented  
   controls, image views, progress indicators
-- **Text:** text fields, search fields, secure text fields, combo boxes, token fields, text views
+- **Text:** text fields, search fields, secure text fields, combo boxes, token fields, text views  
+  (also with simple attributed text)
 - **Tables:** table and outline views, cell based or with simple views as cells
 - **Connections:** outlets, actions, bindings
-- **Other:** Auto Layout constraints, runtime attributes, accessibility
+- **Other:** Auto Layout constraints, runtime attributes, accessibility, number formatters (decimal,  
+  simple cases)
 
 Not supported:
 
 - Toolbars and popovers
 - Grid views and collection views
 - Array, tree and object controllers
-- Number and date formatters
+- Date formatters and most styles of number formatters
 - Constraints in the cells of a table
 - Content in the first or the selected tab of a tab view
-- Text in a text view, tokens in a token field
+- Most attributed text in a text view, tokens in a token field
 - Colors in sRGB, except black and white
 - Some combinations of constraints
 
