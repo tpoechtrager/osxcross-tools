@@ -47,15 +47,22 @@ pid_t Signals::fork() {
   wmu.unlock();
   tmu.unlock();
 
-  const bool watched = pid == 0 && forkChild();
-
-  pthread_sigmask(SIG_SETMASK, &old, nullptr);
-
-  if (watched)
-    startWatcher();
+  if (pid == 0) {
+    childWatches = forkChild();
+    childMask = old;
+  } else {
+    pthread_sigmask(SIG_SETMASK, &old, nullptr);
+  }
 
   errno = e;
   return pid;
+}
+
+void Signals::childReady() {
+  pthread_sigmask(SIG_SETMASK, &childMask, nullptr);
+
+  if (childWatches)
+    startWatcher();
 }
 
 // The child: only the current thread exists, no signal is pending and no timer

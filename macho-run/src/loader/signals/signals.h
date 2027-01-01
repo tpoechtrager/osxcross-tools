@@ -55,8 +55,14 @@ public:
 
   // fork() of this process. The child has no timer thread to unlock a mutex
   // that it held. The timer thread takes every other lock of the loader only
-  // while it holds tmu. A signal for the child waits until forkChild has run.
+  // while it holds tmu. The child returns with all signals of the host blocked
+  // and without a timer thread, until childReady().
   pid_t fork();
+
+  // In the child of fork(), once the CPU has what is the child's own: the
+  // signals come again and the timer thread starts. Before that, the CPU and
+  // the terminal code can still name the helper of the parent.
+  void childReady();
 
   // Whether NUM is a system call of this class; syscall carries it out.
   static bool isCall(uint64_t num);
@@ -335,6 +341,9 @@ private:
   // --- Fork (fork.cpp) ---
 
   bool forkChild();
+  // of the child between fork() and childReady()
+  sigset_t childMask = {};
+  bool childWatches = false; // the timer thread has to start again
 
   // --- Timers (timers.cpp) ---
 

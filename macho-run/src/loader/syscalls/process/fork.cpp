@@ -17,19 +17,19 @@
 //
 // The child of a fork has only the thread that called it. What it resets, in
 // this order:
-// 1. Signals::forkChild (in Signals::fork, with the signals of the host still
+// 1. Signals::forkChild (in Signals::fork, with all signals of the host
 //    blocked), which begins with CpuHandler::forkedChild of the backend.
-//    A signal for the child waits until the signal state is that of the child,
-//    and then the timer thread starts again.
-// 2. RunnerAffinity::forkChild (native mode, in forkProcess or vforkProcess of
-//    the CPU), after the child has its new helper, which it moves too.
-// 3. AddressSpace::endSharing.
-// 4. Scheduler::forkChild, which begins with CallWorkers::forkChild. It frees
+// 2. The rest of forkProcess or vforkProcess of the CPU: in native mode the
+//    child gets its new helper, and RunnerAffinity::forkChild moves it too.
+// 3. Signals::childReady: a signal for the child has waited until here, and the
+//    timer thread starts again.
+// 4. AddressSpace::endSharing.
+// 5. Scheduler::forkChild, which begins with CallWorkers::forkChild. It frees
 //    the contexts of the other threads in the CPU, so 1 and 2 come before.
-// 5. Children::forkChild.
-// 6. Kqueues::forkChild (with EdgeSet::forkChild). It takes the descriptors of
+// 6. Children::forkChild.
+// 7. Kqueues::forkChild (with EdgeSet::forkChild). It takes the descriptors of
 //    the queues out of the table.
-// 7. GdbStub::forked.
+// 8. GdbStub::forked.
 #include "core/machine.h"
 #include "core/scheduler.h"
 #include "debugger/gdb-stub.h"
@@ -61,6 +61,7 @@ int64_t ProcessCalls::forkProgram(bool share) {
   }
 
   if (pid == 0) {
+    machine.signals().childReady();
     space.endSharing();
     machine.scheduler().forkChild();
     machine.armWatchdog();

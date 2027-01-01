@@ -318,7 +318,6 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
   if (real) {
     channels.clear();
     channels[ch.id] = &ch;
-    records.clear();
     freeRecords.clear();
     usedRecords = ch.record + 1;
 
@@ -329,7 +328,12 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
     liveThreads = 1;
     // The thread keeps its record: the program has the address of it in memory
     // that a child of vfork shares with the parent.
-    records[ch.id] = ch.record;
+    {
+      std::lock_guard<std::mutex> l(kickLock);
+      records.clear();
+      records[ch.id] = ch.record;
+    }
+
     ch.suspended = ch.inspected = 0;
     ch.newState.clear();
     new (&ch.stateCv) std::condition_variable;

@@ -683,6 +683,9 @@ mmap-write-again mmap-write-again 0"
 # thread_suspend, signals and fork with threads that read the clock, yield or wake without a pause.
 TABLE="$TABLE
 thread-frequent-calls thread-frequent-calls 0 -- --timeout 120"
+# A signal of the host for a child of fork and for its child.
+TABLE="$TABLE
+fork-chain fork-chain 0"
 # The functions of the native helper that replace system calls (mrun_direct). Only the x86_64 runtime has the pointers to
 # them, and they are set for programs with real threads.
 if [ $KIND = x86_64 ]; then

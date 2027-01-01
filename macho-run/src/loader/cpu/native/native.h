@@ -78,7 +78,7 @@ struct InsnCounters {
 //   answer() sends an answer that has no operations.
 // - kickLock: records and the writes of pid, pidFd and lifelineFd, for the
 //   threads that do not take the lock: kick and kickThread come from the timer
-//   thread. becomeChild writes records without it.
+//   thread.
 //
 // The order is lock, then kickLock; nothing takes lock while it holds kickLock.
 // A fork of the loader holds, in this order, lock, the locks of the timer
