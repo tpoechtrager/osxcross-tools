@@ -86,6 +86,18 @@ TEST("documents that need a later iOS give Apple's output") {
            true, true});
 }
 
+TEST("views in storyboards of macOS give Apple's output") {
+  // Not in TestDocuments: they repeat the views of the XIBs there.
+  compare({"windows/view-fields.storyboard",
+           "windows/view-fields-storyboard", true, false});
+  compare({"windows/view-containers.storyboard",
+           "windows/view-containers-storyboard", true, false});
+  // Its safe area is refused below macOS 11.0.
+  compare({"windows/view-classes.storyboard",
+           "windows/view-classes-storyboard", true, false},
+          {"14.0", "15.0"});
+}
+
 TEST("a File's Owner of the class NSObject gives Apple's output") {
   compare({"windows/owner.xib", "windows/owner-xib", false, false});
 }

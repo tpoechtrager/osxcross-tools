@@ -13,53 +13,25 @@
 
 #include "appkit/storyboard.h"
 
-#include <set>
 #include <string>
 
-#include "appkit/views.h"
 #include "document/reader.h"
 
 namespace appkit {
 
-namespace {
-
-// The views of a view controller that compile like those of Apple's ibtool.
-// Others differ there from the views of a XIB (a <customView> is swapped).
-bool isSupported(const document::Node &view) {
-  static const std::set<std::string> Names = {
-      "button", "imageView",        "progressIndicator",
-      "slider", "segmentedControl", "view"};
-  if (view.getName() == "textField")
-    return isLabel(view);
-  return Names.count(view.getName()) != 0;
-}
-
-// Custom classes of views and cells are swapped differently than in XIBs.
-void checkClasses(const document::Node &node, document::Problems &problems) {
-  if (document::findValue(node, "customClass"))
-    document::Reader(node, problems).refuse("customClass");
-  for (const document::Node *child : node.getChildren())
-    checkClasses(*child, problems);
-}
-
-void checkView(const document::Node &view, document::Problems &problems) {
-  const document::Node *list = document::findChild(view, "subviews", "");
-  if (!list)
-    return;
-  for (const document::Node *child : list->getChildren()) {
-    if (isSupported(*child))
-      checkView(*child, problems);
-    else
-      document::Reader(*child, problems)
-          .refuseElement("is not supported in storyboards of macOS");
-  }
-}
-
-} // namespace
-
 void checkViews(const document::Node &view, document::Problems &problems) {
-  checkClasses(view, problems);
-  checkView(view, problems);
+  // Apple's ibtool writes tables and text views of a storyboard otherwise than
+  // those of a XIB: header heights, colors and defaults of the substitutions.
+  const std::string &name = view.getName();
+  // A matrix has other flags and another selection there.
+  if (name == "tableView" || name == "outlineView" || name == "textView" ||
+      name == "matrix") {
+    document::Reader(view, problems)
+        .refuseElement("is not supported in storyboards of macOS");
+    return;
+  }
+  for (const document::Node *child : view.getChildren())
+    checkViews(*child, problems);
 }
 
 } // namespace appkit

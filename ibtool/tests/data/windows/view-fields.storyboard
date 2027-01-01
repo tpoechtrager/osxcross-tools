@@ -1,0 +1,305 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+    <dependencies>
+        <deployment identifier="macosx" />
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="23504" />
+    </dependencies>
+    <scenes>
+        <scene sceneID="x0-sce">
+            <objects>
+                <viewController id="x0-vc" sceneMemberID="viewController" storyboardIdentifier="inputs">
+                    <view key="view" id="x0-vie-1">
+                        <rect key="frame" x="0.0" y="0.0" width="400" height="240" />
+                        <autoresizingMask key="autoresizingMask" />
+                        <subviews>
+                            <stepper horizontalHuggingPriority="750" verticalHuggingPriority="750" tag="2" identifier="count" id="x0-s-one">
+                                <rect key="frame" x="20" y="20" width="19" height="28" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <stepperCell key="cell" continuous="YES" alignment="left" minValue="1" maxValue="10" doubleValue="3" increment="0.5" valueWraps="YES" controlSize="small" tag="4" sendsActionOnEndEditing="YES" id="x0-s-one-cell" customClass="StepCell">
+                                    <font key="font" metaFont="message" size="11" />
+                                </stepperCell>
+                            </stepper>
+                            <stepper horizontalHuggingPriority="750" verticalHuggingPriority="750" id="x0-s-two">
+                                <rect key="frame" x="50" y="20" width="19" height="28" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <stepperCell key="cell" alignment="left" maxValue="100" autorepeat="NO" enabled="NO" focusRingType="none" id="x0-s-two-cell" />
+                            </stepper>
+                            <slider verticalHuggingPriority="750" id="x0-l-one">
+                                <rect key="frame" x="100" y="20" width="100" height="26" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <sliderCell key="cell" continuous="YES" state="on" alignment="left" minValue="1" maxValue="9" doubleValue="5" tickMarkPosition="above" numberOfTickMarks="5" allowsTickMarkValuesOnly="YES" sliderType="linear" id="x0-l-one-cell" customClass="LevelCell" />
+                            </slider>
+                            <slider verticalHuggingPriority="750" id="x0-l-two">
+                                <rect key="frame" x="220" y="20" width="19" height="100" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <sliderCell key="cell" alignment="left" maxValue="1" doubleValue="2" tickMarkPosition="left" controlSize="large" sliderType="linear" id="x0-l-two-cell" />
+                            </slider>
+                            <secureTextField verticalHuggingPriority="750" tag="5" identifier="secret" textCompletion="NO" preferredMaxLayoutWidth="120" id="x0-p-one">
+                                <rect key="frame" x="260" y="20" width="100" height="21" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <secureTextFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" borderStyle="bezel" placeholderString="Password" drawsBackground="YES" usesSingleLineMode="YES" id="x0-p-one-cell" customClass="SecretCell">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                    <allowedInputSourceLocales>
+                                        <string>NSAllRomanInputSourcesLocaleIdentifier</string>
+                                    </allowedInputSourceLocales>
+                                </secureTextFieldCell>
+                            </secureTextField>
+                            <secureTextField verticalHuggingPriority="750" allowsCharacterPickerTouchBarItem="YES" id="x0-p-two">
+                                <rect key="frame" x="260" y="50" width="100" height="21" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <secureTextFieldCell key="cell" lineBreakMode="clipping" title="x" echosBullets="NO" controlSize="large" id="x0-p-two-cell">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </secureTextFieldCell>
+                            </secureTextField>
+                            <textField verticalHuggingPriority="750" id="x0-r-one">
+                                <rect key="frame" x="260" y="80" width="100" height="21" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" borderStyle="bezel" bezelStyle="round" id="x0-r-one-cell" customClass="RoundCell">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </textFieldCell>
+                            </textField>
+                            <comboBox verticalHuggingPriority="750" tag="3" identifier="list" textCompletion="NO" id="x0-c-one">
+                                <rect key="frame" x="260" y="110" width="120" height="26" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <comboBoxCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" borderStyle="bezel" title="two" placeholderString="Pick" drawsBackground="YES" numberOfVisibleItems="5" completes="NO" truncatesLastVisibleLine="YES" id="x0-c-one-cell" customClass="ListCell">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                    <objectValues>
+                                        <string>one</string>
+                                        <string>two</string>
+                                    </objectValues>
+                                </comboBoxCell>
+                            </comboBox>
+                            <comboBox verticalHuggingPriority="750" id="x0-c-two">
+                                <rect key="frame" x="260" y="140" width="120" height="26" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <comboBoxCell key="cell" lineBreakMode="clipping" selectable="YES" borderStyle="bezel" buttonBordered="NO" usesDataSource="YES" controlSize="small" id="x0-c-two-cell">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </comboBoxCell>
+                            </comboBox>
+                            <searchField verticalHuggingPriority="750" tag="4" identifier="find" textCompletion="NO" id="x0-f-one">
+                                <rect key="frame" x="260" y="170" width="120" height="22" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <searchFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" borderStyle="bezel" placeholderString="Find" bezelStyle="round" continuous="YES" sendsSearchStringImmediately="YES" sendsWholeSearchString="YES" recentsAutosaveName="Recent" maximumRecents="10" id="x0-f-one-cell" customClass="FindCell">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </searchFieldCell>
+                            </searchField>
+                            <searchField verticalHuggingPriority="750" id="x0-f-two">
+                                <rect key="frame" x="260" y="200" width="120" height="19" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <searchFieldCell key="cell" lineBreakMode="clipping" selectable="YES" borderStyle="bezel" title="abc" usesSingleLineMode="YES" controlSize="small" enabled="NO" id="x0-f-two-cell">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </searchFieldCell>
+                            </searchField>
+                            <segmentedControl verticalHuggingPriority="750" tag="6" identifier="modes" id="x0-g-one">
+                                <rect key="frame" x="20" y="130" width="200" height="24" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <segmentedCell key="cell" borderStyle="border" alignment="left" style="separated" trackingMode="selectAny" segmentDistribution="fill" id="x0-g-one-cell" customClass="ModeCell">
+                                    <font key="font" metaFont="system" />
+                                    <segments>
+                                        <segment label="One" width="36" toolTip="First" selected="YES" />
+                                        <segment image="NSAddTemplate" imageScaling="none" tag="2" enabled="NO" />
+                                        <segment image="power" catalog="system" selected="YES" />
+                                        <segment>
+                                            <nil key="label" />
+                                        </segment>
+                                    </segments>
+                                </segmentedCell>
+                            </segmentedControl>
+                            <segmentedControl verticalHuggingPriority="750" id="x0-g-two">
+                                <rect key="frame" x="20" y="170" width="200" height="24" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <segmentedCell key="cell" trackingMode="momentary" style="texturedSquare" controlSize="small" id="x0-g-two-cell">
+                                    <font key="font" metaFont="smallSystem" />
+                                    <segments>
+                                        <segment label="a" />
+                                        <segment label="b" />
+                                    </segments>
+                                </segmentedCell>
+                            </segmentedControl>
+                            <tokenField verticalHuggingPriority="750" tag="7" identifier="labels" id="x0-k-one">
+                                <rect key="frame" x="20" y="200" width="200" height="21" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <tokenFieldCell key="cell" selectable="YES" editable="YES" borderStyle="bezel" alignment="left" placeholderString="Labels" drawsBackground="YES" allowsEditingTextAttributes="YES" tokenStyle="rounded" id="x0-k-one-cell">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </tokenFieldCell>
+                            </tokenField>
+                            <tokenField verticalHuggingPriority="750" id="x0-k-two">
+                                <rect key="frame" x="20" y="225" width="200" height="21" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <tokenFieldCell key="cell" selectable="YES" borderStyle="bezel" alignment="left" id="x0-k-two-cell">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </tokenFieldCell>
+                            </tokenField>
+                        </subviews>
+                    </view>
+                </viewController>
+                <customObject id="x0-fr" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder" />
+            </objects>
+        </scene>
+        <scene sceneID="x1-sce">
+            <objects>
+                <viewController id="x1-vc" sceneMemberID="viewController" storyboardIdentifier="colors">
+                    <view key="view" id="x1-cv">
+                        <rect key="frame" x="0.0" y="0.0" width="300" height="200" />
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                        <subviews>
+                            <textField verticalHuggingPriority="750" id="x1-t0">
+                                <rect key="frame" x="10" y="10" width="40" height="16" />
+                                <autoresizingMask key="autoresizingMask" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="x1-t0" id="x1-t0-c">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" white="0.66666666666666663" alpha="1" colorSpace="calibratedWhite" />
+                                    <color key="backgroundColor" white="0.66666666666666663" alpha="1" colorSpace="calibratedWhite" />
+                                </textFieldCell>
+                            </textField>
+                            <textField verticalHuggingPriority="750" id="x1-t1">
+                                <rect key="frame" x="65" y="10" width="40" height="16" />
+                                <autoresizingMask key="autoresizingMask" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="x1-t1" id="x1-t1-c">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" white="0.50196078431372548" alpha="1" colorSpace="calibratedWhite" />
+                                    <color key="backgroundColor" white="0.50196078431372548" alpha="1" colorSpace="calibratedWhite" />
+                                </textFieldCell>
+                            </textField>
+                            <textField verticalHuggingPriority="750" id="x1-t2">
+                                <rect key="frame" x="120" y="10" width="40" height="16" />
+                                <autoresizingMask key="autoresizingMask" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="x1-t2" id="x1-t2-c">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" white="0.66666668653488159" alpha="1" colorSpace="calibratedWhite" />
+                                    <color key="backgroundColor" white="0.66666668653488159" alpha="1" colorSpace="calibratedWhite" />
+                                </textFieldCell>
+                            </textField>
+                            <textField verticalHuggingPriority="750" id="x1-t3">
+                                <rect key="frame" x="175" y="10" width="40" height="16" />
+                                <autoresizingMask key="autoresizingMask" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="x1-t3" id="x1-t3-c">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" white="0.50000000004" alpha="1" colorSpace="calibratedWhite" />
+                                    <color key="backgroundColor" white="0.5" alpha="1" colorSpace="calibratedWhite" />
+                                </textFieldCell>
+                            </textField>
+                            <textField verticalHuggingPriority="750" id="x1-t4">
+                                <rect key="frame" x="230" y="10" width="40" height="16" />
+                                <autoresizingMask key="autoresizingMask" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="x1-t4" id="x1-t4-c">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" white="0.5" alpha="1" colorSpace="calibratedWhite" />
+                                    <color key="backgroundColor" white="0.50000000004" alpha="1" colorSpace="calibratedWhite" />
+                                </textFieldCell>
+                            </textField>
+                            <textField verticalHuggingPriority="750" id="x1-t5">
+                                <rect key="frame" x="10" y="30" width="40" height="16" />
+                                <autoresizingMask key="autoresizingMask" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="x1-t5" id="x1-t5-c">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" white="0.30000000000000004" alpha="1" colorSpace="calibratedWhite" />
+                                    <color key="backgroundColor" white="0.3" alpha="1" colorSpace="calibratedWhite" />
+                                </textFieldCell>
+                            </textField>
+                        </subviews>
+                    </view>
+                </viewController>
+                <customObject id="x1-fr" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder" />
+            </objects>
+        </scene>
+        <scene sceneID="x2-sce">
+            <objects>
+                <viewController id="x2-vc" sceneMemberID="viewController" storyboardIdentifier="aligned">
+                    <view key="view" id="x2-cv">
+                        <rect key="frame" x="0.0" y="0.0" width="300" height="100" />
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                        <subviews>
+                            <textField verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="x2-t">
+                                <rect key="frame" x="20" y="56" width="200" height="24" />
+                                <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" borderStyle="bezel" drawsBackground="YES" id="x2-tc">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="textColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </textFieldCell>
+                            </textField>
+                            <textField verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="x2-l">
+                                <rect key="frame" x="226" y="60" width="27" height="16" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="Lbl:" id="x2-lc">
+                                    <font key="font" metaFont="system" />
+                                    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </textFieldCell>
+                            </textField>
+                            <textField verticalHuggingPriority="750" textCompletion="NO" id="x2-p">
+                                <rect key="frame" x="18" y="2" width="60" height="16" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="x2-p" id="x2-p-c">
+                                    <font key="font" usesAppearanceFont="YES" />
+                                    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </textFieldCell>
+                            </textField>
+                            <textField verticalHuggingPriority="750" id="x2-q">
+                                <rect key="frame" x="18" y="20" width="60" height="16" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="x2-q" id="x2-q-c">
+                                    <font key="font" metaFont="systemSemibold" size="13" />
+                                    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </textFieldCell>
+                            </textField>
+                            <textField verticalHuggingPriority="750" id="x2-r">
+                                <rect key="frame" x="18" y="38" width="60" height="16" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="x2-r" id="x2-r-c">
+                                    <font key="font" metaFont="systemMedium" size="13" />
+                                    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </textFieldCell>
+                            </textField>
+                            <stackView distribution="fill" orientation="horizontal" alignment="bottom" spacing="19" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" detachesHiddenViews="YES" id="x2-s1">
+                                <rect key="frame" x="150" y="2" width="0.0" height="24" />
+                            </stackView>
+                            <stackView distribution="fill" orientation="horizontal" alignment="centerY" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" detachesHiddenViews="YES" id="x2-s2">
+                                <rect key="frame" x="150" y="30" width="40" height="20" />
+                            </stackView>
+                            <textField verticalHuggingPriority="750" id="x2-u">
+                                <rect key="frame" x="200" y="2" width="60" height="15" />
+                                <textFieldCell key="cell" lineBreakMode="clipping" title="x2-u" id="x2-u-c">
+                                    <font key="font" textStyle="callout" name=".SFNS-Regular" />
+                                    <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog" />
+                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                </textFieldCell>
+                            </textField>
+                            <progressIndicator maxValue="50" bezeled="NO" controlSize="small" style="bar" id="x2-g1">
+                                <rect key="frame" x="20" y="2" width="20" height="20" />
+                            </progressIndicator>
+                            <progressIndicator wantsLayer="YES" horizontalHuggingPriority="750" verticalHuggingPriority="750" maxValue="100" indeterminate="YES" displayedWhenStopped="NO" style="spinning" id="x2-g2">
+                                <rect key="frame" x="20" y="24" width="20" height="20" />
+                            </progressIndicator>
+                        </subviews>
+                        <constraints>
+                            <constraint firstItem="x2-l" firstAttribute="firstBaseline" secondItem="x2-t" secondAttribute="firstBaseline" id="x2-k4" />
+                            <constraint firstItem="x2-l" firstAttribute="leading" secondItem="x2-t" secondAttribute="trailing" constant="8" id="x2-k5" />
+                            <constraint firstItem="x2-t" firstAttribute="leading" secondItem="x2-cv" secondAttribute="leading" constant="20" id="x2-k1" />
+                            <constraint firstItem="x2-t" firstAttribute="top" secondItem="x2-cv" secondAttribute="top" constant="20" id="x2-k2" />
+                            <constraint firstItem="x2-t" firstAttribute="width" constant="200" id="x2-k3" />
+                        </constraints>
+                    </view>
+                </viewController>
+                <customObject id="x2-fr" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder" />
+            </objects>
+        </scene>
+    </scenes>
+</document>

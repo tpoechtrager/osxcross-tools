@@ -85,6 +85,11 @@ void addRuntimeAttributeConnector(const document::Node &node,
                                   resources::Object &values,
                                   resources::Object &paths,
                                   nib::Builder &builder) {
+  // Their place among the connections of a storyboard is not known.
+  if (builder.getPass().head.storyboard)
+    document::Reader(node, builder.getPass().problems)
+        .refuseElement("needs runtime attributes, which are not supported in "
+                       "storyboards of macOS");
   resources::Object *connector = builder.getGraph().make(
       "NSIBUserDefinedRuntimeAttributesConnector",
       "NSIBUserDefinedRuntimeAttributesConnector");

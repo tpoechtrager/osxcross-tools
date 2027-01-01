@@ -43,21 +43,30 @@ const char *const Controllers = "windows/controllers.storyboard";
 
 TEST("views that are not supported in storyboards of macOS") {
   checkRefused(Controllers, "<view id=\"box-1\">",
-               "<customView id=\"out\"/><view id=\"box-1\">",
-               "<customView> is not supported in storyboards of macOS");
+               "<textView id=\"out\"/><view id=\"box-1\">",
+               "<textView> is not supported in storyboards of macOS");
   checkRefused(Controllers, "<view id=\"box-1\">",
-               "<popUpButton id=\"out\"/><view id=\"box-1\">",
-               "<popUpButton> is not supported in storyboards of macOS");
-  // An editable field.
-  checkRefused(Controllers, "title=\"Label\"",
-               "title=\"Label\" editable=\"YES\"",
-               "<textField> is not supported in storyboards of macOS");
+               "<tableView id=\"out\"/><view id=\"box-1\">",
+               "<tableView> is not supported in storyboards of macOS");
+  // Also below a view of a scene.
   checkRefused(Controllers, "<view id=\"box-1\">",
-               "<view id=\"box-1\" customClass=\"Box\">", "\"customClass\"");
-  checkRefused(Controllers, "<font key=\"font\" usesAppearanceFont=\"YES\"/>",
-               "<font key=\"font\" usesAppearanceFont=\"YES\" "
-               "customClass=\"F\"/>",
-               "\"customClass\"");
+               "<view id=\"box-1\"><subviews><matrix id=\"out\"/></subviews>",
+               "<matrix> is not supported in storyboards of macOS");
+  checkRefused(Controllers, "<view id=\"box-1\">",
+               "<view id=\"box-1\"><userDefinedRuntimeAttributes>"
+               "<userDefinedRuntimeAttribute type=\"boolean\" "
+               "keyPath=\"on\" value=\"YES\"/>"
+               "</userDefinedRuntimeAttributes>",
+               "needs runtime attributes");
+  checkRefused(Controllers, "<view id=\"box-1\">",
+               "<popUpButton id=\"out\">"
+               "<rect key=\"frame\" width=\"80\" height=\"25\"/>"
+               "<popUpButtonCell key=\"cell\" type=\"push\" "
+               "bezelStyle=\"rounded\" id=\"out-c\">"
+               "<font key=\"font\" metaFont=\"menu\"/>"
+               "<menu key=\"menu\" id=\"out-m\"/>"
+               "</popUpButtonCell></popUpButton><view id=\"box-1\">",
+               "without a selected item is not supported");
 }
 
 TEST("window controllers that are not supported") {

@@ -139,7 +139,7 @@ void fillGuides(document::Reader &reader, resources::Object &object,
   if (!hasKey(object, "NSViewLayoutGuides"))
     reader.refuseElement("with a safe area is not supported");
   // Below 11.0 Apple's ibtool writes a second NIB for older systems.
-  if (builder.getPass().target.deployment < target::Version(11, 0))
+  if (builder.getViewTarget() < target::Version(11, 0))
     reader.refuseElement("with a safe area is not supported below macOS 11.0");
 
   // From 15.0 on, Apple's ibtool archives only a guide that a constraint is
@@ -180,6 +180,18 @@ bool takesNames(const std::string &element) {
          std::end(names);
 }
 
+// Whether one of the constraints of the view is about its own size alone.
+bool hasOwnSize(const document::Node &view) {
+  const document::Node *list = document::findChild(view, "constraints", "");
+  if (!list)
+    return false;
+  for (const document::Node *constraint : list->getChildren())
+    if (!document::findValue(*constraint, "firstItem") &&
+        !document::findValue(*constraint, "secondItem"))
+      return true;
+  return false;
+}
+
 // The keys without the subviews.
 void fillViewBase(document::Reader &reader, resources::Object &object,
                   const ViewClass &view, nib::Builder &builder) {
@@ -201,7 +213,7 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   // not for a content view. The mask of such a view does not count, from
   // macOS 15.0 on only if it is a top-level view or has no mask.
   const bool keepsMask =
-      given && builder.getPass().target.deployment >= target::Version(15, 0);
+      given && builder.getViewTarget() >= target::Version(15, 0);
   // A stack view constrains its views, and itself if it distributes them.
   const document::Node *above = getViewAbove(node);
   const bool inStack = above && above->getName() == "stackView";
@@ -213,7 +225,10 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   const bool untranslated =
       !reader.flag("translatesAutoresizingMaskIntoConstraints", true) &&
       (builder.isConstrained(node) || inStack || stacks ||
-       node.getParent()->getName() == "objects");
+       node.getParent()->getName() == "objects") &&
+      // The view of a view controller is like a content view.
+      (node.getParent()->getName() != "viewController" ||
+       hasOwnSize(node));
   if (untranslated && (!keepsMask || node.getParent()->getName() == "objects"))
     mask = FlexibleMaxX | FlexibleMinY;
   if (boxContent) {
@@ -281,7 +296,9 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
   reader.yes("misplaced");
   // Has no effect.
   reader.flag("fixedFrame", false);
-  if (untranslated)
+  // In a storyboard, the panes of a split view do not say it.
+  if (untranslated && !(builder.getPass().head.storyboard && above &&
+                        above->getName() == "splitView"))
     object.setBoolean("NSDoNotTranslateAutoresizingMask", true);
 
   // A scroller has a layer with and without "wantsLayer".

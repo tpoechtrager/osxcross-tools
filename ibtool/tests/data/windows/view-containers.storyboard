@@ -1,0 +1,375 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+    <dependencies>
+        <deployment identifier="macosx" />
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="23504" />
+    </dependencies>
+    <scenes>
+        <scene sceneID="x0-sce">
+            <objects>
+                <viewController id="x0-vc" sceneMemberID="viewController" storyboardIdentifier="tabs">
+                    <view key="view" id="x0-vie-1">
+                        <rect key="frame" x="0.0" y="0.0" width="400" height="240" />
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                        <subviews>
+                            <tabView initialItem="x0-itm-1" id="x0-tab-1">
+                                <rect key="frame" x="20" y="20" width="180" height="100" />
+                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                <font key="font" metaFont="system" />
+                                <tabViewItems>
+                                    <tabViewItem label="One" identifier="1" id="x0-itm-1">
+                                        <view key="view" id="x0-tvv-1">
+                                            <rect key="frame" x="10" y="33" width="160" height="54" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        </view>
+                                    </tabViewItem>
+                                    <tabViewItem label="Two" identifier="" id="x0-itm-2">
+                                        <view key="view" id="x0-tvv-2">
+                                            <rect key="frame" x="0" y="0" width="100" height="50" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                            <subviews>
+                                                <customView translatesAutoresizingMaskIntoConstraints="NO" id="x0-sub-1">
+                                                    <rect key="frame" x="10" y="10" width="50" height="40" />
+                                                    <constraints>
+                                                        <constraint firstAttribute="width" constant="50" id="x0-cst-1" />
+                                                    </constraints>
+                                                </customView>
+                                                <stackView distribution="fill" orientation="horizontal" alignment="top" horizontalStackHuggingPriority="249.99998474121094" verticalStackHuggingPriority="249.99998474121094" detachesHiddenViews="YES" id="x0-stk-1">
+                                                    <rect key="frame" x="10" y="25" width="105" height="21" />
+                                                    <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                                    <subviews>
+                                                        <customView id="x0-sub-2">
+                                                            <rect key="frame" x="0" y="5" width="37" height="16" />
+                                                        </customView>
+                                                        <customView id="x0-sub-3">
+                                                            <rect key="frame" x="45" y="0" width="60" height="21" />
+                                                        </customView>
+                                                    </subviews>
+                                                    <visibilityPriorities>
+                                                        <integer value="1000" />
+                                                        <integer value="1000" />
+                                                    </visibilityPriorities>
+                                                    <customSpacing>
+                                                        <real value="3.4028234663852886e+38" />
+                                                        <real value="3.4028234663852886e+38" />
+                                                    </customSpacing>
+                                                    <constraints>
+                                                        <constraint firstAttribute="height" constant="21" id="x0-cst-2" />
+                                                    </constraints>
+                                                </stackView>
+                                            </subviews>
+                                        </view>
+                                    </tabViewItem>
+                                </tabViewItems>
+                            </tabView>
+                            <tabView drawsBackground="NO" allowsTruncatedLabels="NO" type="bottomTabsBezelBorder" initialItem="x0-itm-4" id="x0-tab-2">
+                                <rect key="frame" x="210" y="20" width="180" height="100" />
+                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                <font key="font" metaFont="toolTip" size="9" />
+                                <tabViewItems>
+                                    <tabViewItem label="" identifier="x" id="x0-itm-3">
+                                        <view key="view" id="x0-tvv-3">
+                                            <rect key="frame" x="10" y="7" width="160" height="62" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        </view>
+                                    </tabViewItem>
+                                    <tabViewItem label="Four" id="x0-itm-4">
+                                        <view key="view" customClass="Page" customModule="Module" customModuleProvider="target" id="x0-tvv-4">
+                                            <rect key="frame" x="10" y="7" width="160" height="62" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        </view>
+                                    </tabViewItem>
+                                    <tabViewItem identifier="y" id="x0-itm-5">
+                                        <view key="view" id="x0-tvv-5">
+                                            <rect key="frame" x="3" y="4" width="20" height="30" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        </view>
+                                    </tabViewItem>
+                                </tabViewItems>
+                            </tabView>
+                            <tabView type="rightTabsBezelBorder" controlSize="small" focusRingType="none" wantsLayer="YES" customClass="Tabs" customModule="Module" customModuleProvider="target" id="x0-tab-3">
+                                <rect key="frame" x="20" y="130" width="180" height="100" />
+                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                <tabViewItems>
+                                    <tabViewItem label="Six" id="x0-itm-6">
+                                        <view key="view" id="x0-tvv-6">
+                                            <rect key="frame" x="10" y="7" width="141" height="80" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        </view>
+                                    </tabViewItem>
+                                </tabViewItems>
+                            </tabView>
+                            <tabView type="noTabsNoBorder" id="x0-tab-4">
+                                <rect key="frame" x="210" y="130" width="180" height="100" />
+                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                <font key="font" metaFont="system" />
+                                <tabViewItems>
+</tabViewItems>
+                            </tabView>
+                        </subviews>
+                    </view>
+                </viewController>
+                <customObject id="x0-fr" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder" />
+            </objects>
+        </scene>
+        <scene sceneID="x1-sce">
+            <objects>
+                <viewController id="x1-vc" sceneMemberID="viewController" storyboardIdentifier="splits">
+                    <view key="view" id="x1-vie-1">
+                        <rect key="frame" x="0.0" y="0.0" width="400" height="240" />
+                        <autoresizingMask key="autoresizingMask" />
+                        <subviews>
+                            <splitView arrangesAllSubviews="NO" autosaveName="Main" dividerStyle="thin" vertical="YES" id="x1-spl-1">
+                                <rect key="frame" x="20" y="20" width="403" height="100" />
+                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                <subviews>
+                                    <customView id="x1-pan-1">
+                                        <rect key="frame" x="0" y="0" width="100" height="100" />
+                                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        <subviews>
+                                            <customView id="x1-sub-1">
+                                                <rect key="frame" x="10" y="10" width="50" height="40" />
+                                                <autoresizingMask key="autoresizingMask" />
+                                            </customView>
+                                        </subviews>
+                                    </customView>
+                                    <view id="x1-pan-2">
+                                        <rect key="frame" x="101" y="0" width="201" height="100" />
+                                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                    </view>
+                                    <customView id="x1-pan-3">
+                                        <rect key="frame" x="303" y="0" width="100" height="100" />
+                                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                    </customView>
+                                </subviews>
+                                <holdingPriorities>
+                                    <real value="300" />
+                                    <real value="250" />
+                                    <real value="200.5" />
+                                </holdingPriorities>
+                            </splitView>
+                            <splitView wantsLayer="YES" focusRingType="none" id="x1-spl-2" customClass="Split" customModule="Module" customModuleProvider="target">
+                                <rect key="frame" x="20" y="130" width="200" height="209" />
+                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                <subviews>
+                                    <box title="B" id="x1-pan-4">
+                                        <rect key="frame" x="0" y="0" width="200" height="100" />
+                                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        <view key="contentView" id="x1-bcv-1">
+                                            <rect key="frame" x="0" y="0" width="100" height="88" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        </view>
+                                    </box>
+                                    <splitView dividerStyle="paneSplitter" vertical="YES" wantsLayer="YES" id="x1-spl-3">
+                                        <rect key="frame" x="0" y="109" width="200" height="100" />
+                                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        <subviews>
+                                            <customView id="x1-pan-5">
+                                                <rect key="frame" x="0" y="0" width="100" height="100" />
+                                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                            </customView>
+                                            <customView id="x1-pan-6">
+                                                <rect key="frame" x="110" y="0" width="90" height="100" />
+                                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                            </customView>
+                                        </subviews>
+                                        <holdingPriorities>
+                                            <real value="250.000001" />
+                                            <real value="1000.00001" />
+                                        </holdingPriorities>
+                                    </splitView>
+                                </subviews>
+                                <holdingPriorities>
+                                    <real value="250" />
+                                    <real value="251" />
+                                </holdingPriorities>
+                            </splitView>
+                            <splitView autosaveName="" dividerStyle="thin" vertical="YES" translatesAutoresizingMaskIntoConstraints="NO" id="x1-spl-4">
+                                <rect key="frame" x="240" y="130" width="401" height="100" />
+                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                <subviews>
+                                    <customView translatesAutoresizingMaskIntoConstraints="NO" id="x1-pan-7">
+                                        <rect key="frame" x="0" y="0" width="180" height="100" />
+                                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        <constraints>
+                                            <constraint firstAttribute="width" constant="180" id="x1-cst-1" />
+                                        </constraints>
+                                    </customView>
+                                    <visualEffectView blendingMode="behindWindow" material="sidebar" state="followsWindowActiveState" id="x1-pan-8">
+                                        <rect key="frame" x="181" y="0" width="220" height="100" />
+                                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                    </visualEffectView>
+                                </subviews>
+                                <holdingPriorities>
+                                    <real value="250" />
+                                    <real value="250" />
+                                </holdingPriorities>
+                            </splitView>
+                        </subviews>
+                    </view>
+                </viewController>
+                <customObject id="x1-fr" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder" />
+            </objects>
+        </scene>
+        <scene sceneID="x2-sce">
+            <objects>
+                <viewController id="x2-vc" sceneMemberID="viewController" storyboardIdentifier="scrollviews">
+                    <view key="view" id="x2-vie-1">
+                        <rect key="frame" x="0.0" y="0.0" width="700" height="500" />
+                        <autoresizingMask key="autoresizingMask" />
+                        <subviews>
+                            <scrollView fixedFrame="YES" borderType="line" hasHorizontalScroller="NO" hasVerticalScroller="NO" translatesAutoresizingMaskIntoConstraints="NO" id="x2-scr-01">
+                                <rect key="frame" x="20" y="260" width="302" height="202" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <clipView key="contentView" id="x2-clp-01">
+                                    <rect key="frame" x="1" y="1" width="300" height="200" />
+                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                    <subviews>
+                                        <customView id="x2-doc-01" customClass="Columns">
+                                            <rect key="frame" x="0" y="0" width="300" height="200" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" />
+                                        </customView>
+                                    </subviews>
+                                </clipView>
+                                <scroller key="horizontalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="YES" id="x2-sco-01">
+                                    <rect key="frame" x="-100" y="-100" width="87" height="18" />
+                                    <autoresizingMask key="autoresizingMask" />
+                                </scroller>
+                                <scroller key="verticalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="NO" id="x2-sco-02">
+                                    <rect key="frame" x="-100" y="-100" width="15" height="54" />
+                                    <autoresizingMask key="autoresizingMask" />
+                                </scroller>
+                            </scrollView>
+                            <scrollView fixedFrame="YES" borderType="line" hasHorizontalScroller="NO" hasVerticalScroller="NO" translatesAutoresizingMaskIntoConstraints="NO" id="x2-scr-11">
+                                <rect key="frame" x="340" y="260" width="302" height="202" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <clipView key="contentView" id="x2-clp-11">
+                                    <rect key="frame" x="1" y="1" width="300" height="200" />
+                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                    <subviews>
+                                        <customView id="x2-doc-11">
+                                            <rect key="frame" x="0" y="0" width="300" height="200" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" />
+                                            <subviews>
+                                                <button fixedFrame="YES" id="x2-btn-11">
+                                                    <rect key="frame" x="10" y="10" width="96" height="32" />
+                                                    <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                                    <buttonCell key="cell" type="push" title="B" bezelStyle="rounded" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="x2-bce-11">
+                                                        <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES" />
+                                                        <font key="font" metaFont="system" />
+                                                    </buttonCell>
+                                                </button>
+                                            </subviews>
+                                        </customView>
+                                    </subviews>
+                                </clipView>
+                                <scroller key="horizontalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="YES" id="x2-sco-11">
+                                    <rect key="frame" x="-100" y="-100" width="87" height="18" />
+                                    <autoresizingMask key="autoresizingMask" />
+                                </scroller>
+                                <scroller key="verticalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="NO" id="x2-sco-12">
+                                    <rect key="frame" x="-100" y="-100" width="15" height="54" />
+                                    <autoresizingMask key="autoresizingMask" />
+                                </scroller>
+                            </scrollView>
+                            <scrollView fixedFrame="YES" borderType="line" hasHorizontalScroller="NO" hasVerticalScroller="NO" translatesAutoresizingMaskIntoConstraints="NO" id="x2-scr-21">
+                                <rect key="frame" x="20" y="30" width="302" height="202" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <clipView key="contentView" id="x2-clp-21" drawsBackground="NO" copiesOnScroll="NO">
+                                    <rect key="frame" x="1" y="1" width="300" height="200" />
+                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                    <subviews>
+                                        <customView id="x2-doc-21">
+                                            <rect key="frame" x="0" y="0" width="300" height="200" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" />
+                                        </customView>
+                                    </subviews>
+                                </clipView>
+                                <scroller key="horizontalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="YES" id="x2-sco-21">
+                                    <rect key="frame" x="-100" y="-100" width="87" height="18" />
+                                    <autoresizingMask key="autoresizingMask" />
+                                </scroller>
+                                <scroller key="verticalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="NO" id="x2-sco-22">
+                                    <rect key="frame" x="-100" y="-100" width="15" height="54" />
+                                    <autoresizingMask key="autoresizingMask" />
+                                </scroller>
+                            </scrollView>
+                            <scrollView fixedFrame="YES" borderType="none" hasHorizontalScroller="NO" hasVerticalScroller="NO" translatesAutoresizingMaskIntoConstraints="NO" id="x2-scr-31">
+                                <rect key="frame" x="340" y="30" width="302" height="202" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                                <clipView key="contentView" id="x2-clp-31">
+                                    <rect key="frame" x="0" y="0" width="302" height="202" />
+                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                    <subviews>
+                                        <customView id="x2-doc-31">
+                                            <rect key="frame" x="0" y="0" width="302" height="202" />
+                                            <autoresizingMask key="autoresizingMask" widthSizable="YES" />
+                                        </customView>
+                                    </subviews>
+                                </clipView>
+                                <scroller key="horizontalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="YES" id="x2-sco-31">
+                                    <rect key="frame" x="-100" y="-100" width="87" height="18" />
+                                    <autoresizingMask key="autoresizingMask" />
+                                </scroller>
+                                <scroller key="verticalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="NO" id="x2-sco-32">
+                                    <rect key="frame" x="-100" y="-100" width="15" height="54" />
+                                    <autoresizingMask key="autoresizingMask" />
+                                </scroller>
+                            </scrollView>
+                        </subviews>
+                    </view>
+                </viewController>
+                <customObject id="x2-fr" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder" />
+            </objects>
+        </scene>
+        <scene sceneID="x3-sce">
+            <objects>
+                <viewController id="x3-vc" sceneMemberID="viewController" storyboardIdentifier="effects">
+                    <view key="view" id="x3-cv">
+                        <rect key="frame" x="0.0" y="0.0" width="300" height="150" />
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                        <subviews>
+                            <visualEffectView blendingMode="behindWindow" material="sidebar" state="followsWindowActiveState" translatesAutoresizingMaskIntoConstraints="NO" id="x3-e1">
+                                <rect key="frame" x="20" y="20" width="200" height="100" />
+                                <subviews>
+                                    <textField verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="x3-t">
+                                        <rect key="frame" x="18" y="64" width="104" height="16" />
+                                        <textFieldCell key="cell" lineBreakMode="clipping" title="x3-t" id="x3-t-c">
+                                            <font key="font" metaFont="system" />
+                                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog" />
+                                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog" />
+                                        </textFieldCell>
+                                    </textField>
+                                </subviews>
+                                <constraints>
+                                    <constraint firstItem="x3-t" firstAttribute="leading" secondItem="x3-e1" secondAttribute="leading" constant="20" id="x3-k1" />
+                                    <constraint firstItem="x3-t" firstAttribute="top" secondItem="x3-e1" secondAttribute="top" constant="20" id="x3-k2" />
+                                    <constraint firstItem="x3-t" firstAttribute="width" constant="100" id="x3-k3" />
+                                </constraints>
+                            </visualEffectView>
+                            <visualEffectView blendingMode="withinWindow" material="titlebar" state="active" emphasized="YES" hidden="YES" customClass="Effect" id="x3-e2">
+                                <rect key="frame" x="240" y="20" width="40" height="40" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                            </visualEffectView>
+                            <visualEffectView material="menu" state="inactive" wantsLayer="YES" id="x3-e3">
+                                <rect key="frame" x="240" y="70" width="40" height="40" />
+                                <autoresizingMask key="autoresizingMask" widthSizable="YES" />
+                            </visualEffectView>
+                            <customView id="x3-e4" customClass="Plain">
+                                <rect key="frame" x="240" y="120" width="40" height="20" />
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES" />
+                            </customView>
+                        </subviews>
+                        <constraints>
+                            <constraint firstItem="x3-e1" firstAttribute="leading" secondItem="x3-cv" secondAttribute="leading" constant="20" id="x3-c1" />
+                            <constraint firstItem="x3-e1" firstAttribute="top" secondItem="x3-cv" secondAttribute="top" constant="30" id="x3-c2" />
+                            <constraint firstItem="x3-e1" firstAttribute="width" constant="200" id="x3-c3" />
+                            <constraint firstItem="x3-e1" firstAttribute="height" constant="100" id="x3-c4" />
+                        </constraints>
+                    </view>
+                </viewController>
+                <customObject id="x3-fr" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder" />
+            </objects>
+        </scene>
+    </scenes>
+</document>
