@@ -232,6 +232,14 @@ void UnicornCpu::onWatch(uc_engine *u, uc_mem_type type, uint64_t address, int,
   if (!c->watchType && !c->watchMute) {
     c->watchType = type == UC_MEM_WRITE ? 1 : 2;
     c->watchAddr = address;
+
+    // A load can have written a register of its address at the stop.
+    if (!c->watchRegs)
+      ucf->context_alloc(u, &c->watchRegs);
+
+    if (c->watchRegs)
+      ucf->context_save(u, c->watchRegs);
+
     ucf->emu_stop(u);
   }
 }

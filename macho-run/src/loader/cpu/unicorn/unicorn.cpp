@@ -59,6 +59,9 @@ UnicornCpu::~UnicornCpu() {
     timerState->cv.notify_one();
   }
 
+  if (watchRegs)
+    ucf->context_free(watchRegs);
+
   ucf->close(uc);
 }
 

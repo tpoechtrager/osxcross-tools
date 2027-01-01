@@ -423,6 +423,8 @@ private:
   uint64_t watchAddr = 0;
   int watchType = 0;      // of the access that hit a watchpoint, 0: none
   bool watchMute = false; // the instruction of the access runs again
+  // the registers at the access, null without a watchpoint
+  uc_context *watchRegs = nullptr;
 };
 
 #endif // OSXCROSS_MACHO_RUN_CPU_UNICORN_UNICORN_H

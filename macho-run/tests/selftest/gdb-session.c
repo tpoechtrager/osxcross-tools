@@ -16,11 +16,14 @@ static int fds[2];
 PLACE void started(void) { __asm__ volatile(""); }
 PLACE void store(void) { watched = 1; }
 PLACE void load(void) {
+  // Into the register of the address.
+  unsigned long p = (unsigned long)&watched;
 #ifdef __aarch64__
-  // Not into the register of the address: the stub stops such a load too early.
-  __asm__ volatile("ldr w9, [%0]" ::"r"(&watched) : "w9");
+  __asm__ volatile("ldr %w0, [%0]" : "+r"(p));
+#elif defined(__arm__)
+  __asm__ volatile("ldr %0, [%0]" : "+r"(p));
 #else
-  (void)watched;
+  __asm__ volatile("mov (%0), %k0" : "+r"(p));
 #endif
 }
 PLACE void watched_done(void) { __asm__ volatile(""); }

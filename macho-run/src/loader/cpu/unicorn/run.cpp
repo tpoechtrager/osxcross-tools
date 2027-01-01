@@ -158,6 +158,20 @@ uc_err UnicornCpu::finishWatchedAccess(uint64_t until) {
   watchMute = true;
   uc_err e = UC_ERR_OK;
 
+  // The registers from before the access. The CPSR stays with the IT state of
+  // the stop.
+  if (watchRegs) {
+    uint32_t cpsr = 0;
+
+    if (arch == ARCH_ARM32)
+      ucf->reg_read(uc, UC_ARM_REG_CPSR, &cpsr);
+
+    ucf->context_restore(uc, watchRegs);
+
+    if (arch == ARCH_ARM32)
+      ucf->reg_write(uc, UC_ARM_REG_CPSR, &cpsr);
+  }
+
   // kick() can end a run before the instruction
   for (int i = 0; i < 2 && e == UC_ERR_OK && reg(Reg::PC) == pc; i++) {
     skipAt = pc & ~1ull;
