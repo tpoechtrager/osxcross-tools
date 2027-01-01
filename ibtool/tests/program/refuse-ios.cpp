@@ -953,16 +953,19 @@ TEST("views of a controller that were not measured") {
     CHECK_EQ(result.status, 1);
     CHECK_CONTAINS(result.out, message);
   };
-  // A view that translates its mask, in a view of another size than the
-  // screen, would be resized.
-  check(harness::change(
-            harness::change(text, "width=\"393\" height=\"852\"",
-                            "width=\"375\" height=\"667\""),
-            "<subviews>",
-            "<subviews><view id=\"msk-aa-aaa\"><rect key=\"frame\" x=\"0\" "
-            "y=\"0\" width=\"10\" height=\"10\"/><autoresizingMask "
-            "key=\"autoresizingMask\" widthSizable=\"YES\"/></view>"),
-        "that the size of the screen moves or resizes");
+  // A view with a mask, in a view of another size than the screen, would be
+  // resized, also if it does not translate the mask.
+  for (const char *translates :
+       {"", " translatesAutoresizingMaskIntoConstraints=\"NO\""})
+    check(harness::change(
+              harness::change(text, "width=\"393\" height=\"852\"",
+                              "width=\"375\" height=\"667\""),
+              "<subviews>",
+              std::string("<subviews><view id=\"msk-aa-aaa\"") + translates +
+                  "><rect key=\"frame\" x=\"0\" y=\"0\" width=\"10\" "
+                  "height=\"10\"/><autoresizingMask "
+                  "key=\"autoresizingMask\" widthSizable=\"YES\"/></view>"),
+          "that the size of the screen moves or resizes");
   check(harness::change(text, "label=\"A box\"/>",
                         "label=\"A box\"/><accessibility "
                         "key=\"accessibilityConfiguration\" label=\"b\"/>"),

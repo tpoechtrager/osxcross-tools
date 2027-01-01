@@ -66,21 +66,19 @@ Size getViewSize(const Size &own, const document::Document &document,
 }
 
 // Whether the views of the view of a controller keep their frames when it gets
-// another size. Apple's ibtool applies the autoresizing mask of a view that
-// translates it, and keeps the frame of the others, whatever their
-// constraints say.
+// another size. Apple's ibtool applies the autoresizing mask of a view, also
+// of one that does not translate it, and keeps the frame of a view without a
+// mask, whatever their constraints say.
 void checkResizing(const document::Node &view, const Size &change,
                    document::Problems &problems) {
   for (const document::Node *list : view.getChildren()) {
     if (list->getName() != "subviews")
       continue;
     for (const document::Node *subview : list->getChildren()) {
-      const std::string *translates = document::findValue(
-          *subview, "translatesAutoresizingMaskIntoConstraints");
       const document::Node *mask =
           document::findChild(*subview, "autoresizingMask",
                               "autoresizingMask");
-      if ((translates && *translates == "NO") || !mask)
+      if (!mask)
         continue;
       const auto has = [mask](const char *name) {
         const std::string *value = document::findValue(*mask, name);
