@@ -70,10 +70,10 @@ void checkOther(const document::Node &node, document::Problems &problems) {
         .refuseElement("is not supported in this scene");
 }
 
-// A scene can have a view controller, its view, a controller whose view UIKit
-// makes, the First Responder, an exit
-// and gesture recognizers, or a reference to a controller of another
-// storyboard and the First Responder.
+// A scene has a view controller with its view, or a controller whose view
+// UIKit makes, with the First Responder, exits and gesture recognizers. Or it
+// has a reference to a controller of another storyboard and the First
+// Responder.
 void checkScene(const Storyboard &storyboard, const Scene &scene,
                 const document::Head &head, document::Problems &problems) {
   const Controller *controller = nullptr;
