@@ -29,7 +29,19 @@
 
 #include "helper.h"
 
-static int spawn_lock; /* for the search of a free slot in spawn */
+/* For the slots of the threads and their sockets: spawn, the end of a thread
+ * and a fork, whose child closes what it finds there. Taken before patch_lock.
+ */
+static int spawn_lock;
+
+void threads_lock(void) {
+  while (__atomic_exchange_n(&spawn_lock, 1, __ATOMIC_ACQUIRE))
+    sc(NR_sched_yield, 0, 0, 0, 0, 0, 0);
+}
+
+void threads_unlock(void) {
+  __atomic_store_n(&spawn_lock, 0, __ATOMIC_RELEASE);
+}
 /* the highest slot in use so far */
 static struct helper_thread *last_slot = SLOT(0);
 /* that of this process if it is such a child */
@@ -43,8 +55,7 @@ static void ctx_jump_child(void *arg);
 int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 record_number) {
   struct helper_thread *c = 0;
 
-  while (__atomic_exchange_n(&spawn_lock, 1, __ATOMIC_ACQUIRE))
-    sc(NR_sched_yield, 0, 0, 0, 0, 0, 0);
+  threads_lock();
   for (int i = 1; i < THREAD_SLOTS && !c; i++) {
     struct helper_thread *h = SLOT(i);
 
@@ -86,7 +97,7 @@ int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 record_number) {
     sc(NR_close, sock, 0, 0, 0, 0, 0);
   }
 
-  __atomic_store_n(&spawn_lock, 0, __ATOMIC_RELEASE);
+  threads_unlock();
   return r < 0;
 }
 
@@ -241,12 +252,13 @@ __attribute__((noreturn)) static void end_thread(struct helper_thread *t,
   for (int i = 0; i < REGS; i++)
     t->report.regs[i] = r[i];
   send_all(t, &t->report, sizeof t->report);
+  /* a fork of another thread sees the socket in its slot or not at all */
+  threads_lock();
   int sock = t->sock;
 
-  /* first: another thread may fork now, and the child closes what it finds
-   * here */
   t->sock = -1;
   sc(NR_close, sock, 0, 0, 0, 0, 0);
+  threads_unlock();
   for (;;)
     sc(NR_exit, 0, 0, 0, 0, 0, 0);
 }

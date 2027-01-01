@@ -1862,7 +1862,7 @@ dyn_check() {
 # A thread that the native helper cannot start: pthread_create returns EAGAIN. A limit of one process, which does not bind
 # root, makes the clone of the helper fail, while the loader still starts its own thread for the new one.
 thr_clone_fail_check() {
-local P=$OUT/thr-clone-fail hm=${MODES%% *} pid helper= p i soft rc
+local P=$OUT/thr-clone-fail hm=${MODES%% *} pid helper= p i soft rc fds leaked=
 [ -n "$NATIVE_OPT" ] && [ $REAL = 1 ] && [ -d /proc/self ] || return 0
 [ "$(id -u)" != 0 ] && command -v prlimit > /dev/null || { echo "limit thr-clone-fail: skipped, needs prlimit and a user that is not root"; return 0; }
 [ "$hm" = none ] && hm=
@@ -1878,13 +1878,16 @@ for p in $(grep -l "^PPid:[[:space:]]*$pid\$" /proc/[0-9]*/status 2> /dev/null |
   [ "$(readlink /proc/$p/exe)" = "$(readlink /proc/$pid/exe)" ] || helper=$p
 done
 soft=$([ -n "$helper" ] && prlimit --pid $helper --nproc --noheadings --output SOFT) && prlimit --pid $helper --nproc=1:
+fds=$(ls /proc/$pid/fd | wc -l)
 echo >&7
 for i in $(seq 300); do [ "$(wc -l < "$P.out")" -ge 2 ] && break; sleep 0.1; done
 [ -n "$soft" ] && prlimit --pid $helper --nproc=$soft: 2> /dev/null
+# the threads of the loader end on their own
+for i in $(seq 100); do leaked=$(($(ls /proc/$pid/fd | wc -l) - fds)); [ $leaked -lt 10 ] && break; sleep 0.1; done
 echo >&7
 exec 7>&-
 wait $pid; rc=$?
-[ -n "$soft" ] && [ $rc = 0 ] || { echo "FAIL thr-clone-fail: exit $rc: $(tail -n +2 "$P.out") $(tail -1 "$P.err")"; fail=$((fail+1)); }
+[ -n "$soft" ] && [ $rc = 0 ] && [ $leaked -lt 10 ] || { echo "FAIL thr-clone-fail: exit $rc, $leaked descriptors left: $(tail -n +2 "$P.out") $(tail -1 "$P.err")"; fail=$((fail+1)); }
 }
 # What the programs of Go, Rust and others need of the start of a process: the thread data at a fixed address, and on x86_64
 # a program for macOS 10.7 (LC_VERSION_MIN_MACOSX) with LC_UNIXTHREAD and without main.

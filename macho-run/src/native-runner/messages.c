@@ -85,14 +85,16 @@ static int fork_process(struct helper_thread *t, const int **fd) {
   fork_life = -1;
   /* with vfork the other threads run on, and the child gets their copy of
    * the text */
+  threads_lock();
   patch_lock();
   long r = sc(NR_clone, 17 /* SIGCHLD */, 0, 0, 0, 0, 0);
-  if (r == 0) {
+  if (r == 0) { /* fork_child releases both locks */
     fork_child(t, **fd, life);
     return 1;
   }
 
   patch_unlock();
+  threads_unlock();
   sc(NR_close, *(*fd)++, 0, 0, 0, 0, 0);
   sc(NR_close, life, 0, 0, 0, 0, 0);
   t->report.kind = TRAP_FORKED;

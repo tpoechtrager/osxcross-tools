@@ -222,6 +222,9 @@ void send_all(struct helper_thread *t, const void *p, uptr n);
 int receive_message(struct helper_thread *t);
 
 /* threads.c */
+/* The lock of the slots of the threads, see threads.c. */
+void threads_lock(void);
+void threads_unlock(void);
 /* Starts a thread of the program; 1 when it cannot. */
 int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 record_number);
 /* Makes the child of a fork, in which only the thread t runs, ready for the

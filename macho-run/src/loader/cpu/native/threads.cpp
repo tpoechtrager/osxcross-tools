@@ -159,6 +159,8 @@ NativeCpu::Channel *NativeCpu::findThread(uint64_t id) {
 }
 
 void NativeCpu::threadEnded(Channel &ch) {
+  close(ch.sock);
+  ch.sock = -1;
   liveThreads--;
   ch.done = true;
   ch.running = false;
@@ -384,8 +386,6 @@ void NativeCpu::serve(Channel &ch, std::unique_lock<std::mutex> &l) {
     }
 
     if (kind == TRAP_THREAD_EXIT) {
-      close(ch.sock);
-      ch.sock = -1;
       threadEnded(ch);
       return;
     }

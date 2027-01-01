@@ -484,7 +484,8 @@ int main(void) {
 }
 //--- thr-clone-fail.c
 /* The native helper cannot start the thread: the script sets the helper's limit of processes to 1 after "ready", and
-   back after the line with the result. pthread_create returns EAGAIN, and a later call starts the thread. */
+   back after the line with the result. Each of 300 calls of pthread_create returns EAGAIN, a later one starts the
+   thread. The script counts the descriptors of the loader before and after. */
 #include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -502,6 +503,8 @@ int main(void)
   fflush(stdout);
   if (read(0, &c, 1) != 1) return 1;
   int error = pthread_create(&t, 0, run, 0);
+  for (int i = 1; i < 300 && error == EAGAIN; i++)
+    error = pthread_create(&t, 0, run, 0);
   printf("pthread_create: %d\n", error);
   fflush(stdout);
   if (read(0, &c, 1) != 1) return 1;
