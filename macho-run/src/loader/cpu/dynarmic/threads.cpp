@@ -167,8 +167,8 @@ bool DynarmicCpu::leaveAlone(Thread &t) {
 // Runs the guest thread T until it or the program ends. Called and left with
 // the lock.
 void DynarmicCpu::serve(Thread &t, std::unique_lock<std::mutex> &l) {
-  tc = &t;
-  tlk = &l;
+  currentThread = &t;
+  currentLock = &l;
   blockWakeSignal(true);
   addKickable(t);
 
@@ -224,17 +224,17 @@ void DynarmicCpu::serve(Thread &t, std::unique_lock<std::mutex> &l) {
   }
 
   removeKickable(t);
-  tlk = nullptr; // L is gone when the caller returns
+  currentLock = nullptr; // L is gone when the caller returns
 }
 
 void DynarmicCpu::hostWait(bool begin) {
-  if (!real || !tlk)
+  if (!real || !currentLock)
     return;
 
   if (begin)
-    tlk->unlock();
+    currentLock->unlock();
   else
-    acquire(*tlk);
+    acquire(*currentLock);
 }
 
 // The space for translations is nearly full. Without a thread that runs one,
@@ -347,7 +347,7 @@ void DynarmicCpu::finish(Thread &t, std::unique_lock<std::mutex> &l) {
       endCv.wait(l);
   }
 
-  tlk = &l; // for shutdown()
+  currentLock = &l; // for shutdown()
   reportCounts();
   saveCode();
   handler->endProcess([this] { return threadsResult(); });
@@ -369,7 +369,7 @@ void DynarmicCpu::startLimit() {
         endProgram(nullptr);
       }
 
-      tlk = &l;
+      currentLock = &l;
       saveCode();
       handler->endProcess([this] { return threadsResult(); });
     });
@@ -381,7 +381,7 @@ void DynarmicCpu::runThreads(uint64_t start, uint64_t timeoutUs) {
 
   struct sigaction sa = {};
   sa.sa_handler = [](int) {
-    if (Thread *t = tc)
+    if (Thread *t = currentThread)
       t->wakeSent = false;
   };
   sigaction(wakeSignal(), &sa, nullptr);
@@ -437,7 +437,7 @@ void DynarmicCpu::shutdown() {
   // error it does not.
   std::unique_lock<std::mutex> l(lock, std::defer_lock);
 
-  if (!tlk || !tlk->owns_lock())
+  if (!currentLock || !currentLock->owns_lock())
     l.lock();
 
   ended = true;
@@ -464,7 +464,7 @@ bool DynarmicCpu::waitStopped(Thread &t) {
 
   while (!ended && !t.done && t.isHeld() && t.running && !t.waiting) {
     t.jit().HaltExecution(Interruption);
-    t.cv.wait_for(*tlk, std::chrono::milliseconds(1));
+    t.cv.wait_for(*currentLock, std::chrono::milliseconds(1));
   }
 
   t.waits--;
@@ -498,7 +498,7 @@ int DynarmicCpu::suspendThread(uint64_t id) {
   t->suspended++;
   setStopped(*t);
 
-  if (t == tc)
+  if (t == currentThread)
     return darwin::MACH_SUCCESS; // serve() keeps the answer to this call
 
   const bool alive = waitStopped(*t);
@@ -543,7 +543,7 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
     if (state.size() > LR && state[LR] == stripPointer(now[LR]))
       state[LR] = now[LR];
 
-    if (t == tc) {
+    if (t == currentThread) {
       changeState(t->jit(), state);
     } else {
       // the loader may still work on a call of the thread, which takes them
@@ -552,7 +552,7 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
     }
   };
 
-  if (t == tc) {
+  if (t == currentThread) {
     access();
     return darwin::MACH_SUCCESS;
   }

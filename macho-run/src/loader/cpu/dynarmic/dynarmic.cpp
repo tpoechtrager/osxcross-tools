@@ -18,9 +18,9 @@
 #include <cstring>
 
 namespace dynarmic {
-__thread DynarmicCpu::Thread *DynarmicCpu::tc = nullptr;
+__thread DynarmicCpu::Thread *DynarmicCpu::currentThread = nullptr;
 
-__thread std::unique_lock<std::mutex> *DynarmicCpu::tlk = nullptr;
+__thread std::unique_lock<std::mutex> *DynarmicCpu::currentLock = nullptr;
 
 DynarmicCpu::DynarmicCpu(CpuHandler *h, bool ilp32, bool realThreads,
                          const std::string &cacheDir, uint64_t cacheSize)

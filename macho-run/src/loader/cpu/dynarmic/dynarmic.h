@@ -182,7 +182,9 @@ public:
   int spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
                   uint64_t id) override;
 
-  uint64_t threadId() const override { return real && tc ? tc->id : 0; }
+  uint64_t threadId() const override {
+    return real && currentThread ? currentThread->id : 0;
+  }
 
   int suspendThread(uint64_t id) override;
   int resumeThread(uint64_t id) override;
@@ -341,8 +343,9 @@ private:
   // Real threads:
   // __thread: other files read them without a call (TLS wrapper)
   // the guest thread of this host thread
-  static __thread Thread *tc;
-  static __thread std::unique_lock<std::mutex> *tlk; // its hold of the lock
+  static __thread Thread *currentThread;
+  static __thread std::unique_lock<std::mutex>
+      *currentLock; // its hold of the lock
   // the first thread; with green threads the only one
   Thread mainThread{*this, 1};
   std::vector<std::unique_ptr<Thread>> workers;
@@ -368,7 +371,7 @@ private:
   unsigned resets = 0; // how often resetCode has dropped all translations
   std::map<uint64_t, Thread *> kickable;
 
-  Thread &self() { return tc ? *tc : mainThread; }
+  Thread &self() { return currentThread ? *currentThread : mainThread; }
 
   A64::UserConfig config();
   void makeJit(Thread &t);

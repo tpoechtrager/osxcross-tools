@@ -30,7 +30,7 @@ void DynarmicCpu::forkedChild() {
   if (real) {
     std::lock_guard<std::mutex> l(kickMu);
     kickable.clear();
-    kickable[tc->id] = tc;
+    kickable[currentThread->id] = currentThread;
   }
 }
 
@@ -45,7 +45,8 @@ bool DynarmicCpu::holdOthers(std::vector<Thread *> &held) {
     for (auto &kv : threads) {
       Thread *t = kv.second;
 
-      if (t == tc || std::find(held.begin(), held.end(), t) != held.end())
+      if (t == currentThread ||
+          std::find(held.begin(), held.end(), t) != held.end())
         continue;
 
       held.push_back(t);
@@ -88,7 +89,7 @@ pid_t DynarmicCpu::forkProcess(const std::function<pid_t()> &hostFork) {
   const int e = errno;
 
   if (pid == 0)
-    becomeChild(*tc);
+    becomeChild(*currentThread);
   else
     releaseOthers(held);
 
