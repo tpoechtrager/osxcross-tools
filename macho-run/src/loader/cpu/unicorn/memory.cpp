@@ -39,6 +39,23 @@ bool UnicornCpu::map(uint64_t addr, uint64_t size, int prot) {
   if (!aligned(addr, size))
     return false;
 
+  // A mapping of many TiB (the shadow memory of ThreadSanitizer) is made in
+  // parts: the host has the space for it, but not always in one piece, as the
+  // random addresses of the loader's own memory split the space.
+  const uint64_t part = 1ull << 40;
+
+  if (size > part) {
+    for (uint64_t done = 0; done < size; done += part)
+      if (!map(addr + done, std::min(part, size - done), prot)) {
+        if (done)
+          unmap(addr, done);
+
+        return false;
+      }
+
+    return true;
+  }
+
   void *p = mmap(nullptr, size, PROT_READ | PROT_WRITE,
                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
 

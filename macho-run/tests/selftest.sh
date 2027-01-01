@@ -646,8 +646,8 @@ vm-region-far vm-region 0 -- --timeout 60 --env FAR=40"
 # A reservation of 4 TB, parts of which are mapped, protected and unmapped (the allocator of ASan).
 TABLE="$TABLE
 vm-reserve vm-reserve 0 -- --timeout 30"
-# The mappings of ThreadSanitizer (100 TB), and access to parts of those without access. Unicorn cannot map that much.
-if [ $KIND = x86_64 ] && [ -n "$NATIVE_OPT" ]; then
+# The mappings of ThreadSanitizer (100 TB), and access to parts of those without access.
+if [ $KIND = x86_64 ]; then
   TABLE="$TABLE
 mmap-reserve mmap-reserve 0 -- --timeout 60"
 fi
