@@ -21,7 +21,8 @@ namespace {
 
 struct Weight {
   const char *type, *weight; // of the document; a null weight is none
-  const char *name, *usage;
+  const char *name;
+  const char *usage; // null: a font that is named, not one of the system
   int traits;
 };
 
@@ -37,6 +38,19 @@ const Weight Weights[] = {
     {"system", "heavy", ".SFUI-Heavy", "CTFontHeavyUsage", 2},
     {"system", "black", ".SFUI-Black", "CTFontBlackUsage", 2},
     {"boldSystem", nullptr, ".SFUI-Bold", "CTFontEmphasizedUsage", 2},
+    {"italicSystem", nullptr, ".SFUI-RegularItalic", "CTFontObliqueUsage", 1},
+};
+
+// The fonts that a document names and that Apple's ibtool finds, with their
+// families. It writes one that it does not find with other options.
+const struct {
+  Weight font;
+  const char *family;
+} NamedFonts[] = {
+    {{nullptr, nullptr, "CourierNewPSMT", nullptr, 0}, "Courier New"},
+    {{nullptr, nullptr, "Georgia", nullptr, 0}, "Georgia"},
+    {{nullptr, nullptr, "Georgia-Bold", nullptr, 2}, "Georgia"},
+    {{nullptr, nullptr, "HelveticaNeue", nullptr, 0}, "Helvetica Neue"},
 };
 
 const TextStyle TextStyles[] = {
@@ -53,15 +67,28 @@ const TextStyle TextStyles[] = {
     {"UICTFontTextStyleCaption2", 11, 11, 4},
 };
 
-resources::Object *makeDescriptor(const Weight &weight, double size,
+resources::Object *makeDescriptor(const Weight &weight,
+                                  resources::Object *name, double size,
                                   nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   // A bold font also names the usage that it stands in for.
-  const bool bold = std::string(weight.usage) == "CTFontEmphasizedUsage";
+  const bool bold =
+      weight.usage && std::string(weight.usage) == "CTFontEmphasizedUsage";
   resources::Object *attributes = graph.dictionary(
       bold ? "NSMutableDictionary" : "NSDictionary");
-  attributes->append(graph.text("NSString", "NSCTFontUIUsageAttribute"),
-                     graph.text("NSString", weight.usage));
+  // An italic font names its trait, too.
+  if (weight.usage && std::string(weight.usage) == "CTFontObliqueUsage") {
+    resources::Object *traits = graph.dictionary("NSDictionary");
+    traits->append(graph.text("NSString", "NSCTFontSymbolicTrait"),
+                   graph.integer(1));
+    attributes->append(graph.text("NSString", "NSCTFontTraitsAttribute"),
+                       traits);
+  }
+  if (weight.usage)
+    attributes->append(graph.text("NSString", "NSCTFontUIUsageAttribute"),
+                       graph.text("NSString", weight.usage));
+  else
+    attributes->append(graph.text("NSString", "NSFontNameAttribute"), name);
   if (bold)
     attributes->append(
         graph.text("NSString", "NSCTFontUIUsageOverrideAttribute"),
@@ -71,7 +98,8 @@ resources::Object *makeDescriptor(const Weight &weight, double size,
   resources::Object *descriptor =
       graph.make("UIFontDescriptor", "UIFontDescriptor");
   descriptor->setObject("UIFontDescriptorAttributes", attributes);
-  descriptor->setInteger("UIFontDescriptorOptions", 2147517444);
+  descriptor->setInteger("UIFontDescriptorOptions",
+                         weight.usage ? 2147517444 : 2147483648);
   return descriptor;
 }
 
@@ -80,7 +108,7 @@ resources::Object *makeDescriptor(const Weight &weight, double size,
 resources::Object *getFont(const Weight &weight, double size,
                            const char *style, nib::Builder &builder) {
   char key[128];
-  std::snprintf(key, sizeof(key), "font %s %a %s", weight.usage, size,
+  std::snprintf(key, sizeof(key), "font %s %a %s", weight.name, size,
                 style ? style : "");
   resources::Object *&font = builder.getNamed(key);
   if (font)
@@ -93,13 +121,13 @@ resources::Object *getFont(const Weight &weight, double size,
     font->setObject("UIIBTextStyle", graph.text("NSString", style));
   else
     font->setObject("UIFontDescriptor",
-                    makeDescriptor(weight, size, builder));
+                    makeDescriptor(weight, name, size, builder));
   font->setNumber("UIFontPointSize", style ? 0 : size);
   font->setObject("UIFontTextStyleForScaling", nullptr);
   font->setNumber("UIFontPointSizeForScaling", 0);
   font->setNumber("UIFontMaximumPointSizeAfterScaling", 0);
   font->setInteger("UIFontTraits", weight.traits);
-  font->setBoolean("UISystemFont", true);
+  font->setBoolean("UISystemFont", weight.usage != nullptr);
   font->setObject("NSName", name);
   font->setNumber("NSSize", size);
   return font;
@@ -131,6 +159,24 @@ Font makeFont(document::Reader &reader, const char *key, int missing,
                   static_cast<double>(entry->shrinkSize)};
     }
     font.refuse("style");
+    return Font{nullptr, 0};
+  }
+
+  if (font.has("name")) {
+    const std::string name = font.text("name", "");
+    const std::string family = font.text("family", "");
+    const double size = font.number("pointSize", 0);
+    if (!(size > 0 && size <= 1000)) {
+      font.refuse("pointSize");
+      return Font{nullptr, 0};
+    }
+    // The name that a document has for the system font.
+    if (name == ".AppleSystemUIFont" && family == name)
+      return Font{getFont(Weights[0], size, nullptr, builder), size};
+    for (const auto &entry : NamedFonts)
+      if (name == entry.font.name && family == entry.family)
+        return Font{getFont(entry.font, size, nullptr, builder), size};
+    font.refuseElement("is not a font that is supported");
     return Font{nullptr, 0};
   }
 

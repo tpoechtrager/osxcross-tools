@@ -197,6 +197,8 @@ const std::vector<Attribute> IosXibAttributes = {
     {"fontDescription", "key", "x", NoOther},
     {"fontDescription", "type", "x", NoOther},
     {"fontDescription", "weight", "x", NoOther},
+    {"fontDescription", "name", "x", NoOther},
+    {"fontDescription", "family", "x", NoOther},
     {"fontDescription", "pointSize", "0", "13"},
     {"fontDescription", "style", "x", "UICTFontTextStyleBody"},
     {"size", "key", "x", NoOther},

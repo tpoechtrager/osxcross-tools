@@ -14,7 +14,7 @@
 #ifndef OSXCROSS_IBTOOL_UIKIT_FONTS_H
 #define OSXCROSS_IBTOOL_UIKIT_FONTS_H
 
-// The fonts of the system.
+// The fonts of a document: those of the system and a few that are named.
 
 #include <string>
 
