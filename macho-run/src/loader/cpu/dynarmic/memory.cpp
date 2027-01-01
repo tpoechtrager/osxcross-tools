@@ -33,7 +33,7 @@ void DynarmicCpu::split(uint64_t addr) {
     regions[addr] = upper;
   }
 
-  last = regions.end();
+  lastFound = regions.end();
 }
 
 // The region that starts at ADDR becomes a part of the one before it, when the
@@ -53,7 +53,7 @@ void DynarmicCpu::join(uint64_t addr) {
     }
   }
 
-  last = regions.end();
+  lastFound = regions.end();
 }
 
 // A region starts before ADDR and goes on behind it.
@@ -320,7 +320,7 @@ bool DynarmicCpu::unmap(uint64_t addr, uint64_t size) {
       it = regions.erase(it);
     }
 
-    last = regions.end();
+    lastFound = regions.end();
     // This also detaches a System V segment.
     ok = keep || mmap(base + addr, size, PROT_NONE,
                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED,

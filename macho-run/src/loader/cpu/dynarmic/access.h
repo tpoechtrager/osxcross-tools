@@ -69,9 +69,9 @@ inline DynarmicCpu::Changing::~Changing() {
 
 inline DynarmicCpu::Regions::const_iterator
 DynarmicCpu::find(uint64_t addr) const {
-  if (!real && last != regions.end() && addr >= last->first &&
-      addr < last->second.end) {
-    return last;
+  if (!real && lastFound != regions.end() && addr >= lastFound->first &&
+      addr < lastFound->second.end) {
+    return lastFound;
   }
 
   auto it = regions.upper_bound(addr);
@@ -79,7 +79,7 @@ DynarmicCpu::find(uint64_t addr) const {
       it == regions.begin() || addr >= (--it)->second.end ? regions.end() : it;
 
   if (!real)
-    last = found;
+    lastFound = found;
 
   return found;
 }

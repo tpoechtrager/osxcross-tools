@@ -319,7 +319,7 @@ private:
   uint8_t *base; // of the reservation, which stays until the process ends
   Regions regions;
   // the result of the last find(), only with green threads
-  mutable Regions::const_iterator last = regions.end();
+  mutable Regions::const_iterator lastFound = regions.end();
   // at most so many mappings of the host for the regions and the holes between
   // them
   size_t hostCount = 0;
