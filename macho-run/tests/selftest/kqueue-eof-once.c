@@ -45,12 +45,13 @@ static int change(int flags) {
   return kevent(kq, &c, 1, 0, 0, 0) == 0;
 }
 
-// The data of the next event, -2 without one within 'ms', -3 for an event without EV_EOF.
+// The data of the next event, -2 without one within 'ms', -3 for an event without EV_EOF, -4 when kevent fails.
 static int next(int ms) {
   struct kevent e;
   struct timespec t = {ms / 1000, ms % 1000 * 1000000};
-  if (kevent(kq, 0, 0, &e, 1, &t) != 1)
-    return -2;
+  int n = kevent(kq, 0, 0, &e, 1, &t);
+  if (n != 1)
+    return n ? -4 : -2;
   return e.flags & EV_EOF ? (int)e.data : -3;
 }
 
@@ -94,7 +95,9 @@ int main(void) {
     CHECK(read(r, buf, 10) == 10);
     close(w);
     CHECK(next(5000) == 0);
-    twice += next(2) != -2;
+    int second = next(2);
+    CHECK(second != -4);
+    twice += second != -2;
     closeAll();
   }
   if (twice) {
