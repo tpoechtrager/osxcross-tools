@@ -1,0 +1,794 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 45
+  UINibConnectionsKey object 49
+  UINibVisibleWindowsKey object 54
+  UINibAccessibilityConfigurationsKey object 55
+  UINibTraitStorageListsKey object 68
+  UINibKeyValuePairsKey object 54
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UITableViewCell
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00t@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00d@\x00\x00\x00\x00\x00\x00I@"
+  UISubviews object 7
+  UIBackgroundColor object 38
+  UIDidEncodeCompatibilityBackgroundColor true
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UITableViewCellStyle int8 3
+  UISelectionStyle int8 1
+  UIIndentationWidth float 10
+  UISystemBackgroundView object 40
+  UIContentConfigurationView nil
+  UIContentView object 8
+  UITextLabel object 24
+  UIDetailTextLabel object 10
+  UIImageView nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 37
+8 UITableViewCellContentView UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00t@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00d@\x00\x00\x00\x00\x00\x00I@"
+  UISubviews object 9
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIContentMode int8 4
+  UIViewAutolayoutConstraints object 35
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+9 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 30
+10 UITableViewLabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x00I@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 11
+  UIFont object 14
+  UITextColor object 22
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+11 NSLocalizableString
+  NS.bytes data "T"
+  NSKey object 12
+  NSDev object 13
+12 NSString
+  NS.bytes data "l2-aa-aaa.text"
+13 NSString
+  NS.bytes data "T"
+14 UIFont NSFont
+  UIFontName object 15
+  UIFontDescriptor object 16
+  UIFontPointSize double 17
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 15
+  NSSize double 17
+15 NSString
+  NS.bytes data ".SFUI-Regular"
+16 UIFontDescriptor
+  UIFontDescriptorAttributes object 17
+  UIFontDescriptorOptions int64 2147517444
+17 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 21
+18 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+19 NSString
+  NS.bytes data "CTFontRegularUsage"
+20 NSString
+  NS.bytes data "NSFontSizeAttribute"
+21 NSNumber
+  NS.dblval double 17
+22 UIColor NSColor
+  UISystemColorName object 23
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+23 NSString
+  NS.bytes data "labelColor"
+24 UITableViewLabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x00>@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 25
+  UIFont object 14
+  UITextColor object 22
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+25 NSLocalizableString
+  NS.bytes data "T"
+  NSKey object 26
+  NSDev object 13
+26 NSString
+  NS.bytes data "l1-aa-aaa.text"
+27 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x00$@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 28
+  UIFont object 14
+  UITextColor object 22
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+28 NSLocalizableString
+  NS.bytes data "T"
+  NSKey object 29
+  NSDev object 13
+29 NSString
+  NS.bytes data "lo-aa-aaa.text"
+30 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00€Q@"
+  UISubviews object 31
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewAutolayoutConstraints object 33
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+31 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 32
+32 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x009@\x00\x00\x00\x00\x00\x00$@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+33 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 34
+34 NSLayoutConstraint
+  NSFirstItem object 32
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 30
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSConstantV2 double 1
+  NSShouldBeArchived true
+  NSConstant double 1
+35 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 36
+36 NSLayoutConstraint
+  NSFirstItem object 30
+  NSFirstAttributeV2 int8 3
+  NSFirstAttribute int8 3
+  NSSecondItem object 8
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSConstantV2 double 1
+  NSShouldBeArchived true
+  NSConstant double 1
+37 _UITableViewCellSeparatorView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00€s@\x00\x00\x00\x00\x00\x00ð?"
+  UICenter data "\x07\x00\x00\x00\x00\x00€d@\x00\x00\x00\x00\x00àX@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+38 UIColor NSColor
+  UISystemColorName object 39
+  UIColorComponentCount int8 2
+  UIWhite float 1
+  UIAlpha float 1
+  NSWhite data "1"
+  NSColorSpace int8 4
+39 NSString
+  NS.bytes data "tableCellPlainBackgroundColor"
+40 _UISystemBackgroundView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00t@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00d@\x00\x00\x00\x00\x00\x00I@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  configurationAPI object 41
+41 UIBackgroundConfiguration
+  customView nil
+  hasCustomized-customView false
+  cornerRadius double 0
+  hasCustomized-cornerRadius false
+  maskedCorners int8 15
+  hasCustomized-maskedCorners false
+  backgroundColor object 38
+  hasCustomized-backgroundColor false
+  backgroundColorTransformerIdentifier int8 0
+  hasCustomized-backgroundColorTransformerIdentifier false
+  visualEffect nil
+  hasCustomized-visualEffect false
+  visualEffectGroupName nil
+  hasCustomized-visualEffectGroupName false
+  visualEffectblurClippingMode int8 0
+  image nil
+  hasCustomized-image false
+  imageContentMode int8 0
+  hasCustomized-imageContentMode false
+  backgroundInsets object 42
+  hasCustomized-backgroundInsets false
+  edgesAddingLayoutMarginsToBackgroundInsets int8 0
+  hasCustomized-edgesAddingLayoutMarginsToBackgroundInsets false
+  strokeColor object 43
+  hasCustomized-strokeColor false
+  strokeColorTransformerIdentifier int8 0
+  hasCustomized-strokeColorTransformerIdentifier false
+  strokeWidth double 0
+  hasCustomized-strokeWidth false
+  strokeOutset double 0
+  hasCustomized-strokeOutset false
+  strokeLocation int8 0
+  defaultStyle int8 1
+  defaultStyle_v2 int8 11
+42 NSString
+  NS.bytes data "{0, 0, 0, 0}"
+43 UIColor NSColor
+  UISystemColorName object 44
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 0
+  NSWhite data "0 0"
+  NSColorSpace int8 4
+44 NSString
+  NS.bytes data "clearColor"
+45 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 46
+  UINibEncoderEmptyKey object 47
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 48
+  UINibEncoderEmptyKey object 32
+46 NSLayoutConstraint
+  NSFirstItem object 30
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSConstantV2 double 3
+  NSShouldBeArchived true
+  NSConstant double 3
+47 NSLayoutConstraint
+  NSFirstItem object 30
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 8
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSConstantV2 double 3
+  NSShouldBeArchived true
+  NSConstant double 3
+48 NSLayoutConstraint
+  NSFirstItem object 32
+  NSFirstAttributeV2 int8 3
+  NSFirstAttribute int8 3
+  NSSecondItem object 30
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSConstantV2 double 1
+  NSShouldBeArchived true
+  NSConstant double 1
+49 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 50
+50 UIRuntimeOutletCollectionConnection
+  UILabel object 51
+  UISource object 6
+  UIDestination object 52
+  runtimeCollectionClassName object 53
+  addsContentToExistingCollection false
+51 NSString
+  NS.bytes data "many"
+52 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 27
+53 NSString
+  NS.bytes data "NSArray"
+54 NSArray
+  NSInlinedValue true
+55 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 56
+  UINibEncoderEmptyKey object 60
+  UINibEncoderEmptyKey object 64
+56 UIRuntimeAccessibilityConfiguration
+  UIAccessibileObject object 27
+  UIAccessibilityLabel object 57
+57 NSLocalizableString
+  NS.bytes data "Lo"
+  NSKey object 58
+  NSDev object 59
+58 NSString
+  NS.bytes data "lo-aa-aaa.accessibilityLabel"
+59 NSString
+  NS.bytes data "Lo"
+60 UIRuntimeAccessibilityConfiguration
+  UIAccessibileObject object 10
+  UIAccessibilityLabel object 61
+61 NSLocalizableString
+  NS.bytes data "Ld"
+  NSKey object 62
+  NSDev object 63
+62 NSString
+  NS.bytes data "l2-aa-aaa.accessibilityLabel"
+63 NSString
+  NS.bytes data "Ld"
+64 UIRuntimeAccessibilityConfiguration
+  UIAccessibileObject object 24
+  UIAccessibilityLabel object 65
+65 NSLocalizableString
+  NS.bytes data "Lt"
+  NSKey object 66
+  NSDev object 67
+66 NSString
+  NS.bytes data "l1-aa-aaa.accessibilityLabel"
+67 NSString
+  NS.bytes data "Lt"
+68 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 69
+69 _UITraitStorageList
+  UITopLevelObject object 6
+  UITraitStorages object 70
+  UIDescendants object 186
+70 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 71
+  UINibEncoderEmptyKey object 79
+  UINibEncoderEmptyKey object 85
+  UINibEncoderEmptyKey object 93
+  UINibEncoderEmptyKey object 100
+  UINibEncoderEmptyKey object 108
+  UINibEncoderEmptyKey object 113
+  UINibEncoderEmptyKey object 119
+  UINibEncoderEmptyKey object 126
+  UINibEncoderEmptyKey object 131
+  UINibEncoderEmptyKey object 136
+  UINibEncoderEmptyKey object 141
+  UINibEncoderEmptyKey object 146
+  UINibEncoderEmptyKey object 151
+  UINibEncoderEmptyKey object 156
+  UINibEncoderEmptyKey object 161
+  UINibEncoderEmptyKey object 167
+  UINibEncoderEmptyKey object 174
+  UINibEncoderEmptyKey object 179
+71 _UIRelationshipTraitStorage
+  UIObject object 6
+  UIKeyPath object 72
+  UIRecords object 73
+  UIRelationshipCandidates object 78
+72 NSString
+  NS.bytes data "traitStorageConstraints"
+73 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 74
+74 _UIRelationshipTraitStorageRecord
+  UITraitCollection object 75
+  UIAddedObjects object 76
+  UIRemovedObjects object 77
+75 UITraitCollection
+76 NSSet
+77 NSSet
+  NS.object.0 object 46
+78 NSOrderedSet
+  NS.object.0 object 46
+79 _UIRelationshipTraitStorage
+  UIObject object 8
+  UIKeyPath object 72
+  UIRecords object 80
+  UIRelationshipCandidates object 84
+80 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 81
+81 _UIRelationshipTraitStorageRecord
+  UITraitCollection object 75
+  UIAddedObjects object 82
+  UIRemovedObjects object 83
+82 NSSet
+83 NSSet
+  NS.object.0 object 47
+84 NSOrderedSet
+  NS.object.0 object 47
+  NS.object.1 object 36
+85 _UIAttributeTraitStorage
+  UIObject object 36
+  UIKeyPath object 86
+  UIRecords object 87
+86 NSString
+  NS.bytes data "encodedConstant"
+87 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 88
+  UINibEncoderEmptyKey object 91
+88 _UIAttributeTraitStorageRecord
+  UITraitCollection object 89
+  UIValue object 90
+89 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+90 _NSLayoutConstraintConstant
+  UISymbolicConstant nil
+  UINumericConstant double 9
+91 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 92
+92 _NSLayoutConstraintConstant
+  UISymbolicConstant nil
+  UINumericConstant double 1
+93 _UIAttributeTraitStorage
+  UIObject object 36
+  UIKeyPath object 86
+  UIRecords object 94
+94 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 95
+  UINibEncoderEmptyKey object 98
+95 _UIAttributeTraitStorageRecord
+  UITraitCollection object 96
+  UIValue object 97
+96 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+97 _NSLayoutConstraintConstant
+  UISymbolicConstant nil
+  UINumericConstant double 9
+98 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 99
+99 _NSLayoutConstraintConstant
+  UISymbolicConstant nil
+  UINumericConstant double 1
+100 _UIAttributeTraitStorage
+  UIObject object 27
+  UIKeyPath object 101
+  UIRecords object 102
+101 NSString
+  NS.bytes data "hidden"
+102 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 103
+  UINibEncoderEmptyKey object 106
+103 _UIAttributeTraitStorageRecord
+  UITraitCollection object 104
+  UIValue object 105
+104 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+105 NSNumber
+  NS.intval int8 1
+106 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 107
+107 NSNumber
+  NS.intval int8 0
+108 _UIAttributeTraitStorage
+  UIObject object 30
+  UIKeyPath object 101
+  UIRecords object 109
+109 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 110
+  UINibEncoderEmptyKey object 112
+110 _UIAttributeTraitStorageRecord
+  UITraitCollection object 111
+  UIValue object 105
+111 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+112 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 107
+113 _UIRelationshipTraitStorage
+  UIObject object 30
+  UIKeyPath object 72
+  UIRecords object 114
+  UIRelationshipCandidates object 118
+114 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 115
+115 _UIRelationshipTraitStorageRecord
+  UITraitCollection object 75
+  UIAddedObjects object 116
+  UIRemovedObjects object 117
+116 NSSet
+117 NSSet
+  NS.object.0 object 48
+118 NSOrderedSet
+  NS.object.0 object 34
+  NS.object.1 object 48
+119 _UIAttributeTraitStorage
+  UIObject object 48
+  UIKeyPath object 86
+  UIRecords object 120
+120 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 121
+  UINibEncoderEmptyKey object 124
+121 _UIAttributeTraitStorageRecord
+  UITraitCollection object 122
+  UIValue object 123
+122 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+123 _NSLayoutConstraintConstant
+  UISymbolicConstant nil
+  UINumericConstant double 9
+124 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 125
+125 _NSLayoutConstraintConstant
+  UISymbolicConstant nil
+  UINumericConstant double 1
+126 _UIAttributeTraitStorage
+  UIObject object 32
+  UIKeyPath object 101
+  UIRecords object 127
+127 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 128
+  UINibEncoderEmptyKey object 130
+128 _UIAttributeTraitStorageRecord
+  UITraitCollection object 129
+  UIValue object 105
+129 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+130 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 107
+131 _UIAttributeTraitStorage
+  UIObject object 10
+  UIKeyPath object 101
+  UIRecords object 132
+132 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 133
+  UINibEncoderEmptyKey object 135
+133 _UIAttributeTraitStorageRecord
+  UITraitCollection object 134
+  UIValue object 105
+134 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+135 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 107
+136 _UIAttributeTraitStorage
+  UIObject object 24
+  UIKeyPath object 101
+  UIRecords object 137
+137 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 138
+  UINibEncoderEmptyKey object 140
+138 _UIAttributeTraitStorageRecord
+  UITraitCollection object 139
+  UIValue object 105
+139 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+140 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 107
+141 _UIAttributeTraitStorage
+  UIObject object 10
+  UIKeyPath object 101
+  UIRecords object 142
+142 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 143
+  UINibEncoderEmptyKey object 145
+143 _UIAttributeTraitStorageRecord
+  UITraitCollection object 144
+  UIValue object 105
+144 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+145 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 107
+146 _UIAttributeTraitStorage
+  UIObject object 24
+  UIKeyPath object 101
+  UIRecords object 147
+147 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 148
+  UINibEncoderEmptyKey object 150
+148 _UIAttributeTraitStorageRecord
+  UITraitCollection object 149
+  UIValue object 105
+149 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+150 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 107
+151 _UIAttributeTraitStorage
+  UIObject object 27
+  UIKeyPath object 101
+  UIRecords object 152
+152 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 153
+  UINibEncoderEmptyKey object 155
+153 _UIAttributeTraitStorageRecord
+  UITraitCollection object 154
+  UIValue object 105
+154 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+155 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 107
+156 _UIAttributeTraitStorage
+  UIObject object 30
+  UIKeyPath object 101
+  UIRecords object 157
+157 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 158
+  UINibEncoderEmptyKey object 160
+158 _UIAttributeTraitStorageRecord
+  UITraitCollection object 159
+  UIValue object 105
+159 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+160 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 107
+161 _UIRelationshipTraitStorage
+  UIObject object 30
+  UIKeyPath object 72
+  UIRecords object 162
+  UIRelationshipCandidates object 166
+162 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 163
+163 _UIRelationshipTraitStorageRecord
+  UITraitCollection object 75
+  UIAddedObjects object 164
+  UIRemovedObjects object 165
+164 NSSet
+165 NSSet
+  NS.object.0 object 48
+166 NSOrderedSet
+  NS.object.0 object 34
+  NS.object.1 object 48
+167 _UIAttributeTraitStorage
+  UIObject object 48
+  UIKeyPath object 86
+  UIRecords object 168
+168 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 169
+  UINibEncoderEmptyKey object 172
+169 _UIAttributeTraitStorageRecord
+  UITraitCollection object 170
+  UIValue object 171
+170 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+171 _NSLayoutConstraintConstant
+  UISymbolicConstant nil
+  UINumericConstant double 9
+172 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 173
+173 _NSLayoutConstraintConstant
+  UISymbolicConstant nil
+  UINumericConstant double 1
+174 _UIAttributeTraitStorage
+  UIObject object 32
+  UIKeyPath object 101
+  UIRecords object 175
+175 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 176
+  UINibEncoderEmptyKey object 178
+176 _UIAttributeTraitStorageRecord
+  UITraitCollection object 177
+  UIValue object 105
+177 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+178 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 107
+179 _UIAttributeTraitStorage
+  UIObject object 46
+  UIKeyPath object 86
+  UIRecords object 180
+180 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 181
+  UINibEncoderEmptyKey object 184
+181 _UIAttributeTraitStorageRecord
+  UITraitCollection object 182
+  UIValue object 183
+182 UITraitCollection
+  UITraitCollectionBuiltinTrait-_UITraitNameHorizontalSizeClass int8 2
+183 _NSLayoutConstraintConstant
+  UISymbolicConstant nil
+  UINumericConstant double 9
+184 _UIAttributeTraitStorageRecord
+  UITraitCollection object 75
+  UIValue object 185
+185 _NSLayoutConstraintConstant
+  UISymbolicConstant nil
+  UINumericConstant double 3
+186 NSSet
+  NS.object.0 object 36
+  NS.object.1 object 48
+  NS.object.2 object 32
+  NS.object.3 object 8
+  NS.object.4 object 10
+  NS.object.5 object 24
+  NS.object.6 object 27
+  NS.object.7 object 30
+  NS.object.8 object 46

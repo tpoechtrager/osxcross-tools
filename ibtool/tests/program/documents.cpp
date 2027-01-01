@@ -135,6 +135,7 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/inherited-tint.xib", "ios/inherited-tint-xib", false, true},
     {"ios/document-tint.xib", "ios/document-tint-xib", false, true},
     {"ios/cell-styles.xib", "ios/cell-styles-xib", false, true},
+    {"ios/cell-size-classes.xib", "ios/cell-size-classes-xib", false, true},
     {"ios/shrinking-labels.xib",
      "ios/shrinking-labels-xib", false, true},
     {"ios/cells-no-safe-areas.xib",

@@ -97,6 +97,10 @@ public:
   void finish(resources::Object &lists);
 
 private:
+  // A table view cell lists the views in its content view again, and Apple's
+  // ibtool writes their storages a second time: those of its detail label and
+  // its text label first, then those of the others.
+  void addAgain(const document::Node &cell);
   void addProperties(const document::Node &node,
                      const std::vector<Variation> &variations);
   bool isDropped(const Variation &variation, const Property &property);
@@ -453,9 +457,9 @@ void Storages::add(const document::Node &node) {
             .refuseElement("without a supported value is not supported");
     }
   }
-  // The constants of a cell whose content view has no id come after the views
-  // in that, as the constraints do in the walk.
-  bool constantsLast = false;
+  // The constants of a table view cell and of a cell whose content view has no
+  // id come after the views, as the constraints do in the walk.
+  bool constantsLast = node.getName() == "tableViewCell";
   for (const document::Node *child : node.getChildren())
     constantsLast = constantsLast || (node.getName() == "collectionViewCell" &&
                                       child->getKey() == "contentView" &&
@@ -468,8 +472,27 @@ void Storages::add(const document::Node &node) {
         add(*view);
     else if (child->getKey() == "contentView")
       add(*child);
+  if (node.getName() == "tableViewCell")
+    addAgain(node);
   if (constantsLast)
     addConstants(node);
+}
+
+void Storages::addAgain(const document::Node &cell) {
+  std::vector<const document::Node *> views;
+  for (const document::Node *content : cell.getChildren())
+    if (content->getKey() == "contentView")
+      for (const document::Node *list : content->getChildren())
+        if (list->getName() == "subviews")
+          views.insert(views.end(), list->getChildren().begin(),
+                       list->getChildren().end());
+  std::stable_sort(views.begin(), views.end(),
+                   [&](const document::Node *a, const document::Node *b) {
+                     return getLabelRank(cell, *a, builder) <
+                            getLabelRank(cell, *b, builder);
+                   });
+  for (const document::Node *view : views)
+    add(*view);
 }
 
 void Storages::finish(resources::Object &lists) {
