@@ -42,7 +42,9 @@ enum Attribute {
   TOP_MARGIN = 15,
   BOTTOM_MARGIN = 16,
   LEADING_MARGIN = 17,
-  TRAILING_MARGIN = 18
+  TRAILING_MARGIN = 18,
+  CENTER_X_WITHIN_MARGINS = 19,
+  CENTER_Y_WITHIN_MARGINS = 20
 };
 
 // An NSLayoutConstraint with the usual values left out. 'second' may be null.
