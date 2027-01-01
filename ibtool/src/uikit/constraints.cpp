@@ -155,7 +155,7 @@ bool readEntry(const document::Node &node, const document::Node &holder,
   const int relationRank = constraint.relation == -1  ? 0
                            : constraint.relation == 1 ? 1
                                                       : 2;
-  if (!setPlace(entry, holder, relationRank)) {
+  if (!setPlace(entry, holder, relationRank, builder)) {
     reader.refuseElement("is not of a supported kind");
     return false;
   }

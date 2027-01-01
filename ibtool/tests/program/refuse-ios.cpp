@@ -132,6 +132,50 @@ TEST("constraints that differ only in constant or multiplier") {
                "two constraints of one kind");
 }
 
+TEST("constraints whose lines are as long to items in two places") {
+  // A spans 10 to 20; both lines from A to B and to C are 30 long.
+  const std::string subviews = makeView("A", "0", "10") +
+                               makeView("B", "20", "30") +
+                               makeView("C", "50", "30");
+  const std::string left =
+      "firstItem=\"A\" firstAttribute=\"left\" secondAttribute=\"left\" ";
+  const std::string constraints =
+      makeConstraint("a", left + "secondItem=\"B\"") +
+      makeConstraint("b", left + "secondItem=\"C\"");
+  checkRefused(makeTree(subviews, constraints), "two constraints of one kind");
+}
+
+TEST("constraints whose lines end at a margin or a baseline") {
+  const std::string subviews = makeView("A", "0", "0") +
+                               makeView("B", "20", "30") +
+                               makeView("C", "50", "60");
+  for (const char *attribute : {"leftMargin", "firstBaseline"}) {
+    const std::string line = std::string("firstItem=\"A\" constant=\"5\" "
+                                         "firstAttribute=\"") +
+                             attribute + "\" secondAttribute=\"" + attribute +
+                             "\" ";
+    checkRefused(
+        makeTree(subviews, makeConstraint("a", line + "secondItem=\"B\"") +
+                               makeConstraint("b", line + "secondItem=\"C\"")),
+        "two constraints of one kind");
+  }
+}
+
+TEST("constraints whose anchors are next to a whole point") {
+  // The right edge of A in P is at 0.7 + 0.2 + 0.1, just below 1.
+  const std::string subviews =
+      makeView("P", "0.7", "0",
+               "<subviews><view id=\"A\">" + makeRect("0.2", "0", "0.1", "10") +
+                   "</view></subviews>") +
+      makeView("B", "20", "30") + makeView("C", "50", "60");
+  const std::string right = "firstItem=\"A\" firstAttribute=\"right\" "
+                            "secondAttribute=\"left\" ";
+  const std::string constraints =
+      makeConstraint("a", right + "secondItem=\"B\"") +
+      makeConstraint("b", right + "secondItem=\"C\"");
+  checkRefused(makeTree(subviews, constraints), "two constraints of one kind");
+}
+
 TEST("attributes that do not go together") {
   for (const char *attributes :
        {"firstAttribute=\"top\" constant=\"10\"",

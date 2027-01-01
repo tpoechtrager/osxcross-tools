@@ -35,16 +35,24 @@ struct Entry {
   bool symbolic;
   bool far;
   Key key;
+  // The length that Apple's editor draws for the constraint, which orders
+  // two constraints with one key, and the frame of the other item in the
+  // coordinates of the view that owns the constraint. 'measured' is false
+  // where the length is not known.
+  double length;
+  nib::Rect otherFrame;
+  bool measured;
 };
 
 // The lowest view that both items are in, or are.
 const document::Node *findCommonView(const document::Node &first,
                                      const document::Node &second);
 
-// Sets the group of 'entry', the other item and its key. The items and the
-// constraint have to be read. False for a constraint without a second item
-// that is not of the view 'holder' alone; nothing is set then.
-bool setPlace(Entry &entry, const document::Node &holder, int relationRank);
+// Sets the group of 'entry', the other item, its key and its length. The items
+// and the constraint have to be read. False for a constraint without a second
+// item that is not of the view 'holder' alone; nothing is set then.
+bool setPlace(Entry &entry, const document::Node &holder, int relationRank,
+              const nib::Builder &builder);
 
 // Sorts the constraints of one view as the archive has them, and refuses an
 // order that is not known.
