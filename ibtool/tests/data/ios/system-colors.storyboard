@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="vc0">
+<device id="retina6_12" orientation="portrait" appearance="light"/>
+<dependencies>
+<deployment identifier="iOS"/>
+<plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+<capability name="Safe area layout guides" minToolsVersion="9.0"/>
+<capability name="collection view cell content view" minToolsVersion="11.0"/>
+</dependencies>
+<scenes>
+<scene sceneID="sc0">
+<objects>
+<viewController id="vc0" sceneMemberID="viewController" >
+<view key="view" contentMode="scaleToFill" id="v0">
+<rect key="frame" x="0" y="0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews>
+<view contentMode="scaleToFill" id="c0">
+<rect key="frame" x="0" y="0" width="10" height="10"/>
+<color key="backgroundColor" systemColor="systemPurpleColor"/>
+</view>
+<view contentMode="scaleToFill" id="c1">
+<rect key="frame" x="0" y="20" width="10" height="10"/>
+<color key="backgroundColor" systemColor="systemGreenColor"/>
+</view>
+<view contentMode="scaleToFill" id="c2">
+<rect key="frame" x="0" y="40" width="10" height="10"/>
+<color key="backgroundColor" systemColor="systemGray3Color"/>
+</view>
+<view contentMode="scaleToFill" id="c3">
+<rect key="frame" x="0" y="60" width="10" height="10"/>
+<color key="backgroundColor" systemColor="systemGray5Color"/>
+</view>
+<view contentMode="scaleToFill" id="c4">
+<rect key="frame" x="0" y="80" width="10" height="10"/>
+<color key="backgroundColor" systemColor="systemGray6Color"/>
+</view>
+<view contentMode="scaleToFill" id="c5">
+<rect key="frame" x="0" y="100" width="10" height="10"/>
+<color key="backgroundColor" systemColor="systemCyanColor"/>
+</view>
+<view contentMode="scaleToFill" id="c6">
+<rect key="frame" x="0" y="120" width="10" height="10"/>
+<color key="backgroundColor" systemColor="tertiaryLabelColor"/>
+</view>
+<view contentMode="scaleToFill" id="c7">
+<rect key="frame" x="0" y="140" width="10" height="10"/>
+<color key="backgroundColor" systemColor="quaternaryLabelColor"/>
+</view>
+<view contentMode="scaleToFill" id="c8">
+<rect key="frame" x="0" y="160" width="10" height="10"/>
+<color key="backgroundColor" systemColor="placeholderTextColor"/>
+</view>
+<view contentMode="scaleToFill" id="c9">
+<rect key="frame" x="0" y="180" width="10" height="10"/>
+<color key="backgroundColor" systemColor="tertiarySystemFillColor"/>
+</view>
+<view contentMode="scaleToFill" id="c10">
+<rect key="frame" x="0" y="200" width="10" height="10"/>
+<color key="backgroundColor" systemColor="secondarySystemBackgroundColor"/>
+</view>
+<view contentMode="scaleToFill" id="c11">
+<rect key="frame" x="0" y="220" width="10" height="10"/>
+<color key="backgroundColor" systemColor="systemGroupedBackgroundColor"/>
+</view>
+<view contentMode="scaleToFill" id="c12">
+<rect key="frame" x="0" y="240" width="10" height="10"/>
+<color key="backgroundColor" systemColor="tertiarySystemGroupedBackgroundColor"/>
+</view>
+<view contentMode="scaleToFill" id="c13">
+<rect key="frame" x="0" y="260" width="10" height="10"/>
+<color key="backgroundColor" systemColor="opaqueSeparatorColor"/>
+</view>
+</subviews>
+<viewLayoutGuide key="safeArea" id="sa0"/>
+</view>
+</viewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="fr0" sceneMemberID="firstResponder"/>
+</objects>
+</scene>
+</scenes>
+<resources>
+<systemColor name="systemPurpleColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="systemGreenColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="systemGray3Color">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="systemGray5Color">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="systemGray6Color">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="systemCyanColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="tertiaryLabelColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="quaternaryLabelColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="placeholderTextColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="tertiarySystemFillColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="secondarySystemBackgroundColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="systemGroupedBackgroundColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="tertiarySystemGroupedBackgroundColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+<systemColor name="opaqueSeparatorColor">
+<color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</systemColor>
+</resources>
+</document>

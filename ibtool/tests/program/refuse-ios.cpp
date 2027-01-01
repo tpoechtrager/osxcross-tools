@@ -648,7 +648,7 @@ TEST("colors that are not measured") {
                    makeRect("0", "0", "10", "10") +
                    "<color key=\"backgroundColor\" " + color + "/></view>");
   };
-  checkRefused(make("systemColor=\"systemCyanColor\""), "\"systemColor\"");
+  checkRefused(make("systemColor=\"systemBlackColor\""), "\"systemColor\"");
   checkRefused(make("systemColor=\"viewFlipsideBackgroundColor\""),
                "\"systemColor\"");
   // Apple's ibtool writes no NIB with it before iOS 17.0.

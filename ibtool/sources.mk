@@ -104,6 +104,7 @@ LIB_SRCS = \
   uikit/storyboard-info.cpp \
   uikit/storyboard.cpp \
   uikit/symbol-images.cpp \
+  uikit/system-colors.cpp \
   uikit/table-views.cpp \
   uikit/text-fields.cpp \
   uikit/text-input.cpp \
