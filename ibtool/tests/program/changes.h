@@ -41,7 +41,7 @@ struct Attribute {
 
 // The second exception list of the plan (only one value is supported) are the
 // rows with NoOther.
-extern const std::vector<Attribute> IosXibAttributes;
+extern const std::vector<Attribute> IosAttributes;
 extern const std::vector<Attribute> DocumentAttributes;
 extern const std::vector<Attribute> MenuAttributes;
 extern const std::vector<Attribute> ViewAttributes;

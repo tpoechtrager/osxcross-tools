@@ -55,7 +55,12 @@ bool getMargin(const document::Node &item, shared::Attribute attribute,
   margin = 0;
   if (attribute < shared::LEFT_MARGIN)
     return true;
-  if (item.getName() == "viewLayoutGuide" || builder.getPass().head.storyboard)
+  if (item.getName() == "viewLayoutGuide")
+    return false;
+  // Those of the content views of cells and of reusable views were only
+  // measured in XIBs.
+  if (builder.getPass().head.storyboard &&
+      (isContentView(item) || item.getName() == "collectionReusableView"))
     return false;
   const Note &note = getNote(item, builder);
   if (!note.hasMargins)

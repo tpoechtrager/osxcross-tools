@@ -175,14 +175,13 @@ bool isFixedPlaceholder(const xml::Element &element) {
 // The rows of the controls are those of macOS: they stand in front of the rows
 // of iOS with the same names.
 const Attribute *findAttribute(const std::string &element,
-                               const std::string &attribute, bool ios,
-                               bool iosXib) {
+                               const std::string &attribute, bool ios) {
   std::vector<const std::vector<Attribute> *> groups = {
       &DocumentAttributes,   &MenuAttributes,      &ViewAttributes,
       &ConstraintAttributes, &StackViewAttributes, &TableAttributes};
   groups.insert(ios ? groups.end() : groups.begin(), &ControlAttributes);
-  if (iosXib)
-    groups.insert(groups.begin(), &IosXibAttributes);
+  if (ios)
+    groups.insert(groups.begin(), &IosAttributes);
   for (const std::vector<Attribute> *group : groups)
     for (const Attribute &entry : *group)
       if (element == entry.element && attribute == entry.attribute)
@@ -788,8 +787,7 @@ void checkChangedValues(size_t part) {
           continue;
         }
         const Attribute *entry =
-            findAttribute(element.name, attribute, isIos(root),
-                          isIos(root) && !document.storyboard);
+            findAttribute(element.name, attribute, isIos(root));
         CHECK(entry);
         if (!entry)
           continue;

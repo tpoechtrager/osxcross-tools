@@ -15,9 +15,8 @@
 
 #include "changes.h"
 
-// The attributes of XIBs of iOS, where they differ from those of storyboards
-// and of macOS.
-const std::vector<Attribute> IosXibAttributes = {
+// The attributes of documents of iOS, where they differ from those of macOS.
+const std::vector<Attribute> IosAttributes = {
     // The editor's device and the classes of what stands for the File's Owner
     // and the First Responder change nothing.
     {"color", "cocoaTouchSystemColor", "x", "darkTextColor"},
