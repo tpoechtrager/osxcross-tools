@@ -65,6 +65,9 @@ const std::vector<Attribute> IosXibAttributes = {
     {"view", "preservesSuperviewLayoutMargins", "x", Removed},
     // Both change nothing for a view that no constraint is about.
     {"view", "fixedFrame", "x", NoOther},
+    // Only the editor uses them, so every number gives the same NIB.
+    {"view", "placeholderIntrinsicWidth", "x", NoOther},
+    {"view", "placeholderIntrinsicHeight", "x", NoOther},
     {"view", "translatesAutoresizingMaskIntoConstraints", "x",
      RemovedIfLaidOut},
     {"autoresizingMask", "flexibleMinX", "x", Removed},

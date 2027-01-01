@@ -306,6 +306,10 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
   reader.yes("fixedFrame");
   reader.yes("ambiguous");
   reader.yes("misplaced");
+  for (const char *attribute :
+       {"placeholderIntrinsicWidth", "placeholderIntrinsicHeight"})
+    if (reader.has(attribute) && reader.text(attribute, "") != "infinite")
+      reader.number(attribute, 0);
   const bool translates =
       reader.flag("translatesAutoresizingMaskIntoConstraints", true);
   setAutoresizingMask(reader, view, builder, translates);

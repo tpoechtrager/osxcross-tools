@@ -16,7 +16,7 @@
 <nil key="simulatedTopBarMetrics"/>
 <nil key="simulatedBottomBarMetrics"/>
 </view>
-<view contentMode="scaleToFill" id="vie-ww-2">
+<view contentMode="scaleToFill" id="vie-ww-2" placeholderIntrinsicWidth="infinite" placeholderIntrinsicHeight="20.5">
 <rect key="frame" x="0.0" y="0.0" width="414" height="896"/>
 <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
 <simulatedNavigationBarMetrics key="simulatedTopBarMetrics" translucent="NO" prompted="NO"/>
