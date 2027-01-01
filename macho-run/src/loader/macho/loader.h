@@ -172,7 +172,15 @@ private:
   uint64_t interposedAddress(uint64_t addr);
   bool missingDylib(Image *img, int64_t ordinal);
   void fix(Image *img);
+  struct ChainedTarget;  // what an import binds to
+  struct ChainedSegment; // the chains of a segment and their format
+  struct ChainedPage;
   void chainedFixups(Image *img);
+  std::vector<ChainedTarget> chainedImports(Image *img);
+  void chainedSegment(Image *img, uint64_t info, uint32_t si,
+                      const std::vector<ChainedTarget> &targets);
+  void chain(Image *img, const ChainedSegment &seg, const ChainedPage &at,
+             uint16_t cs, const std::vector<ChainedTarget> &targets);
   void classicFixups(Image *img);
   void threadedFixups(Image *img, uint64_t segi, uint64_t off,
                       const std::vector<uint64_t> &targets);
