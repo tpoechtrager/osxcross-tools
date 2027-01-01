@@ -103,11 +103,11 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread &t) {
   };
   const uint64_t number = jit.GetRegister(16), a0 = arg(0), a1 = arg(1);
 
-  t.waited = number == guest::Call::THREAD_WAIT ||
-                     number == guest::Call::THREAD_WAIT_SIGNAL ||
-                     number == guest::Call::WAIT
-                 ? jit.GetPC()
-                 : 0;
+  t.waitReturnPc = number == guest::Call::THREAD_WAIT ||
+                           number == guest::Call::THREAD_WAIT_SIGNAL ||
+                           number == guest::Call::WAIT
+                       ? jit.GetPC()
+                       : 0;
 
   switch (number) {
   // mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 other

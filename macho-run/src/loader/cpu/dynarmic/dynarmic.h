@@ -249,8 +249,8 @@ private:
     // valid under kickLock while the thread is in kickable
     pthread_t host{};
 
-    uint64_t waited = 0; // where the last call that waits returns
-    uint64_t result = 0; // of a call that go() did before Stop::Held
+    uint64_t waitReturnPc = 0; // where the last call that waits returns
+    uint64_t result = 0;       // of a call that go() did before Stop::Held
     bool hasResult = false;
 
     // The rest belongs to the lock of the loader.

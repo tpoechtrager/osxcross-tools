@@ -161,7 +161,7 @@ bool DynarmicCpu::leaveAlone(Thread &t) {
   const uint32_t held = t.held;
   const uint64_t pc = t.jit().GetPC();
   return held && held == lastSignal && !t.stopped && pc - libStart < libSize &&
-         pc != t.waited;
+         pc != t.waitReturnPc;
 }
 
 // Runs the guest thread T until it or the program ends. Called and left with
