@@ -398,6 +398,8 @@ private:
   void wakeAll();
   Stop go(Thread &t);
   Stop localCall(Thread &t);
+  Stop waitCall(Thread &t, bool bySignal, uint64_t a0, uint64_t a1,
+                uint64_t a2);
   long futexWait(uint64_t addr, uint32_t value, uint64_t us);
   bool leaveAlone(Thread &t);
   void serve(Thread &t, std::unique_lock<std::mutex> &l);

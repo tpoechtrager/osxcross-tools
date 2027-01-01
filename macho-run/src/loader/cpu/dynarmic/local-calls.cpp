@@ -35,6 +35,65 @@ long DynarmicCpu::futexWait(uint64_t addr, uint32_t value, uint64_t us) {
   return k < 0 ? -errno : k;
 }
 
+// mrun_fwait and mrun_fwait_sig: waits while the word at A0 is A1, for at most
+// A2 microseconds. BYSIGNAL: a signal ends the wait too.
+DynarmicCpu::Stop DynarmicCpu::waitCall(Thread &t, bool bySignal, uint64_t a0,
+                                        uint64_t a1, uint64_t a2) {
+  A64::Jit &jit = t.jit();
+  if (a0 >= ArenaSize) {
+    jit.SetRegister(0, 0);
+    return Stop::NONE;
+  }
+
+  // -1 means no time limit, also as a 32-bit number.
+  const uint64_t us = ilp32 && a2 == 0xffffffff ? ~0ull : a2;
+  long k;
+
+  t.waiting = true;
+
+  if (bySignal) {
+    t.bySignal = true;
+    // Most waits for a mutex end within microseconds: they do without the
+    // calls for the signal mask.
+    const uint64_t first = std::min<uint64_t>(us, 100);
+    k = futexWait(a0, (uint32_t)a1, first);
+
+    if (k == -ETIMEDOUT) {
+      sigset_t pending;
+      sigpending(&pending);
+      const bool interrupted = sigismember(&pending, wakeSignal()) == 1;
+      blockWakeSignal(false); // a pending one is delivered here
+
+      if (interrupted)
+        k = -EINTR;
+      else if (us > first)
+        k = futexWait(a0, (uint32_t)a1, us == ~0ull ? us : us - first);
+
+      blockWakeSignal(true);
+    }
+  } else {
+    k = futexWait(a0, (uint32_t)a1, us);
+  }
+
+  t.bySignal = false;
+  t.waiting = false;
+
+  if (bySignal && k == -EINTR)
+    return Stop::CALL;
+
+  // a bad address ends the wait as well
+  const uint64_t result = k == -ETIMEDOUT ? 1 : k == -EAGAIN ? 2 : 0;
+
+  if (t.stopped) { // another thread looks at the registers now
+    t.result = result;
+    t.hasResult = true;
+    return Stop::HELD;
+  }
+
+  jit.SetRegister(0, result);
+  return Stop::NONE;
+}
+
 // The system calls that do not need the loader. Stop::None: the thread goes on.
 DynarmicCpu::Stop DynarmicCpu::localCall(Thread &t) {
   A64::Jit &jit = t.jit();
@@ -56,61 +115,9 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread &t) {
   case guest::Call::THREAD_WAIT:
   // the same, and a signal ends it. The loader then says whether the program
   // has one.
-  case guest::Call::THREAD_WAIT_SIGNAL: {
-    if (a0 >= ArenaSize) {
-      jit.SetRegister(0, 0);
-      return Stop::NONE;
-    }
-
-    const bool bySignal = number == guest::Call::THREAD_WAIT_SIGNAL;
-    // -1 means no time limit, also as a 32-bit number.
-    const uint64_t us = ilp32 && arg(2) == 0xffffffff ? ~0ull : arg(2);
-    long k;
-
-    t.waiting = true;
-
-    if (bySignal) {
-      t.bySignal = true;
-      // Most waits for a mutex end within microseconds: they do without the
-      // calls for the signal mask.
-      const uint64_t first = std::min<uint64_t>(us, 100);
-      k = futexWait(a0, (uint32_t)a1, first);
-
-      if (k == -ETIMEDOUT) {
-        sigset_t pending;
-        sigpending(&pending);
-        const bool interrupted = sigismember(&pending, wakeSignal()) == 1;
-        blockWakeSignal(false); // a pending one is delivered here
-
-        if (interrupted)
-          k = -EINTR;
-        else if (us > first)
-          k = futexWait(a0, (uint32_t)a1, us == ~0ull ? us : us - first);
-
-        blockWakeSignal(true);
-      }
-    } else {
-      k = futexWait(a0, (uint32_t)a1, us);
-    }
-
-    t.bySignal = false;
-    t.waiting = false;
-
-    if (bySignal && k == -EINTR)
-      return Stop::CALL;
-
-    // a bad address ends the wait as well
-    const uint64_t result = k == -ETIMEDOUT ? 1 : k == -EAGAIN ? 2 : 0;
-
-    if (t.stopped) { // another thread looks at the registers now
-      t.result = result;
-      t.hasResult = true;
-      return Stop::HELD;
-    }
-
-    jit.SetRegister(0, result);
-    return Stop::NONE;
-  }
+  case guest::Call::THREAD_WAIT_SIGNAL:
+    return waitCall(t, number == guest::Call::THREAD_WAIT_SIGNAL, a0, a1,
+                    arg(2));
 
   // mrun_fwake(address, n or -1): the number woken
   case guest::Call::THREAD_WAKE: {
