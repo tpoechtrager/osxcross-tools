@@ -53,7 +53,7 @@ message that names the object and the attribute.
 | Buttons | ⚠️ | System and custom ones without a configuration. |
 | Scroll views | ⚠️ | |
 | Activity indicators, switches, progress views, sliders | ⚠️ | No progress views with the bar style. |
-| Auto Layout constraints | ⚠️ | Refused if the order in which Apple's tool writes them is not known. |
+| Auto Layout constraints | ⚠️ | Refused if the order in which Apple's tool writes them is not known. Not to margins in storyboards, to directional margins, or to margins of a view with a readable content width that is wider than 680 points. |
 | Outlets, actions, user defined runtime attributes, accessibility | ⚠️ | Storyboards: runtime attributes and accessibility on views, accessibility on one view only, neither on the view controller. No outlets or actions yet. |
 | Gesture recognizers | ⚠️ | No hover recognizers. |
 | Table view cells | ⚠️ | The default style without the built-in labels. |
