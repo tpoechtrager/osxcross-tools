@@ -17,6 +17,7 @@
 
 #include <algorithm>
 
+#include "uikit/cells.h"
 #include "uikit/guides.h"
 #include "uikit/walk.h"
 
@@ -28,7 +29,12 @@ const document::Node *readSafeArea(document::Reader &reader,
   if (!guide)
     return nullptr;
   document::Reader(*guide, builder.getPass().problems).requireID();
-  if (!builder.getPass().head.safeAreas)
+  // Apple's ibtool takes the guide of a <view> in a document without safe
+  // areas as in one with them (measured: a view at the top and one inside,
+  // used by constraints of the view or by none). Other views were not.
+  const document::Node &node = reader.getNode();
+  if (!builder.getPass().head.safeAreas &&
+      (node.getName() != "view" || isContentView(node)))
     reader.refuseElement("needs a safe area if and only if the document uses "
                          "safe areas");
   return guide;
