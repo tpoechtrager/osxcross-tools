@@ -467,8 +467,8 @@ private:
     bool served = false;
     // registers of thread_set_state that the thread takes when it goes on
     std::vector<uint64_t> newState;
-    int record = 0;             // its number in the shared table
-    std::condition_variable cv; // the thread stopped, ended or may go on
+    int record = 0;                  // its number in the shared table
+    std::condition_variable stateCv; // the thread stopped, ended or may go on
 
     bool held() const { return suspended || inspected; }
   };

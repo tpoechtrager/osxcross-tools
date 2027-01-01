@@ -150,7 +150,7 @@ void NativeCpu::wakeAll() {
   wakeVforks();
 
   for (auto &kv : channels)
-    kv.second->cv.notify_all();
+    kv.second->stateCv.notify_all();
 }
 
 NativeCpu::Channel *NativeCpu::findThread(uint64_t id) {
@@ -172,7 +172,7 @@ void NativeCpu::threadEnded(Channel &ch) {
   }
 
   freeRecords.push_back(ch.record);
-  ch.cv.notify_all();
+  ch.stateCv.notify_all();
   threadEndCv.notify_all();
 }
 
@@ -200,7 +200,7 @@ bool NativeCpu::waitStopped(Channel &ch) {
     if (tid && pid > 0 && helperRuns())
       syscall(SYS_tgkill, pid, tid, SIGALRM);
 
-    ch.cv.wait_for(*currentLock, std::chrono::milliseconds(1));
+    ch.stateCv.wait_for(*currentLock, std::chrono::milliseconds(1));
   }
 
   ch.waits--;
@@ -230,7 +230,7 @@ void NativeCpu::park(Channel &ch, std::unique_lock<std::mutex> &l) {
 
   while (ch.held() && !ended) {
     if (!deadline) {
-      ch.cv.wait(l);
+      ch.stateCv.wait(l);
       continue;
     }
 
@@ -242,7 +242,7 @@ void NativeCpu::park(Channel &ch, std::unique_lock<std::mutex> &l) {
       return;
     }
 
-    ch.cv.wait_for(l, std::chrono::duration<double>(left));
+    ch.stateCv.wait_for(l, std::chrono::duration<double>(left));
   }
 
   if (!ch.newState.empty()) {
@@ -278,7 +278,7 @@ int NativeCpu::resumeThread(uint64_t id) {
 
   ch->suspended--;
   setStop(*ch);
-  ch->cv.notify_all();
+  ch->stateCv.notify_all();
   return darwin::MACH_SUCCESS;
 }
 
@@ -325,7 +325,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
 
   if (alive) {
     setStop(*ch);
-    ch->cv.notify_all();
+    ch->stateCv.notify_all();
   }
 
   return alive ? darwin::MACH_SUCCESS : darwin::MACH_TERMINATED;
@@ -355,7 +355,7 @@ void NativeCpu::serve(Channel &ch, std::unique_lock<std::mutex> &l) {
     ch.running = false;
 
     if (ch.held())
-      ch.cv.notify_all();
+      ch.stateCv.notify_all();
 
     if (rr == TIMED_OUT) {
       timedOut = true;

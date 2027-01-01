@@ -119,7 +119,7 @@ void NativeCpu::releaseOthers(std::vector<Channel *> &held) {
     if (!ch->done)
       setStop(*ch);
 
-    ch->cv.notify_all();
+    ch->stateCv.notify_all();
   }
 
   held.clear();
@@ -332,7 +332,7 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
     records[ch.id] = ch.record;
     ch.suspended = ch.inspected = 0;
     ch.newState.clear();
-    new (&ch.cv) std::condition_variable;
+    new (&ch.stateCv) std::condition_variable;
     new (&threadEndCv) std::condition_variable;
     new (&helperGoneCv) std::condition_variable;
     hostWaits = 0;
