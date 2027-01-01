@@ -246,7 +246,7 @@ private:
     std::atomic<bool> bySignal{false};
     // a wake signal is on its way to the host thread
     std::atomic<bool> wakeSent{false};
-    // valid under kickMu while the thread is in kickable
+    // valid under kickLock while the thread is in kickable
     pthread_t host{};
 
     uint64_t waited = 0; // where the last call that waits returns
@@ -367,7 +367,7 @@ private:
 
   // For the timer thread, which interrupts threads without the lock of the
   // loader: those that run.
-  std::mutex kickMu;
+  std::mutex kickLock;
   unsigned resets = 0; // how often resetCode has dropped all translations
   std::map<uint64_t, Thread *> kickable;
 

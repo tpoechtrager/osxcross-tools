@@ -19,16 +19,16 @@
 namespace dynarmic {
 void DynarmicCpu::forkLock(bool on) {
   if (on)
-    kickMu.lock();
+    kickLock.lock();
   else
-    kickMu.unlock();
+    kickLock.unlock();
 }
 
 // The other threads can no longer be interrupted: the watcher of the child must
 // not find them.
 void DynarmicCpu::forkedChild() {
   if (real) {
-    std::lock_guard<std::mutex> l(kickMu);
+    std::lock_guard<std::mutex> l(kickLock);
     kickable.clear();
     kickable[currentThread->id] = currentThread;
   }

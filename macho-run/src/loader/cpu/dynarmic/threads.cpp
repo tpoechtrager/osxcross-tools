@@ -93,20 +93,20 @@ static void acquire(std::unique_lock<std::mutex> &l) {
 // Before the thread runs code of the program. The timer thread can interrupt it
 // from now on.
 void DynarmicCpu::addKickable(Thread &t) {
-  std::lock_guard<std::mutex> l(kickMu);
+  std::lock_guard<std::mutex> l(kickLock);
   t.host = pthread_self();
   kickable[t.id] = &t;
 }
 
 void DynarmicCpu::removeKickable(Thread &t) {
-  std::lock_guard<std::mutex> l(kickMu);
+  std::lock_guard<std::mutex> l(kickLock);
   auto it = kickable.find(t.id);
 
   if (it != kickable.end() && it->second == &t)
     kickable.erase(it);
 }
 
-// The caller holds kickMu.
+// The caller holds kickLock.
 void DynarmicCpu::interruptThread(Thread &t) {
   t.jit().HaltExecution(Interruption);
 
@@ -124,7 +124,7 @@ void DynarmicCpu::kick() {
     return;
   }
 
-  std::lock_guard<std::mutex> l(kickMu);
+  std::lock_guard<std::mutex> l(kickLock);
 
   for (auto &kv : kickable)
     interruptThread(*kv.second);
@@ -136,7 +136,7 @@ void DynarmicCpu::kickThread(uint64_t id) {
     return;
   }
 
-  std::lock_guard<std::mutex> l(kickMu);
+  std::lock_guard<std::mutex> l(kickLock);
   auto it = kickable.find(id);
 
   if (it != kickable.end())
