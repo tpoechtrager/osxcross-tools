@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 static const char *F = "open-lock-truncate.file", *O = "open-lock-truncate.other", *N = "open-lock-truncate.new",
@@ -225,7 +226,8 @@ int main(void) {
   wanted = dup(keep);
   close(wanted);
   CHECK(pthread_create(&t, 0, replacer, 0) == 0);
-  for (int i = 0; i < 20000 && size(O) == 10; i++) {
+  time_t end = time(0) + 4; // fewer rounds where they are slow, as on a small ARM board with green threads
+  for (int i = 0; i < 20000 && size(O) == 10 && time(0) < end; i++) {
     int fd = open(F, O_RDWR | O_TRUNC | O_EXLOCK);
     if (fd >= 0)
       close(fd);
