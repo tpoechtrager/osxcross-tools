@@ -45,15 +45,15 @@ bool DynarmicCpu::run(uint64_t start, uint64_t until, uint64_t timeoutUs,
   ending = false;
   fault.reset();
   pending.reset();
-  left = count ? count : ~0ull;
+  instructionsLeft = count ? count : ~0ull;
   jit.SetPC(start);
 
   for (unsigned steps = 0; !ending && !kicked.exchange(false) &&
                            jit.GetPC() != until && nowNs() < deadline;) {
-    if (left && count != 1) {
+    if (instructionsLeft && count != 1) {
       jit.Run();
-    } else if (left) {
-      left = 0;
+    } else if (instructionsLeft) {
+      instructionsLeft = 0;
       jit.Step();
     } else if (count != 1 && jit.GetPC() >= keepLo && jit.GetPC() < keepHi) {
       // A run ends at the end of a block, and the blocks that call the library
@@ -62,7 +62,7 @@ bool DynarmicCpu::run(uint64_t start, uint64_t until, uint64_t timeoutUs,
       if (++steps % MaxSteps)
         jit.Step();
       else
-        left = MaxSteps;
+        instructionsLeft = MaxSteps;
     } else {
       break;
     }

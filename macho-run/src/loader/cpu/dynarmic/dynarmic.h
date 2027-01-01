@@ -334,7 +334,7 @@ private:
   std::unique_ptr<TranslationCache> cache; // null: they are not kept
 
   // Green threads, of the current run:
-  uint64_t left = 0; // instructions
+  uint64_t instructionsLeft = 0; // instructions
   bool ending = false;
   uint64_t keepLo = 0, keepHi = 0; // keepRunningIn
   std::unique_ptr<Fail> pending;   // of the handler, rethrown by run()

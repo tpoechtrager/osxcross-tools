@@ -286,9 +286,13 @@ void DynarmicCpu::InstructionCacheOperationRaised(
     codeChanged(0, ArenaSize);
 }
 
-void DynarmicCpu::AddTicks(uint64_t n) { left -= std::min(left, n); }
+void DynarmicCpu::AddTicks(uint64_t n) {
+  instructionsLeft -= std::min(instructionsLeft, n);
+}
 
-uint64_t DynarmicCpu::GetTicksRemaining() { return std::min(left, MaxSlice); }
+uint64_t DynarmicCpu::GetTicksRemaining() {
+  return std::min(instructionsLeft, MaxSlice);
+}
 
 uint64_t DynarmicCpu::GetCNTPCT() {
   return (uint64_t)((unsigned __int128)nowNs() * 24 / 1000);
