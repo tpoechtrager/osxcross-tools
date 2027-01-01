@@ -1,9 +1,10 @@
 // The first write to a private mapping of a large file, again and again at one address with one instruction: after
-// unmapping, with another thread that maps the file anew while the writer makes no system call, and in the child of a
-// vfork. And the first read behind the end of a small file in its last page, which takes a repair where the host has
+// unmapping, with another thread that maps the file anew while the writer makes no system call, with two such writers,
+// and in the child of a vfork. And the first read behind the end of a small file in its last page, which takes a repair where the host has
 // smaller pages than the program.
 #include <fcntl.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,8 @@
 
 #define SIZE (2 << 20)
 #define ROUNDS 30
+// two writers: which of them is repaired second changes from round to round
+#define RACES 3000
 
 static int fd;
 static char *at;
@@ -32,13 +35,71 @@ static void *writer(void *arg) {
 
     put(at, (char)i);
 
-    if (*at != (char)i)
-      return "lost";
+    if (*at != (char)i) {
+      puts("mmap-write-again: a write is lost");
+      exit(1);
+    }
 
     __atomic_store_n(&written, i, __ATOMIC_RELEASE);
   }
 
   return arg;
+}
+
+static void await(const int *counter, int value) {
+  for (int spins = 0; __atomic_load_n(counter, __ATOMIC_ACQUIRE) < value; spins++)
+    if (spins > 100000)
+      sched_yield();
+}
+
+static int raced[2], readers;
+static size_t page;
+
+static void *racer(void *arg) {
+  int *done = arg;
+
+  for (int i = 1; i <= RACES; i++) {
+    await(&mapped, i);
+
+    if (!readers)
+      put(at, 'D');
+    else if (get(at + page - 1)) {
+      puts("mmap-write-again: no zeros behind the end of the file");
+      exit(1);
+    }
+
+    __atomic_store_n(done, i, __ATOMIC_RELEASE);
+  }
+
+  return 0;
+}
+
+// Two threads do the same access, each time to a new mapping of 'fd'.
+static int race(void) {
+  pthread_t racers[2];
+  mapped = raced[0] = raced[1] = 0;
+
+  for (int i = 0; i < 2; i++)
+    if (pthread_create(&racers[i], 0, racer, &raced[i]))
+      return 1;
+
+  for (int i = 1; i <= RACES; i++) {
+    if (readers ? mmap(at, page, PROT_READ, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED : map())
+      return 1;
+
+    __atomic_store_n(&mapped, i, __ATOMIC_RELEASE);
+
+    for (int k = 0; k < 2; k++)
+      await(&raced[k], i);
+
+    if (!readers && *at != 'D')
+      return 1;
+  }
+
+  for (int i = 0; i < 2; i++)
+    pthread_join(racers[i], 0);
+
+  return 0;
 }
 
 int main(void) {
@@ -87,6 +148,9 @@ int main(void) {
   if (pthread_join(t, &result) || result)
     return 1;
 
+  if (race())
+    return 1;
+
   pid_t pid = vfork();
 
   if (!pid) {
@@ -109,7 +173,7 @@ int main(void) {
     return 3;
 
   int small = open("mmap-write-again.small", O_RDWR | O_CREAT | O_TRUNC, 0600);
-  size_t page = getpagesize();
+  page = getpagesize();
 
   if (small < 0 || write(small, buf, 100) != 100)
     return 2;
@@ -121,6 +185,12 @@ int main(void) {
     if (get(at + page - 1) != 0 || get(at) != 'A')
       return 4;
   }
+
+  readers = 1;
+  fd = small;
+
+  if (race())
+    return 5;
 
   unlink("mmap-write-again.small");
   unlink("mmap-write-again.bin");

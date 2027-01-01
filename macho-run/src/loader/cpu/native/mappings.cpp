@@ -457,6 +457,7 @@ NativeCpu::join(std::map<uint64_t, Region>::iterator it) {
   }
 
   a.end = b.end;
+  a.repaired = std::max(a.repaired, b.repaired);
   regions.erase(it);
   return before;
 }

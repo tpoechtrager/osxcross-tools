@@ -142,7 +142,7 @@ void Memory::tooManyMappings() {
   }
 }
 
-bool Memory::coverTail(uint64_t addr, bool *changed) {
+bool Memory::coverTail(uint64_t addr) {
   const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
 
   if (page >= programPage)
@@ -161,9 +161,6 @@ bool Memory::coverTail(uint64_t addr, bool *changed) {
   if (a < end) {
     if (!putZeros(a, end - a))
       return false;
-
-    if (changed)
-      *changed = true;
 
     if (isShared(start)) {
       tails[a] = end;

@@ -317,6 +317,9 @@ private:
     // the memfd, null for a file, a segment of shmat or while reserved
     std::shared_ptr<Backing> mem;
     uint64_t off = 0; // the offset of the start in MEM
+    // 'repairs' when fixFault or an access of the loader has made the memory
+    // writable or put zeros behind the end of a file, else 0
+    uint64_t repaired = 0;
   };
 
   static const uint64_t ArenaSize = 1ull << 40;
@@ -354,10 +357,11 @@ private:
     bool started = false;        // the helper thread has sent a message
     // TRAP_FAULT: Linux signal, si_code, si_addr, access (as Fault::access)
     uint64_t fault[4] = {};
-    // pc and address of the last fault that fixFault has handled, and how often
-    // in a row
+    // pc and address of the last fault that fixFault has handled, how often in
+    // a row, and 'repairs' at that time
     uint64_t fixed[2] = {};
     int fixes = 0;
+    uint64_t seenRepairs = 0;
 
     // thread_suspend. All of it belongs to the lock of the loader.
 
@@ -860,6 +864,9 @@ private:
   uint64_t lastOpNumber = 0; // numbers of the messages with operations
 
   std::map<uint64_t, Region> regions;
+
+  // the number of repairs of regions (Region::repaired)
+  uint64_t repairs = 0;
 
   std::vector<Op> ops;
 

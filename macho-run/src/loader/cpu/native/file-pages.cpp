@@ -357,6 +357,7 @@ void NativeCpu::promoteLazy(uint64_t addr, uint64_t n) {
     split(it->first + done);
     Region &r = it->second;
     r.lazy = false;
+    r.repaired = ++repairs;
 
     if (!mapLocal(r))
       throw Fail(EXIT_INTERNAL, "cannot copy a file page of the program");
@@ -379,6 +380,8 @@ bool NativeCpu::fixFault(Channel &c) {
 
   // Another thread can have changed the mapping since the access. An access
   // that faults again and again without a page to copy is an error.
+  const uint64_t seen = c.seenRepairs;
+  c.seenRepairs = repairs;
   c.fixes = c.fixed[0] == pc && c.fixed[1] == addr ? c.fixes + 1 : 0;
   c.fixed[0] = pc;
   c.fixed[1] = addr;
@@ -388,14 +391,11 @@ bool NativeCpu::fixFault(Channel &c) {
     return false;
   }
 
-  // c.fixes starts anew after a real change here: a later mapping at the
-  // address takes the same repair again.
+  // c.fixes starts anew after a real change here, by this thread or another
+  // one since the last fault: a later mapping at the address takes the same
+  // repair again.
   if (sig == SIGBUS && code == BUS_ADRERR) {
-    bool covered = false;
-    ok = coverTail(addr, &covered);
-
-    if (covered)
-      c.fixes = 0;
+    ok = coverTail(addr);
   } else if (sig == SIGSEGV && code == SEGV_ACCERR &&
              (access == 0 || access == 2)) {
     // a write, or not known
@@ -423,12 +423,14 @@ bool NativeCpu::fixFault(Channel &c) {
       promoteLazy(a, e - a);
       r = find(addr);
       ok = r && !r->lazy;
-
-      if (ok)
-        c.fixes = 0;
     } else {
       ok = true;
     }
+  }
+
+  if (const Region *r = ok ? find(addr) : nullptr) {
+    if (r->repaired > seen)
+      c.fixes = 0;
   }
 
   // Another thread has made the change: the helper applies operations in their
@@ -460,6 +462,7 @@ bool NativeCpu::putZeros(uint64_t addr, uint64_t size) {
       return false;
 
     r.lazy = r.file = r.readOnly = false;
+    r.repaired = ++repairs;
 
     if (!mapLocal(r))
       return false;
