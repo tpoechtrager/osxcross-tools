@@ -180,15 +180,20 @@ bool takesNames(const std::string &element) {
          std::end(names);
 }
 
-// Whether one of the constraints of the view is about its own size alone.
-bool hasOwnSize(const document::Node &view) {
+// Whether one of the constraints of the view has no item but the view itself:
+// one on its width or height, or with 'ratio' one between the two. A first item
+// that is not named is the view.
+bool hasOwnConstraint(const document::Node &view, bool ratio) {
   const document::Node *list = document::findChild(view, "constraints", "");
   if (!list)
     return false;
-  for (const document::Node *constraint : list->getChildren())
-    if (!document::findValue(*constraint, "firstItem") &&
-        !document::findValue(*constraint, "secondItem"))
+  for (const document::Node *constraint : list->getChildren()) {
+    const std::string *first = document::findValue(*constraint, "firstItem");
+    const std::string *second = document::findValue(*constraint, "secondItem");
+    if ((!first || *first == view.getID()) &&
+        (ratio ? second && *second == view.getID() : !second))
       return true;
+  }
   return false;
 }
 
@@ -222,13 +227,25 @@ void fillViewBase(document::Reader &reader, resources::Object &object,
                       !getViewsBelow(node).empty();
   if (inStack && reader.flag("hidden", false))
     reader.refuse("hidden");
+  const bool translates =
+      reader.flag("translatesAutoresizingMaskIntoConstraints", true);
+  // The view of a view controller is like a content view, but for a constraint
+  // on its own size. Apple's ibtool leaves out one between its width and
+  // height, and what it does with a view that translates its mask is not all
+  // known.
+  const bool controllerView = node.getParent()->getName() == "viewController";
+  const bool ownSize = controllerView && hasOwnConstraint(node, false);
+  if (controllerView && hasOwnConstraint(node, true))
+    reader.refuseElement("with a constraint between its width and height is "
+                         "not supported");
+  if (ownSize && translates)
+    reader.refuseElement("with a constraint on its size that translates its "
+                         "autoresizing mask is not supported");
   const bool untranslated =
-      !reader.flag("translatesAutoresizingMaskIntoConstraints", true) &&
+      !translates &&
       (builder.isConstrained(node) || inStack || stacks ||
        node.getParent()->getName() == "objects") &&
-      // The view of a view controller is like a content view.
-      (node.getParent()->getName() != "viewController" ||
-       hasOwnSize(node));
+      (!controllerView || ownSize);
   if (untranslated && (!keepsMask || node.getParent()->getName() == "objects"))
     mask = FlexibleMaxX | FlexibleMinY;
   if (boxContent) {

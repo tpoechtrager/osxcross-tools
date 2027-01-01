@@ -42,7 +42,9 @@ bool isRootView(const document::Node &view) {
   const document::Node *parent = view.getParent();
   return !getViewAbove(view) &&
          (view.getName() == "view" || view.getName() == "customView") &&
-         (parent->getName() == "objects" || view.getKey() == "contentView");
+         (parent->getName() == "objects" ||
+          parent->getName() == "viewController" ||
+          view.getKey() == "contentView");
 }
 
 const document::Node *findSpanningButton(const document::Node &view,

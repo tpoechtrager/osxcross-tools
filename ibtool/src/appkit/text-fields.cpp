@@ -305,7 +305,7 @@ void fillField(document::Reader &reader, resources::Object &object, Field field,
         const nib::Pass &pass = builder.getPass();
         const bool wanted =
             pass.head.storyboard
-                ? pass.target.deployment < target::Version(15, 0) &&
+                ? builder.isOldStoryboard() &&
                       builder.isAligned(reader.getNode())
                 : pass.target.deployment >= target::Version(15, 0) ||
                       builder.isAligned(reader.getNode());

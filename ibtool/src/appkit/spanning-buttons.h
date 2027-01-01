@@ -23,7 +23,8 @@
 
 namespace appkit {
 
-// Whether 'view' is a view of <objects> or the content view of a window.
+// Whether 'view' is a view of <objects>, the content view of a window or the
+// view of a view controller.
 bool isRootView(const document::Node &view);
 
 // The subview of 'view' with a button that the constraints make equal to it at

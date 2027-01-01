@@ -140,6 +140,32 @@
                                     <customView id="x1-pan-3">
                                         <rect key="frame" x="303" y="0" width="100" height="100" />
                                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                        <subviews>
+                                            <box boxType="custom" titlePosition="noTitle" id="x1-col-1">
+                                                <rect key="frame" x="10" y="10" width="80" height="20" />
+                                                <view key="contentView" id="x1-ccv-1">
+                                                    <rect key="frame" x="1" y="1" width="78" height="18" />
+                                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                                </view>
+                                                <color key="fillColor" white="0.5019607843" alpha="1" colorSpace="calibratedWhite" />
+                                            </box>
+                                            <box boxType="custom" titlePosition="noTitle" id="x1-col-2">
+                                                <rect key="frame" x="10" y="40" width="80" height="20" />
+                                                <view key="contentView" id="x1-ccv-2">
+                                                    <rect key="frame" x="1" y="1" width="78" height="18" />
+                                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                                </view>
+                                                <color key="fillColor" white="0.50196078431372548" alpha="1" colorSpace="calibratedWhite" />
+                                            </box>
+                                            <box boxType="custom" titlePosition="noTitle" id="x1-col-3">
+                                                <rect key="frame" x="10" y="70" width="80" height="20" />
+                                                <view key="contentView" id="x1-ccv-3">
+                                                    <rect key="frame" x="1" y="1" width="78" height="18" />
+                                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
+                                                </view>
+                                                <color key="fillColor" white="0.50196078431372548" alpha="1" colorSpace="calibratedWhite" />
+                                            </box>
+                                        </subviews>
                                     </customView>
                                 </subviews>
                                 <holdingPriorities>
@@ -155,7 +181,7 @@
                                     <box title="B" id="x1-pan-4">
                                         <rect key="frame" x="0" y="0" width="200" height="100" />
                                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
-                                        <view key="contentView" id="x1-bcv-1">
+                                        <view key="contentView" clipsToBounds="YES" id="x1-bcv-1">
                                             <rect key="frame" x="0" y="0" width="100" height="88" />
                                             <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES" />
                                         </view>

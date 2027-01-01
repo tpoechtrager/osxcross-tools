@@ -372,8 +372,7 @@ void fillWindow(document::Reader &reader, resources::Object &object,
   object.setBoolean("NSWindowIsRestorable",
                     reader.flag("restorable", true));
   // A storyboard has them only from macOS 15.0 on.
-  if (!builder.getPass().head.storyboard ||
-      builder.getPass().target.deployment >= target::Version(15, 0)) {
+  if (!builder.isOldStoryboard()) {
     object.setObject("NSMinFullScreenContentSize", text("{0, 0}"));
     object.setObject("NSMaxFullScreenContentSize", text("{0, 0}"));
   }

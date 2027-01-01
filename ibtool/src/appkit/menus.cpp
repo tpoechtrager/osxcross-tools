@@ -233,6 +233,9 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
     return;
   // Below macOS 15.0 the items of the submenu of a separator are disabled.
   // Those below a pop-up button choose themselves, too.
+  if (separator && note && note->popUpCell && builder.getPass().head.storyboard)
+    reader.refuseElement("that is a separator with a submenu is not supported "
+                         "in a pop-up button of a storyboard");
   if (separator || (note && note->popUpCell)) {
     MenuNote *below = new MenuNote;
     // From macOS 15.0 on, Apple's ibtool leaves them enabled.
@@ -252,9 +255,7 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
     object.setObject("NSSubmenu", menu);
   }
   // Below macOS 15 a storyboard marks the items that have a submenu.
-  const nib::Pass &pass = builder.getPass();
-  if (pass.head.storyboard &&
-      pass.target.deployment < target::Version(15, 0))
+  if (builder.isOldStoryboard())
     object.setBoolean("NSAllowedForLimitedAppMode", true);
 }
 

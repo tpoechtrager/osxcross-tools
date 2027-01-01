@@ -249,15 +249,17 @@ resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
     alpha = std::stod(formatComponent(alpha));
   }
   Sharing sharing = getSharing(components, alpha);
-  if (storyboard && sharing == Sharing::SEPARATE &&
-      builder.getPass().target.deployment < target::Version(15, 0))
+  if (sharing == Sharing::SEPARATE && builder.isOldStoryboard())
     sharing = getSharing(exact, exactAlpha);
-  resources::Object *&shared = builder.getNamed(
-      "color:" + std::to_string(space) + (custom ? "c:" : ":") +
-      formatExact(components, alpha));
+  // A color that is not shared is not one that a later one can be.
+  const std::string name = std::to_string(space) + (custom ? "c:" : ":") +
+                           formatExact(components, alpha);
+  resources::Object *&shared = builder.getNamed("color:" + name);
+  resources::Object *&unknown = builder.getNamed("unknown-color:" + name);
   if (shared && sharing == Sharing::SHARED)
     return shared;
-  if (shared && sharing == Sharing::UNKNOWN)
+  if ((sharing == Sharing::UNKNOWN && (shared || unknown)) ||
+      (sharing == Sharing::SHARED && unknown))
     color.refuseElement("that equals another color with these components is "
                         "not supported");
   resources::Graph &graph = builder.getGraph();
@@ -272,7 +274,10 @@ resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
     }
     object->setObject("NSCustomColorSpace", generic);
   }
-  shared = object;
+  if (sharing == Sharing::SHARED)
+    shared = object;
+  else if (sharing == Sharing::UNKNOWN)
+    unknown = object;
   return object;
 }
 

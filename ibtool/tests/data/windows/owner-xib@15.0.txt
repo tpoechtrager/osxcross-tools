@@ -7,12 +7,12 @@
   NSVisibleWindows object 5
   NSConnections object 6
   NSObjectsKeys object 12
-  NSObjectsValues object 16
-  NSOidsKeys object 17
-  NSOidsValues object 18
-  NSAccessibilityConnectors object 23
-  NSAccessibilityOidsKeys object 24
-  NSAccessibilityOidsValues object 24
+  NSObjectsValues object 18
+  NSOidsKeys object 19
+  NSOidsValues object 20
+  NSAccessibilityConnectors object 26
+  NSAccessibilityOidsKeys object 27
+  NSAccessibilityOidsValues object 27
 2 NSCustomObject
   IBClassReference object 3
   NSClassName object 4
@@ -51,6 +51,7 @@
 12 NSArray
   NSInlinedValue true
   UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 16
   UINibEncoderEmptyKey object 8
 13 NSCustomObject
   IBClassReference object 14
@@ -61,31 +62,43 @@
   IBModuleProvider nil
 15 NSString
   NS.bytes data "NSApplication"
-16 NSArray
+16 NSCustomObject
+  IBClassReference object 17
+  NSClassName object 4
+17 IBClassReference
+  IBClassName object 4
+  IBModuleName nil
+  IBModuleProvider nil
+18 NSArray
   NSInlinedValue true
   UINibEncoderEmptyKey object 2
   UINibEncoderEmptyKey object 2
-17 NSArray
+  UINibEncoderEmptyKey object 2
+19 NSArray
   NSInlinedValue true
   UINibEncoderEmptyKey object 2
   UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 16
   UINibEncoderEmptyKey object 8
   UINibEncoderEmptyKey object 7
-18 NSArray
+20 NSArray
   NSInlinedValue true
-  UINibEncoderEmptyKey object 19
-  UINibEncoderEmptyKey object 20
   UINibEncoderEmptyKey object 21
   UINibEncoderEmptyKey object 22
-19 NSNumber
-  NS.intval int8 1
-20 NSNumber
-  NS.intval int8 2
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
 21 NSNumber
-  NS.intval int8 3
+  NS.intval int8 1
 22 NSNumber
+  NS.intval int8 2
+23 NSNumber
+  NS.intval int8 3
+24 NSNumber
   NS.intval int8 4
-23 NSMutableArray
+25 NSNumber
+  NS.intval int8 5
+26 NSMutableArray
   NSInlinedValue true
-24 NSArray
+27 NSArray
   NSInlinedValue true

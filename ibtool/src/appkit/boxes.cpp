@@ -156,11 +156,15 @@ void fillBox(document::Reader &reader, resources::Object &object,
                            "size is not supported");
   }
   fillViewKeys(reader, object, view, builder);
-  // Of a content view of a class of its own, it is not written.
+  // Of a content view of a class of its own, it is not written. With
+  // clipsToBounds="YES" the view has it already.
   if (content && builder.isOldStoryboard() &&
-      !document::findValue(*content, "customClass"))
+      !document::findValue(*content, "customClass")) {
+    const std::string *clips = document::findValue(*content, "clipsToBounds");
     if (resources::Object *inner = builder.findObject(*content))
-      inner->setBoolean("NSViewClipsToBoundsKeyName", true);
+      if (!clips || *clips != "YES")
+        inner->setBoolean("NSViewClipsToBoundsKeyName", true);
+  }
 
   resources::Graph &graph = builder.getGraph();
   object.setObject("NSOffsets", graph.text("NSString", "{0, 0}"));
