@@ -1,12 +1,14 @@
 // The program of tests/gdb-session.py, which debugs it through the stub of --gdb. The functions are the places where
 // the session stops it.
 #include <pthread.h>
+#include <setjmp.h>
 #include <signal.h>
 #include <stdio.h>
 #include <unistd.h>
 
 char text[] = "abcdefghijklmno";
-volatile int watched, handled, owned, go, result;
+volatile int watched, handled, owned, faulted, go, result;
+static sigjmp_buf back;
 static int fds[2];
 
 #define PLACE __attribute__((noinline))
@@ -46,6 +48,15 @@ PLACE void raise_own(void) {
   returned();
 }
 
+PLACE void fault_handler(int sig) {
+  faulted++;
+  siglongjmp(back, 1);
+}
+PLACE void bad_load(void) {
+  if (!sigsetjmp(back, 1))
+    (void)*(volatile int *)8;
+}
+
 #if defined(__arm__) && defined(__thumb__)
 volatile int it_stored;
 
@@ -82,6 +93,7 @@ int main(void) {
   usleep(10000); // the worker waits in read
   signal(SIGUSR1, handler);
   signal(SIGUSR2, own_handler);
+  signal(SIGSEGV, fault_handler);
   started();
   store();
   load(); // one for a read, one for an access watchpoint
@@ -90,6 +102,7 @@ int main(void) {
   stepped();
   raise_signal();
   raise_own();
+  bad_load();
   it_block();
   while (!go)
     ;

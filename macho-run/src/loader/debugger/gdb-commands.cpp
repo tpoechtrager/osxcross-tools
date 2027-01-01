@@ -277,12 +277,16 @@ bool parseAction(const std::string &a, char &act, int &sig, uint64_t &thread) {
 } // namespace
 
 bool GdbStub::resumeThreads(const std::string &p) {
-  // All-stop on one CPU: the first action that steps decides; otherwise the
-  // program continues. A signal goes with the action of the stopped thread.
+  // All-stop on one CPU: a thread gets the leftmost action that matches it. A
+  // step of any thread decides; otherwise the program continues. A signal goes
+  // with the action of the stopped thread.
   char act = 'c';
   int sig = 0;
   uint64_t thread = 0;
   bool steps = false, valid = true;
+  // threads with an action, all of them after one without a thread
+  std::vector<uint64_t> matched;
+  bool all = false;
 
   // An action that the stub does not know must not resume the program.
   for (size_t pos = 6; valid && pos <= p.size();) {
@@ -292,8 +296,17 @@ bool GdbStub::resumeThreads(const std::string &p) {
     uint64_t t = 0;
     valid = parseAction(p.substr(pos, end - pos), a, s, t);
     pos = end + 1;
+    const uint64_t target = t ? t : stopThread;
 
-    if (!valid || steps)
+    if (!valid || all ||
+        std::find(matched.begin(), matched.end(), target) != matched.end()) {
+      continue;
+    }
+
+    matched.push_back(target);
+    all = !t;
+
+    if (steps)
       continue;
 
     if (a == 's' || a == 'S') {
@@ -301,7 +314,7 @@ bool GdbStub::resumeThreads(const std::string &p) {
       thread = t;
       sig = s;
       steps = true;
-    } else if (a == 'C' && (t == 0 || t == stopThread)) {
+    } else if (a == 'C' && target == stopThread) {
       act = 'C';
       sig = s;
     }

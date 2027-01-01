@@ -270,6 +270,22 @@ def signal_in_return(s):
     s.run_to("returned", "vCont;C00")
 
 
+# The leftmost action that matches a thread is the one that it gets.
+def leftmost_action(s):
+    thread = int(s.ask("qC")[2:], 16)
+    s.breakpoint("_bad_load")
+    check(s.resume("vCont;c:%x;s:%x" % (thread, thread)).startswith("T05"), "continue and step")
+    check(s.register("pc") == s.symbols["_bad_load"], "the first action, a continue, holds")
+    s.breakpoint("_bad_load", False)
+    check(s.resume().startswith("T0b"), "the fault")
+    s.breakpoint("_it_block")
+    reply = s.resume("vCont;c:%x;C0b:%x" % (thread, thread))
+    check(reply.startswith("T0b"), "continue before a signal discards it: " + reply)
+    check(s.resume("vCont;C0b:%x;c:%x" % (thread, thread)).startswith("T05"), "a signal before continue")
+    check(s.register("pc") == s.symbols["_it_block"] and s.read_int("_faulted") == 1, "the handler of the fault ran")
+    s.breakpoint("_it_block", False)
+
+
 def it_block(s):
     if "_it_stored" not in s.symbols:
         return
@@ -299,7 +315,7 @@ def main():
         s.run_to("started")
         # In the order of the program; a part that fails does not stop the others.
         for part in (registers_of_threads, registers_at_once, memory, watchpoints,
-                     hardware_breakpoint_and_steps, signal_return, signal_in_return, it_block, bad_resume, interrupt):
+                     hardware_breakpoint_and_steps, signal_return, signal_in_return, leftmost_action, it_block, bad_resume, interrupt):
             try:
                 part(s)
             except Failed as e:
