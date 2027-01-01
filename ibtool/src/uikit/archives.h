@@ -34,9 +34,10 @@ bool makeXibNib(const nib::Pass &pass,
 bool makeViewNib(const nib::Pass &pass, const Archive &archive,
                  util::Bytes &data);
 
-// The NIB of a view controller, which loads the NIB of its view.
+// The NIB of a view controller, which loads the NIB of its view and hands it
+// the outside objects of 'viewArchive'.
 bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
-                       util::Bytes &data);
+                       const Archive &viewArchive, util::Bytes &data);
 
 } // namespace uikit
 

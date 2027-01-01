@@ -196,4 +196,7 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/controller-unresized.storyboard",
      "ios/controller-unresized-storyboard", true, true},
     {"ios/second.storyboard", "ios/second-storyboard", true, true},
+    {"ios/connected.storyboard", "ios/connected-storyboard", true, true},
+    {"ios/connection-order.storyboard", "ios/connection-order-storyboard", true,
+     true},
 };

@@ -269,11 +269,6 @@ TEST("references between a controller and the views of its view") {
        {{"secondItem=\"saf-00-001\" secondAttribute=\"centerY\"",
          "secondItem=\"vc0-00-001\" secondAttribute=\"centerY\""}},
        "<constraint> is not of a supported kind"},
-      {Safe,
-       {{"</viewController>",
-         "<connections><outlet property=\"logo\" destination=\"img-00-001\" "
-         "id=\"out-00-001\"/></connections></viewController>"}},
-       "connections"},
   });
 }
 

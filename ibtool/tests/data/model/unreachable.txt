@@ -10,11 +10,11 @@ root UINavigationController-aaa-aa-aaa bbb-bb-bbb
 excluded UINavigationController-aaa-aa-aaa vbb-bb-bbb
 top UINavigationController-aaa-aa-aaa child-placeholder bbb-bb-bbb
 top UINavigationController-aaa-aa-aaa files-owner
-top UINavigationController-aaa-aa-aaa first-responder
+top UINavigationController-aaa-aa-aaa first-responder fr0
 top UINavigationController-aaa-aa-aaa storyboard
 top UINavigationController-aaa-aa-aaa object aaa-aa-aaa
 principal bbb-bb-bbb-view-vbb-bb-bbb vbb-bb-bbb
 root bbb-bb-bbb-view-vbb-bb-bbb vbb-bb-bbb
 top bbb-bb-bbb-view-vbb-bb-bbb files-owner
-top bbb-bb-bbb-view-vbb-bb-bbb first-responder
+top bbb-bb-bbb-view-vbb-bb-bbb first-responder fr1
 top bbb-bb-bbb-view-vbb-bb-bbb object vbb-bb-bbb

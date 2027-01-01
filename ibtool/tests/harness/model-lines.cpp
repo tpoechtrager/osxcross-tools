@@ -42,7 +42,8 @@ const char *getKind(uikit::Connection::Kind kind) {
 
 const char *getKind(uikit::TopObject::Kind kind) {
   const char *const kinds[] = {"child-placeholder", "files-owner",
-                               "first-responder", "storyboard", "object"};
+                               "first-responder", "upstream",
+                               "storyboard",        "object"};
   return kinds[kind];
 }
 

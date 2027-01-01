@@ -270,7 +270,7 @@ bool compile(const document::Document &document, const target::Target &target,
   util::Bytes controller, view;
   if (!makeViewNib(pass, viewArchive, view) ||
       !problems.empty() ||
-      !makeControllerNib(pass, controllerArchive, controller))
+      !makeControllerNib(pass, controllerArchive, viewArchive, controller))
     return false;
 
   result.nibs.push_back(

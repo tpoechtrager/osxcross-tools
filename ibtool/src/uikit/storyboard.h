@@ -74,11 +74,15 @@ struct TopObject {
     CHILD_PLACEHOLDER, // a proxy for the storyboard of a child
     FILES_OWNER,
     FIRST_RESPONDER,
+    UPSTREAM, // a proxy for an object that another NIB has
     STORYBOARD,
     OBJECT
   };
   Kind kind;
-  const document::Node *node; // of an OBJECT, or the child of a placeholder
+  // Of an OBJECT, the child of a CHILD_PLACEHOLDER, the object of an UPSTREAM
+  // and the <placeholder> of the scene for a FIRST_RESPONDER, which can be
+  // null.
+  const document::Node *node;
 };
 
 // One NIB of the compiled storyboard.
@@ -91,7 +95,8 @@ struct Archive {
   const document::Node *principal;
   std::vector<TopObject> topLevel;
   std::vector<Connection> connections;
-  // Objects of other NIBs that the connections name, in no particular order.
+  // Objects of other NIBs that the connections name. Of the NIB of a view, in
+  // the order of their numbers: UpstreamPlaceholder-1 is the first.
   std::vector<const document::Node *> outside;
 };
 

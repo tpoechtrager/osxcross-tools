@@ -499,6 +499,7 @@ const std::vector<Attribute> IosAttributes = {
     {"rectEdge", "left", "x", Removed},
     {"rectEdge", "bottom", "x", Removed},
     {"rectEdge", "right", "x", Removed},
+    {"label", "fixedFrame", "x", NoOther}, // no effect
     {"connections", "key", "x", NoOther},
     {"outlet", "property", "", "other"},
     {"outlet", "destination", "x", NoOther},

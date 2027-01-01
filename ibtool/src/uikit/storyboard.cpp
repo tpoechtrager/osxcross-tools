@@ -72,6 +72,7 @@ private:
   void readConnections();
   void readList(const document::Node &source, const document::Node &list);
   void assignConnections();
+  void listOutside();
 
   size_t findController(const document::Node *node) const;
   void addArchive(Archive &&archive);
@@ -271,7 +272,8 @@ void Model::makeViewArchive(size_t index) {
   archive.controller = index;
   archive.principal = controller.view;
   archive.topLevel = {{TopObject::FILES_OWNER, nullptr},
-                      {TopObject::FIRST_RESPONDER, nullptr}};
+                      {TopObject::FIRST_RESPONDER,
+                       storyboard.scenes[controller.scene].firstResponder}};
   archive.part.roots.push_back(controller.view);
   if (controller.refreshControl)
     archive.part.roots.push_back(controller.refreshControl);
@@ -319,7 +321,9 @@ void Model::makeControllerArchive(size_t index) {
     archive.topLevel.push_back(
         {TopObject::CHILD_PLACEHOLDER, controllers[all[i].controller].node});
   archive.topLevel.push_back({TopObject::FILES_OWNER, nullptr});
-  archive.topLevel.push_back({TopObject::FIRST_RESPONDER, nullptr});
+  archive.topLevel.push_back(
+      {TopObject::FIRST_RESPONDER,
+       storyboard.scenes[controllers[index].scene].firstResponder});
   archive.topLevel.push_back({TopObject::STORYBOARD, nullptr});
   std::set<size_t> seen;
   for (const Place &place : all) {
@@ -503,6 +507,19 @@ void Model::assignConnections() {
   }
 }
 
+// The proxies for the outside objects follow that of the First Responder.
+void Model::listOutside() {
+  for (Archive &archive : storyboard.archives) {
+    if (archive.kind != Archive::VIEW)
+      continue;
+    std::vector<TopObject> proxies;
+    for (const document::Node *node : archive.outside)
+      proxies.push_back({TopObject::UPSTREAM, node});
+    archive.topLevel.insert(archive.topLevel.begin() + 2, proxies.begin(),
+                            proxies.end());
+  }
+}
+
 bool Model::read() {
   std::vector<storyboard::Scene> scenes;
   if (!storyboard::readScenes(document, problems, scenes))
@@ -524,6 +541,7 @@ bool Model::read() {
   makeArchives();
   readConnections();
   assignConnections();
+  listOutside();
   return true;
 }
 

@@ -125,6 +125,10 @@ void checkController(const document::Node &node, const document::Head &head,
     reader.refuseElement("without a view with an id is not supported");
 }
 
+std::string getExternalObjectsName(const document::Node &controller) {
+  return "externalObjects " + controller.getID();
+}
+
 std::string getViewNibName(const document::Node &controller,
                            const document::Node &view) {
   return controller.getID() + "-view-" + view.getID();
@@ -144,8 +148,10 @@ void fillController(document::Reader &reader, resources::Object &object,
     object.setObject(
         "UITitle", nib::makeLocalizedText(builder, reader.getNode(), "title",
                                           reader.text("title", "")));
-  object.setObject("UIExternalObjectsTableForViewLoading",
-                   graph.dictionary("NSDictionary"));
+  resources::Object *&table =
+      builder.getNamed(getExternalObjectsName(reader.getNode()));
+  table = graph.dictionary("NSDictionary");
+  object.setObject("UIExternalObjectsTableForViewLoading", table);
   if (view)
     object.setObject(
         "UINibName",

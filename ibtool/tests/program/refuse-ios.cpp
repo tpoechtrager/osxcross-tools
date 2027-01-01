@@ -1001,3 +1001,83 @@ TEST("a view controller as an object of a XIB") {
   checkRefused(makeXib(Proxies + std::string("<viewController id=\"c\"/>")),
                "<viewController> as an object of a XIB");
 }
+
+TEST("connections of a storyboard that were not measured") {
+  const std::string text = harness::readData("ios/connected.storyboard");
+  const auto check = [&](const std::string &destination,
+                         const std::string &message) {
+    ut::Context context(destination);
+    // An outlet of the controller, which is to 'destination' instead.
+    const harness::Result result = harness::compile(
+        "x.storyboard",
+        harness::change(text, "destination=\"vie-ww-aaa\" id=\"o15-aa-aaa\"",
+                        "destination=\"" + destination +
+                            "\" id=\"o15-aa-aaa\""),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, message);
+  };
+  // Apple's ibtool crashes on the first and drops the second.
+  check("ctl-aa-aaa", "between a view controller and no view");
+  check("fr0", "between a view controller and no view");
+  check("saf-aa-aaa", "needs a name and a destination");
+  const harness::Result self = harness::compile(
+      "x.storyboard",
+      harness::change(text, "property=\"lead\" destination=\"con-aa-aaa\" "
+                            "id=\"o7a-aa-aaa\"",
+                      "property=\"lead\" destination=\"box-aa-aaa\" "
+                      "id=\"o7a-aa-aaa\""),
+      {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+  CHECK_EQ(self.status, 1);
+  CHECK_CONTAINS(self.out, "connects an object to itself");
+
+  // Connections of elements that become no object, of each kind and also
+  // inside of an element that belongs to one.
+  const std::string frame =
+      "<rect key=\"frame\" x=\"0\" y=\"0\" width=\"393\" height=\"852\"/>";
+  for (const char *connection :
+       {"<outlet property=\"peer\" destination=\"vie-ww-aaa\" id=\"bad\"/>",
+        "<action selector=\"go:\" destination=\"ctl-aa-aaa\" id=\"bad\"/>",
+        "<outletCollection property=\"peers\" destination=\"vie-ww-aaa\" "
+        "id=\"bad\"/>"})
+    for (const bool inside : {false, true}) {
+      ut::Context context(connection);
+      const std::string list =
+          "<connections>" + std::string(connection) + "</connections>";
+      const harness::Result result = harness::compile(
+          "x.storyboard",
+          harness::change(
+              text, frame,
+              inside ? "<rect key=\"frame\" x=\"0\" y=\"0\" "
+                       "width=\"393\" height=\"852\">" +
+                           list + "</rect>"
+                     : frame + "<unknown>" + list + "</unknown>"),
+          {"--target-device", "iphone", "--minimum-deployment-target",
+           "17.0"});
+      CHECK_EQ(result.status, 1);
+      CHECK_CONTAINS(result.out, "which has no object in the NIB");
+    }
+}
+
+TEST("equal connections of objects of a view that are not views") {
+  std::string collections;
+  for (const std::string number : {"1", "2"})
+    collections +=
+        "<collectionView dataMode=\"none\" id=\"col-" + number +
+        "\"><rect key=\"frame\" x=\"0\" y=\"0\" width=\"300\" "
+        "height=\"100\"/><collectionViewFlowLayout "
+        "key=\"collectionViewLayout\" id=\"flo-" +
+        number + "\"><connections><outlet property=\"peer\" "
+                 "destination=\"ctl-aa-aaa\" id=\"out-" +
+        number + "\"/></connections></collectionViewFlowLayout>"
+                 "</collectionView>";
+  const harness::Result result = harness::compile(
+      "x.storyboard",
+      harness::change(harness::readData("ios/connection-order.storyboard"),
+                      "</subviews><viewLayoutGuide",
+                      collections + "</subviews><viewLayoutGuide"),
+      {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "of equal objects that are not views");
+}
+

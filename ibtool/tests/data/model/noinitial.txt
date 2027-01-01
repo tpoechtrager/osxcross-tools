@@ -13,13 +13,14 @@ principal First aaa-aa-aaa
 root First aaa-aa-aaa
 excluded First vaa-aa-aaa
 top First files-owner
-top First first-responder
+top First first-responder fr0
 top First storyboard
 top First object aaa-aa-aaa
 principal aaa-aa-aaa-view-vaa-aa-aaa vaa-aa-aaa
 root aaa-aa-aaa-view-vaa-aa-aaa vaa-aa-aaa
 top aaa-aa-aaa-view-vaa-aa-aaa files-owner
-top aaa-aa-aaa-view-vaa-aa-aaa first-responder
+top aaa-aa-aaa-view-vaa-aa-aaa first-responder fr0
+top aaa-aa-aaa-view-vaa-aa-aaa upstream s1a-aa-aaa
 top aaa-aa-aaa-view-vaa-aa-aaa object vaa-aa-aaa
 outside aaa-aa-aaa-view-vaa-aa-aaa s1a-aa-aaa
 connection aaa-aa-aaa-view-vaa-aa-aaa segue - bt1-aa-aaa s1a-aa-aaa
@@ -27,13 +28,13 @@ principal UIViewController-bbb-bb-bbb bbb-bb-bbb
 root UIViewController-bbb-bb-bbb bbb-bb-bbb
 excluded UIViewController-bbb-bb-bbb vbb-bb-bbb
 top UIViewController-bbb-bb-bbb files-owner
-top UIViewController-bbb-bb-bbb first-responder
+top UIViewController-bbb-bb-bbb first-responder fr1
 top UIViewController-bbb-bb-bbb storyboard
 top UIViewController-bbb-bb-bbb object bbb-bb-bbb
 principal bbb-bb-bbb-view-vbb-bb-bbb vbb-bb-bbb
 root bbb-bb-bbb-view-vbb-bb-bbb vbb-bb-bbb
 top bbb-bb-bbb-view-vbb-bb-bbb files-owner
-top bbb-bb-bbb-view-vbb-bb-bbb first-responder
+top bbb-bb-bbb-view-vbb-bb-bbb first-responder fr1
 top bbb-bb-bbb-view-vbb-bb-bbb object vbb-bb-bbb
 principal Navigation ccc-cc-ccc
 root Navigation ccc-cc-ccc
@@ -41,11 +42,11 @@ root Navigation ddd-dd-ddd
 excluded Navigation vdd-dd-ddd
 top Navigation child-placeholder ddd-dd-ddd
 top Navigation files-owner
-top Navigation first-responder
+top Navigation first-responder fr2
 top Navigation storyboard
 top Navigation object ccc-cc-ccc
 principal ddd-dd-ddd-view-vdd-dd-ddd vdd-dd-ddd
 root ddd-dd-ddd-view-vdd-dd-ddd vdd-dd-ddd
 top ddd-dd-ddd-view-vdd-dd-ddd files-owner
-top ddd-dd-ddd-view-vdd-dd-ddd first-responder
+top ddd-dd-ddd-view-vdd-dd-ddd first-responder fr3
 top ddd-dd-ddd-view-vdd-dd-ddd object vdd-dd-ddd

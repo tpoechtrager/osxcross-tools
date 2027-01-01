@@ -16,6 +16,7 @@
 
 // The <connections> of a XIB: outlets, outlet collections and actions.
 
+#include <map>
 #include <vector>
 
 #include "nib/builder.h"
@@ -27,11 +28,28 @@ namespace uikit {
 // XIB.
 std::vector<Connection> readXibConnections(nib::Builder &builder);
 
+// What the connections of a NIB of a storyboard can reach beside the objects
+// of that NIB. A XIB has none of it.
+struct Surroundings {
+  struct Proxy {
+    resources::Object *object;
+    // Where the object counts in the order of connections that are equal
+    // otherwise: before the views, by this number.
+    int number;
+  };
+  // By the node that the proxy stands for.
+  std::map<const document::Node *, Proxy> proxies;
+  // For the outlet "view" that the NIB of the view of a controller has from its
+  // owner to 'view', both or neither.
+  resources::Object *owner = nullptr;
+  const document::Node *view = nullptr;
+};
+
 // The UINibConnectionsKey of these connections, whose ends 'builder' has
-// compiled.
+// compiled or 'surroundings' stands in for.
 resources::Object *
 makeConnections(const std::vector<Connection> &connections,
-                nib::Builder &builder);
+                const Surroundings &surroundings, nib::Builder &builder);
 
 } // namespace uikit
 

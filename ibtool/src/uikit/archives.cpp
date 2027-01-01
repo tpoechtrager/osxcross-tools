@@ -19,6 +19,7 @@
 #include "uikit/cells.h"
 #include "uikit/connections.h"
 #include "uikit/constraints.h"
+#include "uikit/controllers.h"
 #include "uikit/proxies.h"
 #include "uikit/runtime-attributes.h"
 #include "uikit/size-classes.h"
@@ -103,6 +104,23 @@ resources::Object *makeStoryboardProxy(resources::Graph &graph,
                               : "UIStoryboardPlaceholder");
 }
 
+std::string getUpstreamName(size_t number) {
+  return "UpstreamPlaceholder-" + std::to_string(number);
+}
+
+// What the views of a controller cannot have in the way of connections.
+void checkConnection(const Connection &connection,
+                     document::Problems &problems) {
+  // Apple's ibtool crashes on an outlet of an object to itself.
+  if (connection.source == connection.destination)
+    problems.add(*connection.node,
+                 document::describe(*connection.node) +
+                     " connects an object to itself, which is not supported.");
+  else if (connection.kind == Connection::SEGUE)
+    problems.add(*connection.node,
+                 document::describe(*connection.node) + " is not supported.");
+}
+
 // The NIB of these views and objects: all of a XIB, or with 'viewArchive' the
 // view of a controller.
 bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
@@ -126,17 +144,26 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
     findConstrained(*root, builder);
   }
   std::vector<resources::Object *> top;
-  resources::Object *owner = nullptr, *view = nullptr;
+  Surroundings surroundings;
+  surroundings.view = controllerView;
+  int upstream = 0;
   for (const TopObject &object : objects) {
+    // The First Responder comes before the outside objects.
+    if (object.kind == TopObject::UPSTREAM) {
+      ++upstream;
+      top.push_back(makeProxy(graph, getUpstreamName(upstream)));
+      surroundings.proxies[object.node] = {top.back(), upstream};
+      continue;
+    }
     if (object.kind != TopObject::OBJECT) {
       top.push_back(makeStoryboardProxy(graph, object.kind));
       if (object.kind == TopObject::FILES_OWNER)
-        owner = top.back();
+        surroundings.owner = top.back();
+      else if (object.node)
+        surroundings.proxies[object.node] = {top.back(), 0};
       continue;
     }
     resources::Object *compiled = builder.compile(*object.node);
-    if (object.node == controllerView)
-      view = compiled;
     if (compiled)
       top.push_back(compiled);
     else if (controllerView)
@@ -145,14 +172,12 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
   for (const document::Node *root : part.roots)
     leaveOutGuides(*root, builder);
 
-  // The connections of the document were not built for the view of a
-  // controller.
-  if (controllerView) {
-    lists.connections = graph.list("NSArray");
-    lists.connections->append(makeOutlet(graph, "view", *owner, *view));
-  } else {
-    lists.connections = makeConnections(readXibConnections(builder), builder);
-  }
+  if (viewArchive)
+    for (const Connection &connection : viewArchive->connections)
+      checkConnection(connection, pass.problems);
+  lists.connections = makeConnections(viewArchive ? viewArchive->connections
+                                                  : readXibConnections(builder),
+                                      surroundings, builder);
   lists.accessibility = makeAccessibility(builder);
   // Their order is that of the views in a XIB, but not always in the view of a
   // controller.
@@ -182,7 +207,14 @@ bool makeViewNib(const nib::Pass &pass, const Archive &archive,
 }
 
 bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
-                       util::Bytes &data) {
+                       const Archive &viewArchive, util::Bytes &data) {
+  // Apple's ibtool drops an outlet of a controller to the First Responder and
+  // crashes on one to itself. Others have no object that is in this NIB.
+  for (const Connection &connection : archive.connections)
+    pass.problems.add(*connection.node,
+                      document::describe(*connection.node) +
+                          " between a view controller and no view is not "
+                          "supported.");
   nib::Builder builder(pass, archive.part);
   resources::Graph &graph = builder.getGraph();
 
@@ -208,6 +240,20 @@ bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
     else if (object.node == archive.principal)
       controller = compiled;
     top.push_back(compiled);
+  }
+
+  // The NIB of the view gets what its proxies stand for from this table.
+  resources::Object *table =
+      builder.getNamed(getExternalObjectsName(*archive.principal));
+  size_t upstream = 0;
+  for (const document::Node *node : viewArchive.outside) {
+    resources::Object *object = builder.findObject(*node);
+    if (!table || !object) {
+      pass.problems.add(*node, "A connection to " + document::describe(*node) +
+                                   " is not supported.");
+      return false;
+    }
+    table->append(graph.text("NSString", getUpstreamName(++upstream)), object);
   }
 
   Lists lists = {graph.list("NSArray"), nullptr, nullptr};
