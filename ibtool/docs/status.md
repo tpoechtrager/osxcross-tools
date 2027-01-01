@@ -62,13 +62,13 @@ message that names the object and the attribute.
 | Colors | ⚠️ | System colors and custom ones. Calibrated RGB only for black and white. |
 | Text fields, text views | ⚠️ | Plain text only, in the fonts that labels take. No secure text views. |
 | Visual effect views | ⚠️ | Blur and vibrancy effects. |
-| Size classes | ❌ | |
+| Size classes | ⚠️ | Installed constraints and subviews, constants of constraints, spacing, axis, alignment and distribution of stack views, fonts of labels and buttons, hidden views. Not in storyboards. |
 
 ## Output
 
 | Feature | | Notes |
 |---|---|---|
-| Same NIB as Apple's `ibtool` 27.3 | ⚠️ | Same classes, keys, values and object numbers. Connections can have another order where Apple's tool changes it from run to run. |
+| Same NIB as Apple's `ibtool` 27.3 | ⚠️ | Same classes, keys, values and object numbers. Connections can have another order where Apple's tool changes it from run to run. Apple's tool repeats some entries for size classes, `ibtool` writes them once. |
 | Frames of views with constraints | ⚠️ | Apple's tool lays out some views again, `ibtool` writes the frames of the document. In rare cases a view has another size after loading. |
 | Strings of other languages (`--companion-strings-file`) | ✅ | |
 | Linking storyboards (`--link`) | ✅ | |
