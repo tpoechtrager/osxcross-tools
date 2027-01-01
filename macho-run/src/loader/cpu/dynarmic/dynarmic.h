@@ -241,7 +241,7 @@ private:
     // it waits in mrun_fwait, and its registers do not change
     std::atomic<bool> waiting{false};
     // it is not interrupted in the C library while this is the last signal
-    std::atomic<uint32_t> held{0};
+    std::atomic<uint32_t> heldSignal{0};
     // it waits in mrun_fwait_sig, which the wake signal of the host ends
     std::atomic<bool> bySignal{false};
     // a wake signal is on its way to the host thread

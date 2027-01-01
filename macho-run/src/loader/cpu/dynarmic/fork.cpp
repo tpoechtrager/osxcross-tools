@@ -114,7 +114,7 @@ void DynarmicCpu::becomeChild(Thread &t) {
   primary = &t;
   t.suspended = t.inspected = t.stopWaiters = 0;
   t.stopped = false;
-  t.held = 0;
+  t.heldSignal = 0;
   t.bySignal = false;
   t.wakeSent = false; // the child has no queued signals
   t.newState.clear();

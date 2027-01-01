@@ -152,13 +152,13 @@ void DynarmicCpu::newSignal() {
 
 void DynarmicCpu::holdSignal(uint64_t id, uint32_t number) {
   if (Thread *t = real ? findThread(id) : nullptr)
-    t->held = number;
+    t->heldSignal = number;
 }
 
 // The thread was interrupted for a signal that it could not take in the C
 // library, and it is still there: the loader tries again soon.
 bool DynarmicCpu::leaveAlone(Thread &t) {
-  const uint32_t held = t.held;
+  const uint32_t held = t.heldSignal;
   const uint64_t pc = t.jit().GetPC();
   return held && held == lastSignal && !t.stopped && pc - libStart < libSize &&
          pc != t.waitReturnPc;
