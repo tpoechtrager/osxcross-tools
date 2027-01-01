@@ -13,7 +13,9 @@
 
 #include "uikit/archives.h"
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 #include "uikit/accessibility.h"
 #include "uikit/cells.h"
@@ -29,17 +31,6 @@
 namespace uikit {
 
 namespace {
-
-resources::Object *makeOutlet(resources::Graph &graph, const char *label,
-                              resources::Object &source,
-                              resources::Object &destination) {
-  resources::Object *outlet = graph.make("UIRuntimeOutletConnection",
-                                         "UIRuntimeOutletConnection");
-  outlet->setObject("UILabel", graph.text("NSString", label));
-  outlet->setObject("UISource", &source);
-  outlet->setObject("UIDestination", &destination);
-  return outlet;
-}
 
 // A list that the NIB may not have: null or empty for none.
 resources::Object *orNone(resources::Object *list, resources::Object *none) {
@@ -121,10 +112,36 @@ void checkConnection(const Connection &connection,
                  document::describe(*connection.node) + " is not supported.");
 }
 
+// Of the connections between the objects of a controller NIB, what Apple's
+// ibtool writes as the document has it.
+void checkControllerConnection(const Connection &connection,
+                               const Archive &archive,
+                               const document::Node *firstResponder,
+                               document::Problems &problems) {
+  checkConnection(connection, problems);
+  const bool ofController = connection.source == archive.principal;
+  const bool toResponder =
+      firstResponder && connection.destination == firstResponder;
+  // It drops an outlet to the First Responder of a controller and of a
+  // recognizer. Collections of recognizers were not measured.
+  const bool supported =
+      connection.kind == Connection::ACTION
+          ? !ofController
+          : !toResponder &&
+                (connection.kind != Connection::COLLECTION || ofController);
+  if (!supported)
+    problems.add(*connection.node,
+                 document::describe(*connection.node) +
+                     " outside of the view of a controller is not supported.");
+}
+
 // The NIB of these views and objects: all of a XIB, or with 'viewArchive' the
-// view of a controller.
+// view of a controller, whose outside objects 'outside' gets in the order of
+// their numbers.
 bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
-                   const Archive *viewArchive, util::Bytes &data) {
+                   const Archive *viewArchive,
+                   std::vector<const document::Node *> *outside,
+                   util::Bytes &data) {
   const document::Node *controllerView =
       viewArchive ? viewArchive->principal : nullptr;
   nib::Builder builder(pass, part);
@@ -146,13 +163,14 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
   std::vector<resources::Object *> top;
   Surroundings surroundings;
   surroundings.view = controllerView;
-  int upstream = 0;
+  // The proxies for the outside objects follow that of the First Responder.
+  // The connections give them their numbers and with that their places.
+  size_t upstreamAt = 0;
   for (const TopObject &object : objects) {
-    // The First Responder comes before the outside objects.
     if (object.kind == TopObject::UPSTREAM) {
-      ++upstream;
-      top.push_back(makeProxy(graph, getUpstreamName(upstream)));
-      surroundings.proxies[object.node] = {top.back(), upstream};
+      surroundings.proxies[object.node] = {
+          graph.make("UIProxyObject", "UIProxyObject"), true};
+      upstreamAt = top.size();
       continue;
     }
     if (object.kind != TopObject::OBJECT) {
@@ -160,7 +178,7 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
       if (object.kind == TopObject::FILES_OWNER)
         surroundings.owner = top.back();
       else if (object.node)
-        surroundings.proxies[object.node] = {top.back(), 0};
+        surroundings.proxies[object.node] = {top.back(), false};
       continue;
     }
     resources::Object *compiled = builder.compile(*object.node);
@@ -177,7 +195,23 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
       checkConnection(connection, pass.problems);
   lists.connections = makeConnections(viewArchive ? viewArchive->connections
                                                   : readXibConnections(builder),
-                                      surroundings, builder);
+                                      surroundings, builder, outside);
+  if (viewArchive) {
+    std::vector<resources::Object *> proxies;
+    for (const document::Node *node : *outside) {
+      resources::Object *proxy = surroundings.proxies[node].object;
+      proxy->setObject(
+          "UIProxiedObjectIdentifier",
+          graph.text("NSString", getUpstreamName(proxies.size() + 1)));
+      proxies.push_back(proxy);
+    }
+    // Only an end of a connection has a number.
+    if (proxies.size() != viewArchive->outside.size())
+      pass.problems.add(*controllerView,
+                        "A connection of this view is not supported.");
+    if (!proxies.empty())
+      top.insert(top.begin() + upstreamAt, proxies.begin(), proxies.end());
+  }
   lists.accessibility = makeAccessibility(builder);
   // Their order is that of the views in a XIB, but not always in the view of a
   // controller.
@@ -196,31 +230,42 @@ bool makeXibNib(const nib::Pass &pass,
                 util::Bytes &data) {
   nib::Part part;
   part.roots = roots;
-  return makeObjectNib(pass, part, nullptr, data);
+  return makeObjectNib(pass, part, nullptr, nullptr, data);
 }
 
 bool makeViewNib(const nib::Pass &pass, const Archive &archive,
+                 std::vector<const document::Node *> &outside,
                  util::Bytes &data) {
   nib::Part part;
   part.roots = archive.part.roots;
-  return makeObjectNib(pass, part, &archive, data);
+  return makeObjectNib(pass, part, &archive, &outside, data);
 }
 
 bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
-                       const Archive &viewArchive, util::Bytes &data) {
-  // Apple's ibtool drops an outlet of a controller to the First Responder and
-  // crashes on one to itself. Others have no object that is in this NIB.
-  for (const Connection &connection : archive.connections)
-    pass.problems.add(*connection.node,
-                      document::describe(*connection.node) +
-                          " between a view controller and no view is not "
-                          "supported.");
+                       const std::vector<const document::Node *> &outside,
+                       util::Bytes &data) {
   nib::Builder builder(pass, archive.part);
   resources::Graph &graph = builder.getGraph();
 
+  // The objects beside the controller, which it keeps in the order of the
+  // document.
+  std::vector<const document::Node *> others;
+  for (const TopObject &object : archive.topLevel)
+    if (object.kind == TopObject::OBJECT && object.node != archive.principal)
+      others.push_back(object.node);
+  std::sort(others.begin(), others.end(),
+            [](const document::Node *first, const document::Node *second) {
+              return first->getIndex() < second->getIndex();
+            });
+  resources::Object *kept = nullptr;
+  if (!others.empty())
+    builder.getNamed(getKeptObjectsName(*archive.principal)) = kept =
+        graph.list("NSArray");
+
   std::vector<resources::Object *> top;
-  resources::Object *owner = nullptr, *storyboard = nullptr;
-  resources::Object *controller = nullptr;
+  Surroundings surroundings;
+  surroundings.controller = archive.principal;
+  const document::Node *firstResponder = nullptr;
   for (const TopObject &object : archive.topLevel) {
     if (object.kind == TopObject::CHILD_PLACEHOLDER) {
       pass.problems.add(*object.node, "The NIB of a view controller with "
@@ -233,20 +278,24 @@ bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
             : makeStoryboardProxy(graph, object.kind);
     if (!compiled)
       return false;
-    if (object.kind == TopObject::FILES_OWNER)
-      owner = compiled;
-    else if (object.kind == TopObject::STORYBOARD)
-      storyboard = compiled;
-    else if (object.node == archive.principal)
-      controller = compiled;
+    if (object.kind == TopObject::FILES_OWNER) {
+      surroundings.owner = compiled;
+    } else if (object.kind == TopObject::STORYBOARD) {
+      surroundings.storyboard = compiled;
+    } else if (object.kind == TopObject::FIRST_RESPONDER && object.node) {
+      firstResponder = object.node;
+      surroundings.proxies[object.node] = {compiled, false};
+    }
     top.push_back(compiled);
   }
+  for (const document::Node *node : others)
+    kept->append(builder.findObject(*node));
 
   // The NIB of the view gets what its proxies stand for from this table.
   resources::Object *table =
       builder.getNamed(getExternalObjectsName(*archive.principal));
   size_t upstream = 0;
-  for (const document::Node *node : viewArchive.outside) {
+  for (const document::Node *node : outside) {
     resources::Object *object = builder.findObject(*node);
     if (!table || !object) {
       pass.problems.add(*node, "A connection to " + document::describe(*node) +
@@ -256,11 +305,12 @@ bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
     table->append(graph.text("NSString", getUpstreamName(++upstream)), object);
   }
 
-  Lists lists = {graph.list("NSArray"), nullptr, nullptr};
-  lists.connections->append(
-      makeOutlet(graph, "storyboard", *controller, *storyboard));
-  lists.connections->append(
-      makeOutlet(graph, "sceneViewController", *owner, *controller));
+  for (const Connection &connection : archive.connections)
+    checkControllerConnection(connection, archive, firstResponder,
+                              pass.problems);
+  Lists lists = {nullptr, nullptr, nullptr};
+  lists.connections =
+      makeConnections(archive.connections, surroundings, builder);
   return finishArchive(builder, top, lists, /*attributes=*/false, data);
 }
 

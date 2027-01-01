@@ -40,6 +40,8 @@ namespace {
 const unsigned View =
     nib::AsObject | nib::AsSubview | nib::IsView | nib::MayBeEmpty;
 
+const unsigned Recognizer = nib::AsObject | nib::IsRecognizer;
+
 } // unnamed namespace
 
 const nib::Element Elements[] = {
@@ -53,19 +55,19 @@ const nib::Element Elements[] = {
     {"imageView", "UIImageView", makeViewObject, fillImageView,
      View, nullptr, nullptr},
     {"tapGestureRecognizer", "UITapGestureRecognizer", makeViewObject,
-     fillTapRecognizer, nib::AsObject, nullptr, nullptr},
+     fillTapRecognizer, Recognizer, nullptr, nullptr},
     {"pongPressGestureRecognizer", "UILongPressGestureRecognizer",
-     makeViewObject, fillLongPressRecognizer, nib::AsObject, nullptr, nullptr},
+     makeViewObject, fillLongPressRecognizer, Recognizer, nullptr, nullptr},
     {"panGestureRecognizer", "UIPanGestureRecognizer",
-     makeViewObject, fillPanRecognizer, nib::AsObject, nullptr, nullptr},
+     makeViewObject, fillPanRecognizer, Recognizer, nullptr, nullptr},
     {"screenEdgePanGestureRecognizer", "UIScreenEdgePanGestureRecognizer",
-     makeViewObject, fillScreenEdgeRecognizer, nib::AsObject, nullptr, nullptr},
+     makeViewObject, fillScreenEdgeRecognizer, Recognizer, nullptr, nullptr},
     {"swipeGestureRecognizer", "UISwipeGestureRecognizer",
-     makeViewObject, fillSwipeRecognizer, nib::AsObject, nullptr, nullptr},
+     makeViewObject, fillSwipeRecognizer, Recognizer, nullptr, nullptr},
     {"pinchGestureRecognizer", "UIPinchGestureRecognizer",
-     makeViewObject, fillPlainRecognizer, nib::AsObject, nullptr, nullptr},
+     makeViewObject, fillPlainRecognizer, Recognizer, nullptr, nullptr},
     {"rotationGestureRecognizer", "UIRotationGestureRecognizer",
-     makeViewObject, fillPlainRecognizer, nib::AsObject, nullptr, nullptr},
+     makeViewObject, fillPlainRecognizer, Recognizer, nullptr, nullptr},
     {"label", "UILabel", makeViewObject, fillLabel,
      View, nullptr, nullptr},
     {"stackView", "UIStackView", makeViewObject, fillStackView,

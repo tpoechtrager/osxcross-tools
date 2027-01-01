@@ -199,4 +199,8 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/connected.storyboard", "ios/connected-storyboard", true, true},
     {"ios/connection-order.storyboard", "ios/connection-order-storyboard", true,
      true},
+    {"ios/recognizers-beside.storyboard", "ios/recognizers-beside-storyboard",
+     true, true},
+    {"ios/recognizers-order.storyboard", "ios/recognizers-order-storyboard",
+     true, true},
 };

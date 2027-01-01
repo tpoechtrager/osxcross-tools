@@ -95,8 +95,8 @@ struct Archive {
   const document::Node *principal;
   std::vector<TopObject> topLevel;
   std::vector<Connection> connections;
-  // Objects of other NIBs that the connections name. Of the NIB of a view, in
-  // the order of their numbers: UpstreamPlaceholder-1 is the first.
+  // Objects of other NIBs that the connections name. The NIB of a view numbers
+  // its proxies for them in the order of its own list of connections.
   std::vector<const document::Node *> outside;
 };
 

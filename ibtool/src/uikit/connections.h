@@ -14,7 +14,7 @@
 #ifndef OSXCROSS_IBTOOL_UIKIT_CONNECTIONS_H
 #define OSXCROSS_IBTOOL_UIKIT_CONNECTIONS_H
 
-// The <connections> of a XIB: outlets, outlet collections and actions.
+// The <connections> of a NIB: outlets, outlet collections and actions.
 
 #include <map>
 #include <vector>
@@ -33,23 +33,31 @@ std::vector<Connection> readXibConnections(nib::Builder &builder);
 struct Surroundings {
   struct Proxy {
     resources::Object *object;
-    // Where the object counts in the order of connections that are equal
-    // otherwise: before the views, by this number.
-    int number;
+    // It stands for an object of another NIB, which the NIB has to number.
+    // The First Responder has a proxy of another kind.
+    bool outside;
   };
   // By the node that the proxy stands for.
   std::map<const document::Node *, Proxy> proxies;
-  // For the outlet "view" that the NIB of the view of a controller has from its
-  // owner to 'view', both or neither.
   resources::Object *owner = nullptr;
+  // The NIB of the view of a controller has the outlet "view" from 'owner' to
+  // this.
   const document::Node *view = nullptr;
+  // The NIB of a controller has this and the proxy for the storyboard, and the
+  // outlets "storyboard" and "sceneViewController".
+  const document::Node *controller = nullptr;
+  resources::Object *storyboard = nullptr;
 };
 
 // The UINibConnectionsKey of these connections, whose ends 'builder' has
-// compiled or 'surroundings' stands in for.
+// compiled or 'surroundings' stands in for. 'outside', which only the NIB of a
+// view needs, gets the objects of the proxies that the connections name, in
+// the order of their numbers. Connections for which that order was not
+// measured are a problem.
 resources::Object *
 makeConnections(const std::vector<Connection> &connections,
-                const Surroundings &surroundings, nib::Builder &builder);
+                const Surroundings &surroundings, nib::Builder &builder,
+                std::vector<const document::Node *> *outside = nullptr);
 
 } // namespace uikit
 

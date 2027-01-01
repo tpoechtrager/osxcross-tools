@@ -25,6 +25,7 @@
 #include "uikit/cells.h"
 #include "uikit/controllers.h"
 #include "uikit/elements.h"
+#include "uikit/gestures.h"
 #include "uikit/layout.h"
 #include "uikit/storyboard.h"
 
@@ -42,8 +43,22 @@ void readFirstResponder(const document::Node &node,
   reader.requireID();
 }
 
+// An object beside a controller: a gesture recognizer without what would go
+// into the NIB of the controller beside it.
+void checkOther(const document::Node &node, document::Problems &problems) {
+  bool supported = getRecognizerClass(node.getName()) &&
+                   !document::findValue(node, "customClass");
+  for (const document::Node *child : node.getChildren())
+    if (child->getName() == "userDefinedRuntimeAttributes" ||
+        child->getName() == "accessibility")
+      supported = false;
+  if (!supported)
+    document::Reader(node, problems)
+        .refuseElement("is not supported in this scene");
+}
+
 // What can be compiled of a storyboard is one scene with a view controller, its
-// view and the First Responder.
+// view, the First Responder and gesture recognizers.
 bool checkScene(const Storyboard &storyboard,
                 const document::Document &document, const document::Head &head,
                 document::Problems &problems) {
@@ -62,10 +77,11 @@ bool checkScene(const Storyboard &storyboard,
         .refuseElement("is not supported in this scene");
   if (scene.firstResponder)
     readFirstResponder(*scene.firstResponder, problems);
-  for (const auto *objects : {&scene.exits, &scene.others})
-    for (const document::Node *object : *objects)
-      document::Reader(*object, problems)
-          .refuseElement("is not supported in this scene");
+  for (const document::Node *exit : scene.exits)
+    document::Reader(*exit, problems)
+        .refuseElement("is not supported in this scene");
+  for (const document::Node *other : scene.others)
+    checkOther(*other, problems);
   if (!controller || controller->node->getName() != "viewController" ||
       !scene.firstResponder) {
     problems.add("Only storyboards whose scene has a view controller and a "
@@ -268,9 +284,10 @@ bool compile(const document::Document &document, const target::Target &target,
                           Elements,     ElementCount,
                           problems,     frames};
   util::Bytes controller, view;
-  if (!makeViewNib(pass, viewArchive, view) ||
+  std::vector<const document::Node *> outside;
+  if (!makeViewNib(pass, viewArchive, outside, view) ||
       !problems.empty() ||
-      !makeControllerNib(pass, controllerArchive, viewArchive, controller))
+      !makeControllerNib(pass, controllerArchive, outside, controller))
     return false;
 
   result.nibs.push_back(

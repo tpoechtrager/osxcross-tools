@@ -30,6 +30,10 @@ const char *getControllerClass(const std::string &element);
 // of a controller.
 std::string getExternalObjectsName(const document::Node &controller);
 
+// The name by which the builder of a NIB knows the list of the objects beside
+// a controller, which the controller keeps. It has none without such objects.
+std::string getKeptObjectsName(const document::Node &controller);
+
 // The name of the NIB that has the view of a controller.
 std::string getViewNibName(const document::Node &controller,
                            const document::Node &view);

@@ -32,12 +32,14 @@ bool makeXibNib(const nib::Pass &pass,
 // The NIB of the view of a controller, whose proxies and outlet are not in the
 // document.
 bool makeViewNib(const nib::Pass &pass, const Archive &archive,
+                 std::vector<const document::Node *> &outside,
                  util::Bytes &data);
 
 // The NIB of a view controller, which loads the NIB of its view and hands it
-// the outside objects of 'viewArchive'.
+// the outside objects that makeViewNib() has numbered.
 bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
-                       const Archive &viewArchive, util::Bytes &data);
+                       const std::vector<const document::Node *> &outside,
+                       util::Bytes &data);
 
 } // namespace uikit
 

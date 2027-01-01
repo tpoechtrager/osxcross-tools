@@ -23,6 +23,7 @@
 #include "document/reader.h"
 #include "storyboard/scene.h"
 #include "uikit/controllers.h"
+#include "uikit/gestures.h"
 
 namespace uikit {
 
@@ -331,11 +332,12 @@ void Model::makeControllerArchive(size_t index) {
       continue;
     const Controller &controller = controllers[place.controller];
     archive.part.roots.push_back(controller.node);
-    for (const document::Node *other :
-         storyboard.scenes[controller.scene].others) {
-      archive.part.roots.push_back(other);
+    const std::vector<const document::Node *> &others =
+        storyboard.scenes[controller.scene].others;
+    archive.part.roots.insert(archive.part.roots.end(), others.begin(),
+                              others.end());
+    for (const document::Node *other : sortRecognizers(others))
       archive.topLevel.push_back({TopObject::OBJECT, other});
-    }
     if (controller.view)
       archive.part.excluded.push_back(controller.view);
     if (controller.refreshControl)

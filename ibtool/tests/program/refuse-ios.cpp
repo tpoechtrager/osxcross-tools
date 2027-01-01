@@ -1018,8 +1018,8 @@ TEST("connections of a storyboard that were not measured") {
     CHECK_CONTAINS(result.out, message);
   };
   // Apple's ibtool crashes on the first and drops the second.
-  check("ctl-aa-aaa", "between a view controller and no view");
-  check("fr0", "between a view controller and no view");
+  check("ctl-aa-aaa", "connects an object to itself");
+  check("fr0", "<outlet> outside of the view of a controller");
   check("saf-aa-aaa", "needs a name and a destination");
   const harness::Result self = harness::compile(
       "x.storyboard",
@@ -1059,6 +1059,44 @@ TEST("connections of a storyboard that were not measured") {
     }
 }
 
+TEST("objects beside a controller that were not measured") {
+  const std::string text =
+      harness::readData("ios/recognizers-beside.storyboard");
+  const auto check = [&](const std::string &from, const std::string &to,
+                         const std::string &message) {
+    ut::Context context(to);
+    const harness::Result result = harness::compile(
+        "x.storyboard", harness::change(text, from, to),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, message);
+  };
+  check("<panGestureRecognizer id=\"ges-cc-ccc\">",
+        "<view id=\"oth-aa-aaa\"/>\n<panGestureRecognizer id=\"ges-cc-ccc\">",
+        "<view> is not supported in this scene");
+  check("<panGestureRecognizer id=\"ges-cc-ccc\">",
+        "<panGestureRecognizer customClass=\"Own\" id=\"ges-cc-ccc\">",
+        "<panGestureRecognizer> is not supported in this scene");
+  // Apple's ibtool keeps only one action without an event type.
+  check("id=\"a4a-aa-aaa\"/>",
+        "id=\"a4a-aa-aaa\"/><action selector=\"two:\" "
+        "destination=\"ctl-aa-aaa\" id=\"a4b-aa-aaa\"/>",
+        "is a second action of one object without an event type");
+  // It drops this outlet.
+  check("property=\"delegate\" destination=\"ctl-aa-aaa\" id=\"o2a-aa-aaa\"",
+        "property=\"delegate\" destination=\"fr0\" id=\"o2a-aa-aaa\"",
+        "<outlet> outside of the view of a controller");
+  // Their order would give the recognizers different numbers.
+  check("property=\"delegate\" destination=\"ctl-aa-aaa\" id=\"o5a-aa-aaa\"",
+        "property=\"view\" destination=\"vie-ww-aaa\" id=\"o5a-aa-aaa\"",
+        "Connections \"view\" that differ only in the object outside");
+  check("<action selector=\"toggle:\"",
+        "<outletCollection property=\"gestureRecognizers\" "
+        "destination=\"ges-aa-aaa\" appends=\"YES\" id=\"c1b-aa-aaa\"/>"
+        "<action selector=\"toggle:\"",
+        "Several outlet collections that name different objects");
+}
+
 TEST("equal connections of objects of a view that are not views") {
   std::string collections;
   for (const std::string number : {"1", "2"})
@@ -1080,4 +1118,3 @@ TEST("equal connections of objects of a view that are not views") {
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.out, "of equal objects that are not views");
 }
-

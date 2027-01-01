@@ -62,6 +62,7 @@ enum Role {
   OwnSubviews = 256,     // its fill() adds its subviews
   MayBeEmpty = 512,      // its frame can have no width or height
   MayLackID = 1024,      // its fill() decides whether it needs an id
+  IsRecognizer = 2048,   // a gesture recognizer
 };
 
 // What all NIBs of one pass share.

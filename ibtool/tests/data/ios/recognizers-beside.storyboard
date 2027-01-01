@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="ctl-aa-aaa">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="sc0">
+            <objects>
+<swipeGestureRecognizer id="ges-dd-ddd" direction="left"><connections><action selector="swiped:" destination="ctl-aa-aaa" id="a4a-aa-aaa"/><outlet property="delegate" destination="ctl-aa-aaa" id="o2a-aa-aaa"/></connections></swipeGestureRecognizer>
+<viewController id="ctl-aa-aaa" sceneMemberID="viewController" customClass="Ctl" customModule="App" customModuleProvider="target"><view key="view" contentMode="scaleToFill" id="vie-ww-aaa"><rect key="frame" x="0" y="0" width="393" height="852"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/><subviews><view contentMode="scaleToFill" id="box-aa-aaa"><rect key="frame" x="20" y="300" width="100" height="100"/><connections><outletCollection appends="YES" property="gestureRecognizers" destination="ges-cc-ccc" id="c1a-aa-aaa"/><outlet property="panRecognizer" destination="ges-cc-ccc" id="o1a-aa-aaa"/></connections></view><button opaque="NO" contentMode="scaleToFill" buttonType="system" id="btn-aa-aaa"><rect key="frame" x="20" y="100" width="100" height="30"/><state key="normal" title="Go"/><connections><action selector="toggle:" destination="ges-aa-aaa" eventType="touchUpInside" id="a1a-aa-aaa"/><action selector="tap:" destination="ctl-aa-aaa" eventType="touchUpInside" id="a2a-aa-aaa"/><action selector="none:" destination="fr0" eventType="touchUpInside" id="a3a-aa-aaa"/></connections></button></subviews><viewLayoutGuide key="safeArea" id="saf-aa-aaa"/></view><connections><outlet property="doubleTap" destination="ges-aa-aaa" id="o7a-aa-aaa"/><outlet property="tripleTap" destination="ges-bb-bbb" id="o8a-aa-aaa"/><outletCollection property="recognizers" destination="ges-bb-bbb" id="c2a-aa-aaa"/><outletCollection property="recognizers" destination="ges-dd-ddd" id="c3a-aa-aaa"/></connections></viewController>
+<tapGestureRecognizer numberOfTapsRequired="2" id="ges-aa-aaa"><connections><action selector="tapped:" destination="ctl-aa-aaa" id="a5a-aa-aaa"/><outlet property="view" destination="vie-ww-aaa" id="o3a-aa-aaa"/><outlet property="peer" destination="ges-dd-ddd" id="o4a-aa-aaa"/></connections></tapGestureRecognizer>
+<tapGestureRecognizer numberOfTapsRequired="3" id="ges-bb-bbb"><connections><action selector="dismiss:" destination="fr0" id="a6a-aa-aaa"/><outlet property="delegate" destination="ctl-aa-aaa" id="o5a-aa-aaa"/></connections></tapGestureRecognizer>
+<panGestureRecognizer id="ges-cc-ccc"><connections><outlet property="delegate" destination="ctl-aa-aaa" id="o6a-aa-aaa"/></connections></panGestureRecognizer>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="fr0" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+</document>

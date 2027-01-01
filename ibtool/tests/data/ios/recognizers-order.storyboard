@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="ctl-aa-aaa">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="sc0">
+            <objects>
+<viewController id="ctl-aa-aaa" sceneMemberID="viewController" customClass="Ctl" customModule="App" customModuleProvider="target"><view key="view" contentMode="scaleToFill" id="vie-ww-aaa"><rect key="frame" x="0" y="0" width="393" height="852"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/><subviews><view contentMode="scaleToFill" id="bxa-aa-aaa"><rect key="frame" x="20" y="10" width="100" height="100"/><connections><outlet property="a1" destination="ges-bb-bbb" id="o1a-aa-aaa"/><outlet property="a2" destination="ges-aa-aaa" id="o2a-aa-aaa"/></connections></view><view contentMode="scaleToFill" id="bxb-bb-bbb"><rect key="frame" x="20" y="150" width="100" height="100"/></view><button opaque="NO" contentMode="scaleToFill" buttonType="system" id="btn-aa-aaa"><rect key="frame" x="20" y="300" width="100" height="30"/><state key="normal" title="Go"/><connections><action selector="tap:" destination="ges-aa-aaa" eventType="touchUpInside" id="e1a-aa-aaa"/><action selector="tap:" destination="ges-bb-bbb" eventType="touchUpInside" id="e2a-aa-aaa"/></connections></button></subviews><viewLayoutGuide key="safeArea" id="saf-aa-aaa"/></view><connections><outletCollection property="mixed" destination="bxa-aa-aaa" id="c1a-aa-aaa"/><outletCollection property="mixed" destination="ges-aa-aaa" id="c2a-aa-aaa"/><outletCollection property="mixed" destination="bxb-bb-bbb" id="c3a-aa-aaa"/><outletCollection property="mixed" destination="ges-bb-bbb" id="c4a-aa-aaa"/></connections></viewController>
+<tapGestureRecognizer numberOfTapsRequired="2" id="ges-aa-aaa"><connections><outlet property="peer" destination="vie-ww-aaa" id="o3a-aa-aaa"/></connections></tapGestureRecognizer>
+<tapGestureRecognizer numberOfTapsRequired="3" id="ges-bb-bbb"><connections><outlet property="peer" destination="vie-ww-aaa" id="o4a-aa-aaa"/></connections></tapGestureRecognizer>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="fr0" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+</document>

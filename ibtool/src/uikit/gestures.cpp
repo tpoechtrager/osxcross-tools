@@ -13,7 +13,10 @@
 
 #include "uikit/gestures.h"
 
+#include <algorithm>
 #include <limits>
+
+#include "uikit/elements.h"
 
 namespace uikit {
 
@@ -67,6 +70,27 @@ void setPanKeys(document::Reader &reader, resources::Object &object) {
 }
 
 } // unnamed namespace
+
+const char *getRecognizerClass(const std::string &element) {
+  const nib::Element *found =
+      nib::findElement(Elements, ElementCount, element);
+  return found && (found->roles & nib::IsRecognizer) ? found->className
+                                                     : nullptr;
+}
+
+std::vector<const document::Node *>
+sortRecognizers(std::vector<const document::Node *> others) {
+  std::reverse(others.begin(), others.end());
+  std::stable_sort(
+      others.begin(), others.end(),
+      [](const document::Node *first, const document::Node *second) {
+        const char *firstClass = getRecognizerClass(first->getName());
+        const char *secondClass = getRecognizerClass(second->getName());
+        return std::string(firstClass ? firstClass : "") <
+               std::string(secondClass ? secondClass : "");
+      });
+  return others;
+}
 
 void fillTapRecognizer(document::Reader &reader, resources::Object &object,
                        nib::Builder &builder) {

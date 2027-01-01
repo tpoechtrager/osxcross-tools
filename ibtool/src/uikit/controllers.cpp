@@ -129,6 +129,10 @@ std::string getExternalObjectsName(const document::Node &controller) {
   return "externalObjects " + controller.getID();
 }
 
+std::string getKeptObjectsName(const document::Node &controller) {
+  return "keptObjects " + controller.getID();
+}
+
 std::string getViewNibName(const document::Node &controller,
                            const document::Node &view) {
   return controller.getID() + "-view-" + view.getID();
@@ -156,6 +160,9 @@ void fillController(document::Reader &reader, resources::Object &object,
     object.setObject(
         "UINibName",
         graph.text("NSString", getViewNibName(reader.getNode(), *view)));
+  if (resources::Object *kept =
+          builder.getNamed(getKeptObjectsName(reader.getNode())))
+    object.setObject("UITopLevelObjectsToKeepAliveFromStoryboard", kept);
   setIdentifiers(reader, object, graph);
 
   resources::Object *original =

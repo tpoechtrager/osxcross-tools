@@ -12,7 +12,7 @@ message that names the object and the attribute.
 |---|---|---|
 | XIBs for macOS | ⚠️ | With the elements below, from macOS 10.13. |
 | Storyboards for macOS | ⚠️ | Only with the application as their only scene. |
-| Storyboards for iOS | ⚠️ | One scene with a view controller and its view, from iOS 12.0, with outlets, outlet collections and actions between the controller and its views. Refused if the size of the screen would move or resize a view in it, or with accessibility on more than one view. |
+| Storyboards for iOS | ⚠️ | One scene with a view controller, its view and gesture recognizers, from iOS 12.0, with outlets, outlet collections and actions between them. Refused if the size of the screen would move or resize a view in it, or with accessibility on more than one view. |
 | XIBs for iOS | ⚠️ | With the elements below, from iOS 12.0. |
 | Mac Catalyst, tvOS, watchOS | ❌ | |
 
@@ -54,8 +54,8 @@ message that names the object and the attribute.
 | Scroll views | ⚠️ | |
 | Activity indicators, switches, progress views, sliders | ⚠️ | No progress views with the bar style. |
 | Auto Layout constraints | ⚠️ | Refused if the order in which Apple's tool writes them is not known. Not to directional margins, to margins of a view with a readable content width that is wider than 680 points, or, in storyboards, to margins of cells and reusable views. |
-| Outlets, actions, user defined runtime attributes, accessibility | ⚠️ | Storyboards: runtime attributes and accessibility on views, accessibility on one view only, neither on the view controller. No connections of the controller to itself or to the First Responder, and none of an object to itself. |
-| Gesture recognizers | ⚠️ | No hover recognizers. |
+| Outlets, actions, user defined runtime attributes, accessibility | ⚠️ | Storyboards: runtime attributes and accessibility on views, accessibility on one view only, neither on the view controller. No connections of the controller to itself or to the First Responder, and none of an object to itself. In storyboards also none of a recognizer beside the controller to the First Responder but actions, and refused where the order of the objects outside of the view is not known, mostly with several outlet collections or with connections that differ only in such an object. |
+| Gesture recognizers | ⚠️ | No hover recognizers. Beside a view controller of a storyboard without custom class, runtime attributes and accessibility. |
 | Table view cells | ⚠️ | The default style without the built-in labels. |
 | Collection view cells and reusable views | ⚠️ | |
 | Table and collection views | ⚠️ | Without prototypes, static cells and header or footer views. Collection views with a flow layout or a layout of a custom class. |

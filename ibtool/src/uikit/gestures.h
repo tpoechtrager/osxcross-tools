@@ -16,9 +16,21 @@
 
 // Gesture recognizers.
 
+#include <string>
+#include <vector>
+
 #include "nib/builder.h"
 
 namespace uikit {
+
+// The UIKit class of a recognizer element, or null for any other element.
+const char *getRecognizerClass(const std::string &element);
+
+// The objects beside a controller in the order in which Apple's ibtool lists
+// them at the top of its NIB: recognizers by class, and of one class the last
+// of the document first. Where other objects come was not measured.
+std::vector<const document::Node *>
+sortRecognizers(std::vector<const document::Node *> others);
 
 // The fill function of <tapGestureRecognizer>.
 void fillTapRecognizer(document::Reader &reader, resources::Object &object,
