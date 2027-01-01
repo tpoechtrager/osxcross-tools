@@ -1,7 +1,8 @@
 # macho-run: build the C++ loader, the helpers of --native and the runtimes.
 #   make           unpack the SDK archives in sdks/ (tools/unpack-sdks.sh), then all three; a runtime
 #                  only for the architectures and platforms whose SDK is in sdks/
-#   make loader    build/loader/macho-run (the first build fetches and builds Unicorn into tmp/), with the
+#   make loader    build/loader/macho-run (the first build fetches and builds Unicorn and dynarmic into tmp/, see
+#                  src/loader/Makefile; DYNARMIC=0 leaves out dynarmic), with the
 #                  symlinks macho-run and macho-binfmt (the interpreter of tools/binfmt.sh) next to this Makefile
 #   make native    build/native-runner/*, the helpers of --native for this machine: x86_64 and i386, or arm64 and arm.
 #                  NATIVE_ARCHS="arm arm64" LD=ld.lld builds those of another machine

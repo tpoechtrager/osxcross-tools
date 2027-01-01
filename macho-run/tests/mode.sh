@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The choice between the native mode, Unicorn and dynarmic (a loader built with DYNARMIC=1), the messages of
+# The choice between the native mode, Unicorn and dynarmic (a loader with dynarmic), the messages of
 # macho-run about it, its children and the environment of the programs (tests/selftest/mode.c). Run: tests/mode.sh [-v]. Needs the runtimes of x86_64, i386, arm64,
 # arm64-macos, arm64_32 and armv7. MODE_PREBUILT=1 runs the programs that an earlier run built into MODE_OUT, copied to
 # a host without SDK and ld64, such as a phone. MODE_RUN is another loader to test (a relative path is relative to the

@@ -5,8 +5,8 @@
 It supports two modes:
 - **[Native mode](docs/using/native-mode.md)** is the default when the program can run on the host CPU.
 - **Emulation** is used when a program cannot run natively:
-  - **[Unicorn](docs/using/unicorn.md)** is the default.
-  - **[dynarmic](docs/development/loader/dynarmic.md)** (experimental) is much faster, but only for `arm64` on `x86_64` hosts.
+  - **[dynarmic](docs/development/loader/dynarmic.md)** (experimental) runs `arm64` programs on `x86_64` hosts. It is much faster.
+  - **[Unicorn](docs/using/unicorn.md)** runs everything else.
 
 `macho-run` runs binaries for the following platforms:
 
@@ -65,6 +65,8 @@ Apps that require UIKit won't run.
 - Clang and the LLVM tools (`llvm-ar`, `llvm-nm` and others) from a recent LLVM release in your `PATH`  
   (Clang 10 for the loader and the helpers, Clang 16 for the runtimes, Clang 21 for arm64e)
 - Optional: `pkg-config` and `unicorn`
+- For dynarmic, which is built on `x86_64` Linux: a compiler with C++20 (Clang 18 or later), and about 190 MB of disk  
+  space for the headers of Boost if the system has none. `DYNARMIC=0` builds without it.
 
 On Debian and Ubuntu, install the packages with
 
@@ -92,7 +94,8 @@ sudo apt install pkg-config libunicorn-dev  # optional
 
 - **Unicorn:** If no suitable version of Unicorn is installed, the first build downloads and builds it.
 
-- **dynarmic:** Add `DYNARMIC=1` to the command below to build it in. Then it is used by default for `arm64`, `arm64e` and `arm64_32` programs.
+- **dynarmic:** On `x86_64` Linux, the build includes it, and it runs `arm64`, `arm64e` and `arm64_32` programs.  
+  Add `DYNARMIC=0` to the command below to leave it out.
 
 Then run
 
@@ -109,7 +112,7 @@ See the [setup guide](docs/building/setup.md) for details.
 ./macho-run ./program
 ```
 
-`macho-run` runs a compatible slice natively and falls back to Unicorn when needed.  
+`macho-run` runs a compatible slice natively and emulates the CPU when needed.  
 Use `--unicorn` to force emulation or `--native` to require native execution.  
 See [native mode and CPU requirements](docs/using/native-mode.md).
 

@@ -33,12 +33,17 @@ Different parts need different versions of Clang:
 | Part | Clang |
 |---|---|
 | loader and native helpers | 10 or later |
+| dynarmic (`x86_64` only) | 18 or later |
 | runtimes | 16 or later |
 | `arm64e` runtime (optional) | 21 or later |
 
 You can run `arm64e` programs without the `arm64e` runtime.  
 It is only needed if you want Unicorn to check their [signed pointers](../development/loader/pointer-authentication.md).  
 If your Clang is too old for it, the build skips it.
+
+On `x86_64`, the loader includes [dynarmic](../development/loader/dynarmic.md). Its build needs Git, CMake, a compiler  
+with C++20 and, if the system has no Boost, about 190 MB of disk space for its headers.  
+`make DYNARMIC=0` builds without it.
 
 Use a released version of Clang, not one built from LLVM's development branch.  
 The build downloads the source code of LLVM's libraries for exactly that version.
@@ -80,7 +85,7 @@ tests/clang-ref -O2 tests/selftest/print.c -o tmp/print
 
 The first line of the output is `argc=2 argv1=hello env=TEST=1`.
 
-On an `x86_64` host, an `arm64` program runs under Unicorn. `macho-run` prints a message about this.
+On an `x86_64` host, an `arm64` program runs under dynarmic. `macho-run` prints a message about this.
 
 ## Choosing Unicorn
 

@@ -7,10 +7,10 @@
 #   make UNICORN_DLOPEN=0   link the system libunicorn directly (it must then be installed to run --native too)
 #   (other hosts than Linux: Unicorn mode only; cmake must be in PATH, see README)
 #   make UNICORN=0  build without Unicorn (only a native runner)
-#   make DYNARMIC=1 also build the experimental dynarmic backend for arm64 and arm64_32 programs (x86_64 Linux hosts only, needs cmake
-#                   and a compiler with C++20). This loader then uses it instead of Unicorn where it can, see
-#                   docs/development/loader/dynarmic.md. It fetches the newest dynarmic each time;
-#                   DYNARMIC_COMMIT=<hash> selects a commit
+#   make DYNARMIC=0 build without the experimental dynarmic backend for arm64, arm64e and arm64_32 programs. It is
+#                   built by default for an x86_64 Linux host, not with STATIC=1, and needs Git, cmake and a compiler
+#                   with C++20. The loader then uses it instead of Unicorn where it can. A pinned commit is built,
+#                   DYNARMIC_COMMIT=<hash> selects another one, see docs/development/loader/dynarmic.md
 #   make STATIC=1   a static program with Unicorn built from source (needs the static C, C++ and atomic libraries)
 # For another Linux host, CXX and UC_CC are compilers for it (such as scripts around Clang with --target and --sysroot),
 # UC_PROCESSOR is its CMake name (x86_64, i386, aarch64, arm); give OUT and UC_BUILD directories of their own.
@@ -81,12 +81,27 @@ endif
 
 # dynarmic: the fork of the Darling project, see cpu/dynarmic/build.sh. It needs the headers of Boost: those of the
 # system, or a release archive.
-DYNARMIC ?= 0
+# DY_CAN: the loader can have it. The compiler is asked for its target, as CXX can be a cross compiler or have -m32.
+HASH := \#
+DY_TARGET_TEST := printf '%s\n' '$(HASH)if !defined(__x86_64__) || !defined(__linux__) || defined(__ILP32__)' \
+                  '$(HASH)error' '$(HASH)endif' | $(CXX) $(CXXFLAGS) $(LDFLAGS) -E -x c++ - >/dev/null 2>&1 && echo yes
+ifneq ($(DYNARMIC),0)
+DY_CAN := $(strip $(if $(filter x86_64-Linux-Linux-0,$(shell uname -m)-$(shell uname -s)-$(HOST_OS)-$(STATIC)),\
+            $(shell $(DY_TARGET_TEST))))
+endif
+DYNARMIC ?= $(if $(DY_CAN),1,0)
 # What follows the command that compiles or links, see below.
 AFTER :=
 ifeq ($(DYNARMIC),1)
-ifneq ($(shell uname -m)-$(HOST_OS)-$(STATIC),x86_64-Linux-0)
-$(error DYNARMIC=1 needs an x86_64 Linux host and does not work with STATIC=1)
+ifeq ($(DY_CAN),)
+$(error DYNARMIC=1 needs an x86_64 Linux host, a compiler for it and does not work with STATIC=1)
+endif
+# Stops before anything is built when a tool is missing.
+ifneq ($(filter-out clean distclean,$(or $(MAKECMDGOALS),all)),)
+DY_MISSING := $(shell cpu/dynarmic/missing.sh $(CXX))
+ifneq ($(DY_MISSING),)
+$(error dynarmic needs $(DY_MISSING). Install it, or build without dynarmic: make DYNARMIC=0)
+endif
 endif
 DYNARMIC_COMMIT ?=
 DY_SRC := $(TMP)/dynarmic-src
@@ -178,19 +193,22 @@ $(UC_LIB): $(UC_SRC)/CMakeLists.txt $(UC_PATCHES)
 	$(UC_BUILD_ENV) cmake --build $(UC_BUILD) -j$(UC_JOBS)
 
 ifeq ($(DYNARMIC),1)
-DY_FAILED = { cpu/dynarmic/failed.sh $(DY_BUILD) $$(cat $(DY_BUILD)/built); exit 1; }
+DY_FAILED = { cpu/dynarmic/failed.sh $$(cat $(DY_BUILD)/built) '$(DYNARMIC_COMMIT)'; exit 1; }
 $(OUT)/obj/cpu/dynarmic/%.o: CXXFLAGS := $(filter-out -std=%,$(CXXFLAGS)) -std=c++20 -mcx16
 $(OUT)/obj/cpu/dynarmic/%.o: CPPFLAGS += -isystem $(DY_SRC)/src -DDYNARMIC_COMMIT=\"$$(cat $(DY_BUILD)/built)\"
 $(OUT)/obj/cpu/dynarmic/%.o: private AFTER = || $(DY_FAILED)
 $(filter $(OUT)/obj/cpu/dynarmic/%,$(OBJS)): $(DY_BUILD)/built
-$(OUT)/macho-run: private AFTER = && cp $(DY_BUILD)/built $(DY_BUILD)/worked || $(DY_FAILED)
+$(OUT)/macho-run: private AFTER = || $(DY_FAILED)
 $(OUT)/macho-run: $(DY_BUILD)/built
+# A dynarmic that cannot be fetched or built stops the build before the loader and Unicorn are compiled.
+$(OBJS) $(DEPLIB): | $(DY_BUILD)/built
 
 $(TMP)/boost_1_92_0/boost/version.hpp:
 	@mkdir -p $(TMP)
 	FETCH_SH_DIR=../macho-runtime && . $$FETCH_SH_DIR/fetch.sh && fetch_archive $(TMP)/boost_1_92_0.tar.bz2 \
 	  5c1d40cb8e19adbf740a4ec2da35b3e58f3f5804b1dce44deb53df72193cbc6c \
-	  https://archives.boost.io/release/1.92.0/source/boost_1_92_0.tar.bz2
+	  https://archives.boost.io/release/1.92.0/source/boost_1_92_0.tar.bz2 || \
+	  { echo "macho-run: cannot fetch the headers of Boost; make DYNARMIC=0 builds without dynarmic" >&2; exit 1; }
 	@# Unpacked aside and renamed: version.hpp must not appear before all the other headers.
 	mkdir -p $(TMP)/boost.part
 	tar -xjmf $(TMP)/boost_1_92_0.tar.bz2 -C $(TMP)/boost.part boost_1_92_0/boost

@@ -4,7 +4,7 @@ Copyright (C) 2026 Thomas Pöchtrager
 
 - macho-run is under the GNU General Public License, version 2 or later ([COPYING](../../COPYING)).  
   The `macho-run` executable links Unicorn (GPLv2) or loads it at run time.
-- A build with `DYNARMIC=1` also links [dynarmic](loader/dynarmic.md), the fork of the Darling project (0BSD),  
+- A build with dynarmic (the default on x86_64 Linux) also links [dynarmic](loader/dynarmic.md), the fork of the Darling project (0BSD),  
   with mcl, fmt, Zydis, Zycore and robin-map (MIT) and xbyak (BSD 3-Clause License) from its sources.  
   It uses the headers of Boost (Boost Software License).
 - The runtime in [src/macho-runtime/](../../src/macho-runtime/), which programs link, is under the

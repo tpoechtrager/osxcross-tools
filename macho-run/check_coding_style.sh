@@ -22,7 +22,7 @@
 #        CLANG_TIDY=/path/to/clang-tidy CLANG_FORMAT=/path/to/clang-format \
 #          ./check_coding_style.sh
 #
-# cpu/dynarmic needs the source of dynarmic, as fetched by "make DYNARMIC=1"
+# cpu/dynarmic needs the source of dynarmic, as fetched by "make loader"
 # into tmp/ (or DYNARMIC_SRC=<dir>), and Boost (BOOST=<dir>). Without it, its
 # names and function sizes are not checked. Only the code that this host
 # compiles is checked for those.

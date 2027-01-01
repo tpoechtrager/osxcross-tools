@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The translations that dynarmic keeps on disk: a program gives the same output with and without them, and a file that
-# does not fit is not used. Run: tests/dynarmic/cache.sh [-v]. Needs a loader with dynarmic (make DYNARMIC=1) and the
+# does not fit is not used. Run: tests/dynarmic/cache.sh [-v]. Needs a loader with dynarmic and the
 # runtime arm64-macos. MACHO_RUN_LOADER is another loader to test.
 export MACHO_RUN_ARCH=arm64 MACHO_RUN_PLATFORM=macos
 . "$(dirname "$0")/../../env.sh" || exit

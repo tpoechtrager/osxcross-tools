@@ -22,7 +22,7 @@ MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;
 NATIVE_OPT=; NSUF=; [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && { NATIVE_OPT=--native; NSUF=-native; }   # NSUF only names the output directory
 [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && [ "${MACHO_RUN_GREEN:-0}" = 1 ] && { NATIVE_OPT="--native --green-threads"; NSUF=-native-green; }
 EMULATOR=--unicorn
-# MACHO_RUN_DYNARMIC=1 runs them with the experimental dynarmic backend, where the loader has it (make DYNARMIC=1);
+# MACHO_RUN_DYNARMIC=1 runs them with the experimental dynarmic backend, where the loader has it;
 # with MACHO_RUN_GREEN=1 also --green-threads.
 if [ "${MACHO_RUN_DYNARMIC:-0}" = 1 ]; then
   [ -z "$NATIVE_OPT" ] && { [ $KIND = arm64 ] || [ $KIND = arm64_32 ]; } ||

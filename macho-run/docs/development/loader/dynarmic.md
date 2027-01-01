@@ -1,7 +1,7 @@
 # The dynarmic backend (experimental)
 
 A prototype that runs `arm64`, `arm64e` and `arm64_32` programs with [dynarmic](https://github.com/darlinghq/dynarmic) instead of Unicorn, on  
-x86_64 Linux hosts only. It is not in normal builds. A loader that is built with it uses it by default.
+x86_64 Linux hosts only. A loader for such a host includes it and uses it by default.
 
 - [Building and using it](#building-and-using-it)
 - [Choice of the backend](#choice-of-the-backend)
@@ -17,25 +17,30 @@ x86_64 Linux hosts only. It is not in normal builds. A loader that is built with
 ## Building and using it
 
 ```sh
-make loader DYNARMIC=1
+make loader
 ./macho-run ./program
 ```
 
-The build needs Git, CMake and a compiler with C++20. It also fetches the headers of Boost if the system has none  
-(190 MB). A later build without `DYNARMIC=1` leaves dynarmic out again.
+The build includes dynarmic if the loader is for the x86_64 Linux host that builds it, and not with `STATIC=1`.  
+`DYNARMIC=0` leaves it out. `DYNARMIC=1` fails where dynarmic cannot be built.
 
-As long as the fork changes often, every build with `DYNARMIC=1` asks GitHub for its newest commit and builds that.  
-If nothing has changed, nothing is built or linked. Without a network, the build uses the source that is there.
+It needs Git, CMake and Clang 18 or later or a GCC with C++20. The first build fetches dynarmic, and also the headers  
+of Boost if the system has none (190 MB). Later builds need no network.
 
-`DYNARMIC_COMMIT` selects a fixed commit, with 7 or more digits of its hash, and does not ask for a newer one:
+The build uses one fixed commit of the fork, which changes often. The commit is set in  
+[build.sh](../../../src/loader/cpu/dynarmic/build.sh). `DYNARMIC_COMMIT` selects another one, with 7 or more digits of  
+its hash:
 
 ```sh
-make loader DYNARMIC=1 DYNARMIC_COMMIT=6b869675
+make loader DYNARMIC_COMMIT=6b869675
 ```
 
-If a new commit does not build, the message names the last one that worked.  
-The line that the loader prints at the start of a program contains the commit that it was built with.  
-The commands are in [build.sh](../../../src/loader/cpu/dynarmic/build.sh).
+The line that the loader prints at the start of a program contains the commit that it was built with.
+
+### Moving the pinned commit
+
+Build the new commit with `DYNARMIC_COMMIT` and run the [tests](#tests). `run.sh` compares the results of instructions  
+with those of Unicorn. Set the new commit in `build.sh` only when all tests pass.
 
 ## Choice of the backend
 

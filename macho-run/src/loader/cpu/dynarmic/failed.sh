@@ -1,11 +1,5 @@
 #!/bin/sh
-# Says after a failed build what to do: failed.sh <build directory> <commit>. <build directory>/worked holds the last
-# commit with which the loader was linked.
-last=$(cat "$1/worked" 2>/dev/null)
-echo "macho-run: the build with dynarmic $(printf '%.8s' "$2") failed." >&2
-
-if [ -n "$last" ] && [ "$last" != "$2" ]; then
-  echo "macho-run: the last commit that worked: make DYNARMIC=1 DYNARMIC_COMMIT=$last" >&2
-else
-  echo "macho-run: DYNARMIC_COMMIT=<hash> selects another commit of dynarmic." >&2
-fi
+# Says after a failed build what to do: failed.sh <commit> [DYNARMIC_COMMIT].
+echo "macho-run: the build with dynarmic $(printf '%.8s' "$1") failed." >&2
+[ -z "$2" ] || echo "macho-run: without DYNARMIC_COMMIT, the pinned commit of dynarmic is built." >&2
+echo "macho-run: make DYNARMIC=0 builds the loader without dynarmic." >&2

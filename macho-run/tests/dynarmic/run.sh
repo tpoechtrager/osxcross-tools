@@ -5,7 +5,7 @@
 # (litmus.c), the rules of the Makefile that fetch for dynarmic (build-rules.sh), and the results of arm64 instructions
 # compared with those under Unicorn: each instruction of gen-insns.py on its own and random sequences of them, with
 # operands from a fixed seed. Takes about a minute.
-# Run: tests/dynarmic/run.sh [seed [sequences]]. Needs a loader with dynarmic (make DYNARMIC=1) and the runtime
+# Run: tests/dynarmic/run.sh [seed [sequences]]. Needs a loader with dynarmic and the runtime
 # arm64-macos. MACHO_RUN_LOADER is another loader to test.
 #
 # insns.c and the generated file also build on an arm64 Linux host (cc insns.c insns.S). Its output shows which side

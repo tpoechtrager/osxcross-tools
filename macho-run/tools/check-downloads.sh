@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Checks what the build of macho-run downloads: every URL of a source archive or file, fallbacks included, is downloaded
-# and compared with its SHA-256, and every tag or branch of a Git repository must exist. Of Boost, which is large, only
-# the URL is requested. The URLs, versions and checksums are read from the build scripts: every call of fetch_archive
-# or of a *_fetch function, and every git clone. A URL in a build script that none of them covers is a failure.
+# and compared with its SHA-256, and every tag or branch of a Git repository and the pinned commit of dynarmic must
+# exist. Of Boost, which is large, only the URL is requested. The URLs, versions and checksums are read from the build
+# scripts: every call of fetch_archive or of a *_fetch function, and every git clone. A URL in a build script that none
+# of them covers is a failure.
 # Run: tools/check-downloads.sh. It needs the network, curl and git. The exit status is 1 if a check fails.
 B=$(cd "$(dirname "$0")/.." && pwd)
 . "$B/src/macho-runtime/fetch.sh"
@@ -104,12 +105,13 @@ while IFS= read -r file; do
   [ "$file" = "$B/src/macho-runtime/fetch.sh" ] || scan "$file" >>"$work/scan"
 done < <(find "$B/env.sh" "$B/Makefile" "$B/src" -type f \( -name '*.sh' -o -name Makefile -o -name '*.mk' \) | sort)
 
-# Dynarmic is not pinned: its build fetches the default branch of this repository.
+# Dynarmic is pinned to a commit without a tag: "C <url> <commit>".
 url=$(sed -n 's/^url=\(https:[^ ]*\)$/\1/p' "$B/src/loader/cpu/dynarmic/build.sh")
-if [ -n "$url" ]; then
-  echo "G $url HEAD -" >>"$work/scan"
+pinned=$(sed -n 's/^pinned=\([0-9a-f]\{40\}\)$/\1/p' "$B/src/loader/cpu/dynarmic/build.sh")
+if [ -n "$url" ] && [ -n "$pinned" ]; then
+  echo "C $url $pinned" >>"$work/scan"
 else
-  echo "E src/loader/cpu/dynarmic/build.sh: no url= line" >>"$work/scan"
+  echo "E src/loader/cpu/dynarmic/build.sh: no url= or pinned= line" >>"$work/scan"
 fi
 
 while read -r kind rest; do
@@ -118,11 +120,12 @@ done <"$work/scan"
 
 awk '$1 == "D" && !seen[$0]++ { print $2, $3 }' "$work/scan" >"$work/downloads"
 awk '$1 == "G" && !seen[$0]++ { print $2, $3, $4 }' "$work/scan" >"$work/refs"
+awk '$1 == "C" { print $2, $3 }' "$work/scan" >"$work/commits"
 [ -s "$work/downloads" ] || fail "no download found in the build scripts"
 [ -s "$work/refs" ] || fail "no Git repository found in the build scripts"
 
 # A literal URL, up to its first variable, must be the start of a checked one.
-awk '$1 == "D" { print $3 } $1 == "G" { print $2 }' "$work/scan" >"$work/urls"
+awk '$1 == "D" { print $3 } $1 == "G" || $1 == "C" { print $2 }' "$work/scan" >"$work/urls"
 while read -r kind file url; do
   [ "$kind" = U ] || continue
   prefix=${url%%\$*}
@@ -202,5 +205,17 @@ while read -r url ref commit <&3; do
   fi
 done 3<"$work/refs"
 
-echo "check-downloads: $downloads URLs and $refs Git refs checked"
+# git ls-remote cannot ask for a commit: fetch it without its files.
+commits=0
+git init -q --bare "$work/commit.git"
+while read -r url commit <&3; do
+  commits=$((commits + 1))
+  if retry git -C "$work/commit.git" fetch -q --depth 1 --filter=tree:0 "$url" "$commit"; then
+    echo "ok: $url $commit"
+  else
+    fail "cannot fetch commit $commit of $url"
+  fi
+done 3<"$work/commits"
+
+echo "check-downloads: $downloads URLs, $refs Git refs and $commits Git commits checked"
 exit $failed
