@@ -17,11 +17,17 @@ It finds the dylibs, maps them, adjusts their pointers and connects the imports 
 
 All files are in [src/loader/macho](../../../src/loader/macho).
 
-- **`macho.cpp`:** reads thin and universal files and selects the slice.
-- **`loader.cpp`:** `DynLoader`, which finds and maps dylibs and looks up symbols.
+- **`file.cpp`:** reads thin and universal files and selects the slice.
+- **`format.cpp`, `platform.cpp`:** load commands, segments, symbols and the platform.
+- **`load.cpp`:** maps a static image.
+- **`loader.cpp`:** `DynLoader`, the program as a whole.
+- **`search-path.cpp`, `dylibs.cpp`:** find and map dylibs.
+- **`symbols.cpp`:** looks up symbols.
 - **`image.cpp`:** a single image and its exports.
-- **`rebase.cpp`, `binding.cpp`, `relocations.cpp`:** the pointers in an image.
+- **`rebase.cpp`, `binding.cpp`, `chained-fixups.cpp`, `relocations.cpp`:** the pointers in an image.
+- **`static-pointers.cpp`:** pointers of arm64e images that no dyld fixes up.
 - **`runtime.cpp`:** the tables that the C library reads.
+- **`thread-register.cpp`:** patches arm64 code that reads the thread register.
 - **`dlfcn.cpp`:** `dlopen`, `dlsym` and `dlclose`.
 
 ## Universal binaries

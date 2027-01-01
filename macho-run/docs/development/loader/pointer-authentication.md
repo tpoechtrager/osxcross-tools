@@ -37,7 +37,7 @@ It cannot change later. While signatures are checked, `dlopen` therefore refuses
 
 The loader does the work of dyld and signs the pointers in the data of an image.  
 The file says for each pointer which key and which additional value to use.  
-[rebase.cpp](../../../src/loader/macho/rebase.cpp) and [binding.cpp](../../../src/loader/macho/binding.cpp) collect them,  
+[binding.cpp](../../../src/loader/macho/binding.cpp) and [chained-fixups.cpp](../../../src/loader/macho/chained-fixups.cpp) collect them,  
 and `writeAuthPointers` of the CPU backend signs and stores them.
 
 Code that writes a pointer into the memory of the program has to consider the signature:
