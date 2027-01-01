@@ -67,11 +67,50 @@ const HaltReason Interruption = HaltReason::UserDefined2;
 int wakeSignal();
 void blockWakeSignal(bool on);
 
-// With real threads every guest thread is a host thread with a Jit of its own,
-// and all of them share the translations. The state of the loader is protected
-// by one lock, which a thread holds while it handles a system call and releases
-// while it runs code of the guest or waits. With green threads there is one
-// Jit, which the scheduler uses for all threads, one after the other.
+// The Cpu of a program that dynarmic runs. makeDynarmicCpu() makes it for the
+// Machine. The reservation at base stays until the process ends.
+//
+// With real threads every thread of the program is a thread of the loader with
+// a Jit of its own, and all of them share the translations. Each one runs
+// translated code and handles the system calls of its thread itself. Besides
+// them there are the timer thread of Signals and, with a time limit, a thread
+// that ends the program (startLimit). With green threads there is one Jit,
+// which the scheduler uses for all threads, one after the other, on one thread
+// of the loader.
+//
+// Locks of the real threads:
+//
+// - lock, the lock of the loader: the state of this class and of the loader
+//   behind CpuHandler, including the fields of Thread from suspended on. A
+//   thread holds it while it handles a call. It releases it while it runs code
+//   of the program, also in localCall(), in a host call that can block
+//   (hostWait) and while it waits on a condition variable (Thread::stateCv,
+//   threadEndCv).
+// - the lock of the regions (Reading, Changing): regions, which the callbacks
+//   of translated code read without lock. Only a thread with lock changes them.
+//   A thread with a Reading does not take lock, as the thread that has lock may
+//   be waiting for the Reading.
+// - kickLock: kickable and Thread::host, for the timer thread, which calls kick
+//   and kickThread without lock.
+// - TranslationCache::mu: the images and entries of the translation cache.
+//   codeChanged also comes without lock, from ic ivau in translated code.
+// - Memory::tailLock: the pages that coverTail has covered. The accesses of the
+//   callbacks can take it, with a Reading (coverRange).
+//
+// The order is lock, then the lock of the regions, then Memory::tailLock. lock
+// also comes before kickLock and TranslationCache::mu, under which no other
+// lock is taken. A fork of the loader holds lock, the locks of the timer thread
+// and of kqueue, and kickLock (Signals::fork, forkLock). The other threads of
+// the program are stopped then (holdOthers), so none of them has a Reading,
+// Memory::tailLock or TranslationCache::mu.
+//
+// The only signal handler of this class is that of wakeSignal(), installed in
+// runThreads(): it sets Thread::wakeSent of the current thread.
+//
+// The child of a fork has one thread, which holds lock. forkedChild() takes the
+// other threads out of kickable before the timer thread of the child starts
+// (Signals::forkChild). becomeChild() makes the rest of the state that of the
+// child after that, while the timer thread may already run.
 class DynarmicCpu : public Cpu, private A64::UserCallbacks {
 public:
   // ILP32: the program is arm64_32.
@@ -323,8 +362,12 @@ private:
   void join(uint64_t addr);
   bool splits(uint64_t addr) const;
   bool hasRoom();
+  // Maps [ADDR, ADDR + SIZE) in the reservation and adds R for it. False: the
+  // range is not free or not in whole pages, or the host has no room.
   bool place(uint64_t addr, uint64_t size, int prot, int flags, Region r);
   void openMemory();
+  // Reads or writes through /proc/self/mem, whatever the protection of the
+  // page.
   bool forced(uint64_t addr, void *buf, size_t n, bool write) const;
   template <class F> bool copy(uint64_t addr, size_t n, bool write, F fn);
 
@@ -347,18 +390,24 @@ private:
                uint64_t *bad = nullptr) const;
 
   template <class T> bool access(uint64_t addr, T *v, bool write);
+  // The accesses of the callbacks: they raise a fault where the program may not
+  // make them.
   template <class T> T load(uint64_t tagged);
   template <class T> void store(uint64_t tagged, const T &v);
 
   // ---- dynarmic.cpp ----
   A64::UserConfig config();
+  // Gives T its Jit.
   void makeJit(Thread &t);
   void startCache();
   void saveCode();
 
   // ---- registers.cpp ----
+  // The registers in the order of the thread state of Darwin
+  // (Cpu::threadState).
   static std::vector<uint64_t> stateOf(const A64::Jit &jit);
   static void changeState(A64::Jit &jit, const std::vector<uint64_t> &v);
+  // The registers of an instruction: number 31 is SP or the zero register.
   uint64_t regOrSp(uint32_t number);
   uint64_t regOrZero(uint32_t number);
   void setRegOrZero(uint32_t number, uint64_t v);
@@ -394,6 +443,7 @@ private:
 
   // ---- atomics.cpp ----
   template <class T> bool exchange(uint64_t tagged, T &expected, T desired);
+  // Raises the fault of an exclusive or ordered access that is not aligned.
   void misaligned(uint64_t addr);
 
   template <class T, class V>
@@ -426,6 +476,7 @@ private:
   bool leaveAlone(Thread &t);
   void serve(Thread &t, std::unique_lock<std::mutex> &l);
   void resetCode();
+  // The thread ID of the program, null when it has ended.
   Thread *findThread(uint64_t id);
   void endProgram(std::exception_ptr e);
   void wakeAll();
@@ -435,6 +486,7 @@ private:
   int threadsResult() const;
   void finish(Thread &t, std::unique_lock<std::mutex> &l);
   void startLimit();
+  // Sets Thread::stopped from why the thread is held.
   static void setStopped(Thread &t);
   bool waitStopped(Thread &t);
   void park(Thread &t, std::unique_lock<std::mutex> &l);
@@ -457,11 +509,12 @@ private:
 
   // ---- fork.cpp ----
   bool holdOthers(std::vector<Thread *> &held);
+  // Lets the threads of holdOthers go on.
   void releaseOthers(std::vector<Thread *> &held);
   void becomeChild(Thread &t);
 
   // ---- state ----
-  CpuHandler *handler;
+  CpuHandler *handler; // the loader
 
   // pointers of 4 bytes: the upper half of an address or argument register is
   // undefined
@@ -504,11 +557,12 @@ private:
 
   // the first thread; with green threads the only one
   Thread mainThread{*this, 1};
+  // The other threads, also ended ones that are still in use (dropEnded).
   std::vector<std::unique_ptr<Thread>> spawnedThreads;
 
   // those that have not ended, by their numbers
   std::map<uint64_t, Thread *> threads;
-  std::mutex lock;                     // of the state of the loader
+  std::mutex lock;                     // see the locks above
   std::condition_variable threadEndCv; // the program ended, or a thread ended
 
   // threads of the program that have not ended
@@ -524,10 +578,10 @@ private:
   uint64_t libStart = 0, libSize = 0;
   std::atomic<uint32_t> lastSignal{1};
 
-  // For the timer thread, which interrupts threads without the lock of the
-  // loader: those that run.
-  std::mutex kickLock;
-  unsigned resets = 0; // how often resetCode has dropped all translations
+  std::mutex kickLock; // see the locks above
+  // how often resetCode has dropped all translations
+  unsigned resets = 0;
+  // the threads that the timer thread can interrupt: those in serve()
   std::map<uint64_t, Thread *> kickable;
 };
 
