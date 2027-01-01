@@ -19,6 +19,7 @@
 
 #include "common/formats/resources/object-graph.h"
 #include "document/reader.h"
+#include "target/target.h"
 
 namespace shared {
 
@@ -62,12 +63,17 @@ struct Constraint {
   resources::Object *symbol;
 };
 
+// Whether Apple's ibtool writes all digits of a multiplier into a NIB, and not
+// six of them. 'embedded': nib::Builder::isEmbedded().
+bool keepsAllDigits(const target::Target &target, bool embedded);
+
 // Reads everything but the items and the symbolic constant, with the names of
 // attributes that 'attributes' has. False if the constraint is not supported;
 // a refused multiplier is a problem already, the rest is the caller's.
+// 'allDigits' is keepsAllDigits() of the NIB.
 bool readConstraint(document::Reader &reader,
                     const document::Choice *attributes,
-                    Constraint &constraint);
+                    Constraint &constraint, bool allDigits);
 
 // What the older keys NSFirstAttribute, NSSecondAttribute and NSConstant have
 // where it is not what the newer ones have, as for the margins of iOS.

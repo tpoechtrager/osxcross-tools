@@ -124,7 +124,9 @@ bool readEntry(const document::Node &node, const document::Node &view,
         item->getParent() == &view)
       entry.guides[i] = item;
   }
-  const bool read = shared::readConstraint(reader, Attributes, constraint);
+  const bool read = shared::readConstraint(
+      reader, Attributes, constraint,
+      shared::keepsAllDigits(builder.getPass().target, builder.isEmbedded()));
   entry.placeholder = reader.flag("placeholder", false);
   entry.symbolic = reader.flag("symbolic", false);
   if (!read || !entry.first ||

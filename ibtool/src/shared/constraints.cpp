@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <string>
 
 namespace shared {
@@ -24,40 +25,53 @@ namespace {
 const document::Choice Relations[] = {
     {"lessThanOrEqual", -1}, {"greaterThanOrEqual", 1}, {nullptr, 0}};
 
-// A number of a multiplier. Apple's ibtool keeps the six significant digits
-// that "%g" prints, and ignores the multiplier if the document or that form
-// has an exponent.
-bool parsePart(const std::string &text, double &value) {
+// A number of a multiplier. Apple's ibtool ignores the multiplier if the
+// document has an exponent or a number starts with the period. Without all
+// digits it keeps the six significant digits that "%g" prints, and ignores the
+// multiplier if that form has an exponent.
+bool parsePart(const std::string &text, bool full, double &value) {
   if (text.find_first_not_of("0123456789.") != std::string::npos ||
-      !document::parseNumber(text, value))
+      text.compare(0, 1, ".") == 0 || !document::parseNumber(text, value))
     return false;
+  if (full)
+    return value > 0;
   char rounded[32];
   std::snprintf(rounded, sizeof(rounded), "%g", value);
   return document::parseNumber(rounded, value) &&
          std::string(rounded).find('e') == std::string::npos && value > 0;
 }
 
-// "0.75" or "32:35", with the precision of a float.
-bool readMultiplier(document::Reader &reader, double &multiplier) {
+// "0.75" or "32:35". The quotient has the precision of a float.
+bool readMultiplier(document::Reader &reader, bool full, double &multiplier) {
   const std::string text = reader.text("multiplier", "1");
   const size_t colon = text.find(':');
   double value = 0, divisor = 1;
-  if (!parsePart(text.substr(0, colon), value) ||
+  if (!parsePart(text.substr(0, colon), full, value) ||
       (colon != std::string::npos &&
-       !parsePart(text.substr(colon + 1), divisor))) {
+       !parsePart(text.substr(colon + 1), full, divisor)) ||
+      value / divisor > std::numeric_limits<float>::max() ||
+      static_cast<float>(value / divisor) == 0) {
     reader.refuse("multiplier");
     return false;
   }
-  // Positive and finite: both parts are from 0.0001 to 999999.
   multiplier = static_cast<float>(value / divisor);
   return true;
 }
 
 } // unnamed namespace
 
+// Measured at 16.4 and 17.0 of iOS and at 14.7 and 15.0 of macOS. The NIBs of
+// storyboards and of prototype views have six digits for every target.
+bool keepsAllDigits(const target::Target &target, bool embedded) {
+  return !embedded &&
+         target.deployment >= (target.platform == target::IOS
+                                   ? target::Version(17, 0)
+                                   : target::Version(15, 0));
+}
+
 bool readConstraint(document::Reader &reader,
                     const document::Choice *attributes,
-                    Constraint &constraint) {
+                    Constraint &constraint, bool allDigits) {
   constraint.symbol = nullptr;
   constraint.firstAttribute = static_cast<Attribute>(
       reader.choice("firstAttribute", attributes, NONE));
@@ -65,7 +79,7 @@ bool readConstraint(document::Reader &reader,
       reader.choice("secondAttribute", attributes, NONE));
   constraint.relation = static_cast<int>(
       reader.choice("relation", Relations, 0));
-  if (!readMultiplier(reader, constraint.multiplier))
+  if (!readMultiplier(reader, allDigits, constraint.multiplier))
     return false;
   constraint.constant = reader.number("constant", 0);
   const int64_t priority = reader.integer("priority", 1000);

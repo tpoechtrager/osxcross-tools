@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES" initialViewController="mu-ctl">
+<dependencies>
+<deployment identifier="macosx"/>
+<plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="23504"/>
+</dependencies>
+<scenes>
+<scene sceneID="mu-scene">
+<objects>
+<viewController id="mu-ctl" sceneMemberID="viewController">
+<view key="view" id="mu-view">
+<rect key="frame" x="0.0" y="0.0" width="300" height="300"/>
+<subviews>
+<customView translatesAutoresizingMaskIntoConstraints="NO" id="mu-v00">
+<rect key="frame" x="0.0" y="0.0" width="100" height="30"/>
+</customView>
+<customView translatesAutoresizingMaskIntoConstraints="NO" id="mu-v01">
+<rect key="frame" x="0.0" y="40.0" width="100" height="30"/>
+</customView>
+<customView translatesAutoresizingMaskIntoConstraints="NO" id="mu-v02">
+<rect key="frame" x="0.0" y="80.0" width="100" height="30"/>
+</customView>
+<customView translatesAutoresizingMaskIntoConstraints="NO" id="mu-v03">
+<rect key="frame" x="0.0" y="120.0" width="100" height="30"/>
+</customView>
+<customView translatesAutoresizingMaskIntoConstraints="NO" id="mu-v04">
+<rect key="frame" x="0.0" y="160.0" width="100" height="30"/>
+</customView>
+<customView translatesAutoresizingMaskIntoConstraints="NO" id="mu-v05">
+<rect key="frame" x="0.0" y="200.0" width="100" height="30"/>
+</customView>
+<customView translatesAutoresizingMaskIntoConstraints="NO" id="mu-v06">
+<rect key="frame" x="0.0" y="240.0" width="100" height="30"/>
+</customView>
+</subviews>
+<constraints>
+<constraint firstItem="mu-v00" firstAttribute="width" secondItem="mu-view" secondAttribute="width" multiplier="1.7777777777777777" id="mu-c00"/>
+<constraint firstItem="mu-v01" firstAttribute="width" secondItem="mu-view" secondAttribute="width" multiplier="1:3" id="mu-c01"/>
+<constraint firstItem="mu-v02" firstAttribute="width" secondItem="mu-view" secondAttribute="width" multiplier="0.66666666666666666" id="mu-c02"/>
+<constraint firstItem="mu-v03" firstAttribute="width" secondItem="mu-view" secondAttribute="width" multiplier="2:3.0000000000000001" id="mu-c03"/>
+<constraint firstItem="mu-v04" firstAttribute="width" secondItem="mu-view" secondAttribute="width" multiplier="1.000000119" id="mu-c04"/>
+<constraint firstItem="mu-v05" firstAttribute="width" secondItem="mu-view" secondAttribute="width" multiplier="16:9" id="mu-c05"/>
+<constraint firstItem="mu-v06" firstAttribute="width" secondItem="mu-view" secondAttribute="width" multiplier="5." id="mu-c06"/>
+</constraints>
+</view>
+</viewController>
+<customObject id="mu-first" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+</objects>
+</scene>
+</scenes>
+</document>

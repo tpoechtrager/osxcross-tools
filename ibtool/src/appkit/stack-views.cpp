@@ -225,7 +225,7 @@ struct OwnSize {
 // required one, Apple's ibtool was seen to ignore one of a lower priority and
 // inequalities about the same attribute.
 OwnSize readOwnSize(const document::Node &view, shared::Attribute attribute,
-                    const nib::Rect &frame) {
+                    const nib::Rect &frame, bool allDigits) {
   static const document::Choice Sizes[] = {
       {"width", shared::WIDTH}, {"height", shared::HEIGHT}, {nullptr, 0}};
   OwnSize size;
@@ -249,7 +249,7 @@ OwnSize readOwnSize(const document::Node &view, shared::Attribute attribute,
     document::Problems ignored;
     document::Reader reader(*entry, ignored);
     shared::Constraint constraint;
-    if (!shared::readConstraint(reader, Sizes, constraint) ||
+    if (!shared::readConstraint(reader, Sizes, constraint, allDigits) ||
         constraint.firstAttribute != attribute)
       continue;
     const bool placeholder = reader.flag("placeholder", false);
@@ -290,6 +290,8 @@ OwnSize readOwnSize(const document::Node &view, shared::Attribute attribute,
 void checkSizes(document::Reader &reader,
                 const std::vector<const document::Node *> &views, bool areas,
                 const nib::Builder &builder) {
+  const bool allDigits =
+      shared::keepsAllDigits(builder.getPass().target, builder.isEmbedded());
   for (const document::Node *view : views) {
     // With its autoresizing mask as constraints a view keeps its frame.
     const std::string *translates =
@@ -297,8 +299,10 @@ void checkSizes(document::Reader &reader,
     const nib::Rect *frame = builder.getPass().frames.find(*view);
     if (!translates || *translates != "NO" || !frame)
       continue;
-    const OwnSize width = readOwnSize(*view, shared::WIDTH, *frame);
-    const OwnSize height = readOwnSize(*view, shared::HEIGHT, *frame);
+    const OwnSize width = readOwnSize(*view, shared::WIDTH, *frame,
+                                      allDigits);
+    const OwnSize height = readOwnSize(*view, shared::HEIGHT, *frame,
+                                      allDigits);
     // Without a distribution only an image view without an image needs a
     // size: it has no width in the size of the stack view.
     if (!hasMeasuredSize(*view) &&

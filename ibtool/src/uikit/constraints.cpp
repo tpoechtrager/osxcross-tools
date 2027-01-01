@@ -156,7 +156,9 @@ bool readEntry(const document::Node &node, const document::Node &holder,
     entry.first = &getConstrainedView(*entry.first);
   if (entry.second)
     entry.second = &getConstrainedView(*entry.second);
-  const bool supported = shared::readConstraint(reader, Attributes, constraint);
+  const bool supported = shared::readConstraint(
+      reader, Attributes, constraint,
+      shared::keepsAllDigits(builder.getPass().target, builder.isEmbedded()));
   entry.symbolic = reader.yes("symbolic");
 
   if (!supported || !entry.first || !isItem(*entry.first, builder) ||
