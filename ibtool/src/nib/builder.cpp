@@ -13,7 +13,6 @@
 
 #include "nib/builder.h"
 
-#include <algorithm>
 #include <cstring>
 
 namespace nib {
@@ -36,19 +35,17 @@ const Element *findElement(const Element *elements, size_t count,
 }
 
 Builder::Builder(const Pass &pass, const Part &part, bool prototype)
-    : pass(pass), part(part), prototype(prototype), graph(pass.rules) {}
+    : pass(pass), part(part), roots(part.roots.begin(), part.roots.end()),
+      excluded(part.excluded.begin(), part.excluded.end()),
+      prototype(prototype), graph(pass.rules) {}
 
 bool Builder::contains(const document::Node &node) const {
-  const auto has = [](const std::vector<const document::Node *> &nodes,
-                      const document::Node *node) {
-    return std::find(nodes.begin(), nodes.end(), node) != nodes.end();
-  };
   // The nearest of the two decides: an excluded subtree can have a root of
   // its own NIB.
   for (const document::Node *at = &node; at; at = at->getParent()) {
-    if (has(part.roots, at))
+    if (roots.count(at))
       return true;
-    if (has(part.excluded, at))
+    if (excluded.count(at))
       return false;
   }
   return false;
@@ -192,8 +189,7 @@ std::vector<const document::Node *> Builder::getNodes() const {
 // An element of the table that was looked at and left out would be missing
 // in the archive without a word.
 void Builder::findLeftOut(const document::Node &node) const {
-  if (std::find(part.excluded.begin(), part.excluded.end(), &node) !=
-      part.excluded.end())
+  if (excluded.count(&node))
     return;
   const Element *element =
       findElement(pass.elements, pass.elementCount, node.getName());

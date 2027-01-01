@@ -253,6 +253,8 @@ private:
 
   const Pass &pass;
   const Part &part;
+  // Those of 'part', to look up a node.
+  const std::set<const document::Node *> roots, excluded;
   const bool prototype;
   resources::Graph graph;
   std::map<size_t, Entry> entries; // by the position in the document
