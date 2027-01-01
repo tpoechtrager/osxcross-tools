@@ -704,6 +704,9 @@ spawn-setexec spawn-setexec 0"
 # Sizes in system calls that no buffer can have.
 TABLE="$TABLE
 huge-sizes huge-sizes 0"
+# The two forms of the errors of __ulock_wait and __ulock_wake.
+TABLE="$TABLE
+ulock-errno ulock-errno 0"
 # A signal that a thread which blocks it takes from the host first.
 TABLE="$TABLE
 signal-masked-collect signal-masked-collect 0 -- --timeout 60"

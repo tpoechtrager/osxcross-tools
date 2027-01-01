@@ -1950,15 +1950,25 @@ static int wait_addr(void* addr, uint64_t v, size_t size, unsigned long long ns)
   }
 }
 
+/* With ULF_NO_ERRNO in OP, __ulock_wait and __ulock_wake return a failure as the negated error, else as -1 with errno. */
+static int ulock_result(unsigned op, int error) {
+  if (!error)
+    return 0;
+  if (op & 0x01000000) /* ULF_NO_ERRNO */
+    return -error;
+  errno = error;
+  return -1;
+}
+
 /* The low byte of OP: UL_COMPARE_AND_WAIT 1, UL_COMPARE_AND_WAIT_SHARED 3, UL_COMPARE_AND_WAIT64 5 and
    UL_COMPARE_AND_WAIT64_SHARED 6. */
 int __ulock_wait(unsigned op, void* addr, unsigned long long v, unsigned t) {
-  return -wait_addr(addr, v, (op & 0xff) >= 5 ? 8 : 4, t ? t * 1000ull : FOREVER);
+  return ulock_result(op, wait_addr(addr, v, (op & 0xff) >= 5 ? 8 : 4, t ? t * 1000ull : FOREVER));
 }
 
 int __ulock_wake(unsigned op, void* addr, unsigned long long v) {
   (void)v;
-  return fwake(addr, op & 0x100 ? -1 : 1, (op & 0xff) == 3 || (op & 0xff) == 6) ? 0 : -ENOENT;
+  return ulock_result(op, fwake(addr, op & 0x100 ? -1 : 1, (op & 0xff) == 3 || (op & 0xff) == 6) ? 0 : ENOENT);
 }
 
 static int sync_wait(void* a, unsigned long long v, size_t s, unsigned long long ns) {

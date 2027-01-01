@@ -249,7 +249,7 @@ static void quiet(int line) {
     pthread_rwlock_unlock(&o->rw);
     pthread_rwlock_rdlock(&o->rw);
     pthread_rwlock_unlock(&o->rw);
-    CHECK(__ulock_wake(1, &o->word, 0) == -ENOENT);
+    CHECK(__ulock_wake(1, &o->word, 0) == -1 && errno == ENOENT);
   }
   if (calls > OBJECTS * 5 / 8) {
     fprintf(stderr, "wake-without-waiters: line %d: %d of %d wake calls for nobody\n", line, calls, OBJECTS * 5);
