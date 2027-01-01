@@ -14,6 +14,7 @@
 #include "uikit/runtime-attributes.h"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <utility>
 
@@ -142,6 +143,9 @@ makeKeyValuePairs(const std::vector<resources::Object *> &listed,
   document::Problems &problems = builder.getPass().problems;
   // Apple's ibtool orders the objects by their position in the list, counted
   // from 1 and compared as text: 10 comes before 3.
+  std::map<const resources::Object *, size_t> positions;
+  for (size_t i = 0; i < listed.size(); ++i)
+    positions.emplace(listed[i], i + 1);
   std::vector<std::pair<std::string, const document::Node *>> objects;
   for (const document::Node *node : builder.getNodes()) {
     const nib::Element *element = nib::findElement(
@@ -149,10 +153,9 @@ makeKeyValuePairs(const std::vector<resources::Object *> &listed,
         node->getName());
     if (!element || !(element->roles & nib::IsView))
       continue;
-    const auto at = std::find(listed.begin(), listed.end(),
-                              builder.findObject(*node));
-    if (at != listed.end())
-      objects.emplace_back(std::to_string(at - listed.begin() + 1), node);
+    const auto at = positions.find(builder.findObject(*node));
+    if (at != positions.end())
+      objects.emplace_back(std::to_string(at->second), node);
   }
   std::sort(objects.begin(), objects.end());
 
