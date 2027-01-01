@@ -93,10 +93,15 @@ static void* in_initialize(void* p) {
 static int ends(pid_t p, int sig) {
   int st = 0;
   for (int i = 0; i < 3000; i++) {
-    if (waitpid(p, &st, WNOHANG) == p)
-      return sig ? WIFSIGNALED(st) && WTERMSIG(st) == sig : !st;
+    if (waitpid(p, &st, WNOHANG) == p) {
+      if (sig ? WIFSIGNALED(st) && WTERMSIG(st) == sig : !st)
+        return 1;
+      fprintf(stderr, "child: status %#x after %d ms\n", st, i);
+      return 0;
+    }
     usleep(1000);
   }
+  fprintf(stderr, "child: still runs after 3 s\n");
   kill(p, SIGKILL);
   waitpid(p, &st, 0);
   return 0;
