@@ -17,6 +17,8 @@ static int run(int depth) {
   pid_t child = fork();
   if (child < 0)
     return 2;
+  if (child) // the read below ends when the child does
+    close(ready[1]);
   if (!child) {
     sigset_t block, none;
     sigemptyset(&none);
@@ -40,15 +42,19 @@ static int run(int depth) {
   if (read(ready[0], &c, 1) != 1 || kill(child, SIGUSR1) || waitpid(child, &status, 0) != child)
     return 2;
   close(ready[0]);
-  close(ready[1]);
   return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 
 int main(void) {
   signal(SIGUSR1, handler);
   signal(SIGALRM, handler);
+  sigset_t block, old;
+  sigemptyset(&block);
+  sigaddset(&block, SIGALRM);
+  sigprocmask(SIG_BLOCK, &block, &old);
   alarm(1);
-  pause(); // the loader now has its timer thread
+  sigsuspend(&old); // the loader now has its timer thread
+  sigprocmask(SIG_SETMASK, &old, 0);
   int r = run(2);
   printf("fork-chain: %d\n", r);
   return r;

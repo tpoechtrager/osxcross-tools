@@ -114,7 +114,8 @@ check("whole message", None, [confirm])
 check("saved context", None, [{"ops": [(CTX_SAVE, 1), (CTX_RESTORE, 1), (CONFIRM,)]}], running=True)
 # two operations (SET_NAME) first, so that the buffer of the helper still has a second one
 check("short message", 120, [{"ops": [(10,), (10,)]}, {"ops": [(CONFIRM,)], "nops": 2}])
-check("long message", 120, [{"ops": [(CONFIRM,)], "extra": bytes(5000)}])
+# 128 operations (MAX_OPS) fill the buffer of a 64-bit helper: only the truncation shows what follows them
+check("long message", 120, [{"ops": [(10,)] * 127 + [(CONFIRM,)], "extra": bytes(8)}])
 check("descriptor too many", 121, [{"ops": [(CONFIRM,)], "fds": [fd]}])
 check("descriptor missing", 121, [{"ops": [(FORK_LIFE,), (FORK_LIFE,), (CONFIRM,)], "fds": [fd]}])
 check("SPAWN without SPAWN_ARGS", 121, [{"ops": [(SPAWN,), (CONFIRM,)], "fds": [fd]}])

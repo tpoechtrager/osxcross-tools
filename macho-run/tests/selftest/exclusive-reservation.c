@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #if defined(__aarch64__)
 static uint64_t load(uint64_t *p) {
@@ -56,9 +57,11 @@ static void run(int offset) {
   word = (uint64_t *)(buffer + offset);
   other = (uint64_t *)(buffer + 32 + offset);
 
-  // the next thread takes the place of the one that has ended
+  // The next thread takes the place of the one that has ended. The join returns before the helper has given that place
+  // up, which nothing shows to the program.
   pthread_create(&t, 0, loader_thread, 0);
   pthread_join(t, 0);
+  usleep(20000);
   result = 0;
   pthread_create(&t, 0, storer_thread, 0);
   pthread_join(t, 0);

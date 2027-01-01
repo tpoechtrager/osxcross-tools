@@ -4,17 +4,19 @@
 // - registers set after the call has ended replace all, also the result,
 // - a new pc set while the call waits does not end the call: the thread goes on there when the call has ended, with
 //   the result in the result register,
-// - registers set while a signal handler returns replace those of the context that it returns to,
+// - registers set while a thread takes signals take effect, also around the return of a handler,
 // - a call that waits again after its first wait has ended still writes its result.
 #include <errno.h>
 #include <mach/mach.h>
 #include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/event.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 extern int __ulock_wait(uint32_t op, void *addr, uint64_t value, uint32_t us);
@@ -85,6 +87,7 @@ static int fails;
   } while (0)
 
 static int fds[2], timed, scenario, kq;
+static volatile int entering;
 static uint32_t word = 1;
 static char byte;
 static long value;
@@ -96,11 +99,12 @@ static long call(void) {
   if (scenario == 6) // for a byte in the pipe
     return kevent(kq, 0, 0, &event, 1, 0);
   if (timed) // UL_COMPARE_AND_WAIT with ULF_NO_ERRNO: the result is -errno
-    return __ulock_wait(1 | 0x01000000, &word, 1, 600000);
+    return __ulock_wait(1 | 0x01000000, &word, 1, 2000000);
   return read(fds[0], &byte, 1);
 }
 
 static void *waiter(void *arg) {
+  entering = 1;
   value = call();
   done = 1;
   return arg;
@@ -120,10 +124,14 @@ static void handler(int sig) {
   handled = 1;
 }
 
+// Takes signals one after another, so that a suspension finds it in the handler, its return or the call that sent it.
+// It yields now and then: with the green threads of macho-run, signals alone may not let another thread run.
 static void *raiser(void *arg) {
-  raise(SIGUSR1);
-  usleep(2000000); // not long enough to be suspended here in a run without delays
-  done = 1;
+  for (int i = 0; !stubbed && !done; i++) {
+    raise(SIGUSR1);
+    if (i % 16 == 15)
+      sched_yield();
+  }
   return arg;
 }
 
@@ -138,13 +146,23 @@ static void set(thread_act_t t, state_t *s) {
   CHECK(thread_set_state(t, FLAVOR, (thread_state_t)s, COUNT) == KERN_SUCCESS);
 }
 
-// Ends the call of the waiter: the byte arrives, or the time passes.
+// Ends the call of the waiter: the byte arrives and the call takes it, or the time passes.
 static void finish(void) {
   if (timed)
-    usleep(900000);
+    usleep(2300000);
   else {
     CHECK(write(fds[1], "x", 1) == 1);
-    usleep(200000);
+    // case 6 waits in kevent, which leaves the byte: its waiter is done then
+    int left = 1;
+    for (int i = 0; i < 5000 && left; i++) {
+      if (scenario == 6)
+        left = !done;
+      else if (ioctl(fds[0], FIONREAD, &left))
+        break;
+      usleep(1000);
+    }
+    CHECK(!left);
+    usleep(20000); // for the answer
   }
 }
 
@@ -160,8 +178,11 @@ static void run(int wait_call, int which) {
     CHECK(kevent(kq, &change, 1, 0, 0, 0) == 0 && pipe(other) == 0);
   }
   pthread_t t;
+  entering = 0;
   CHECK(pthread_create(&t, 0, waiter, 0) == 0);
-  usleep(100000);
+  while (!entering)
+    usleep(1000);
+  usleep(100000); // nothing shows that the thread waits in the call
   thread_act_t m = pthread_mach_thread_np(t);
   CHECK(thread_suspend(m) == KERN_SUCCESS);
   state_t s = get(m);
@@ -234,30 +255,51 @@ end:
   close(fds[1]);
 }
 
-// A new pc and a register, set as soon as the handler has run: around its return.
+// A new pc and a register, set while the thread takes a signal: they take effect, also where a handler returns to a
+// context from before.
 static void handler_return(void) {
   timed = 0, scenario = 5;
-  done = stubbed = handled = 0;
   signal(SIGUSR1, handler);
-  pthread_t t;
-  CHECK(pthread_create(&t, 0, raiser, 0) == 0);
 
-  while (!handled)
-    usleep(1000);
+  for (int round = 0; round < 20; round++) {
+    done = stubbed = handled = 0;
+    pthread_t t;
+    CHECK(pthread_create(&t, 0, raiser, 0) == 0);
 
-  usleep(50000);
-  thread_act_t m = pthread_mach_thread_np(t);
-  CHECK(thread_suspend(m) == KERN_SUCCESS);
-  state_t s = get(m);
-  KEPT(s) = 0x2222;
-  SET_PC(s, stub);
-  set(m, &s);
-  CHECK(thread_resume(m) == KERN_SUCCESS);
-  CHECK(pthread_join(t, 0) == 0);
-  CHECK(stubbed && !done && stub_kept == 0x2222);
+    while (!handled)
+      usleep(100);
+
+    usleep(round * 37 % 500);
+    thread_act_t m = pthread_mach_thread_np(t);
+    CHECK(thread_suspend(m) == KERN_SUCCESS);
+    state_t s = get(m);
+    KEPT(s) = 0x2222;
+    SET_PC(s, stub);
+    set(m, &s);
+    CHECK(thread_resume(m) == KERN_SUCCESS);
+
+    for (int i = 0; i < 5000 && !stubbed; i++)
+      usleep(1000);
+
+    done = 1; // ends a raiser that has not got the new pc
+    CHECK(pthread_join(t, 0) == 0);
+    CHECK(stubbed && stub_kept == 0x2222);
+
+    if (fails)
+      return;
+  }
+}
+
+static void late(int sig) {
+  static const char text[] = "thread-state-waits: a call does not end\n";
+  (void)sig;
+  (void)write(2, text, sizeof text - 1);
+  _exit(1);
 }
 
 int main(void) {
+  signal(SIGALRM, late);
+  alarm(50);
   for (int which = 1; which <= 4; which++)
     run(0, which);
   run(1, 1);

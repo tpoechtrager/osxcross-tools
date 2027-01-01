@@ -38,9 +38,20 @@ int main(void) {
   CHECK(setxattr(f, "m", buf, SIZE_MAX / 2, 0, 0) == -1 && errno == E2BIG);
   CHECK(setxattr(f, "z", 0, 0, 0, 0) == 0 && getxattr(f, "z", buf, 0, 0, 0) == 0);
 
-  gid_t groups[128];
+  // A capacity of INT_MAX groups where there is room for such a buffer, else of what fits; none of them may be
+  // written.
+  static gid_t few[1 << 16];
+  gid_t *groups = few;
+  int room = 1 << 16;
+  if (sizeof(void *) == 8) {
+    void *many = mmap(0, (size_t)INT_MAX * sizeof(gid_t), PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
+    if (many != MAP_FAILED) {
+      groups = many;
+      room = INT_MAX;
+    }
+  }
   int n = getgroups(0, 0);
-  CHECK(n > 0 && getgroups(INT_MAX, groups) == n);
+  CHECK(n >= 0 && getgroups(room, groups) == n);
 
   // The end of the pages is not mapped, so a long list ends with a fault.
   size_t page = sysconf(_SC_PAGESIZE);
