@@ -1,0 +1,265 @@
+== unreached-scenes.storyboardc/Detail.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 13
+  UINibConnectionsKey object 14
+  UINibVisibleWindowsKey object 19
+  UINibAccessibilityConfigurationsKey object 19
+  UINibTraitStorageListsKey object 19
+  UINibKeyValuePairsKey object 19
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+8 UIClassSwapper
+  UIExternalObjectsTableForViewLoading object 9
+  UINibName object 10
+  UIStoryboardIdentifier object 11
+  UIClassName object 12
+  UIOriginalClassName object 12
+9 NSDictionary
+  NSInlinedValue true
+10 NSString
+  NS.bytes data "b01-aa-aaa-view-b01-aa-aaav"
+11 NSString
+  NS.bytes data "Detail"
+12 NSString
+  NS.bytes data "UIViewController"
+13 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+14 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 17
+15 UIRuntimeOutletConnection
+  UILabel object 16
+  UISource object 8
+  UIDestination object 6
+16 NSString
+  NS.bytes data "storyboard"
+17 UIRuntimeOutletConnection
+  UILabel object 18
+  UISource object 2
+  UIDestination object 8
+18 NSString
+  NS.bytes data "sceneViewController"
+19 NSArray
+  NSInlinedValue true
+== unreached-scenes.storyboardc/Info.plist
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIStoryboardDesignatedEntryPointIdentifier</key>
+	<string>UIViewController-a01-aa-aaa</string>
+	<key>UIStoryboardVersion</key>
+	<integer>1</integer>
+	<key>UIViewControllerIdentifiersToNibNames</key>
+	<dict>
+		<key>Detail</key>
+		<string>Detail</string>
+		<key>UIViewController-a01-aa-aaa</key>
+		<string>UIViewController-a01-aa-aaa</string>
+	</dict>
+</dict>
+</plist>
+== unreached-scenes.storyboardc/UIViewController-a01-aa-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 12
+  UINibConnectionsKey object 13
+  UINibVisibleWindowsKey object 18
+  UINibAccessibilityConfigurationsKey object 18
+  UINibTraitStorageListsKey object 18
+  UINibKeyValuePairsKey object 18
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+8 UIClassSwapper
+  UIExternalObjectsTableForViewLoading object 9
+  UINibName object 10
+  UIClassName object 11
+  UIOriginalClassName object 11
+9 NSDictionary
+  NSInlinedValue true
+10 NSString
+  NS.bytes data "a01-aa-aaa-view-a01-aa-aaav"
+11 NSString
+  NS.bytes data "UIViewController"
+12 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+13 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 16
+14 UIRuntimeOutletConnection
+  UILabel object 15
+  UISource object 8
+  UIDestination object 6
+15 NSString
+  NS.bytes data "storyboard"
+16 UIRuntimeOutletConnection
+  UILabel object 17
+  UISource object 2
+  UIDestination object 8
+17 NSString
+  NS.bytes data "sceneViewController"
+18 NSArray
+  NSInlinedValue true
+== unreached-scenes.storyboardc/a01-aa-aaa-view-a01-aa-aaav.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 7
+  UINibConnectionsKey object 10
+  UINibVisibleWindowsKey object 13
+  UINibAccessibilityConfigurationsKey object 13
+  UINibTraitStorageListsKey object 13
+  UINibKeyValuePairsKey object 13
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00i@\x00\x00\x00\x00\x00¿r@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00¿b@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+8 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 9
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+9 NSString
+  NS.bytes data ""
+10 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+11 UIRuntimeOutletConnection
+  UILabel object 12
+  UISource object 2
+  UIDestination object 6
+12 NSString
+  NS.bytes data "view"
+13 NSArray
+  NSInlinedValue true
+== unreached-scenes.storyboardc/b01-aa-aaa-view-b01-aa-aaav.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 7
+  UINibConnectionsKey object 10
+  UINibVisibleWindowsKey object 13
+  UINibAccessibilityConfigurationsKey object 13
+  UINibTraitStorageListsKey object 13
+  UINibKeyValuePairsKey object 13
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+8 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 9
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+9 NSString
+  NS.bytes data ""
+10 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+11 UIRuntimeOutletConnection
+  UILabel object 12
+  UISource object 2
+  UIDestination object 6
+12 NSString
+  NS.bytes data "view"
+13 NSArray
+  NSInlinedValue true

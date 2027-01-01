@@ -113,3 +113,42 @@ TEST("bars that are not supported") {
   checkRefused("ios/bar-symbols.storyboard", "<tabBarItem", "<tabBarItem",
                "\"catalog\"", "13.0");
 }
+
+TEST("popovers of a view controller need one of its bar buttons") {
+  const char *const document = "ios/popover-controller.storyboard";
+  const char *const anchor = "popoverAnchorBarButtonItem=\"bb1\"";
+  const char *const message =
+      "without a bar button of its view controller as the anchor";
+  checkRefused(document, std::string(" ") + anchor, "", message);
+  // Its view, its navigation item, itself and nothing.
+  for (const char *other : {"a01-aa-aaav", "ni1", "a01-aa-aaa", "none"})
+    checkRefused(document, anchor,
+                 std::string("popoverAnchorBarButtonItem=\"") + other + "\"",
+                 message);
+}
+
+TEST("connections between two scenes are refused") {
+  const char *const document = "ios/popover-controller.storyboard";
+  const char *const end = "</viewController><placeholder "
+                          "placeholderIdentifier=\"IBFirstResponder\" "
+                          "id=\"fr2\"";
+  for (const char *connection :
+       {"<outlet property=\"before\" destination=\"a01-aa-aaa\" "
+        "id=\"o9\"/>",
+        "<action selector=\"go:\" destination=\"bb1\" id=\"a9\"/>"})
+    checkRefused(document, end,
+                 std::string("<connections>") + connection +
+                     "</connections>" + end,
+                 "connects objects of two scenes");
+}
+
+TEST("a controller that a segue leads to from a container is refused") {
+  const char *const document = "ios/unreached-scenes.storyboard";
+  // The initial controller is in a container of a scene that is left out.
+  checkRefused(document, "<viewLayoutGuide key=\"safeArea\" "
+                         "id=\"a01-aa-aaavsa\"/></view>",
+               "<viewLayoutGuide key=\"safeArea\" id=\"a01-aa-aaavsa\"/>"
+               "</view><connections><segue kind=\"show\" "
+               "destination=\"b01-aa-aaa\" id=\"s9\"/></connections>",
+               "a segue leads to from one in a container");
+}

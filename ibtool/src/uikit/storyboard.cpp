@@ -11,18 +11,17 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-#include "uikit/bar-items.h"
 #include "uikit/storyboard.h"
 
 #include <algorithm>
-#include <iterator>
 #include <map>
 #include <set>
-#include <tuple>
 #include <utility>
 
 #include "document/reader.h"
 #include "storyboard/scene.h"
+#include "uikit/bar-items.h"
+#include "uikit/connection-assignment.h"
 #include "uikit/controllers.h"
 #include "uikit/gestures.h"
 
@@ -46,14 +45,6 @@ const document::Node *findKeyed(const document::Node &node,
   return nullptr;
 }
 
-// The node and everything below it, in the order of the document.
-void collectNodes(const document::Node &node,
-                  std::vector<const document::Node *> &nodes) {
-  nodes.push_back(&node);
-  for (const document::Node *child : node.getChildren())
-    collectNodes(*child, nodes);
-}
-
 class Model {
 public:
   Model(const document::Document &document, document::Problems &problems,
@@ -73,7 +64,6 @@ private:
   void makeControllerArchive(size_t controller);
   void readConnections();
   void readList(const document::Node &source, const document::Node &list);
-  void assignConnections();
 
   size_t findController(const document::Node *node) const;
   void addArchive(Archive &&archive);
@@ -307,17 +297,25 @@ void Model::makeControllerArchive(size_t index) {
   std::vector<Member> &all = archive.members;
   std::vector<Member> pending = {
       {archive.principal, index, 0, nullptr, {}, false}};
+  // The places in 'all' from the principal controller to the current one, and
+  // the controllers of them.
+  std::vector<size_t> path;
+  std::set<size_t> above;
   while (!pending.empty()) {
     const Member member = pending.back();
     pending.pop_back();
     const size_t at = all.size();
     all.push_back(member);
+    while (!path.empty() && path.back() != member.parent) {
+      above.erase(all[path.back()].controller);
+      path.pop_back();
+    }
+    path.push_back(at);
+    above.insert(member.controller);
     const Controller &controller = controllers[member.controller];
     for (size_t i = controller.children.size(); i-- > 0;) {
       const size_t child = controller.children[i];
-      bool cycle = child == index;
-      for (size_t up = at; up && !cycle; up = all[up].parent)
-        cycle = child == all[up].controller;
+      const bool cycle = above.count(child);
       // Shared children of shared children double with every level.
       if (cycle || all.size() + pending.size() >= MaxPlaces) {
         problems.add(*controllers[child].node,
@@ -448,113 +446,6 @@ void Model::readConnections() {
       readList(*node, *list);
 }
 
-// Which archives have which objects.
-class Members {
-public:
-  explicit Members(const std::vector<Archive> &archives) {
-    for (size_t i = 0; i < archives.size(); ++i) {
-      for (const document::Node *node : archives[i].part.roots)
-        roots[node].push_back(i);
-      for (const document::Node *node : archives[i].part.excluded)
-        excluded[node].push_back(i);
-    }
-  }
-
-  // The archives that have the object, ascending.
-  std::vector<size_t> find(const document::Node *node) const {
-    std::vector<size_t> found;
-    std::set<size_t> decided;
-    for (; node; node = node->getParent()) {
-      const auto without = excluded.find(node);
-      if (without != excluded.end())
-        decided.insert(without->second.begin(), without->second.end());
-      const auto with = roots.find(node);
-      if (with != roots.end())
-        for (size_t archive : with->second)
-          if (decided.insert(archive).second)
-            found.push_back(archive);
-    }
-    std::sort(found.begin(), found.end());
-    return found;
-  }
-
-private:
-  std::map<const document::Node *, std::vector<size_t>> roots, excluded;
-};
-
-// A connection that an object of a view has, or that leads to one, is in the
-// NIB of the view; any other one is in the NIB of the controller that has both
-// ends. Each NIB has its own proxy for the First Responder, and one for each
-// other object that it does not have.
-void Model::assignConnections() {
-  std::set<const document::Node *> responders, reached;
-  for (const Scene &scene : storyboard.scenes) {
-    responders.insert(scene.firstResponder);
-    if (scene.controller == NoController ||
-        !storyboard.controllers[scene.controller].reachable)
-      continue;
-    std::vector<const document::Node *> nodes;
-    collectNodes(*storyboard.controllers[scene.controller].node, nodes);
-    for (const document::Node *other : scene.others)
-      collectNodes(*other, nodes);
-    reached.insert(nodes.begin(), nodes.end());
-  }
-
-  const Members members(storyboard.archives);
-  std::vector<std::set<const document::Node *>> named(
-      storyboard.archives.size());
-  for (const Connection &connection : connections) {
-    if (!reached.count(connection.source))
-      continue;
-    const document::Node *target = connection.kind == Connection::SEGUE
-                                       ? nullptr
-                                       : connection.destination;
-    const std::vector<size_t> sources = members.find(connection.source);
-    const std::vector<size_t> targets =
-        target ? members.find(target) : std::vector<size_t>();
-    std::vector<size_t> either;
-    std::set_union(sources.begin(), sources.end(), targets.begin(),
-                   targets.end(), std::back_inserter(either));
-    const bool view =
-        std::any_of(either.begin(), either.end(), [&](size_t archive) {
-          return storyboard.archives[archive].kind == Archive::VIEW;
-        });
-    const bool responder = target && responders.count(target);
-    bool assigned = false;
-    for (size_t index : either) {
-      Archive &archive = storyboard.archives[index];
-      const bool source =
-          std::binary_search(sources.begin(), sources.end(), index);
-      const bool destination =
-          std::binary_search(targets.begin(), targets.end(), index);
-      if (view ? archive.kind != Archive::VIEW
-               : archive.kind != Archive::CONTROLLER || !source ||
-                     (target && !destination && !responder))
-        continue;
-      assigned = true;
-      archive.connections.push_back(connection);
-      // The template of a segue belongs to the controller.
-      const document::Node *segueTemplate =
-          view && (connection.kind == Connection::SEGUE ||
-                   connection.kind == Connection::EMBED)
-              ? connection.node
-              : nullptr;
-      for (const document::Node *end :
-           {source ? nullptr : connection.source,
-            !target || destination || responder ? nullptr : target,
-            segueTemplate})
-        if (end && named[index].insert(end).second)
-          archive.outside.push_back(end);
-    }
-    // A segue of a controller that has no NIB of its own or of a parent.
-    if (!assigned)
-      problems.add(*connection.node,
-                   document::describe(*connection.node) +
-                       " connects objects that no NIB has together, which is "
-                       "not supported.");
-  }
-}
-
 bool Model::read() {
   std::vector<storyboard::Scene> scenes;
   if (!storyboard::readScenes(document, problems, scenes))
@@ -575,7 +466,7 @@ bool Model::read() {
   nameControllers();
   makeArchives();
   readConnections();
-  assignConnections();
+  assignConnections(connections, problems, storyboard);
   return true;
 }
 

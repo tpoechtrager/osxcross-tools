@@ -19,10 +19,16 @@
 
 #include <cstdint>
 #include <map>
+#include <vector>
 
 #include "nib/builder.h"
 
 namespace uikit {
+
+// The children of a controller whose items can have views: the title view and
+// the custom views are in the NIB of the controller.
+std::vector<const document::Node *>
+getViewItems(const document::Node &controller);
 
 // The fill functions of the three elements.
 void fillNavigationItem(document::Reader &reader, resources::Object &object,

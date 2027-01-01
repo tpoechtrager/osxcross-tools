@@ -99,6 +99,7 @@ std::string getDeclaredEncoding(const std::string &text) {
 bool Document::parse(const util::Bytes &data, Problems &problems) {
   nodes.clear();
   ids.clear();
+  named.clear();
 
   std::string text;
   if (data.size() > MaxSize) {
@@ -176,6 +177,23 @@ bool Document::parse(const util::Bytes &data, Problems &problems) {
 const Node *Document::find(const std::string &id) const {
   const auto at = ids.find(id);
   return at == ids.end() ? nullptr : at->second;
+}
+
+const std::vector<const Node *> &
+Document::findNamed(const Node &list, const std::string &element,
+                    const std::string &name) const {
+  static const std::vector<const Node *> None;
+  auto at = named.find(&list);
+  if (at == named.end()) {
+    at = named.emplace(&list, decltype(named)::mapped_type()).first;
+    for (const Node *child : list.getChildren())
+      for (const auto &attribute : child->getAttributes())
+        if (attribute.first == "name")
+          at->second[std::make_pair(child->getName(), attribute.second)]
+              .push_back(child);
+  }
+  const auto found = at->second.find(std::make_pair(element, name));
+  return found == at->second.end() ? None : found->second;
 }
 
 void Document::beginPass() {

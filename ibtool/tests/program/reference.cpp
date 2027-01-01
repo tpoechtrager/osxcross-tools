@@ -80,6 +80,10 @@ TEST("documents that need a later iOS give Apple's output") {
   compare({"ios/bar-symbols.storyboard", "ios/bar-symbols-storyboard", true,
            true},
           {"17.0"});
+  // Not in TestDocuments: nobody reads what is in a scene that is left out, so
+  // a change of it changes nothing.
+  compare({"ios/unreached-scenes.storyboard", "ios/unreached-scenes-storyboard",
+           true, true});
 }
 
 TEST("the documents of tests/data give Apple's output") {

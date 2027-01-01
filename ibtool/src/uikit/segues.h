@@ -42,7 +42,9 @@ std::string getCreatedName(const document::Node &controller);
 std::string getSegueTemplatesName(const document::Node &controller);
 
 // Refuses the segues whose output was not measured.
-void checkSegues(const Storyboard &storyboard, document::Problems &problems);
+void checkSegues(const Storyboard &storyboard,
+                 const document::Document &document,
+                 document::Problems &problems);
 
 // The template of 'segue'. 'destination' is the NSString with the name of the
 // NIB of its destination, or null for an unwind segue.

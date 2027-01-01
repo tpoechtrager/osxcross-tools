@@ -155,6 +155,16 @@ void setTag(document::Reader &reader, resources::Object &object) {
 
 } // unnamed namespace
 
+std::vector<const document::Node *>
+getViewItems(const document::Node &controller) {
+  std::vector<const document::Node *> items;
+  for (const document::Node *child : controller.getChildren())
+    if (child->getName() == "navigationItem" ||
+        child->getName() == "toolbarItems")
+      items.push_back(child);
+  return items;
+}
+
 resources::Object *makeAttributedTitle(resources::Object &title,
                                        nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();

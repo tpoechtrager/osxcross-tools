@@ -78,6 +78,19 @@ bool isAnchored(const document::Node &segue) {
          getAttribute(segue, "popoverAnchorBarButtonItem") == source.getID();
 }
 
+// Whether the anchor of a popover of a controller is one of its bar buttons.
+bool hasBarButtonAnchor(const document::Node &segue,
+                        const document::Node &controller,
+                        const document::Document &document) {
+  const document::Node *anchor =
+      document.find(getAttribute(segue, "popoverAnchorBarButtonItem"));
+  if (!anchor || anchor->getName() != "barButtonItem")
+    return false;
+  while (anchor && anchor != &controller)
+    anchor = anchor->getParent();
+  return anchor;
+}
+
 // The arrows of a popover, as UIPopoverArrowDirection has them.
 int64_t readArrows(document::Reader &reader, document::Problems &problems) {
   const document::Node *node =
@@ -129,7 +142,9 @@ std::string getSegueTemplatesName(const document::Node &controller) {
   return "segueTemplates " + controller.getID();
 }
 
-void checkSegues(const Storyboard &storyboard, document::Problems &problems) {
+void checkSegues(const Storyboard &storyboard,
+                 const document::Document &document,
+                 document::Problems &problems) {
   std::set<const document::Node *> triggers;
   for (const Segue &segue : storyboard.segues) {
     const document::Node &source = *segue.source;
@@ -170,6 +185,13 @@ void checkSegues(const Storyboard &storyboard, document::Problems &problems) {
       if (segue.destination == &source)
         problems.add(*segue.node, what + " of a view controller to itself is "
                                          "not supported.");
+      // Apple's ibtool fails without an anchor, and one in another NIB or of
+      // another class was not measured.
+      else if (getAttribute(*segue.node, "kind") == "popoverPresentation" &&
+               !hasBarButtonAnchor(*segue.node, source, document))
+        problems.add(*segue.node, what + " without a bar button of its view "
+                                         "controller as the anchor is not "
+                                         "supported.");
       continue;
     }
     if (getAttribute(*segue.node, "kind") == "popoverPresentation" &&

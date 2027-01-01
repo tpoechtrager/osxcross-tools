@@ -176,11 +176,11 @@ ConnectionEntry makeEntry(const Connection &read,
               nullptr,
               from.outside ? from.outside : to.outside,
               false};
-  for (size_t i = 0; i < surroundings.children.size(); ++i)
-    if (&source == surroundings.children[i].node) {
-      entry.group = OF_CHILD;
-      entry.source = int64_t(i);
-    }
+  const auto child = connections.childPlaces.find(&source);
+  if (child != connections.childPlaces.end()) {
+    entry.group = OF_CHILD;
+    entry.source = child->second;
+  }
   const auto item = surroundings.itemPlaces.find(&source);
   if (item != surroundings.itemPlaces.end())
     entry.source = item->second;
@@ -554,6 +554,8 @@ makeConnections(const std::vector<Connection> &read,
           owner.builderClass, owner.place, graph));
     }
   }
+  for (size_t i = 0; i < surroundings.children.size(); ++i)
+    connections.childPlaces[surroundings.children[i].node] = int64_t(i);
   std::set<const document::Node *> listed;
   for (const Connection &connection : read) {
     const document::Node &source = *connection.source;

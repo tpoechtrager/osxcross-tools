@@ -230,4 +230,6 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/no-layout-guides.storyboard", "ios/no-layout-guides-storyboard", true,
      true},
     {"ios/bar-tint.storyboard", "ios/bar-tint-storyboard", true, true},
+    {"ios/popover-controller.storyboard", "ios/popover-controller-storyboard",
+     true, true},
 };

@@ -88,6 +88,9 @@ struct Connections {
   std::vector<ConnectionEntry> outlets, actions;
   // The places of the views in the NIB of a view of a storyboard, else empty.
   std::map<const document::Node *, int64_t> viewPlaces;
+  // The children in the NIB of a controller by their places in
+  // Surroundings::children.
+  std::map<const document::Node *, int64_t> childPlaces;
 };
 
 } // namespace uikit

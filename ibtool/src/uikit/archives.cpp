@@ -11,7 +11,6 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-#include "uikit/bar-items.h"
 #include "uikit/archives.h"
 
 #include <algorithm>
@@ -21,6 +20,7 @@
 #include <vector>
 
 #include "uikit/accessibility.h"
+#include "uikit/bar-items.h"
 #include "uikit/cells.h"
 #include "uikit/connections.h"
 #include "uikit/containers.h"
@@ -119,16 +119,12 @@ void checkConnection(const Connection &connection,
 
 // Of the connections between the objects of a controller NIB, what Apple's
 // ibtool writes as the document has it.
-void checkControllerConnection(const Connection &connection,
-                               const Archive &archive,
-                               const document::Node *firstResponder,
-                               document::Problems &problems) {
+void checkControllerConnection(
+    const Connection &connection,
+    const std::set<const document::Node *> &controllers,
+    const document::Node *firstResponder, document::Problems &problems) {
   checkConnection(connection, problems);
-  const bool ofController =
-      std::any_of(archive.members.begin(), archive.members.end(),
-                  [&](const Member &member) {
-                    return member.node == connection.source;
-                  });
+  const bool ofController = controllers.count(connection.source);
   const bool toResponder =
       firstResponder && connection.destination == firstResponder;
   // It drops an outlet to the First Responder of a controller and of a
@@ -286,11 +282,12 @@ bool makeControllerNib(
   }
 
   // The views in the bars, as those of the NIB of a view.
+  std::vector<const document::Node *> bars;
   for (const Member &member : archive.members)
-    for (const document::Node *child : member.node->getChildren())
-      if (child->getName() == "navigationItem" ||
-          child->getName() == "toolbarItems")
-        findConstrained(*child, builder);
+    for (const document::Node *part : getViewItems(*member.node))
+      bars.push_back(part);
+  for (const document::Node *part : bars)
+    findConstrained(*part, builder);
 
   std::vector<resources::Object *> top, childStoryboards;
   Surroundings surroundings;
@@ -382,8 +379,10 @@ bool makeControllerNib(
     }
   }
 
+  for (const document::Node *part : bars)
+    leaveOutGuides(*part, builder);
   for (const Connection &connection : archive.connections)
-    checkControllerConnection(connection, archive, firstResponder,
+    checkControllerConnection(connection, controllers, firstResponder,
                               pass.problems);
   Lists lists = {nullptr, nullptr, nullptr};
   lists.connections =

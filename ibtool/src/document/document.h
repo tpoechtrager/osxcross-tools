@@ -74,6 +74,11 @@ public:
   bool parse(const util::Bytes &data, Problems &problems);
   const Node &getRoot() const { return *nodes.front(); }
   const Node *find(const std::string &id) const;
+  // The children of 'list' with this element name and "name", in their order.
+  // The index of a list is made at its first use.
+  const std::vector<const Node *> &findNamed(const Node &list,
+                                             const std::string &element,
+                                             const std::string &name) const;
   // Forgets what was read.
   void beginPass();
   // Reports every element, attribute and text that was not read since
@@ -83,6 +88,10 @@ public:
 private:
   std::vector<std::unique_ptr<Node>> nodes; // in the order of the document
   std::map<std::string, const Node *> ids;
+  mutable std::map<const Node *,
+                   std::map<std::pair<std::string, std::string>,
+                            std::vector<const Node *>>>
+      named;
 };
 
 } // namespace document

@@ -25,18 +25,13 @@ const Node *findResource(const Document &document, const char *element,
     return nullptr;
   Reader list(*resources, problems);
   const Node *found = nullptr;
-  for (const Node *child : resources->getChildren()) {
-    if (child->getName() != element)
-      continue;
-    for (const auto &attribute : child->getAttributes()) {
-      if (attribute.first != "name" || attribute.second != name)
-        continue;
-      if (found)
-        problems.add(*child, "There are two resources \"" + name + "\".");
-      found = child;
-      Reader resource(*child, problems);
-      resource.text("name", "");
-    }
+  for (const Node *child :
+       document.findNamed(*resources, element, name)) {
+    if (found)
+      problems.add(*child, "There are two resources \"" + name + "\".");
+    found = child;
+    Reader resource(*child, problems);
+    resource.text("name", "");
   }
   return found;
 }

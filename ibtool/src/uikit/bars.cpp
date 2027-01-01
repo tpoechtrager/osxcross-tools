@@ -140,7 +140,8 @@ void fillBar(document::Reader &reader, resources::Object &object,
     rect.number("width", 0);
     rect.number("height", 0);
   }
-  // Whatever they say, a bar is as wide as its controller and resizes with it.
+  // Of the frame, only the origin counts: the bar is archived with width 0
+  // and a fixed height, and its autoresizing mask gives it the width.
   if (const document::Node *mask =
           reader.child("autoresizingMask", "autoresizingMask")) {
     document::Reader flags(*mask, builder.getPass().problems);

@@ -22,6 +22,7 @@
 #include "nib/builder.h"
 #include "nib/class-rules.h"
 #include "uikit/archives.h"
+#include "uikit/bar-items.h"
 #include "uikit/cells.h"
 #include "uikit/colors.h"
 #include "uikit/connections.h"
@@ -116,7 +117,7 @@ bool checkStoryboard(const Storyboard &storyboard,
   for (const Scene &scene : storyboard.scenes)
     checkScene(storyboard, scene, head, problems);
   checkRelationships(storyboard, problems);
-  checkSegues(storyboard, problems);
+  checkSegues(storyboard, document, problems);
   if (storyboard.scenes.empty())
     problems.add("Storyboards without a scene are not supported.");
   // The model has already read what it says.
@@ -139,13 +140,47 @@ void readFrames(const document::Node &node, document::Problems &problems,
     readFrames(*child, problems, frames);
 }
 
+// Whether a segue leads to each controller from one that is in a container,
+// directly or by other segues, also relationship segues.
+std::vector<bool> findBehindContainers(const Storyboard &storyboard) {
+  std::vector<size_t> destinations(storyboard.segues.size(), NoController);
+  for (size_t i = 0; i < storyboard.controllers.size(); ++i)
+    for (size_t segue : storyboard.controllers[i].incoming)
+      destinations[segue] = i;
+  std::vector<bool> inside(storyboard.controllers.size(), false),
+      behind = inside;
+  std::vector<size_t> pending;
+  const auto add = [&](size_t controller) {
+    if (!inside[controller]) {
+      inside[controller] = true;
+      pending.push_back(controller);
+    }
+  };
+  for (size_t i = 0; i < storyboard.segues.size(); ++i)
+    if (destinations[i] != NoController &&
+        storyboard.segues[i].source->getName() == "containerView")
+      add(destinations[i]);
+  while (!pending.empty()) {
+    const size_t at = pending.back();
+    pending.pop_back();
+    for (size_t segue :
+         storyboard.scenes[storyboard.controllers[at].scene].segues)
+      if (destinations[segue] != NoController &&
+          storyboard.segues[segue].source->getName() != "containerView") {
+        behind[destinations[segue]] = true;
+        add(destinations[segue]);
+      }
+  }
+  return behind;
+}
+
 // The <containerView> that an embed segue puts the controller into, or null.
 // Apple's ibtool gives its view the size of that. With containers of several
 // sizes, or another segue to the controller, it gives it another size from run
 // to run, unless the controller has a size of its own.
 const document::Node *findContainer(const Storyboard &storyboard,
                                     const Controller &controller,
-                                    const nib::Frames &frames,
+                                    const nib::Frames &frames, bool behind,
                                     document::Problems &problems) {
   const document::Node *found = nullptr, *other = nullptr;
   bool several = false;
@@ -171,6 +206,12 @@ const document::Node *findContainer(const Storyboard &storyboard,
     problems.add(*controller.node,
                  "A view controller in containers of several sizes, or in one "
                  "and the destination of another segue, is not supported.");
+  // Apple's ibtool gives its view the size of the container, too.
+  if (!found && behind &&
+      !document::findChild(*controller.node, "size", "freeformSize"))
+    problems.add(*controller.node,
+                 "A view controller that a segue leads to from one in a "
+                 "container is not supported.");
   return found;
 }
 
@@ -346,18 +387,26 @@ bool compile(const document::Document &document, const target::Target &target,
   // The views in the bars are in the NIBs of the controllers.
   for (const Controller &controller : storyboard.controllers)
     if (controller.reachable)
-      for (const document::Node *child : controller.node->getChildren())
-        if (child->getName() == "navigationItem" ||
-            child->getName() == "toolbarItems")
-          readFrames(*child, problems, frames);
+      for (const document::Node *part : getViewItems(*controller.node))
+        readFrames(*part, problems, frames);
+  // Apple's ibtool also gives a view the size of a container whose embed segue
+  // is in a scene that it leaves out.
+  for (const Segue &segue : storyboard.segues) {
+    const size_t source = storyboard.scenes[segue.scene].controller;
+    if (segue.source->getName() == "containerView" &&
+        (source == NoController ||
+         !storyboard.controllers[source].reachable))
+      frames.read(*segue.source, false, problems);
+  }
   bool sized = false;
+  const std::vector<bool> behind = findBehindContainers(storyboard);
   for (const Archive &archive : storyboard.archives)
     if (archive.kind == Archive::VIEW) {
       sized = true;
       sizeControllerView(
           document, target, *archive.principal,
           findContainer(storyboard, storyboard.controllers[archive.controller],
-                        frames, problems),
+                        frames, behind[archive.controller], problems),
           problems, frames);
     }
   if (!sized)
