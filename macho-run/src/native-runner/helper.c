@@ -44,7 +44,7 @@
  * thread_suspend: the loader stops a thread that runs with SIGALRM and leaves
  * its message unanswered. A thread in a futex wait stays there: its record in
  * the shared table says so and has its registers, and the thread looks at the
- * loader's request before it goes on (struct shared).
+ * loader's request before it goes on (struct record).
  *
  * A context is what the register block does not hold: the segment registers,
  * the flags that a program cannot set (the block has the others) and the FP and
@@ -314,31 +314,33 @@ extern long mrun_clone(unsigned long flags, void *stack, void *ctid,
 
 /* the memory of one thread: its state at the start, the stack below it (also
  * the signal stack) */
-#define POOL 65536
+#define THREAD_MEMORY 65536
 /* threads at a time: the 4096 of the runtime, one more and some that have
  * ended */
-#define NHT 4104
-/* the state of a thread is in the first HDR bytes of its memory */
-#define HDR 8192
+#define THREAD_SLOTS 4104
+/* the state of a thread is in the first STATE_SIZE bytes of its memory */
+#define STATE_SIZE 8192
 
 /* Real threads: the record of a thread in the shared table. */
-struct shared {
+struct record {
   struct Shared head;
-  reg_t r[REGS]; /* while head.waiting is set: the registers of the program */
+  reg_t
+      regs[REGS]; /* while head.waiting is set: the registers of the program */
 };
-static char shared[SHARED_COUNT][SHARED_SIZE] __attribute__((aligned(65536)));
+static char shared_table[SHARED_COUNT][SHARED_SIZE]
+    __attribute__((aligned(65536)));
 /* the loader counts it for each new signal */
-#define LAST_SIGNAL (*(volatile u32 *)(shared[1] - sizeof(u32)))
+#define LAST_SIGNAL (*(volatile u32 *)(shared_table[1] - sizeof(u32)))
 /* of the loader, for getpid */
-#define PROGRAM_PID (*(volatile int *)(shared[1] - 2 * sizeof(u32)))
+#define PROGRAM_PID (*(volatile int *)(shared_table[1] - 2 * sizeof(u32)))
 
 /* The state of a thread of the helper. Without real threads there is one, slot
  * 0. */
-struct hthr {
+struct helper_thread {
   int sock; /* the channel of the thread to the loader */
   /* the thread that a call of this one was to start does not exist */
   int spawn_failed;
-  struct shared *sh;
+  struct record *record;
   /* in use (a slot is free again when the kernel has cleared its tid word) */
   int claimed;
   /* the pc after the last system call if it was a wait, where a signal can be
@@ -358,29 +360,32 @@ struct hthr {
   /* The register block and, behind it, the kind of the message to the loader:
    * one message. */
   struct {
-    reg_t r[REGS];
+    reg_t regs[REGS];
     u64 kind;
-    u64 fsig, fcode, faddr, faccess;
+    u64 fault_signal, fault_code, fault_address, access;
     /* of the thread in the host: the loader interrupts this thread for its
      * signals */
     u64 tid;
-  } out;
-  char buf[24 + REGS * 8 + MAX_OPS * 32] __attribute__((aligned(8)));
-  char ctl[MAX_OPS * 4 + 64] __attribute__((aligned(8)));
+  } report;
+  char message[24 + REGS * 8 + MAX_OPS * 32] __attribute__((aligned(8)));
+  char control[MAX_OPS * 4 + 64] __attribute__((aligned(8)));
 };
-_Static_assert(sizeof(struct hthr) <= HDR, "the signal stack begins at HDR");
-static char pool[NHT][POOL] __attribute__((aligned(POOL)));
-#define SLOT(i) ((struct hthr *)pool[i])
+_Static_assert(sizeof(struct helper_thread) <= STATE_SIZE,
+               "the signal stack begins at HDR");
+static char thread_memory[THREAD_SLOTS][THREAD_MEMORY]
+    __attribute__((aligned(THREAD_MEMORY)));
+#define SLOT(i) ((struct helper_thread *)thread_memory[i])
 /* The state of the thread that runs a signal handler: the signal stack of a
  * thread is in its memory. */
-#define ME()                                                                   \
-  ((struct hthr *)((uptr)__builtin_frame_address(0) & ~(uptr)(POOL - 1)))
+#define CURRENT_THREAD()                                                       \
+  ((struct helper_thread *)((uptr)__builtin_frame_address(0) &                 \
+                            ~(uptr)(THREAD_MEMORY - 1)))
 
-static int real; /* real threads (REAL_THREADS) */
+static int real_threads; /* real threads (REAL_THREADS) */
 /* the C library, in which the program takes no signal */
 static u64 lib_start, lib_size;
 /* the mask of a guest word: 0xffffffff for a 32-bit guest */
-static u64 wmask;
+static u64 word_mask;
 /* real threads: the sequence number of the last operations applied */
 static volatile u32 applied;
 static u64 slice_us; /* the time slice, 0: no preemption */
@@ -390,7 +395,8 @@ static int new_slice;
 /* the helper takes the start state of the program (slot 0) */
 static int capturing;
 static int spawn_lock;
-static struct hthr *last_slot = SLOT(0); /* the highest one in use so far */
+static struct helper_thread *last_slot =
+    SLOT(0); /* the highest one in use so far */
 /* the lifeline for the next child (FORK_LIFE) */
 static int fork_life = -1;
 /* that of this process if it is such a child */
@@ -422,7 +428,7 @@ struct cmsghdr {
   int type;
 };
 
-static void wr(struct hthr *t, const void *p, uptr n) {
+static void send_all(struct helper_thread *t, const void *p, uptr n) {
   const char *c = p;
 
   while (n) {
@@ -438,13 +444,13 @@ static void wr(struct hthr *t, const void *p, uptr n) {
 static void ctx_jump_child(void *arg);
 
 /* A new thread of the program: its state (registers, channel) is in T. */
-static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 rec) {
-  struct hthr *c = 0;
+static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 record_number) {
+  struct helper_thread *c = 0;
 
   while (__atomic_exchange_n(&spawn_lock, 1, __ATOMIC_ACQUIRE))
     sc(NR_sched_yield, 0, 0, 0, 0, 0, 0);
-  for (int i = 1; i < NHT && !c; i++) {
-    struct hthr *h = SLOT(i);
+  for (int i = 1; i < THREAD_SLOTS && !c; i++) {
+    struct helper_thread *h = SLOT(i);
 
     /* Free: never used, or the thread has ended. */
     if (!h->claimed || !h->alive)
@@ -461,18 +467,18 @@ static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 rec) {
   c->cur_uc = 0;
   c->spawn_failed = 0;
   c->pstate_bits = 0;
-  c->sh = (struct shared *)shared[rec];
+  c->record = (struct record *)shared_table[record_number];
   for (int i = 0; i < REGS; i++)
-    c->out.r[i] = 0;
-  c->out.r[S_PC] = pc;
-  c->out.r[S_SP] = sp;
-  c->out.r[S_A0] = a0;
-  c->out.r[S_A0 + 1] = a1;
+    c->report.regs[i] = 0;
+  c->report.regs[S_PC] = pc;
+  c->report.regs[S_SP] = sp;
+  c->report.regs[S_A0] = a0;
+  c->report.regs[S_A0 + 1] = a1;
   /* CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD |
    * CLONE_SYSVSEM | CLONE_CHILD_CLEARTID */
-  long r =
-      mrun_clone(0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000 | 0x200000,
-                 (char *)c + POOL - 256, (void *)&c->alive, ctx_jump_child, c);
+  long r = mrun_clone(
+      0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000 | 0x200000,
+      (char *)c + THREAD_MEMORY - 256, (void *)&c->alive, ctx_jump_child, c);
   if (r < 0) {
     c->claimed = 0;
     /* the loader's thread for the channel sees the end of it */
@@ -496,11 +502,11 @@ static void ptrauth_off(void);
  * work. LIFE is the read end of a pipe whose write end only the loader has.
  * When the loader ends, the kernel closes it and sends the signal of F_SETSIG.
  */
-static void fork_child(struct hthr *t, int sock, int life) {
+static void fork_child(struct helper_thread *t, int sock, int life) {
   char c;
 
-  for (struct hthr *h = SLOT(0); h <= last_slot;
-       h = (struct hthr *)((char *)h + POOL)) {
+  for (struct helper_thread *h = SLOT(0); h <= last_slot;
+       h = (struct helper_thread *)((char *)h + THREAD_MEMORY)) {
     if (h->claimed && h->sock >= 0)
       sc(NR_close, h->sock, 0, 0, 0, 0, 0);
     if (h != t)
@@ -511,13 +517,13 @@ static void fork_child(struct hthr *t, int sock, int life) {
     sc(NR_close, own_life, 0, 0, 0, 0, 0);
   own_life = life;
   t->sock = sock;
-  t->out.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
+  t->report.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
   applied = 0;
   spawn_lock = 0;
   patch_unlock_child();
   new_slice = 1; /* timers are not inherited */
 
-  sc(NR_fcntl, life, 8 /* F_SETOWN */, (long)t->out.tid, 0, 0, 0);
+  sc(NR_fcntl, life, 8 /* F_SETOWN */, (long)t->report.tid, 0, 0, 0);
   sc(NR_fcntl, life, 10 /* F_SETSIG */, 9 /* SIGKILL */, 0, 0, 0);
   if (sc(NR_fcntl, life, 4 /* F_SETFL */,
          020000 | 04000 /* O_ASYNC | O_NONBLOCK */, 0, 0, 0))
@@ -529,11 +535,11 @@ static void fork_child(struct hthr *t, int sock, int life) {
 
 /* One message of the loader: map, protect and unmap what it says; with run set,
  * take its registers. */
-static int getmsg(struct hthr *t) {
-  char *buf = t->buf;
-  char *ctl = t->ctl;
-  struct iovec iov = {buf, sizeof t->buf};
-  struct msghdr mh = {0, 0, &iov, 1, ctl, sizeof t->ctl, 0};
+static int receive_message(struct helper_thread *t) {
+  char *message = t->message;
+  char *control = t->control;
+  struct iovec iov = {message, sizeof t->message};
+  struct msghdr mh = {0, 0, &iov, 1, control, sizeof t->control, 0};
   long n = -11; /* EAGAIN */
 
   /* The loader usually answers within a few microseconds. Waking a sleeping
@@ -548,21 +554,22 @@ static int getmsg(struct hthr *t) {
   if (n == -11)
     n = sc(NR_recvmsg, t->sock, (long)&mh, 0, 0, 0, 0);
 
-  if (n < (long)(24 + sizeof t->out.r))
+  if (n < (long)(24 + sizeof t->report.regs))
     die(120);
-  u64 nops = ((u64 *)buf)[0], run = ((u64 *)buf)[1], seq = ((u64 *)buf)[2];
+  u64 nops = ((u64 *)message)[0], run = ((u64 *)message)[1],
+      seq = ((u64 *)message)[2];
 
   if (nops > MAX_OPS)
     die(120);
   /* no descriptor left for one of the message */
   if (mh.flags & 8 /* MSG_CTRUNC */)
     die(117);
-  const u64 *op = (const u64 *)(buf + 24 + sizeof t->out.r);
+  const u64 *op = (const u64 *)(message + 24 + sizeof t->report.regs);
   const int *fd = 0;
 
   if (mh.controllen >= sizeof(struct cmsghdr))
-    fd = (const int *)(ctl + (sizeof(struct cmsghdr) + sizeof(uptr) - 1) /
-                                 sizeof(uptr) * sizeof(uptr));
+    fd = (const int *)(control + (sizeof(struct cmsghdr) + sizeof(uptr) - 1) /
+                                     sizeof(uptr) * sizeof(uptr));
   /* Real threads: operations of different threads are applied in the order of
    * their numbers. */
   if (seq) {
@@ -578,17 +585,17 @@ static int getmsg(struct hthr *t) {
     if (op[0] == REAL_THREADS) {
       if (!fd)
         die(121);
-      r = sc(NR_mmap, (long)shared, sizeof shared, 3,
+      r = sc(NR_mmap, (long)shared_table, sizeof shared_table, 3,
              0x11 /* MAP_SHARED | MAP_FIXED */, *fd, 0);
       sc(NR_close, *fd++, 0, 0, 0, 0, 0);
       if (r < 0 && r > -4096)
         die(121);
-      real = 1;
-      wmask = (op[1] & 0xff) == 4 ? 0xffffffffull : ~0ull;
+      real_threads = 1;
+      word_mask = (op[1] & 0xff) == 4 ? 0xffffffffull : ~0ull;
       lib_start = op[2];
       lib_size = op[3];
-      t->sh = (struct shared *)shared[op[1] >> 8];
-      t->sh->head.tid = (u32)t->out.tid;
+      t->record = (struct record *)shared_table[op[1] >> 8];
+      t->record->head.tid = (u32)t->report.tid;
       continue;
     }
 
@@ -628,15 +635,15 @@ static int getmsg(struct hthr *t) {
       patch_unlock();
       sc(NR_close, *fd++, 0, 0, 0, 0, 0);
       sc(NR_close, life, 0, 0, 0, 0, 0);
-      t->out.kind = TRAP_FORKED;
-      t->out.fsig = (u64)(long long)r;
-      wr(t, &t->out, sizeof t->out);
+      t->report.kind = TRAP_FORKED;
+      t->report.fault_signal = (u64)(long long)r;
+      send_all(t, &t->report, sizeof t->report);
       continue;
     }
 
     if (op[0] == CONFIRM) {
-      t->out.kind = TRAP_APPLIED;
-      wr(t, &t->out, sizeof t->out);
+      t->report.kind = TRAP_APPLIED;
+      send_all(t, &t->report, sizeof t->report);
       continue;
     }
 
@@ -775,12 +782,12 @@ static int getmsg(struct hthr *t) {
   }
 
   if (run) {
-    const reg_t *src = (const reg_t *)(buf + 24);
+    const reg_t *src = (const reg_t *)(message + 24);
 
     for (int i = 0; i < REGS; i++)
-      t->out.r[i] = src[i];
+      t->report.regs[i] = src[i];
     if (t->spawn_failed)
-      t->out.r[S_RET] = (reg_t)-35; /* EAGAIN of Darwin */
+      t->report.regs[S_RET] = (reg_t)-35; /* EAGAIN of Darwin */
     t->spawn_failed = 0;
   }
 
@@ -894,8 +901,8 @@ static reg_t start_flags(reg_t f) {
 
 /* gregs of x86_64 (R8 = 0, R9, R10, R11, R12-R15, RDI = 8, RSI, RBP, RBX, RDX,
  * RAX = 13, RCX, RSP, RIP = 16) for the slots */
-static const signed char gi[REGS] = {13, 8,  9,  12, 2, 0, 1, 15, 14,
-                                     3,  16, 11, 10, 4, 5, 6, 7,  CTX_FLAGS};
+static const signed char greg_of_slot[REGS] = {
+    13, 8, 9, 12, 2, 0, 1, 15, 14, 3, 16, 11, 10, 4, 5, 6, 7, CTX_FLAGS};
 #else
 /* uc_mcontext.gregs of i386: GS = 0, FS, ES, DS, EDI = 4, ESI, EBP, ESP, EBX,
  * EDX, ECX, EAX = 11, TRAPNO, ERR, EIP = 14, CS, EFL = 16, UESP, SS. A context
@@ -909,7 +916,8 @@ static const signed char gi[REGS] = {13, 8,  9,  12, 2, 0, 1, 15, 14,
 #define FP_LEGACY 112
 #define SI_SYSCALL 16
 
-static const signed char gi[REGS] = {11, 10, 9, 8, 5, 4, 6, 7, 14, CTX_FLAGS};
+static const signed char greg_of_slot[REGS] = {11, 10, 9, 8,  5,
+                                               4,  6,  7, 14, CTX_FLAGS};
 #endif
 
 #if defined(__x86_64__) || defined(__i386__)
@@ -919,7 +927,7 @@ static void from_uc(reg_t *R, void *uc) {
   const reg_t *g = UC_REGS(uc);
 
   for (int i = 0; i < REGS; i++)
-    R[i] = g[(int)gi[i]];
+    R[i] = g[(int)greg_of_slot[i]];
 }
 
 static void to_uc(reg_t *R, void *uc) {
@@ -928,7 +936,7 @@ static void to_uc(reg_t *R, void *uc) {
       (g[CTX_FLAGS] & ~(reg_t)USER_FLAGS) | (R[REGS - 1] & USER_FLAGS);
 
   for (int i = 0; i < REGS; i++)
-    g[(int)gi[i]] = R[i];
+    g[(int)greg_of_slot[i]] = R[i];
   g[CTX_FLAGS] = flags;
 }
 
@@ -959,10 +967,10 @@ static reg_t start_flags(reg_t f) {
 
 /* The contexts: the general registers and flags of the interrupted thread, and
  * its FP state. */
-static struct ctx {
-  reg_t r[CTX_REGS];
-  u32 fpsize;
-  u32 pstate_bits; /* of struct hthr */
+static struct context {
+  reg_t regs[CTX_REGS];
+  u32 fp_size;
+  u32 pstate_bits; /* of struct helper_thread */
 #if defined(__x86_64__)
   /* mrun_set_tp: the kernel keeps it per host thread, green threads take it
    * with them */
@@ -971,7 +979,7 @@ static struct ctx {
   reg_t tp; /* the same for the thread register of ARM (pthread-stubs.c) */
 #endif
   char fp[CTX_FP] __attribute__((aligned(64)));
-} ctxs[CONTEXT_SLOTS] __attribute__((aligned(64)));
+} contexts[CONTEXT_SLOTS] __attribute__((aligned(64)));
 
 static void copy(void *d, const void *s, uptr n) {
   uptr *dw = d;
@@ -990,15 +998,15 @@ static void copy(void *d, const void *s, uptr n) {
 #endif
 
 static void ctx_save(void *uc, u64 slot) {
-  struct ctx *c = &ctxs[slot];
+  struct context *c = &contexts[slot];
   u32 size;
   char *fp = fp_area(uc, &size);
 
   if (size > CTX_FP)
     die(125);
-  copy(c->r, UC_REGS(uc), sizeof c->r);
-  c->fpsize = size;
-  c->pstate_bits = ME()->pstate_bits;
+  copy(c->regs, UC_REGS(uc), sizeof c->regs);
+  c->fp_size = size;
+  c->pstate_bits = CURRENT_THREAD()->pstate_bits;
 #if defined(__x86_64__)
   sc(NR_arch_prctl, 0x1004, (long)&c->gsbase, 0, 0, 0, 0); /* ARCH_GET_GS */
 #elif defined(GET_TP)
@@ -1009,13 +1017,13 @@ static void ctx_save(void *uc, u64 slot) {
 }
 
 static void ctx_restore(void *uc, u64 slot) {
-  struct ctx *c = &ctxs[slot];
+  struct context *c = &contexts[slot];
   u32 size;
   char *fp = fp_area(uc, &size);
 
-  copy(UC_REGS(uc), c->r, sizeof c->r);
-  ME()->pstate_bits = c->pstate_bits;
-  if (fp && size == c->fpsize)
+  copy(UC_REGS(uc), c->regs, sizeof c->regs);
+  CURRENT_THREAD()->pstate_bits = c->pstate_bits;
+  if (fp && size == c->fp_size)
     copy(fp, c->fp, size);
 #if defined(__x86_64__)
   sc(NR_arch_prctl, 0x1001, (long)c->gsbase, 0, 0, 0, 0); /* ARCH_SET_GS */
@@ -1027,14 +1035,14 @@ static void ctx_restore(void *uc, u64 slot) {
 /* The start state of the program (slot 0), for the threads that start later: no
  * general registers, no flags set, the FP state of a new process. */
 static void ctx_start(void *uc) {
-  struct ctx *c = &ctxs[0];
+  struct context *c = &contexts[0];
 
   ctx_save(uc, 0);
-  c->r[CTX_FLAGS] = start_flags(c->r[CTX_FLAGS]);
+  c->regs[CTX_FLAGS] = start_flags(c->regs[CTX_FLAGS]);
   c->pstate_bits = 0;
   for (int i = 0; i < CTX_REGS; i++)
     if (i != CTX_FLAGS && !CTX_KEEP(i))
-      c->r[i] = 0;
+      c->regs[i] = 0;
 #if defined(__x86_64__)
   c->gsbase = 0;
 #elif defined(SET_TP)
@@ -1064,8 +1072,8 @@ static void timer_disarm(void) {
  * thread that makes calls all the time would keep its turn for ever. A timer
  * that expires while the loader works stays pending and interrupts the program
  * at once. */
-static void resume(struct hthr *t, void *uc) {
-  to_uc(t->out.r, uc);
+static void resume(struct helper_thread *t, void *uc) {
+  to_uc(t->report.regs, uc);
 
   if (slice_us && new_slice) {
     uptr val[4] = {0, 0, (uptr)slice_us / 1000000, (uptr)slice_us % 1000000};
@@ -1076,16 +1084,16 @@ static void resume(struct hthr *t, void *uc) {
   }
 }
 
-/* Around a futex wait, see struct shared. */
-static void wait_begin(struct shared *sh, const reg_t *r) {
+/* Around a futex wait, see struct record. */
+static void wait_begin(struct record *record, const reg_t *r) {
   for (int i = 0; i < REGS; i++)
-    sh->r[i] = r[i];
-  __atomic_store_n(&sh->head.waiting, 1, __ATOMIC_SEQ_CST);
+    record->regs[i] = r[i];
+  __atomic_store_n(&record->head.waiting, 1, __ATOMIC_SEQ_CST);
 }
 
-static int wait_end(struct shared *sh) {
-  __atomic_store_n(&sh->head.waiting, 0, __ATOMIC_SEQ_CST);
-  return __atomic_load_n(&sh->head.stop, __ATOMIC_SEQ_CST) != 0;
+static int wait_end(struct record *record) {
+  __atomic_store_n(&record->head.waiting, 0, __ATOMIC_SEQ_CST);
+  return __atomic_load_n(&record->head.stop, __ATOMIC_SEQ_CST) != 0;
 }
 
 /* The futex call of mrun_fwait, for at most US microseconds, or without a limit
@@ -1093,8 +1101,8 @@ static int wait_end(struct shared *sh) {
 static long futex_wait(const reg_t *r, u64 us) {
   uptr ts[2] = {(uptr)us / 1000000, (uptr)us % 1000000 * 1000};
 
-  return sc(NR_futex, (long)(r[S_A0] & wmask), 0, (u32)r[S_A0 + 1],
-            us == wmask ? 0 : (long)ts, 0, 0);
+  return sc(NR_futex, (long)(r[S_A0] & word_mask), 0, (u32)r[S_A0 + 1],
+            us == word_mask ? 0 : (long)ts, 0, 0);
 }
 
 #if defined(__x86_64__)
@@ -1102,9 +1110,9 @@ extern char mrun_direct_begin[], mrun_direct_end[];
 extern void mrun_direct_clock(void), mrun_direct_wake(void),
     mrun_direct_yield(void), mrun_direct_barrier(void), mrun_direct_call(void);
 extern char mrun_direct_call_return[], mrun_direct_call_moved[];
-_Static_assert(__builtin_offsetof(struct shared, head.mask) == DIRECT_MASK,
+_Static_assert(__builtin_offsetof(struct record, head.mask) == DIRECT_MASK,
                "mrun_direct_call");
-_Static_assert(sizeof(struct shared) <= DIRECT_LISTENING, "mrun_direct_call");
+_Static_assert(sizeof(struct record) <= DIRECT_LISTENING, "mrun_direct_call");
 _Static_assert(DIRECT_ASK + sizeof(reg_t[REGS]) <= DIRECT_ANSWER,
                "mrun_direct_call");
 _Static_assert(DIRECT_MOVED + sizeof(u32) <= SHARED_SIZE - 2 * sizeof(u32),
@@ -1114,8 +1122,8 @@ _Static_assert(DIRECT_MOVED + sizeof(u32) <= SHARED_SIZE - 2 * sizeof(u32),
 /* Real threads: the calls of the runtime that the helper does itself. Returns 1
  * when REGS holds the result, 2 when the loader also wants the thread stopped,
  * 0 when the call is one for the loader. */
-static int local_call(struct hthr *t, reg_t *r) {
-  u64 num = r[S_NUM] & wmask;
+static int local_call(struct helper_thread *t, reg_t *r) {
+  u64 num = r[S_NUM] & word_mask;
 
   /* mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 value
    * differs. Not the private futex of the process: the kernel wakes the tid
@@ -1126,11 +1134,11 @@ static int local_call(struct hthr *t, reg_t *r) {
    */
   if (num == 0x1011 || num == 0x1100) {
     static const u64 alrm = 1ull << (SIGALRM - 1);
-    u64 us = r[S_A0 + 2] & wmask;
+    u64 us = r[S_A0 + 2] & word_mask;
     long k;
     int stop;
 
-    wait_begin(t->sh, r);
+    wait_begin(t->record, r);
     if (num == 0x1100) {
       /* Most waits for a mutex end within microseconds: they do without the two
        * calls for the signal mask. */
@@ -1145,14 +1153,14 @@ static int local_call(struct hthr *t, reg_t *r) {
         if (pending & alrm)
           k = -4;
         else if (us > first)
-          k = futex_wait(r, us == wmask ? us : us - first);
+          k = futex_wait(r, us == word_mask ? us : us - first);
         sc(NR_sigprocmask, 0 /* SIG_BLOCK */, (long)&alrm, 0, 8, 0, 0);
       }
     } else {
       k = futex_wait(r, us);
     }
 
-    stop = wait_end(t->sh);
+    stop = wait_end(t->record);
     if (num == 0x1100 && k == -4)
       return 0;
     /* ETIMEDOUT, EAGAIN; a signal or a bad address ends the wait */
@@ -1162,8 +1170,8 @@ static int local_call(struct hthr *t, reg_t *r) {
 
   if (num == 0x1012) { /* mrun_fwake(address, n or -1): the number woken */
     long n =
-        wmask == 0xffffffffull ? (long)(int)r[S_A0 + 1] : (long)r[S_A0 + 1];
-    long k = sc(NR_futex, (long)(r[S_A0] & wmask), 1,
+        word_mask == 0xffffffffull ? (long)(int)r[S_A0 + 1] : (long)r[S_A0 + 1];
+    long k = sc(NR_futex, (long)(r[S_A0] & word_mask), 1,
                 n < 0 || n > 0x7fffffff ? 0x7fffffff : n, 0, 0, 0);
 
     r[S_RET] = k < 0 ? 0 : (reg_t)k;
@@ -1182,8 +1190,8 @@ static int local_call(struct hthr *t, reg_t *r) {
     uptr ts[2];
     u64 ns = 0;
 
-    if (sc(NR_clock_gettime, (long)(r[S_A0] & wmask), (long)ts, 0, 0, 0, 0) ==
-        0)
+    if (sc(NR_clock_gettime, (long)(r[S_A0] & word_mask), (long)ts, 0, 0, 0,
+           0) == 0)
       ns = (u64)ts[0] * 1000000000ull + ts[1];
     r[S_RET] = (reg_t)ns;
     if (sizeof(reg_t) == 4)
@@ -1213,17 +1221,17 @@ static int local_call(struct hthr *t, reg_t *r) {
    * (the handler runs on the signal stack), so the word *tid can be cleared and
    * its waiters woken now. */
   if (num == 0x1014) {
-    u64 tid = r[S_A0] & wmask;
+    u64 tid = r[S_A0] & word_mask;
 
     if (tid) {
       __atomic_store_n((volatile u32 *)tid, 0, __ATOMIC_RELEASE);
       sc(NR_futex, (long)tid, 1, 0x7fffffff, 0, 0, 0);
     }
 
-    t->out.kind = TRAP_THREAD_EXIT;
+    t->report.kind = TRAP_THREAD_EXIT;
     for (int i = 0; i < REGS; i++)
-      t->out.r[i] = r[i];
-    wr(t, &t->out, sizeof t->out);
+      t->report.regs[i] = r[i];
+    send_all(t, &t->report, sizeof t->report);
     int sock = t->sock;
 
     /* first: another thread may fork now, and the child closes what it finds
@@ -1265,43 +1273,45 @@ static void set_tp(reg_t *r, void *uc) {
   long k = sc(NR_arch_prctl, 0x1001, (long)r[S_A0], 0, 0, 0, 0);
 
   (void)uc;
-  r[S_RET] = k == 0 && real ? (reg_t)(uptr)&ME()->sh->head.mask : (reg_t)k;
+  r[S_RET] = k == 0 && real_threads
+                 ? (reg_t)(uptr)&CURRENT_THREAD()->record->head.mask
+                 : (reg_t)k;
 }
 #endif
 
 /* The program is interrupted in UC (by a system call or the end of the slice):
  * tell the loader, and wait for what it wants to be done. */
-static void interrupted(struct hthr *t, void *uc, void *info, u64 kind) {
+static void interrupted(struct helper_thread *t, void *uc, void *info,
+                        u64 kind) {
   t->cur_uc = uc;
-  from_uc(t->out.r, uc);
+  from_uc(t->report.regs, uc);
 #if defined(__x86_64__) || defined(__i386__)
   /* the kernel has put -ENOSYS into rax/eax */
   if (kind == TRAP_SYSCALL)
-    t->out.r[0] = *(unsigned int *)((char *)info + SI_SYSCALL);
+    t->report.regs[0] = *(unsigned int *)((char *)info + SI_SYSCALL);
 #else
   (void)info;
 #endif
 #if defined(__i386__) || defined(__x86_64__)
-  if (kind == TRAP_SYSCALL && t->out.r[S_NUM] == 0x1070) {
-    set_tp(t->out.r, uc);
-    to_uc(t->out.r, uc);
+  if (kind == TRAP_SYSCALL && t->report.regs[S_NUM] == 0x1070) {
+    set_tp(t->report.regs, uc);
+    to_uc(t->report.regs, uc);
     return;
   }
 #endif
   if (kind == TRAP_SYSCALL) {
-    u64 num = t->out.r[S_NUM] & wmask;
+    u64 num = t->report.regs[S_NUM] & word_mask;
 
-    t->waited =
-        num == 0x1011 || num == 0x1100 || num == 0x1008 /* wait4 */ ? t->out.r
-                                                                          [S_PC]
-                                                                    : 0;
+    t->waited = num == 0x1011 || num == 0x1100 || num == 0x1008 /* wait4 */
+                    ? t->report.regs[S_PC]
+                    : 0;
   }
 
-  if (real && kind == TRAP_SYSCALL) {
-    int done = local_call(t, t->out.r);
+  if (real_threads && kind == TRAP_SYSCALL) {
+    int done = local_call(t, t->report.regs);
 
     if (done == 1) {
-      to_uc(t->out.r, uc);
+      to_uc(t->report.regs, uc);
       return;
     }
     if (done == 2)
@@ -1311,10 +1321,10 @@ static void interrupted(struct hthr *t, void *uc, void *info, u64 kind) {
   if (kind == TRAP_SLICE_END)
     new_slice = 1; /* the one-shot timer is used up */
 
-  t->out.kind = kind;
-  wr(t, &t->out, sizeof t->out);
+  t->report.kind = kind;
+  send_all(t, &t->report, sizeof t->report);
 
-  while (!getmsg(t))
+  while (!receive_message(t))
     ;
   resume(t, uc);
 }
@@ -1360,7 +1370,7 @@ static void on_sigsys(int sig, void *info, void *uc) {
   if (UC_REGS(uc)[S_NUMBER] == SYS_CACHE_FLUSH)
     flush_code(UC_REGS(uc)[0], UC_REGS(uc)[1]);
 #endif
-  interrupted(ME(), uc, info, TRAP_SYSCALL);
+  interrupted(CURRENT_THREAD(), uc, info, TRAP_SYSCALL);
 }
 
 static int in_helper(void *uc) {
@@ -1425,14 +1435,14 @@ static void on_alarm(int sig, void *info, void *uc) {
     return;
 
   leave_stub(uc);
-  struct hthr *t = ME();
+  struct helper_thread *t = CURRENT_THREAD();
 
-  if (real && t->sh->head.held && t->sh->head.held == LAST_SIGNAL &&
-      !t->sh->head.stop) {
-    from_uc(t->out.r, uc);
+  if (real_threads && t->record->head.held &&
+      t->record->head.held == LAST_SIGNAL && !t->record->head.stop) {
+    from_uc(t->report.regs, uc);
     /* the loader could not deliver the signal here, and tries again soon */
-    if ((t->out.r[S_PC] & wmask) - lib_start < lib_size &&
-        t->out.r[S_PC] != t->waited)
+    if ((t->report.regs[S_PC] & word_mask) - lib_start < lib_size &&
+        t->report.regs[S_PC] != t->waited)
       return;
   }
 
@@ -1460,16 +1470,18 @@ static u64 fault_access(int sig, void *uc) {
 #endif
 }
 
-static void record_fault(struct hthr *t, int sig, void *info, void *uc) {
-  t->out.fsig = (u64)sig;
-  t->out.fcode = (u64)(long)*(int *)((char *)info + 8);
+static void record_fault(struct helper_thread *t, int sig, void *info,
+                         void *uc) {
+  t->report.fault_signal = (u64)sig;
+  t->report.fault_code = (u64)(long)*(int *)((char *)info + 8);
   /* si_addr */
-  t->out.faddr = (u64) * (uptr *)((char *)info + (sizeof(uptr) == 8 ? 16 : 12));
-  t->out.faccess = fault_access(sig, uc);
+  t->report.fault_address =
+      (u64) * (uptr *)((char *)info + (sizeof(uptr) == 8 ? 16 : 12));
+  t->report.access = fault_access(sig, uc);
 }
 
 #if defined(__aarch64__)
-static struct mrun_state emulation_state(struct hthr *t, void *uc) {
+static struct mrun_state emulation_state(struct helper_thread *t, void *uc) {
   reg_t *r = UC_REGS(uc);
   u32 size;
   char *fp = fp_area(uc, &size);
@@ -1486,7 +1498,8 @@ static struct mrun_state emulation_state(struct hthr *t, void *uc) {
 
 /* INSN at the pc of UC needs an aligned address on this CPU. Returns 1 when
  * that is dealt with: the instruction is done, or its fault was reported. */
-static int do_unaligned(struct hthr *t, u32 insn, void *info, void *uc) {
+static int do_unaligned(struct helper_thread *t, u32 insn, void *info,
+                        void *uc) {
   struct mrun_state state = emulation_state(t, uc);
   uint64_t where;
 
@@ -1496,7 +1509,7 @@ static int do_unaligned(struct hthr *t, u32 insn, void *info, void *uc) {
     [S_PC] += 4;
     return 1;
   case MRUN_FAULT:
-    t->out.faddr = where;
+    t->report.fault_address = where;
     interrupted(t, uc, info, TRAP_FAULT);
     return 1;
   default:
@@ -1509,12 +1522,12 @@ static int do_unaligned(struct hthr *t, u32 insn, void *info, void *uc) {
 /* The ud2 of mrun_direct_call: the loader has the call and answers it through
  * the socket. The answer has all registers. Nothing is sent here, so the call
  * cannot run twice. */
-static int finish_direct(struct hthr *t, int sig, void *uc) {
+static int finish_direct(struct helper_thread *t, int sig, void *uc) {
   if (sig != 4 /* SIGILL */ || UC_REGS(uc)[16] != (uptr)mrun_direct_call_moved)
     return 0;
   t->cur_uc = uc;
   t->waited = 0;
-  while (!getmsg(t))
+  while (!receive_message(t))
     ;
   resume(t, uc);
   return 1;
@@ -1522,7 +1535,7 @@ static int finish_direct(struct hthr *t, int sig, void *uc) {
 #endif
 
 static void on_fault(int sig, void *info, void *uc) {
-  struct hthr *t = ME();
+  struct helper_thread *t = CURRENT_THREAD();
 
 #if defined(__x86_64__)
   if (finish_direct(t, sig, uc))
@@ -1622,19 +1635,19 @@ static void on_segv(int sig, void *info, void *uc) {
 }
 
 static void addr32_install(void) {
-  struct ksigaction sa = {(uptr)on_segv,
-                          4 | 0x08000000 | 0x04000000,
-                          (uptr)mrun_restorer,
-                          {1ul << (SIGALRM - 1)}};
+  struct ksigaction action = {(uptr)on_segv,
+                              4 | 0x08000000 | 0x04000000,
+                              (uptr)mrun_restorer,
+                              {1ul << (SIGALRM - 1)}};
 
-  if (sc(NR_sigaction, SIGSEGV, (long)&sa, 0, 8, 0, 0))
+  if (sc(NR_sigaction, SIGSEGV, (long)&action, 0, 8, 0, 0))
     die(124);
 }
 
 /* SIGILL of the program: an instruction that this CPU lacks, or one that no CPU
  * has. */
 static void on_undefined_insn(int sig, void *info, void *uc) {
-  struct hthr *t = ME();
+  struct helper_thread *t = CURRENT_THREAD();
   reg_t *r = UC_REGS(uc);
   struct mrun_state state = emulation_state(t, uc);
   uint64_t insn, site = r[S_PC];
@@ -1682,15 +1695,15 @@ static void on_undefined_insn(int sig, void *info, void *uc) {
       patch_insn((u32)insn, site);
     return;
   case MRUN_FAULT: /* on_fault has recorded it */
-    if (t->out.fsig == 7 && t->out.fcode == 1 &&
+    if (t->report.fault_signal == 7 && t->report.fault_code == 1 &&
         do_unaligned(t, (u32)insn, info, uc))
       return;
     break;
-  case MRUN_SP_ALIGN: /* as Linux reports it */
-    t->out.fsig = 7;  /* SIGBUS */
-    t->out.fcode = 1; /* BUS_ADRALN */
-    t->out.faddr = r[S_SP];
-    t->out.faccess = 1;
+  case MRUN_SP_ALIGN:           /* as Linux reports it */
+    t->report.fault_signal = 7; /* SIGBUS */
+    t->report.fault_code = 1;   /* BUS_ADRALN */
+    t->report.fault_address = r[S_SP];
+    t->report.access = 1;
     break;
   }
 
@@ -1732,17 +1745,17 @@ static int pac_signs(u64 p) {
 }
 
 static void ptrauth_off(void) {
-  struct ksigaction sa = {(uptr)on_pac_probe,
-                          4 | 0x08000000 | 0x04000000,
-                          (uptr)mrun_restorer,
-                          {0}},
+  struct ksigaction action = {(uptr)on_pac_probe,
+                              4 | 0x08000000 | 0x04000000,
+                              (uptr)mrun_restorer,
+                              {0}},
                     old;
   int off = sc(NR_prctl, 60 /* PR_PAC_SET_ENABLED_KEYS */,
                15 /* IA, IB, DA, DB */, 0, 0, 0, 0) == 0;
 
   if (off && sc(NR_prctl, 61 /* PR_PAC_GET_ENABLED_KEYS */, 0, 0, 0, 0, 0) != 0)
     die(119);
-  if (sc(NR_sigaction, 4 /* SIGILL */, (long)&sa, (long)&old, 8, 0, 0))
+  if (sc(NR_sigaction, 4 /* SIGILL */, (long)&action, (long)&old, 8, 0, 0))
     die(124);
   /* A signature can be 0, but hardly those of 16 pointers with four keys. */
   for (u64 p = 0x10000; p < 0x20000 && !pac_undefined; p += 0x1000)
@@ -1820,8 +1833,8 @@ static void seccomp_install(void) {
 /* The first code of a new thread, on its own stack: the signal stack, the
  * default FP control state, then the program. */
 static void ctx_jump_child(void *arg) {
-  struct hthr *t = arg;
-  struct stack st = {(char *)t + HDR, 0, POOL - HDR};
+  struct helper_thread *t = arg;
+  struct stack st = {(char *)t + STATE_SIZE, 0, THREAD_MEMORY - STATE_SIZE};
 
   static const u64 none;
 
@@ -1830,8 +1843,8 @@ static void ctx_jump_child(void *arg) {
   if (sc(NR_sigaltstack, (long)&st, 0, 0, 0, 0, 0) ||
       sc(NR_sigprocmask, 2, (long)&none, 0, 8, 0, 0))
     die(124);
-  t->out.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
-  __atomic_store_n(&t->sh->head.tid, (u32)t->out.tid, __ATOMIC_RELEASE);
+  t->report.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
+  __atomic_store_n(&t->record->head.tid, (u32)t->report.tid, __ATOMIC_RELEASE);
 #if defined(__aarch64__)
   __asm__ volatile("msr s3_3_c4_c4_0, xzr\n\tmsr s3_3_c4_c4_1, xzr" ::
                        : "memory");
@@ -1845,24 +1858,24 @@ static void ctx_jump_child(void *arg) {
     __asm__ volatile("fninit\n\tldmxcsr %0" ::"m"(csr) : "memory");
   }
 #endif
-  mrun_jump(t->out.r);
+  mrun_jump(t->report.regs);
 }
 
 void helper_main(void) {
-  struct hthr *t = SLOT(0);
-  struct stack st = {(char *)t + HDR, 0, POOL - HDR};
+  struct helper_thread *t = SLOT(0);
+  struct stack st = {(char *)t + STATE_SIZE, 0, THREAD_MEMORY - STATE_SIZE};
   /* SA_SIGINFO | SA_ONSTACK | SA_RESTORER. The handlers block SIGALRM: the end
    * of a slice must not interrupt a handler that waits for the loader. */
-  struct ksigaction sa = {(uptr)on_sigsys,
-                          4 | 0x08000000 | 0x04000000,
-                          (uptr)mrun_restorer,
-                          {1ul << (SIGALRM - 1)}};
-  struct ksigaction al = {
+  struct ksigaction action = {(uptr)on_sigsys,
+                              4 | 0x08000000 | 0x04000000,
+                              (uptr)mrun_restorer,
+                              {1ul << (SIGALRM - 1)}};
+  struct ksigaction alarm_action = {
       (uptr)on_alarm, 4 | 0x08000000 | 0x04000000, (uptr)mrun_restorer, {0}};
-  struct ksigaction fa = {(uptr)on_fault,
-                          4 | 0x08000000 | 0x04000000,
-                          (uptr)mrun_restorer,
-                          {1ul << (SIGALRM - 1)}};
+  struct ksigaction fault_action = {(uptr)on_fault,
+                                    4 | 0x08000000 | 0x04000000,
+                                    (uptr)mrun_restorer,
+                                    {1ul << (SIGALRM - 1)}};
   /* The signals of the terminal reach the whole process group. The loader
    * decides what they do; it ends the helper when it ends itself. */
   static const uptr ign[5] = {1 /* SIG_IGN */, 0, 0, 0, 0};
@@ -1871,17 +1884,17 @@ void helper_main(void) {
 
   t->sock = FD_SOCK;
   t->claimed = 1;
-  t->out.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
+  t->report.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
   if (sc(NR_sigaltstack, (long)&st, 0, 0, 0, 0, 0) ||
-      sc(NR_sigaction, SIGSYS, (long)&sa, 0, 8, 0, 0) ||
-      sc(NR_sigaction, SIGALRM, (long)&al, 0, 8, 0, 0))
+      sc(NR_sigaction, SIGSYS, (long)&action, 0, 8, 0, 0) ||
+      sc(NR_sigaction, SIGALRM, (long)&alarm_action, 0, 8, 0, 0))
     die(124);
   for (unsigned i = 0; i < sizeof faults / sizeof faults[0]; i++)
-    if (sc(NR_sigaction, faults[i], (long)&fa, 0, 8, 0, 0))
+    if (sc(NR_sigaction, faults[i], (long)&fault_action, 0, 8, 0, 0))
       die(124);
 #if defined(__aarch64__)
-  fa.handler = (uptr)on_undefined_insn;
-  if (sc(NR_sigaction, 4 /* SIGILL */, (long)&fa, 0, 8, 0, 0))
+  fault_action.handler = (uptr)on_undefined_insn;
+  if (sc(NR_sigaction, 4 /* SIGILL */, (long)&fault_action, 0, 8, 0, 0))
     die(124);
 #endif
   sc(NR_sigaction, 1 /* SIGHUP */, (long)ign, 0, 8, 0, 0);
@@ -1911,7 +1924,7 @@ void helper_main(void) {
 #endif
     (void)cpus;
   }
-  while (!getmsg(t))
+  while (!receive_message(t))
     ;
   /* Take the start state of the program (FP registers and so on) the way a
    * signal sees it. */
@@ -1920,5 +1933,5 @@ void helper_main(void) {
   if (capturing)
     die(125);
   seccomp_install();
-  mrun_jump(t->out.r);
+  mrun_jump(t->report.regs);
 }

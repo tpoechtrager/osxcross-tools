@@ -15,10 +15,9 @@
 #define OSXCROSS_MACHO_RUN_NATIVE_RUNNER_DIRECT_CALL_H
 
 /* A call to the loader without SIGSYS and the socket (x86_64 with real
- * threads): the places in the record of a thread (struct shared in helper.c,
- * Shared in src/loader/cpu/native/native.h) that mrun_direct_call in
- * helper-x86_64.S and NativeCpu use. This file is also included by the
- * assembler.
+ * threads): the places in the record of a thread (struct Shared in protocol.h)
+ * that mrun_direct_call in helper-x86_64.S and NativeCpu use. This file is also
+ * included by the assembler.
  *
  * The program posts a call only while the loader looks at the record, and
  * nobody ever sleeps on these words. In all other cases the exchange goes
@@ -32,7 +31,7 @@
  * not want to look any longer. After SOCKET, the rest of the exchange has the
  * messages that a call through SIGSYS has. */
 
-/* struct shared.mask: %gs:-8 of the program points to it */
+/* Shared::mask: %gs:-8 of the program points to it */
 #define DIRECT_MASK 16
 #define DIRECT_LISTENING 256 /* u32 */
 /* the register block of the call: 18 words of 64 bits */
