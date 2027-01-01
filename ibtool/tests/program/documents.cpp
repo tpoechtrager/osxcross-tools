@@ -180,6 +180,8 @@ const std::vector<TestDocument> TestDocuments = {
      "ios/constraint-kinds-xib", false, true},
     {"ios/constraint-margins.xib",
      "ios/constraint-margins-xib", false, true},
+    {"ios/constraint-within.xib",
+     "ios/constraint-within-xib", false, true},
     {"ios/constraint-lengths.xib",
      "ios/constraint-lengths-xib", false, true},
     {"ios/size-classes.xib",

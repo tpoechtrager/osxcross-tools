@@ -72,11 +72,12 @@ bool getMargin(const document::Node &item, shared::Attribute attribute,
   case shared::TOP_MARGIN:
     margin = note.top;
     break;
+  // Apple rounds the half difference, each of the two items on its own.
   case shared::CENTER_X_WITHIN_MARGINS:
-    margin = (note.left - note.right) / 2;
+    margin = std::round((note.left - note.right) / 2);
     break;
   case shared::CENTER_Y_WITHIN_MARGINS:
-    margin = (note.top - note.bottom) / 2;
+    margin = std::round((note.top - note.bottom) / 2);
     break;
   default:
     margin = -note.bottom;
