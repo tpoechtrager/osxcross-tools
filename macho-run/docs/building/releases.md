@@ -59,14 +59,13 @@ These versions follow from the system calls that `macho-run` uses. Such old kern
 It needs Clang, LLD, the LLVM tools, `cmake`, `make`, `git`, `curl`, `ar`, GNU `tar`, `xz` and `python3`.
 
 ```sh
-tools/release.sh --open-sdks /path/to/open-sdks
+tools/release.sh
 ```
 
 The packages and `SHA256SUMS` are then in `build/release/`.  
 `macho-run --version` of a package shows the commit, with the date of the commit as the build date.
 
-`--open-sdks` is currently required for packages with Foundation.  
-Without it, the script downloads the released [Open SDKs](https://github.com/tpoechtrager/osxcross-open-sdk), which lack some headers for Foundation, and stops.
+The script downloads the released [Open SDKs](https://github.com/tpoechtrager/osxcross-open-sdk) that the runtimes are built with.
 
 | Option | Effect |
 |---|---|

@@ -18,11 +18,11 @@ OPTLIBS_64=all
 OPTLIBS_32="iconv"
 . "$B/src/macho-runtime/optlibs/optlib-names.sh"
 
-SDK_URL=https://github.com/tpoechtrager/osxcross-open-sdk/releases/download/c5f472a
-SDK_FILE=MacOSX26.5-open-sdk-c5f472a.tar.xz
-SDK_SHA=8d47392136faf4d4052eec828c3efac8fed723e0361ae93f39f1b414a9f0018d
-SDK_I386_FILE=MacOSX10.13-open-core-sdk-c5f472a.tar.xz
-SDK_I386_SHA=b46a4e55103f3a0c5a44c9afa5984ae6f34959fc826fe3715c59593537abe2e6
+SDK_URL=https://github.com/tpoechtrager/osxcross-open-sdk/releases/download/bd79919
+SDK_FILE=MacOSX26.5-open-sdk-bd79919.tar.xz
+SDK_SHA=205951ac305a7f01bcc91f00850a4cc251f0cf540683558ef3b0fb40a8d41292
+SDK_I386_FILE=MacOSX10.13-open-core-sdk-bd79919.tar.xz
+SDK_I386_SHA=213b830a64c5b50c09125fbfba10b07bc1c2452aac9db2999302b039b14c9a11
 
 DEBIAN=https://snapshot.debian.org/archive/debian/20261220T000000Z
 debian_packages() { # Debian architecture; lines of SHA-256 and path
