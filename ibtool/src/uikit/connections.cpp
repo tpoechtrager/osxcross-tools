@@ -22,7 +22,7 @@
 #include <vector>
 
 #include "uikit/connection-entries.h"
-#include "uikit/containers.h"
+#include "uikit/controllers.h"
 #include "uikit/segues.h"
 #include "uikit/static-cells.h"
 #include "uikit/view-places.h"
@@ -501,10 +501,9 @@ makeConnections(const std::vector<Connection> &read,
         continue;
       ConnectionEntry entry = makeOwnOutlet(
           CHILD_STORYBOARD, "storyboard",
-          *findObject(*child.node, surroundings, builder), std::string(),
-          int64_t(i), *child.storyboard, "IBProxyObject", OwnerPlace, graph);
-      // The navigation and tab bar controllers come first.
-      entry.events = isContainer(*child.node) ? 0 : 1;
+          *findObject(*child.node, surroundings, builder),
+          getControllerClass(child.node->getName()), int64_t(i),
+          *child.storyboard, "IBProxyObject", OwnerPlace, graph);
       connections.outlets.push_back(entry);
     }
     // A popover gets its button, which the template does not keep itself.

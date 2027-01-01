@@ -608,6 +608,7 @@ const std::vector<Attribute> IosAttributes = {
     {"hostingController", "sceneMemberID", "x", NoOther},
     {"hostingController", "storyboardIdentifier", nullptr, "Other"},
     {"pageViewController", "sceneMemberID", "x", NoOther},
+    {"pageViewController", "customClass", "", "Other"},
     {"pageViewController", "storyboardIdentifier", nullptr, "Other"},
     {"pageViewController", "restorationIdentifier", nullptr, "Other"},
     {"pageViewController", "automaticallyAdjustsScrollViewInsets", "x",

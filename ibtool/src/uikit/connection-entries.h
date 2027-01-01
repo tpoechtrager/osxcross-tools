@@ -48,7 +48,7 @@ struct ConnectionEntry {
   // Outlets by their group and label, actions by their events and then the
   // label. Of equal ones the classes of the source and then of the destination
   // decide, as Interface Builder names them, and then their places in the
-  // document. 'events' also orders the second group.
+  // document.
   Group group;
   int64_t events;
   std::string label;

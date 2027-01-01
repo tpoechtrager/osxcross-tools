@@ -271,4 +271,6 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/split-controller.storyboard", "ios/split-controller-storyboard",
      true, true},
     {"ios/table-styles.storyboard", "ios/table-styles-storyboard", true, true},
+    {"ios/split-tables.storyboard", "ios/split-tables-storyboard", true, true},
+    {"ios/child-order.storyboard", "ios/child-order-storyboard", true, true},
 };
