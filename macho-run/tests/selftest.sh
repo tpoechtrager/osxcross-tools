@@ -662,6 +662,9 @@ thread-suspend thread-suspend 0 -- --timeout 120"
 # thread_set_state on a thread that waits in a call: which registers the call still writes.
 TABLE="$TABLE
 thread-state-waits thread-state-waits 0"
+# A signal handler for a fault inside an IT block of 32-bit ARM.
+TABLE="$TABLE
+it-block-fault it-block-fault 0"
 # thread_suspend, signals and fork with threads that read the clock, yield or wake without a pause.
 TABLE="$TABLE
 thread-frequent-calls thread-frequent-calls 0 -- --timeout 120"

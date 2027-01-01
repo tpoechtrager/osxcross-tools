@@ -131,8 +131,11 @@ void GdbStub::beforeRun(uint64_t &start, uint64_t &count, uint64_t &timeoutUs) {
     return;
 
   if (stopPending) {
-    m.cpu().setReg(Reg::PC,
-                   start); // before the first run, the CPU has no pc yet
+    // Before the first run, the CPU has no pc yet. Later writing the same pc
+    // would clear the IT state of 32-bit ARM.
+    if (m.reg(Reg::PC) != start)
+      m.cpu().setReg(Reg::PC, start);
+
     stopThread = m.scheduler().currentId();
     serve();
     start = m.reg(Reg::PC);

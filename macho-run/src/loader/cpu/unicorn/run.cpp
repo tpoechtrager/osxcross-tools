@@ -210,7 +210,13 @@ void UnicornCpu::describeFault(uc_err e, Fault &f) {
 
   if (badPc && e != UC_ERR_INSN_INVALID && e != UC_ERR_FETCH_UNMAPPED &&
       e != UC_ERR_FETCH_PROT) {
+    // The pc of the same instruction again: 32-bit ARM keeps its IT state,
+    // which writing the pc clears.
+    const uint64_t cpsr = arch == ARCH_ARM32 ? reg(Reg::CPSR) : 0;
     setReg(Reg::PC, badPc);
+
+    if (arch == ARCH_ARM32)
+      setReg(Reg::CPSR, cpsr);
   }
 }
 

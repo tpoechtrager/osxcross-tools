@@ -81,7 +81,7 @@ static inline long sc(long n, long a, long b, long c, long d, long e, long f) {
 #define CTX_KEEP(i) 0
 #define CTX_FP 304 /* the VFP record of uc_regspace, without its header */
 #define TFLAG 0x20u
-#define USER_FLAGS 0xf80f0000u /* N, Z, C, V, Q, GE */
+#define USER_FLAGS 0xfe0ffc00u /* N, Z, C, V, Q, IT, GE */
 
 /* The register block R from the signal context uc. */
 static inline void from_uc(reg_t *R, void *uc) {

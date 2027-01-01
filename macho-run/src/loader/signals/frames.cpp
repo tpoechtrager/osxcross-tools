@@ -231,6 +231,10 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
     setHostAction(sig);
   }
 
+  // The handler does not start inside the IT block of the interrupted code.
+  if (!ai.a64 && !ai.x86)
+    c.setReg(Reg::CPSR, c.reg(Reg::CPSR) & ~0x0600fc00ull);
+
   c.setReg(Reg::PC, tramp);
   c.setReg(Reg::ARG0, a.handler);
   c.setReg(Reg::ARG1, sig);
