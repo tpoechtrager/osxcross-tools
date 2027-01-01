@@ -671,7 +671,7 @@ private:
 
   int slotOf(Reg r) const;
 
-  struct Ctx {
+  struct SavedContext {
     std::vector<uint64_t> regs;
     int slot;
   };

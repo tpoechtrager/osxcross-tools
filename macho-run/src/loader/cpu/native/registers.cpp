@@ -147,7 +147,7 @@ Fault NativeCpu::faultOf(const Channel &c) {
 }
 
 Cpu::Context NativeCpu::contextSave() {
-  Ctx *c = new Ctx{channel().regs, 0};
+  SavedContext *c = new SavedContext{channel().regs, 0};
 
   if (!started) {
     // the start state: slot 0 of the helper, which it takes before the program
@@ -175,14 +175,14 @@ Cpu::Context NativeCpu::contextSave() {
 }
 
 void NativeCpu::contextRestore(Context ctx) {
-  Ctx *c = static_cast<Ctx *>(ctx);
+  SavedContext *c = static_cast<SavedContext *>(ctx);
   channel().regs = c->regs;
   ops.push_back(
       {CTX_RESTORE, (uint64_t)c->slot, 0, 0, -1, false, nullptr, false});
 }
 
 void NativeCpu::contextFree(Context ctx) {
-  Ctx *c = static_cast<Ctx *>(ctx);
+  SavedContext *c = static_cast<SavedContext *>(ctx);
 
   if (c->slot > 0)
     slotUsed[c->slot] = false;
