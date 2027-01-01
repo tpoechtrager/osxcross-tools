@@ -56,37 +56,38 @@ bool GdbStub::resumeAction(char action, int sig, uint64_t thread, uint64_t addr,
 
 void GdbStub::setThread(const std::string &p) {
   // Hg names the thread of the register packets; the thread of Hc is ignored,
-  // vCont, c and s say what runs.
-  if (p.size() >= 2 && p[1] == 'g') {
-    uint64_t t = threadArg(p.substr(2));
+  // vCont, c and s say what runs. Without an id, both mean any thread.
+  uint64_t t = 0;
+  bool ok = p.size() <= 2 || threadArg(p.substr(2), t);
+
+  if (ok && p.size() >= 2 && p[1] == 'g') {
     std::vector<uint64_t> ids = m.scheduler().threadIds();
+    ok = !t || std::find(ids.begin(), ids.end(), t) != ids.end();
 
-    if (t && std::find(ids.begin(), ids.end(), t) == ids.end()) {
-      connection.send("E01");
-      return;
-    }
-
-    regThread = t;
+    if (ok)
+      regThread = t;
   }
 
-  connection.send("OK");
+  connection.send(ok ? "OK" : "E01");
 }
 
 void GdbStub::threadAlive(const std::string &arg) {
   std::vector<uint64_t> ids = m.scheduler().threadIds();
-  connection.send(std::find(ids.begin(), ids.end(), threadArg(arg)) != ids.end()
+  uint64_t t = 0;
+  connection.send(threadArg(arg, t) &&
+                          std::find(ids.begin(), ids.end(), t) != ids.end()
                       ? "OK"
                       : "E01");
 }
 
 // The thread of p and P: that of ";thread:" behind 'pos', else that of Hg.
-uint64_t GdbStub::registerThread(const std::string &arg, size_t pos) const {
+bool GdbStub::registerThread(const std::string &arg, size_t pos,
+                             uint64_t &t) const {
   const size_t at = arg.find(";thread:", pos);
+  t = regThread;
 
-  if (at == std::string::npos)
-    return regThread;
-
-  return threadArg(arg.substr(at + 8, arg.find(';', at + 8) - at - 8));
+  return at == std::string::npos ||
+         threadArg(arg.substr(at + 8, arg.find(';', at + 8) - at - 8), t);
 }
 
 void GdbStub::readRegister(const std::string &arg) {
@@ -99,7 +100,9 @@ void GdbStub::readRegister(const std::string &arg) {
     return;
   }
 
-  const bool found = regIO(registerThread(arg, pos), (size_t)n, v, false);
+  uint64_t t = 0;
+  const bool found =
+      registerThread(arg, pos, t) && regIO(t, (size_t)n, v, false);
   connection.send(found ? toHex(v.data(), v.size()) : "E01");
 }
 
@@ -115,7 +118,8 @@ void GdbStub::writeRegister(const std::string &arg) {
     return;
   }
 
-  const bool done = regIO(registerThread(arg, eq), (size_t)n, v, true);
+  uint64_t t = 0;
+  const bool done = registerThread(arg, eq, t) && regIO(t, (size_t)n, v, true);
   connection.send(done ? "OK" : "E01");
 }
 
@@ -266,8 +270,8 @@ bool parseAction(const std::string &a, char &act, int &sig, uint64_t &thread) {
 
   act = a[0];
   sig = (int)s;
-  thread = pos < a.size() ? threadArg(a.substr(pos + 1)) : 0;
-  return true;
+  thread = 0;
+  return pos >= a.size() || threadArg(a.substr(pos + 1), thread);
 }
 
 } // namespace
@@ -422,8 +426,9 @@ bool GdbStub::query(const std::string &p) {
   }
 
   if (startsWith(p, "qThreadStopInfo")) {
-    uint64_t t = threadArg(p.substr(15));
-    connection.send(stopReply(t ? t : stopThread));
+    uint64_t t = 0;
+    connection.send(threadArg(p.substr(15), t) ? stopReply(t ? t : stopThread)
+                                               : "E01");
     return true;
   }
 

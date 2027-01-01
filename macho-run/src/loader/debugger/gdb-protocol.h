@@ -28,8 +28,9 @@ int hexDigit(char c);
 bool fromHex(const std::string &s, std::vector<uint8_t> &out);
 // A hex number at 'pos'; 'pos' moves past it. False when there is none.
 bool hexNum(const std::string &s, size_t &pos, uint64_t &v);
-// A thread id of the protocol: hex, 0 (any) or -1 (all), both 0 here.
-uint64_t threadArg(const std::string &s);
+// A thread id of the protocol: hex, 0 (any) or -1 (all), both 0 here. False
+// when 's' is none of these.
+bool threadArg(const std::string &s, uint64_t &id);
 bool startsWith(const std::string &s, const char *p);
 
 } // namespace gdbproto

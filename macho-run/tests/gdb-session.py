@@ -183,6 +183,16 @@ def registers_of_threads(s):
     check(s.ask("p%x;thread:ffff;" % s.number(name)) == "E01", "p of a thread that does not exist")
     check(s.write_register(name, 1, 0xffff) == "E01", "P of a thread that does not exist")
     check(s.ask("Hgffff") == "E01", "Hg of a thread that does not exist")
+    # A thread id that is not a number is refused, and nothing is written.
+    mine = s.ask("g")
+    for bad in ("xyz", "%xz" % other, "1" + "0" * 16):
+        for packet in ("T" + bad, "Hg" + bad, "Hc" + bad, "qThreadStopInfo" + bad, "p%x;thread:%s;" % (s.number(name), bad),
+                       "P%x=%s;thread:%s;" % (s.number(name), "00" * s.registers[s.number(name)][1], bad)):
+            check(s.ask(packet) == "E01", packet + " is refused")
+    check(s.ask("T") == "E01" and s.ask("P%x=%s;thread:;" % (s.number(name), "00" * s.registers[s.number(name)][1]))
+          == "E01", "an empty thread id is refused")
+    check(s.ask("g") == mine, "a refused P writes nothing")
+    check(s.ask("Hc") == "OK" and s.ask("Hg") == "OK" and s.ask("Hg0") == "OK", "Hc and Hg without an id")
 
 
 def registers_at_once(s):
@@ -204,7 +214,8 @@ def memory(s):
 
 def bad_resume(s):
     mine = s.ask("g")
-    for packet in ("vCont;", "vCont;;", "vCont;x", "vCont;C", "vCont;c;x", "vCont;cx"):
+    for packet in ("vCont;", "vCont;;", "vCont;x", "vCont;C", "vCont;c;x", "vCont;cx", "vCont;c:", "vCont;s:xyz",
+                   "vCont;c:1x", "vCont;c;s:"):
         check(s.ask(packet) == "E01", packet + " is refused")
         check(s.silent(0.1) and s.ask("g") == mine, packet + " leaves the program stopped")
 

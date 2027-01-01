@@ -65,14 +65,15 @@ bool hexNum(const std::string &s, size_t &pos, uint64_t &v) {
   return pos > start;
 }
 
-uint64_t threadArg(const std::string &s) {
-  if (s.empty() || s == "-1" || s == "0")
-    return 0;
+bool threadArg(const std::string &s, uint64_t &id) {
+  id = 0;
+
+  if (s == "-1")
+    return true;
 
   size_t pos = 0;
-  uint64_t v = 0;
-  hexNum(s, pos, v);
-  return v;
+  // more than 16 digits do not fit into the id
+  return s.size() <= 16 && hexNum(s, pos, id) && pos == s.size();
 }
 
 bool startsWith(const std::string &s, const char *p) {
