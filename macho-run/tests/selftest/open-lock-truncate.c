@@ -74,9 +74,9 @@ static pid_t hold(int *stop, int ms) {
     _exit(0);
   }
   char c;
+  close(ready[1]);
   (void)read(ready[0], &c, 1);
   close(ready[0]);
-  close(ready[1]);
   close(end[0]);
   *stop = end[1];
   return pid;
@@ -88,6 +88,19 @@ static int opened = -1, how;
 static void *opener(void *arg) {
   opened = open(F, how | O_TRUNC | O_EXLOCK);
   return arg;
+}
+
+// Waits until an open of another thread has the number 'n', which was free: 0, or -1 if it does not get it. The probe
+// takes the number for a moment, so it is rare.
+static int await_taken(int n) {
+  for (int i = 0; i < 200; i++) {
+    usleep(50000);
+    int fd = dup(0);
+    close(fd);
+    if (fd != n)
+      return 0;
+  }
+  return -1;
 }
 
 static int keep, wanted;
@@ -116,25 +129,28 @@ int main(void) {
   struct sigaction sa = {0};
   sa.sa_handler = nothing;
   sigaction(SIGALRM, &sa, 0);
-  ualarm(100000, 0);
+  ualarm(100000, 100000); // again, should the first come before the open waits
   CHECK(try_open(F, O_WRONLY | O_TRUNC | O_EXLOCK) == EINTR && size(F) == 10);
+  ualarm(0, 0);
   signal(SIGALRM, SIG_DFL);
-  alarm(20);
+  alarm(60);
   close(stop);
   CHECK(waitpid(holder, &status, 0) == holder);
 
   // a blocking open: the file keeps its contents while it waits
   fill(F);
   CHECK((holder = hold(&stop, 0)) > 0);
-  pid_t child = fork();
-  if (!child) {
-    close(stop);
-    _exit(try_open(F, O_WRONLY | O_TRUNC | O_EXLOCK) || size(F) ? 1 : 0);
-  }
-  usleep(200000);
+  pthread_t waiting;
+  how = O_WRONLY;
+  int number = dup(0);
+  close(number);
+  CHECK(pthread_create(&waiting, 0, opener, 0) == 0);
+  CHECK(!await_taken(number));
   CHECK(size(F) == 10);
   close(stop);
-  CHECK(waitpid(child, &status, 0) == child && status == 0);
+  CHECK(pthread_join(waiting, 0) == 0);
+  CHECK(opened == number && size(F) == 0);
+  close(opened);
   CHECK(waitpid(holder, &status, 0) == holder);
 
   // dup2 onto the number of the waiting open waits until that is done
@@ -148,7 +164,7 @@ int main(void) {
   pthread_t t;
   how = O_WRONLY;
   CHECK(pthread_create(&t, 0, opener, 0) == 0);
-  usleep(100000);
+  CHECK(!await_taken(next));
   CHECK(dup2(other, next) == next);
   CHECK(pthread_join(t, 0) == 0);
   struct stat a, b;
@@ -168,11 +184,11 @@ int main(void) {
     close(stop);
     how = i ? O_RDONLY : O_RDWR;
     CHECK(pthread_create(&t, 0, opener, 0) == 0);
-    usleep(100000);
+    CHECK(!await_taken(next));
     CHECK(close(next) == -1 && errno == EBADF);
     CHECK(rename(F, O) == 0);
     fill(F);
-    child = fork();
+    pid_t child = fork();
     if (!child)
       _exit(dup2(1, next) == next ? 0 : 1);
     CHECK(waitpid(child, &status, 0) == child && status == 0);
@@ -223,6 +239,18 @@ int main(void) {
   CHECK(try_open(N, O_WRONLY | O_CREAT | O_TRUNC | O_EXLOCK) == 0 && size(N) == 0);
   unlink(N);
   CHECK(try_open(N, O_RDONLY | O_CREAT | O_TRUNC | O_SHLOCK) == 0 && size(N) == 0);
+
+  // a read-only open creates a file that it could not empty afterwards, and
+  // empties none that it may not write, not even an empty one
+  const char *L = "open-lock-truncate.link";
+  unlink(N);
+  CHECK(open(N, O_RDONLY | O_CREAT | O_TRUNC | O_SHLOCK, 0444) >= 0 && size(N) == 0);
+  CHECK(getuid() == 0 || (try_open(N, O_RDONLY | O_CREAT | O_TRUNC | O_SHLOCK | O_NONBLOCK) == EACCES));
+  unlink(N);
+  unlink(L);
+  CHECK(symlink(N, L) == 0);
+  CHECK(open(L, O_RDONLY | O_CREAT | O_TRUNC | O_EXLOCK, 0444) >= 0 && size(N) == 0);
+  unlink(L);
   CHECK(try_open("/dev/null", O_WRONLY | O_TRUNC | O_EXLOCK | O_NONBLOCK) == 0);
   CHECK(try_open(".", O_RDONLY | O_TRUNC | O_SHLOCK) == EISDIR);
   unlink(P);

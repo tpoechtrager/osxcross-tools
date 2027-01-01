@@ -122,7 +122,17 @@ int DescriptorCalls::openHost(int dirfd, const char *path, uint64_t flags,
     if (fd < 0)
       return fd;
   } else {
-    fd = openFile(dirfd, path, cut ? hf & ~O_TRUNC : hf, mode, locks);
+    const int flagsOfOpen = cut ? hf & ~O_TRUNC : hf;
+
+    // A read-only open with O_CREAT needs no permission to write a file that it
+    // creates, and one to empty a file that exists (mayNotCut).
+    if (cut && (hf & O_CREAT) && (hf & O_ACCMODE) == O_RDONLY) {
+      bool created = false;
+      fd = openToCut(dirfd, path, flagsOfOpen, mode, created);
+      cut = !created;
+    } else {
+      fd = openFile(dirfd, path, flagsOfOpen, mode, locks);
+    }
 
     if (fd < 0)
       return fd;
@@ -136,6 +146,22 @@ int DescriptorCalls::openHost(int dirfd, const char *path, uint64_t flags,
   // The host descriptor has FD_CLOEXEC. The flag of the program is kept in the
   // table.
   descriptors.add(fd, flags & darwin::CLOSE_ON_EXEC);
+
+  return fd;
+}
+
+int DescriptorCalls::openToCut(int dirfd, const char *path, int hf,
+                               uint64_t mode, bool &created) {
+  int fd = openFile(dirfd, path, hf | O_EXCL, mode, /*locks=*/true);
+  created = fd >= 0;
+
+  if (fd == -EEXIST && !(hf & O_EXCL)) {
+    // O_EXCL does not follow a link, whose file may be missing.
+    struct stat st;
+    const bool missing = fstatat(dirfd, path, &st, 0) != 0 && errno == ENOENT;
+    fd = openFile(dirfd, path, hf, mode, /*locks=*/true);
+    created = missing && fd >= 0;
+  }
 
   return fd;
 }
@@ -259,11 +285,9 @@ int DescriptorCalls::mayNotCut(int fd, int hf, const struct stat &st) {
   if (S_ISDIR(st.st_mode))
     return EISDIR;
 
-  // The open has checked the permission to write, except with O_RDONLY. An
-  // empty file with O_CREAT may be a new one, whose mode does not matter.
+  // The open has checked the permission to write, except with O_RDONLY.
 #ifdef __linux__
   if ((hf & O_ACCMODE) == O_RDONLY && S_ISREG(st.st_mode) &&
-      !((hf & O_CREAT) && !st.st_size) &&
       faccessat(AT_FDCWD, descriptorPath(fd).c_str(), W_OK, AT_EACCESS)) {
     return errno;
   }

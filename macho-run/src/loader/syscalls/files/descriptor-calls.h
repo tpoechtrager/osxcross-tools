@@ -87,6 +87,11 @@ private:
   int openFile(int dirfd, const char *path, int hostFlags, uint64_t mode,
                bool locks);
 
+  // openFile() for a file that is to be locked and emptied, with O_CREAT.
+  // 'created' says whether the call has made the file.
+  int openToCut(int dirfd, const char *path, int hostFlags, uint64_t mode,
+                bool &created);
+
   // Takes the flock of O_SHLOCK or O_EXLOCK on the descriptor that was just
   // opened. With 'cut', then empties the file (O_TRUNC, which the open has not
   // had). Returns 0, or closes 'fd' and returns what openHost() returns.
