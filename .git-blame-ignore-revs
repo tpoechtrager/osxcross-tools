@@ -81,3 +81,12 @@ aeac54c1bfafce3db366bcbdfece1631bd16f167
 
 # [macho-run] Refactor: Move the files of the other system calls into syscalls/files/ and system/
 66126e19c3f55b36b342ad7e5103621bd0430ddc
+
+# [macho-run] Refactor: Split the GDB stub into files by its parts
+e6e6bc1b8bdac0ae9b2f333e817a0a684b42ce99
+
+# [macho-run] Refactor: Split signals.cpp into files by topic
+b70276f08d0ce84bf95b55e64e5bbe74c28f33cc
+
+# [macho-run] Refactor: Split scheduler.cpp into files by topic
+c66dac5b3a47477ced14d2db059e6d4b4c544e63
