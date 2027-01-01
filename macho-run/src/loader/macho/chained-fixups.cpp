@@ -11,6 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// DynLoader's chained fixups (LC_DYLD_CHAINED_FIXUPS, <mach-o/fixup-chains.h>):
+// each slot that needs work holds an import or a target, and the distance to
+// the next one.
 #include "macho/loader.h"
 #include <algorithm>
 

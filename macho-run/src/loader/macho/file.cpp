@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// Reading a file, the slices of a fat file and the type of a thin one. See
+// macho/file.h.
 #include <fcntl.h>
 #include "macho/file.h"
 #include "macho/format.h"

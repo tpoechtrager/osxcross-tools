@@ -32,6 +32,16 @@ enum FixupType { POINTER_FIXUP = 1 };
 // never dereferenced.
 extern Image *const Standin;
 
+// What dyld does for a dyld-linked program: finds and maps the dylibs, binds
+// and rebases, and serves dlopen and friends while the program runs. Owned by
+// Machine. It has no lock of its own: before the run one thread uses it, then
+// the thread of the loader that handles a system call of the program (with real
+// threads under the lock of the loader).
+//
+// The methods are in loader.cpp (the program as a whole), search-path.cpp,
+// dylibs.cpp, symbols.cpp, binding.cpp, chained-fixups.cpp, rebase.cpp,
+// relocations.cpp, dlfcn.cpp, runtime.cpp (the tables of the C library) and
+// thread-register.cpp.
 class DynLoader {
 public:
   DynLoader(Memory &mem, const SymMap &syms, const ArchInfo &arch,
@@ -151,53 +161,108 @@ private:
   // dlopen looks for its image: a bundle is fine (not as a dependency)
   bool openingBundle = false;
 
+  // --- Finding dylibs (search-path.cpp) ---
+
+  // P with @loader_path (of IMG) or @executable_path replaced.
   std::string expand(const std::string &p, Image *img);
+  // The paths where the dylib NAME that IMG needs is looked for, in order.
   std::vector<std::string> candidates(const std::string &name, Image *img);
-  // NOLOAD: only an image that is loaded already.
+  // The image for NAME, loaded if needed; Standin for the C library. FOUND:
+  // false when there is none. NOLOAD: only an image that is loaded already.
   Image *find(const std::string &name, Image *img, bool &found,
               bool noload = false);
+  // Finds and loads the dependencies of IMG, and theirs.
+  void loadDeps(Image *img);
+
+  // --- One dylib (dylibs.cpp, thread-register.cpp) ---
+
+  // Reads, checks and maps the dylib at PATH (REAL without symbolic links),
+  // which LOADER needs.
   Image *loadDylib(const std::string &path, const std::string &real,
                    Image *loader);
+  // An address for SIZE bytes of a dylib.
+  uint64_t place(uint64_t size);
+  // Maps the segments of IMG, writable until the fixups are done.
   void map(Image *img);
-  void redirectThreadRegister(Image *img); // thread-register.cpp
-  void loadDeps(Image *img);
+  // Patches the code of an arm64 image that reads TPIDRRO_EL0.
+  void redirectThreadRegister(Image *img);
+
+  // --- Symbols (symbols.cpp) ---
+
+  // The export NAME of K or of what it re-exports. SEEN: the images that were
+  // searched already.
   bool search(Image *k, const std::string &name, uint64_t &addr, bool &weak,
               std::unordered_set<Image *> *seen = nullptr);
+  // The address that an import of IMG from dylib ORDINAL binds to, interposing
+  // included; false when there is no definition.
   bool lookup(Image *img, int64_t ordinal, const std::string &name,
               uint64_t &out);
+  // lookup() without interposing.
   bool lookupDefinition(Image *img, int64_t ordinal, const std::string &name,
                         uint64_t &out);
-  void readInterposing(Image *img);
   uint64_t realDefinition(uint64_t addr);
-  void mapDyldHeader();
   uint64_t interposedAddress(uint64_t addr);
+  // Whether ORDINAL of IMG is a weak dependency that was not found.
   bool missingDylib(Image *img, int64_t ordinal);
+
+  // --- The program (loader.cpp) ---
+
+  std::vector<Image *> initOrder();
+  // Reads __interpose of IMG, after fixing it up.
+  void readInterposing(Image *img);
+  // Maps the page that stands for the image of dyld.
+  void mapDyldHeader();
+
+  // --- Fixups (binding.cpp) ---
+
+  // Rebases and binds IMG, by whichever of the three ways it has.
   void fix(Image *img);
-  struct ChainedTarget;  // what an import binds to
-  struct ChainedSegment; // the chains of a segment and their format
-  struct ChainedPage;
-  void chainedFixups(Image *img);
-  std::vector<ChainedTarget> chainedImports(Image *img);
-  void chainedSegment(Image *img, uint64_t info, uint32_t si,
-                      const std::vector<ChainedTarget> &targets);
-  void chain(Image *img, const ChainedSegment &seg, const ChainedPage &at,
-             uint16_t cs, const std::vector<ChainedTarget> &targets);
+  // The opcodes of LC_DYLD_INFO.
   void classicFixups(Image *img);
+  // A chain of BIND_OPCODE_THREADED from offset OFF of segment SEGI.
   void threadedFixups(Image *img, uint64_t segi, uint64_t off,
                       const std::vector<uint64_t> &targets);
+  // Fails for the imports MISSING of IMG.
+  void undefined(Image *img, const std::vector<std::string> &missing);
+  // Reads and writes N bytes of the program at ADDR.
+  uint64_t rd(Image *img, uint64_t addr, int n);
+  void wr(Image *img, uint64_t addr, uint64_t v, int n);
+  // The address of SIZE bytes at offset OFF of segment SEGI; fails outside.
+  uint64_t segAddr(Image *img, uint64_t segi, uint64_t off, int size);
+  // The rebase opcodes (rebase.cpp).
+  void rebase(Image *img, uint64_t off, uint64_t size);
+
+  // --- Chained fixups (chained-fixups.cpp) ---
+
+  struct ChainedTarget;  // what an import binds to
+  struct ChainedSegment; // the chains of a segment and their format
+  struct ChainedPage;    // a page and the pointer to it, if there is one
+  void chainedFixups(Image *img);
+  // The imports of the image, looked up; fails if one is missing.
+  std::vector<ChainedTarget> chainedImports(Image *img);
+  // The chains of segment SI; INFO: its dyld_chained_starts_in_segment.
+  void chainedSegment(Image *img, uint64_t info, uint32_t si,
+                      const std::vector<ChainedTarget> &targets);
+  // The chain that starts at offset CS of the page AT.
+  void chain(Image *img, const ChainedSegment &seg, const ChainedPage &at,
+             uint16_t cs, const std::vector<ChainedTarget> &targets);
+
+  // --- Relocations (relocations.cpp) ---
+
   void relocationFixups(Image *img);
+  // The address of the undefined symbol SYM; records it in MISSING if needed.
   bool classicSymbol(Image *img, uint32_t sym, uint64_t &out,
                      std::vector<std::string> &missing);
+  // The local relocations; returns the addresses that they have rebased.
   std::set<uint64_t> localRelocations(Image *img, uint64_t base);
+  // The symbol pointers and jump tables of the indirect symbol table.
   void indirectSymbols(Image *img, const std::set<uint64_t> &rebased,
                        std::vector<std::string> &missing);
   void externalRelocations(Image *img, uint64_t base,
                            std::vector<std::string> &missing);
-  void rebase(Image *img, uint64_t off, uint64_t size);
-  void undefined(Image *img, const std::vector<std::string> &missing);
-  uint64_t rd(Image *img, uint64_t addr, int n);
-  void wr(Image *img, uint64_t addr, uint64_t v, int n);
-  uint64_t segAddr(Image *img, uint64_t segi, uint64_t off, int size);
+
+  // --- dlopen and friends (dlfcn.cpp) ---
+
   // what dlopen has to undo when it fails
   struct LoadMark {
     size_t images, owned;
@@ -205,29 +270,41 @@ private:
     std::vector<std::pair<uint64_t, uint64_t>> freeRanges;
   };
   void discardSince(const LoadMark &mark);
+  // Fixups and protections of the images from index FIRST on.
   void finishImages(size_t first);
+  // Enters the images from index FIRST on into the tables of the runtime.
   void publishImages(size_t first, uint64_t mode);
-  std::vector<Image *> initOrder();
+  // The images of ONLY that ROOT needs, dependencies first.
   std::vector<Image *> initOrderOf(Image *root,
                                    const std::unordered_set<Image *> &only);
-  uint64_t place(uint64_t size);
-  void writeSlot(size_t k);
-  void writeTls(Image *img);
-  std::array<uint64_t, 5> initEntry(Image *img);
-  uint64_t slotName(int slot);
   Image *imageAt(uint64_t addr);
+  // The image of a handle of dlopen, or null.
   Image *fromHandle(uint64_t handle);
   bool searchFrom(const std::vector<Image *> &order, const std::string &name,
                   uint64_t &addr);
   std::string notFound(const std::string &name, Image *img);
+  // The symbol of D at or below ADDR, for dladdr.
   bool symbolNear(const Bytes &d, uint64_t slide, uint64_t addr,
                   uint64_t &symAddr, uint64_t &nameAddr);
+
+  // --- The tables of the C library (runtime.cpp) ---
+
+  // Entry K of mrun_images, from slots.
+  void writeSlot(size_t k);
+  // The thread-local variables of IMG, for mrun_tls_info.
+  void writeTls(Image *img);
+  // The initializer ranges of IMG, as in mrun_dep_init.
+  std::array<uint64_t, 5> initEntry(Image *img);
+  // The address of the name in entry SLOT of mrun_images.
+  uint64_t slotName(int slot);
 };
 
 // Tell the runtime (mrun_tls_info, mrun_images) about an image; used for the C
 // library image and static programs.
 bool setTls(Memory &mem, const Bytes &d, const SymMap &syms, int idx = 0,
             uint64_t slide = 0);
+// Enters an image into mrun_images, from where the unwinder takes its
+// __eh_frame and __unwind_info.
 void setUnwind(Memory &mem, const Bytes &d, const SymMap &syms, int idx,
                const std::string &path);
 

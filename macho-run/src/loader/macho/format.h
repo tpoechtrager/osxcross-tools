@@ -18,15 +18,22 @@
 
 #include "cpu/memory.h"
 
+// MH_MAGIC and MH_MAGIC_64 of <mach-o/loader.h>
 const uint32_t MhMagic = 0xfeedface, MhMagic64 = 0xfeedfacf;
+// MH_EXECUTE, MH_DYLIB and MH_BUNDLE (file types), MH_PIE and MH_DYLDLINK
+// (flags) of <mach-o/loader.h>
 const uint32_t MhExecute = 2, MhDylib = 6, MhBundle = 8, MhPie = 0x200000,
                MhDyldlink = 0x4;
+// CPU_TYPE_* of <mach/machine.h>; Ilp32 is CPU_TYPE_ARM64_32
 const uint32_t CpuTypeArm = 12, CpuTypeArm64 = 0x0100000c,
                CpuTypeArm64Ilp32 = 0x0200000c, CpuTypeX64 = 0x01000007,
                CpuTypeI386 = 7;
+// x86_THREAD_STATE32, x86_THREAD_STATE64 and ARM_THREAD_STATE64 (flavors of
+// <mach/*/thread_status.h>), CPU_SUBTYPE_ARM64E and CPU_SUBTYPE_X86_64_H
 const uint32_t X86ThreadState32 = 1, X86ThreadState64 = 4, ArmThreadState64 = 6,
                CpuSubtypeArm64e = 2, CpuSubtypeHaswell = 8;
 
+// Named as in <mach-o/loader.h>.
 enum LoadCommand : uint32_t {
   LC_SEGMENT = 0x1,
   LC_SYMTAB = 0x2,
@@ -70,6 +77,7 @@ enum LoadCommand : uint32_t {
   LC_DYLD_CHAINED_FIXUPS = 0x80000034,
 };
 
+// Section types, named as in <mach-o/loader.h>.
 enum SectionType {
   S_MOD_INIT_FUNC_POINTERS = 0x9,
   S_MOD_TERM_FUNC_POINTERS = 0xa,
@@ -78,11 +86,13 @@ enum SectionType {
   S_THREAD_LOCAL_VARIABLES = 0x13
 };
 
+// The error for a load command that the loader does not handle.
 Fail unsupportedCmd(const std::string &path, uint32_t cmd);
 // load commands of a static image that need no work
 bool isHarmlessCmd(uint32_t cmd);
 bool isDylibHarmlessCmd(uint32_t cmd); // the same for a dylib
 
+// A section of a segment, as linked.
 struct Section {
   std::string name;
   uint64_t addr, size;
@@ -91,22 +101,28 @@ struct Section {
   bool code; // has instructions
 };
 
+// A segment and its sections, as linked.
 struct SegInfo {
   std::string name;
   uint64_t vmaddr, vmsize;
   std::vector<Section> secs;
 };
 
+// The thread-local variables of an image: the descriptors (__thread_vars), the
+// initial contents from LO on (INIT bytes of it from the file), their size and
+// alignment.
 struct TlsRange {
   uint64_t varsLo, varsHi, lo, init, total, align;
 };
 
+// The segments of the thin file D, in the order of its load commands.
 std::vector<SegInfo> machoSegments(const Bytes &d);
 
 // external defined symbols, 64 bit or arm64_32
 SymMap machoSymbols(const Bytes &d);
 // 32-bit image (bit 0 set for Thumb)
 SymMap machoSymbols32(const Bytes &d, bool thumb = true);
+// False when D has no thread-local variables.
 bool tlsRange(const Bytes &d, TlsRange &out);
 
 // The name of a segment or section at offset O: 16 bytes, padded with NULs.

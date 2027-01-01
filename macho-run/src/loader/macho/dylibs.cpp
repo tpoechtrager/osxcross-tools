@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// DynLoader: reading one dylib, choosing its address and mapping it.
 #include "macho/file.h"
 #include "macho/load.h"
 #include "macho/loader.h"

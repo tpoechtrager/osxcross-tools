@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The chains of __thread_starts and the function tables of arm64e images. See
+// macho/static-pointers.h.
 #include "macho/file.h"
 #include "macho/format.h"
 #include "macho/static-pointers.h"

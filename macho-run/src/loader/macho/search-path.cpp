@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// DynLoader: where dyld looks for a dylib, and the dependencies of an image.
 #include "macho/loader.h"
 #include "support/path.h"
 #include <algorithm>

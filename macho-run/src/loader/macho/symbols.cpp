@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// DynLoader: the definition of an import, as dyld finds it: by the ordinal of a
+// dylib, flat or weak, through re-exports and interposing.
 #include "macho/loader.h"
 
 bool DynLoader::search(Image *k, const std::string &name, uint64_t &addr,

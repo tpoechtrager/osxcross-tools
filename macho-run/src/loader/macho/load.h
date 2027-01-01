@@ -28,6 +28,7 @@ uint64_t fixedLowest(const Bytes &d);
 // The end of the highest of those segments, or 0.
 uint64_t fixedHighest(const Bytes &d);
 
+// MEM_R, MEM_W and MEM_X for the VM_PROT_* bits of a segment.
 int segmentProtection(int initprot);
 
 // Map a static image and return its entry point. BITS is 32 or 64.
@@ -47,6 +48,7 @@ uint64_t findStubs(Memory &mem, uint64_t lo, uint64_t hi, uint64_t size);
 // The segments must have their final protection.
 void patchImage(Memory &mem, const Bytes &d, uint64_t slide, uint64_t stubs,
                 uint64_t stubSize);
+// loadMacho with the BITS that the CPU type of D needs.
 uint64_t loadImage(Memory &mem, const Bytes &d, const std::string &path);
 
 #endif // OSXCROSS_MACHO_RUN_MACHO_LOAD_H

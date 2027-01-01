@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The platform from LC_BUILD_VERSION and LC_VERSION_MIN_*. See
+// macho/platform.h.
 #include "macho/file.h"
 #include "macho/format.h"
 #include "macho/platform.h"

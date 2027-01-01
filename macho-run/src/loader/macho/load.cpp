@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// Mapping a static image, and what every loaded image needs: its code made
+// known to the CPU and an area for stubs. See macho/load.h.
 #include "macho/file.h"
 #include "macho/format.h"
 #include "macho/load.h"

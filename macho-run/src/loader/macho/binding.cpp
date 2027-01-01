@@ -11,6 +11,15 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// DynLoader's fixups: rebasing a slid image and binding its imports. A Mach-O
+// image describes them in one of three ways, and fix() picks the one it has:
+//  - chained fixups (chained-fixups.cpp): the slots themselves form chains;
+//    used by programs for current macOS versions.
+//  - the opcodes of LC_DYLD_INFO (here and rebase.cpp): streams of opcodes name
+//    the slots to bind and to rebase; used since macOS 10.6. Older arm64e
+//    images add BIND_OPCODE_THREADED, which chains the slots too.
+//  - relocations (relocations.cpp): the indirect symbol table and relocation
+//    entries; used by programs for macOS 10.4 and 10.5.
 #include "macho/static-pointers.h"
 #include "macho/loader.h"
 #include <algorithm>
@@ -18,7 +27,6 @@
 #include <cstdlib>
 #include <functional>
 
-// ---- fixups ----
 uint64_t DynLoader::segAddr(Image *img, uint64_t segi, uint64_t off, int size) {
   if (segi >= img->segs.size() || off > img->segs[segi].vmsize ||
       (uint64_t)size > img->segs[segi].vmsize - off) {

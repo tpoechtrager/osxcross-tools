@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// Load commands, segments, sections and symbol tables of a thin file. See
+// macho/format.h.
 #include "macho/format.h"
 
 static std::string lcName(uint32_t cmd) {
