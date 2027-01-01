@@ -280,7 +280,7 @@ private:
 
   typedef std::map<uint64_t, Region> Regions;
 
-  struct State {
+  struct SavedContext {
     std::array<uint64_t, 31> x;
     std::array<A64::Vector, 32> v;
     uint64_t sp, pc, tpidr;

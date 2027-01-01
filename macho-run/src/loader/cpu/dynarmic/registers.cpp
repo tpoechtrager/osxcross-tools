@@ -78,13 +78,13 @@ void DynarmicCpu::changeState(A64::Jit &jit, const std::vector<uint64_t> &v) {
 Cpu::Context DynarmicCpu::contextSave() {
   Thread &t = self();
   A64::Jit &jit = t.jit();
-  return new State{jit.GetRegisters(), jit.GetVectors(), jit.GetSP(),
-                   jit.GetPC(),        t.tpidr,          jit.GetPstate(),
-                   jit.GetFpcr(),      jit.GetFpsr()};
+  return new SavedContext{jit.GetRegisters(), jit.GetVectors(), jit.GetSP(),
+                          jit.GetPC(),        t.tpidr,          jit.GetPstate(),
+                          jit.GetFpcr(),      jit.GetFpsr()};
 }
 
 void DynarmicCpu::contextRestore(Context c) {
-  const State &s = *(const State *)c;
+  const SavedContext &s = *(const SavedContext *)c;
   Thread &t = self();
   A64::Jit &jit = t.jit();
 
@@ -98,7 +98,7 @@ void DynarmicCpu::contextRestore(Context c) {
   t.tpidr = s.tpidr;
 }
 
-void DynarmicCpu::contextFree(Context c) { delete (State *)c; }
+void DynarmicCpu::contextFree(Context c) { delete (SavedContext *)c; }
 
 uint64_t DynarmicCpu::regOrSp(uint32_t number) {
   return number == 31 ? self().jit().GetSP() : self().jit().GetRegister(number);
