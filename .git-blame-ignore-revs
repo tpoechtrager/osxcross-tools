@@ -96,3 +96,6 @@ c66dac5b3a47477ced14d2db059e6d4b4c544e63
 
 # [macho-run] Refactor: Split binding.cpp and loader.cpp by topic
 7f352cf331544dee385526bb1d7637f134db02ae
+
+# [macho-run] Refactor: Move the methods of UnicornCpu out of the class
+6b6f7dd057a484e79490e7e9704dbb4bd8771203
