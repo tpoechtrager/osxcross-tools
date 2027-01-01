@@ -59,8 +59,104 @@ uint64_t Scheduler::wake(uint64_t key, int64_t n) {
   return w.size();
 }
 
-void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
+void Scheduler::createThread(uint64_t block) {
   Memory &mem = m.mem();
+  const ArchInfo &ai = m.arch();
+  uint64_t b[6];
+
+  for (int i = 0; i < 6; i++)
+    b[i] = mem.readWord(block + i * ai.ws, ai.ws);
+
+  if (m.cpu().realThreads()) // the thread runs on a thread of the host
+    startHostThread(b);
+  else
+    addThread(b);
+}
+
+void Scheduler::startHostThread(const uint64_t (&b)[6]) {
+  const ArchInfo &ai = m.arch();
+  uint64_t top = (b[3] + b[4]) & ~15ull;
+  uint64_t sp = top;
+
+  if (ai.kind == ARCH_I386) { // the cdecl frame of startThread
+    uint32_t frame[4] = {0, (uint32_t)b[1], (uint32_t)b[2], 0};
+    m.mem().mustWrite(top - 20, frame, sizeof frame);
+    sp = top - 20;
+  } else if (ai.x86) {
+    // as after a call: the (zero) return address is at [rsp]
+    m.mem().writeWord(top - 8, 0, 8);
+    sp = top - 8;
+  }
+
+  int error = m.cpu().spawnThread(b[0], sp, b[1], b[2], b[5]);
+
+  if (error)
+    m.signals().threadGone(b[5]);
+
+  m.setRet(error);
+}
+
+void Scheduler::addThread(const uint64_t (&b)[6]) {
+  Thread *t = new Thread(b[5]);
+  t->entry = b[0];
+  t->fn = b[1];
+  t->arg = b[2];
+  t->stack = b[3];
+  t->size = b[4];
+  order.emplace_back(t);
+  rearm = true;
+  m.cpu().stop();
+  m.setRet(0);
+}
+
+void Scheduler::waitOnWord(uint64_t address, uint64_t value) {
+  Memory &mem = m.mem();
+
+  if ((uint32_t)mem.readWord(address, 4) != (uint32_t)value) {
+    m.setRet(2);
+    return;
+  }
+
+  block(address, (uint32_t)value, m.reg(Reg::ARG2));
+}
+
+void Scheduler::waitOnWordOrSignal(uint64_t address, uint64_t value) {
+  Memory &mem = m.mem();
+
+  // the helper waited, and a host signal ended the wait: 4 waits again
+  if (m.cpu().realThreads()) {
+    m.setRet(m.signals().interruptCall(false) ? 3 : 4);
+    return;
+  }
+
+  if ((uint32_t)mem.readWord(address, 4) != (uint32_t)value) {
+    m.setRet(2);
+    return;
+  }
+
+  if (m.signals().takesSignal(currentId())) {
+    m.setRet(3);
+    return;
+  }
+
+  block(address, (uint32_t)value, m.reg(Reg::ARG2));
+  cur->sigWait = true;
+}
+
+void Scheduler::exitThread(uint64_t word) {
+  Memory &mem = m.mem();
+
+  cur->state = DONE;
+  switchAsked = true;
+  m.cpu().stop();
+
+  if (word) {
+    mem.writeWord(word, 0, 4);
+    wake(word, -1);
+  }
+}
+
+void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
   const ArchInfo &ai = m.arch();
 
   // an address or a thread number: arm64_32 leaves the upper half of the
@@ -71,83 +167,21 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
   switch (num) {
   // mrun_tnew(block): block = entry, fn, arg, stack base, stack size, number of
   // the thread
-  case guest::Call::THREAD_CREATE: {
-    uint64_t b[6];
-
-    for (int i = 0; i < 6; i++)
-      b[i] = mem.readWord(r0 + i * ai.ws, ai.ws);
-
-    if (m.cpu().realThreads()) { // the thread runs on a thread of the host
-      uint64_t top = (b[3] + b[4]) & ~15ull;
-      uint64_t sp = top;
-
-      if (ai.kind == ARCH_I386) { // the cdecl frame of startThread
-        uint32_t frame[4] = {0, (uint32_t)b[1], (uint32_t)b[2], 0};
-        m.mem().mustWrite(top - 20, frame, sizeof frame);
-        sp = top - 20;
-      } else if (ai.x86) {
-        // as after a call: the (zero) return address is at [rsp]
-        m.mem().writeWord(top - 8, 0, 8);
-        sp = top - 8;
-      }
-
-      int error = m.cpu().spawnThread(b[0], sp, b[1], b[2], b[5]);
-
-      if (error)
-        m.signals().threadGone(b[5]);
-
-      m.setRet(error);
-      break;
-    }
-
-    Thread *t = new Thread(b[5]);
-    t->entry = b[0];
-    t->fn = b[1];
-    t->arg = b[2];
-    t->stack = b[3];
-    t->size = b[4];
-    order.emplace_back(t);
-    rearm = true;
-    m.cpu().stop();
-    m.setRet(0);
+  case guest::Call::THREAD_CREATE:
+    createThread(r0);
     break;
-  }
 
   // mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 the
   // word was not equal to the value
-  case guest::Call::THREAD_WAIT: {
-    if ((uint32_t)mem.readWord(r0, 4) != (uint32_t)r1) {
-      m.setRet(2);
-      break;
-    }
-
-    block(r0, (uint32_t)r1, m.reg(Reg::ARG2));
+  case guest::Call::THREAD_WAIT:
+    waitOnWord(r0, r1);
     break;
-  }
 
   // mrun_fwait_sig(address, value, microseconds or -1): as mrun_fwait; 3: a
   // signal of the guest ended the wait (or came before it)
-  case guest::Call::THREAD_WAIT_SIGNAL: {
-    // the helper waited, and a host signal ended the wait: 4 waits again
-    if (m.cpu().realThreads()) {
-      m.setRet(m.signals().interruptCall(false) ? 3 : 4);
-      break;
-    }
-
-    if ((uint32_t)mem.readWord(r0, 4) != (uint32_t)r1) {
-      m.setRet(2);
-      break;
-    }
-
-    if (m.signals().takesSignal(currentId())) {
-      m.setRet(3);
-      break;
-    }
-
-    block(r0, (uint32_t)r1, m.reg(Reg::ARG2));
-    cur->sigWait = true;
+  case guest::Call::THREAD_WAIT_SIGNAL:
+    waitOnWordOrSignal(r0, r1);
     break;
-  }
 
   // mrun_fwake(address, n or -1): the number woken
   case guest::Call::THREAD_WAKE: {
@@ -167,15 +201,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
   // mrun_texit(tid): the thread ends; the word TID becomes 0 and its waiters
   // wake (like CLONE_CHILD_CLEARTID)
   case guest::Call::THREAD_EXIT:
-    cur->state = DONE;
-    switchAsked = true;
-    m.cpu().stop();
-
-    if (r0) {
-      mem.writeWord(r0, 0, 4);
-      wake(r0, -1);
-    }
-
+    exitThread(r0);
     break;
 
   default:

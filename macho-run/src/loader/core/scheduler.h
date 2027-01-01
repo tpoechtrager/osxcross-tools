@@ -188,6 +188,13 @@ private:
 
   double now() const; // the virtual clock, in seconds
 
+  void createThread(uint64_t block);
+  void startHostThread(const uint64_t (&b)[6]);
+  void addThread(const uint64_t (&b)[6]);
+  void waitOnWord(uint64_t address, uint64_t value);
+  void waitOnWordOrSignal(uint64_t address, uint64_t value);
+  void exitThread(uint64_t word);
+
   // The current thread waits on the address KEY, whose word holds VALUE, for at
   // most US microseconds (all ones: no limit). Ends the run.
   void block(uint64_t key, uint32_t value, uint64_t us);
