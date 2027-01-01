@@ -63,12 +63,10 @@ static int copyRange(int to, const uint64_t at, int from, uint64_t off,
   return 0;
 }
 
-// Copies the memory of the program that the child gets a copy of: not the pages
-// of files and shared mappings. Large memory goes to several memfds, one thread
-// each: writes to one memfd exclude each other in the kernel. Returns an errno.
-int NativeCpu::copyMemory(ForkMemory &f) {
+// How many memfds copyMemory uses, and with TOTAL the bytes that it copies.
+uint64_t NativeCpu::copyTargets(uint64_t &total) const {
   const uint64_t perThread = 8ull << 20;
-  uint64_t total = 0;
+  total = 0;
 
   for (auto &kv : regions) {
     const Region &r = kv.second;
@@ -81,10 +79,14 @@ int NativeCpu::copyMemory(ForkMemory &f) {
 
   const uint64_t cpus =
       real ? std::max(1u, std::thread::hardware_concurrency()) : 1;
-  const uint64_t n =
-      std::max<uint64_t>(1, std::min({cpus, total / perThread, (uint64_t)4}));
-  const uint64_t share = total / n + 1; // bytes of data per target
-  uint64_t filled = 0;                  // of the last target
+  return std::max<uint64_t>(1,
+                            std::min({cpus, total / perThread, (uint64_t)4}));
+}
+
+// Which parts of the memory go where in the targets of F, about SHARE bytes of
+// data each.
+void NativeCpu::planCopies(ForkMemory &f, uint64_t share) const {
+  uint64_t filled = 0; // of the last target
   const Region *before = nullptr;
   f.targets.resize(1);
 
@@ -146,7 +148,11 @@ int NativeCpu::copyMemory(ForkMemory &f) {
     place(r.start + done, r.end - r.start - done, adjacent);
     before = &r;
   }
+}
 
+// The memfds of the targets of F, and the offsets of the ranges in them.
+// Returns an errno.
+int NativeCpu::allocateTargets(ForkMemory &f) {
   for (size_t i = 0; i < f.targets.size(); i++) {
     ForkMemory::Target &t = f.targets[i];
     t.mem = newBacking(std::max(t.used, (uint64_t)PageSize),
@@ -166,6 +172,11 @@ int NativeCpu::copyMemory(ForkMemory &f) {
     }
   }
 
+  return 0;
+}
+
+// Copies the ranges, one thread for each target. Returns an errno.
+int NativeCpu::writeCopies(ForkMemory &f) {
   FileSizeLimit raised;
   auto copy = [](ForkMemory::Target *t) {
     for (auto &r : t->ranges)
@@ -192,6 +203,17 @@ int NativeCpu::copyMemory(ForkMemory &f) {
       return ENOMEM;
 
   return 0;
+}
+
+// Copies the memory of the program that the child gets a copy of: not the pages
+// of files and shared mappings. Large memory goes to several memfds, one thread
+// each: writes to one memfd exclude each other in the kernel. Returns an errno.
+int NativeCpu::copyMemory(ForkMemory &f) {
+  uint64_t total;
+  const uint64_t n = copyTargets(total);
+  planCopies(f, total / n + 1);
+  const int error = allocateTargets(f);
+  return error ? error : writeCopies(f);
 }
 
 // The child maps the copies of the memory over the mappings of the parent.

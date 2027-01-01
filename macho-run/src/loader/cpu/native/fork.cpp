@@ -45,6 +45,17 @@
 #endif
 
 namespace native {
+// The descriptors that a fork makes, and the new helper.
+struct NativeCpu::ForkEnds {
+  // the channel of the new helper: the end of the loader and that of the helper
+  int sv[2] = {-1, -1};
+  // the lifeline: the pipe whose write end only the loader holds
+  int life[2] = {-1, -1};
+  int table = -1;    // the memory for the threads
+  int helperFd = -1; // pidfd of the new helper
+  pid_t helperPid = -1;
+};
+
 int waitReadable(int fd, int ms) {
   pollfd p = {fd, POLLIN, 0};
   int r = poll(&p, 1, ms);
@@ -113,6 +124,88 @@ void NativeCpu::releaseOthers(std::vector<Chan *> &held) {
   held.clear();
 }
 
+// The channel of the new helper, the lifeline and, with real threads, the
+// memory for the threads. Returns an errno.
+int NativeCpu::openForkEnds(ForkEnds &p) {
+  LoaderFdLimit raised;
+  int error = 0;
+
+  if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, p.sv) != 0) {
+    p.sv[0] = p.sv[1] = -1;
+    error = EAGAIN;
+  } else if (pipe2(p.life, O_CLOEXEC) != 0) {
+    p.life[0] = p.life[1] = -1;
+    error = EAGAIN;
+  } else if (real &&
+             ((p.table = memfd_create("macho-run-threads", MFD_CLOEXEC)) < 0 ||
+              ftruncate(p.table, (off_t)SHARED_COUNT * SHARED_SIZE) != 0)) {
+    error = EAGAIN;
+  }
+
+  for (int *fd : {&p.sv[0], &p.sv[1], &p.life[0], &p.life[1], &p.table})
+    *fd = loaderFd(*fd);
+
+  return error;
+}
+
+// The helper of CH forks itself and takes the descriptors for the new one.
+// Returns an errno.
+int NativeCpu::forkHelper(Chan &ch, ForkEnds &p) {
+  std::vector<uint64_t> regs = ch.regs;
+  uint64_t kind = 0;
+  int error = 0;
+
+  ops.push_back({FORK_LIFE, 0, 0, 0, p.life[0], true, nullptr, false});
+  ops.push_back({FORK, 0, 0, 0, p.sv[1], true, nullptr, false});
+  p.life[0] = p.sv[1] = -1;
+  sendBlock(ch, false);
+
+  if (recvBlock(ch, limitOf(ch), kind) != RECEIVED || kind != TRAP_FORKED) {
+    error = EAGAIN; // the next receive reports why
+  } else {
+    p.helperPid = (pid_t)(int64_t)ch.fault[0];
+    error = p.helperPid < 0 ? EAGAIN : 0;
+  }
+
+  ch.regs = regs;
+  return error;
+}
+
+// The child of copyProcess takes over: its memory, the channel to its helper
+// and its lifeline.
+void NativeCpu::enterChild(Chan &ch, const ForkEnds &p, Vfork *share,
+                           ForkMemory &memory,
+                           const std::vector<uint64_t> &ranges) {
+  becomeChild(ch, p.table);
+
+  if (share) {
+    joinParent(*share);
+  } else {
+    takeCopies(memory);
+
+    if (isVforkChild()) {
+      leaveParent();
+      handler->loadRanges(ranges);
+    }
+  }
+
+  close(ch.sock);
+  ch.sock = p.sv[0];
+  closeLife();
+  lifeFd = p.life[1];
+  {
+    std::lock_guard<std::mutex> l(tidMu);
+    pidFd = p.helperFd;
+    pid = p.helperPid;
+    terminal::setHelper(p.helperPid);
+  }
+  sendBlock(ch, false);
+#ifdef __linux__
+  if (affinity)
+    affinity->forkChild(pid);
+#endif
+}
+
 // SHARE: vfork. The child then uses the memory as it is, and the other threads
 // need not stop.
 pid_t NativeCpu::copyProcess(const std::function<pid_t()> &hostFork,
@@ -121,9 +214,9 @@ pid_t NativeCpu::copyProcess(const std::function<pid_t()> &hostFork,
   std::vector<Chan *> held;
   ForkMemory memory;
   std::vector<uint64_t> ranges;
-  int sv[2] = {-1, -1}, life[2] = {-1, -1}, table = -1, helperFd = -1,
-      error = 0;
-  pid_t helperPid = -1, result = -1;
+  ForkEnds ends;
+  int error = 0;
+  pid_t result = -1;
 
   if (real)
     sendBlock(ch, false); // start the threads that this one has created
@@ -137,84 +230,25 @@ pid_t NativeCpu::copyProcess(const std::function<pid_t()> &hostFork,
   if (!error && !share)
     error = copyMemory(memory);
 
-  if (!error) {
-    LoaderFdLimit raised;
-
-    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
-      sv[0] = sv[1] = -1;
-      error = EAGAIN;
-    } else if (pipe2(life, O_CLOEXEC) != 0) {
-      life[0] = life[1] = -1;
-      error = EAGAIN;
-    } else if (real &&
-               ((table = memfd_create("macho-run-threads", MFD_CLOEXEC)) < 0 ||
-                ftruncate(table, (off_t)SHARED_COUNT * SHARED_SIZE) != 0)) {
-      error = EAGAIN;
-    }
-
-    for (int *fd : {&sv[0], &sv[1], &life[0], &life[1], &table})
-      *fd = loaderFd(*fd);
-  }
+  if (!error)
+    error = openForkEnds(ends);
 
   // the helper first: if this process cannot fork then, the end of the lifeline
   // ends the new helper
-  if (!error) {
-    std::vector<uint64_t> regs = ch.regs;
-    uint64_t kind = 0;
-
-    ops.push_back({FORK_LIFE, 0, 0, 0, life[0], true, nullptr, false});
-    ops.push_back({FORK, 0, 0, 0, sv[1], true, nullptr, false});
-    life[0] = sv[1] = -1;
-    sendBlock(ch, false);
-
-    if (recvBlock(ch, limitOf(ch), kind) != RECEIVED || kind != TRAP_FORKED) {
-      error = EAGAIN; // the next receive reports why
-    } else {
-      helperPid = (pid_t)(int64_t)ch.fault[0];
-      error = helperPid < 0 ? EAGAIN : 0;
-    }
-
-    ch.regs = regs;
-  }
+  if (!error)
+    error = forkHelper(ch, ends);
 
   if (!error) {
     LoaderFdLimit raised;
-    helperFd = loaderFd((int)syscall(SYS_pidfd_open, helperPid, 0));
-    error = helperFd < 0 && errno != ENOSYS ? EAGAIN : 0;
+    ends.helperFd = loaderFd((int)syscall(SYS_pidfd_open, ends.helperPid, 0));
+    error = ends.helperFd < 0 && errno != ENOSYS ? EAGAIN : 0;
   }
 
   if (!error) {
     result = hostFork();
 
     if (result == 0) {
-      becomeChild(ch, table);
-
-      if (share) {
-        joinParent(*share);
-      } else {
-        takeCopies(memory);
-
-        if (isVforkChild()) {
-          leaveParent();
-          handler->loadRanges(ranges);
-        }
-      }
-
-      close(ch.sock);
-      ch.sock = sv[0];
-      closeLife();
-      lifeFd = life[1];
-      {
-        std::lock_guard<std::mutex> l(tidMu);
-        pidFd = helperFd;
-        pid = helperPid;
-        terminal::setHelper(helperPid);
-      }
-      sendBlock(ch, false);
-#ifdef __linux__
-      if (affinity)
-        affinity->forkChild(pid);
-#endif
+      enterChild(ch, ends, share, memory, ranges);
       return 0;
     }
 
@@ -225,7 +259,8 @@ pid_t NativeCpu::copyProcess(const std::function<pid_t()> &hostFork,
 #endif
   }
 
-  for (int fd : {sv[0], sv[1], life[0], life[1], table})
+  for (int fd :
+       {ends.sv[0], ends.sv[1], ends.life[0], ends.life[1], ends.table})
     if (fd >= 0)
       close(fd);
 
@@ -236,13 +271,13 @@ pid_t NativeCpu::copyProcess(const std::function<pid_t()> &hostFork,
       hostWait(true);
       // when its loader was killed, the new helper runs the program a moment
       // longer
-      waitProcess(helperFd);
+      waitProcess(ends.helperFd);
       hostWait(false);
     }
   }
 
-  if (helperFd >= 0)
-    close(helperFd);
+  if (ends.helperFd >= 0)
+    close(ends.helperFd);
 
   releaseOthers(held);
   errno = error;

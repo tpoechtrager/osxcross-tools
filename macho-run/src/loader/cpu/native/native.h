@@ -557,8 +557,17 @@ private:
     std::vector<Part> parts;
     std::vector<Target> targets;
   };
+  uint64_t copyTargets(uint64_t &total) const;
+  void planCopies(ForkMemory &f, uint64_t share) const;
+  int allocateTargets(ForkMemory &f);
+  int writeCopies(ForkMemory &f);
   int copyMemory(ForkMemory &f);
   struct Vfork;
+  struct ForkEnds;
+  int openForkEnds(ForkEnds &p);
+  int forkHelper(Chan &ch, ForkEnds &p);
+  void enterChild(Chan &ch, const ForkEnds &p, Vfork *share, ForkMemory &memory,
+                  const std::vector<uint64_t> &ranges);
   pid_t copyProcess(const std::function<pid_t()> &hostFork, Vfork *share);
   bool holdOthers(std::vector<Chan *> &held);
   void releaseOthers(std::vector<Chan *> &held);
