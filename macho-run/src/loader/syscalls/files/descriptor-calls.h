@@ -87,8 +87,16 @@ private:
   int openFile(int dirfd, const char *path, int hostFlags, uint64_t mode);
 
   // Takes the flock of O_SHLOCK or O_EXLOCK on the descriptor that was just
-  // opened. Returns 0, or closes 'fd' and returns what openHost() returns.
-  int lockOpened(int fd, int hostFlags, uint64_t flags);
+  // opened. With 'cut', then empties the file (O_TRUNC, which the open has not
+  // had). Returns 0, or closes 'fd' and returns what openHost() returns.
+  int lockOpened(int fd, int hostFlags, uint64_t flags, bool cut);
+
+  // The errno of the host if the file 'st' of 'fd' cannot be emptied, which has
+  // to be known before the wait for the lock, or 0.
+  int mayNotCut(int fd, int hostFlags, const struct stat &st);
+
+  // Empties the locked file of 'fd'. Returns 0 or the errno of the host.
+  int cutLocked(int fd, int hostFlags);
 
   // What write() returns after the host call, which returned 'n' and left its
   // errno: raises SIGPIPE and tells the kqueues of data.

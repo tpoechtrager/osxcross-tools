@@ -46,6 +46,11 @@ This way, no descriptor of the loader leaks into another program.
 The flag that the program sees is kept in a table and applied when it starts a program.  
 The table is class `Descriptors` ([descriptors.h](../../../src/loader/syscalls/files/descriptors.h)).
 
+`open` with `O_SHLOCK` or `O_EXLOCK` has no form on Linux. The loader opens the file, takes the lock  
+with `flock` and only then cuts it for `O_TRUNC`. While it waits, the number is reserved, so that  
+`dup2` of another thread cannot put another file under it before the cut. The file actions of  
+`posix_spawn` drop the two flags: they take no lock, and `O_TRUNC` cuts the file at once.
+
 `posix_spawn` returns only after the file actions, and the open of a FIFO in them waits for the other  
 end. With real threads, the loader releases its lock for that call. It first copies the descriptors to  
 numbers that only it knows, so that the child gets them as they were at the call. Other opens that can  

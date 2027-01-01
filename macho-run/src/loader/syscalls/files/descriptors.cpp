@@ -32,6 +32,9 @@ bool Descriptors::mayBeUsed(int64_t fd) const {
 }
 
 bool Descriptors::isOpen(int fd) const {
+  if (reserved.count(fd))
+    return false;
+
   return files.count(fd) || (fd <= 2 && fcntl(fd, F_GETFD) >= 0);
 }
 

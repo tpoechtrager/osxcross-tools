@@ -103,6 +103,23 @@ public:
   // 'to' are equal, the flags stay.
   void duplicatedByDup2(int from, int to);
 
+  // ---- Numbers that are not yet the program's ----
+
+  // open() with O_SHLOCK or O_EXLOCK waits for the lock with the file open in
+  // the host. Until the call is done, the number is reserved: it is not open
+  // for the program, and dup2() onto it waits, as on Darwin.
+  void reserve(int fd) { reserved.insert(fd); }
+  void release(int fd) { reserved.erase(fd); }
+  bool isReserved(int fd) const { return reserved.count(fd); }
+
+  // The child of a fork has no thread that finishes these calls. Returns the
+  // numbers, which the caller closes.
+  std::set<int> takeReserved() {
+    std::set<int> taken;
+    taken.swap(reserved);
+    return taken;
+  }
+
   // ---- FD_CLOEXEC ----
   //
   // In the host, every descriptor above 2 has FD_CLOEXEC, so that none of the
@@ -151,6 +168,8 @@ private:
   // The table: the numbers that the program opened or got from another
   // program.
   std::set<int> files;
+
+  std::set<int> reserved; // see reserve()
 
   // What Darwin keeps for a descriptor, by its number. These can have entries
   // for standard descriptors, which 'files' normally has not.

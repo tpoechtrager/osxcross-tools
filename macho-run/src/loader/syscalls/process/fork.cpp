@@ -68,6 +68,9 @@ int64_t ProcessCalls::forkProgram(bool share) {
     children.forkChild();
     kqueues.forkChild();
 
+    for (int fd : descriptors.takeReserved())
+      ::close(fd);
+
     if (machine.gdb)
       machine.gdb->forked();
   } else if (pid > 0) {

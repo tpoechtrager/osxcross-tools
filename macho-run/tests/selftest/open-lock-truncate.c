@@ -1,0 +1,210 @@
+// open() with O_TRUNC and O_SHLOCK or O_EXLOCK empties the file only once it has the lock. A failed open leaves the file
+// as it is.
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <sys/file.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <string.h>
+#include <unistd.h>
+
+static const char *F = "open-lock-truncate.file", *O = "open-lock-truncate.other", *N = "open-lock-truncate.new",
+                  *P = "open-lock-truncate.fifo";
+
+#define CHECK(c)                                                                                                       \
+  do {                                                                                                                 \
+    if (!(c)) {                                                                                                        \
+      printf("open-lock-truncate: line %d: %s (errno %d)\n", __LINE__, #c, errno);                                     \
+      return 1;                                                                                                        \
+    }                                                                                                                  \
+  } while (0)
+
+static void fill(const char *path) {
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  (void)write(fd, "0123456789", 10);
+  close(fd);
+}
+
+static long size(const char *path) {
+  struct stat st;
+  return stat(path, &st) ? -1 : (long)st.st_size;
+}
+
+// 0, or the errno of the open.
+static int try_open(const char *path, int flags) {
+  int fd = open(path, flags, 0644);
+  if (fd < 0)
+    return errno;
+  close(fd);
+  return 0;
+}
+
+// A child that holds the lock of F until it is told to stop, or for 'ms'. With
+// green threads, the clock of a process jumps over its waits, but not while it
+// has a child, so a child of the holder makes 'ms' take the time.
+static pid_t hold(int *stop, int ms) {
+  int ready[2], end[2];
+  if (pipe(ready) || pipe(end))
+    return -1;
+  pid_t pid = fork();
+  if (!pid) {
+    close(end[1]);
+    int idle[2] = {-1, -1};
+    if (ms && !pipe(idle) && !fork()) {
+      char c;
+      close(idle[1]);
+      close(ready[1]);
+      (void)read(idle[0], &c, 1);
+      _exit(0);
+    }
+    if (open(F, O_RDONLY | O_EXLOCK) < 0 || write(ready[1], "x", 1) != 1)
+      _exit(1);
+    if (ms) {
+      usleep(ms * 1000);
+      close(idle[1]);
+      wait(0);
+    } else {
+      char c;
+      (void)read(end[0], &c, 1);
+    }
+    _exit(0);
+  }
+  char c;
+  (void)read(ready[0], &c, 1);
+  close(ready[0]);
+  close(ready[1]);
+  close(end[0]);
+  *stop = end[1];
+  return pid;
+}
+
+static void nothing(int sig) { (void)sig; }
+
+static int opened = -1, how;
+static void *opener(void *arg) {
+  opened = open(F, how | O_TRUNC | O_EXLOCK);
+  return arg;
+}
+
+int main(void) {
+  alarm(20);
+  int stop, status;
+  pid_t holder;
+
+  // held by another process
+  fill(F);
+  CHECK((holder = hold(&stop, 0)) > 0);
+  CHECK(try_open(F, O_WRONLY | O_TRUNC | O_EXLOCK | O_NONBLOCK) == EWOULDBLOCK && size(F) == 10);
+  CHECK(try_open(F, O_RDWR | O_TRUNC | O_SHLOCK | O_NONBLOCK) == EWOULDBLOCK && size(F) == 10);
+  CHECK(try_open(F, O_RDONLY | O_TRUNC | O_SHLOCK | O_NONBLOCK) == EWOULDBLOCK && size(F) == 10);
+  CHECK(try_open(F, O_WRONLY | O_CREAT | O_EXCL | O_TRUNC | O_EXLOCK | O_NONBLOCK) == EEXIST && size(F) == 10);
+  struct sigaction sa = {0};
+  sa.sa_handler = nothing;
+  sigaction(SIGALRM, &sa, 0);
+  ualarm(100000, 0);
+  CHECK(try_open(F, O_WRONLY | O_TRUNC | O_EXLOCK) == EINTR && size(F) == 10);
+  signal(SIGALRM, SIG_DFL);
+  alarm(20);
+  close(stop);
+  CHECK(waitpid(holder, &status, 0) == holder);
+
+  // a blocking open: the file keeps its contents while it waits
+  fill(F);
+  CHECK((holder = hold(&stop, 0)) > 0);
+  pid_t child = fork();
+  if (!child) {
+    close(stop);
+    _exit(try_open(F, O_WRONLY | O_TRUNC | O_EXLOCK) || size(F) ? 1 : 0);
+  }
+  usleep(200000);
+  CHECK(size(F) == 10);
+  close(stop);
+  CHECK(waitpid(child, &status, 0) == child && status == 0);
+  CHECK(waitpid(holder, &status, 0) == holder);
+
+  // dup2 onto the number of the waiting open waits until that is done
+  fill(F);
+  fill(O);
+  int other = open(O, O_RDONLY);
+  int next = dup(other);
+  close(next);
+  CHECK((holder = hold(&stop, 300)) > 0);
+  close(stop);
+  pthread_t t;
+  how = O_WRONLY;
+  CHECK(pthread_create(&t, 0, opener, 0) == 0);
+  usleep(100000);
+  CHECK(dup2(other, next) == next);
+  CHECK(pthread_join(t, 0) == 0);
+  struct stat a, b;
+  CHECK(opened == next && size(F) == 0 && size(O) == 10);
+  CHECK(fstat(next, &a) == 0 && stat(O, &b) == 0 && a.st_ino == b.st_ino);
+  close(next);
+  close(other);
+  CHECK(waitpid(holder, &status, 0) == holder);
+
+  // the file that was opened is cut, not what its name is by then; a child of
+  // a fork does not wait for the open of the parent
+  for (int i = 0; i < 2; i++) {
+    fill(F);
+    next = dup(0);
+    close(next);
+    CHECK((holder = hold(&stop, 300)) > 0);
+    close(stop);
+    how = i ? O_RDONLY : O_RDWR;
+    CHECK(pthread_create(&t, 0, opener, 0) == 0);
+    usleep(100000);
+    CHECK(close(next) == -1 && errno == EBADF);
+    CHECK(rename(F, O) == 0);
+    fill(F);
+    child = fork();
+    if (!child)
+      _exit(dup2(1, next) == next ? 0 : 1);
+    CHECK(waitpid(child, &status, 0) == child && status == 0);
+    CHECK(pthread_join(t, 0) == 0);
+    CHECK(opened == next && size(O) == 0 && size(F) == 10);
+    close(next);
+    CHECK(waitpid(holder, &status, 0) == holder);
+  }
+
+  // a private mapping keeps the contents
+  fill(F);
+  int mapped = open(F, O_RDONLY);
+  const char *map = mmap(0, 10, PROT_READ, MAP_PRIVATE, mapped, 0);
+  CHECK(map != MAP_FAILED);
+  CHECK(try_open(F, O_WRONLY | O_TRUNC | O_EXLOCK) == 0 && size(F) == 0);
+  CHECK(memcmp(map, "0123456789", 10) == 0);
+  munmap((void *)map, 10);
+  close(mapped);
+
+  // free
+  fill(F);
+  CHECK(try_open(F, O_RDONLY | O_TRUNC | O_SHLOCK) == 0 && size(F) == 0);
+  fill(F);
+  CHECK(try_open(F, O_WRONLY | O_TRUNC | O_EXLOCK) == 0 && size(F) == 0);
+  fill(F);
+  CHECK(chmod(F, 0444) == 0);
+  CHECK(getuid() == 0 || (try_open(F, O_RDONLY | O_TRUNC | O_SHLOCK) == EACCES && size(F) == 10));
+  CHECK(chmod(F, 0644) == 0);
+  unlink(N);
+  CHECK(try_open(N, O_WRONLY | O_CREAT | O_TRUNC | O_EXLOCK) == 0 && size(N) == 0);
+  unlink(N);
+  CHECK(try_open(N, O_RDONLY | O_CREAT | O_TRUNC | O_SHLOCK) == 0 && size(N) == 0);
+  CHECK(try_open("/dev/null", O_WRONLY | O_TRUNC | O_EXLOCK | O_NONBLOCK) == 0);
+  CHECK(try_open(".", O_RDONLY | O_TRUNC | O_SHLOCK) == EISDIR);
+  unlink(P);
+  CHECK(mkfifo(P, 0644) == 0);
+  CHECK(try_open(P, O_RDWR | O_TRUNC | O_SHLOCK | O_NONBLOCK) == ENOTSUP);
+  CHECK(try_open(P, O_RDWR | O_SHLOCK | O_NONBLOCK) == ENOTSUP);
+
+  unlink(P);
+  unlink(N);
+  unlink(O);
+  unlink(F);
+  printf("open-lock-truncate: ok\n");
+  return 0;
+}

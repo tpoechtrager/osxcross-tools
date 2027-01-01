@@ -55,6 +55,13 @@ bool regularFile(int fd) {
   struct stat st;
   return fstat(fd, &st) == 0 && S_ISREG(st.st_mode);
 }
+
+#ifdef __linux__
+// The file of descriptor 'fd', even when it has been renamed or removed.
+std::string descriptorPath(int fd) {
+  return "/proc/self/fd/" + std::to_string(fd);
+}
+#endif
 } // namespace
 
 int64_t DescriptorCalls::open(uint64_t pathAddress, uint64_t flags,
@@ -84,8 +91,7 @@ int DescriptorCalls::openHost(int dirfd, const char *path, uint64_t flags,
   const bool locks = flags & (darwin::SHARED_LOCK | darwin::EXCLUSIVE_LOCK);
 
   // With green threads, a call that may wait for the lock starts again on a
-  // worker. That has to happen before the open, which may create or empty the
-  // file.
+  // worker. That has to happen before the open, which may create the file.
   if (locks && !(flags & darwin::NON_BLOCK))
     calls.beforeWait();
 
@@ -98,24 +104,32 @@ int DescriptorCalls::openHost(int dirfd, const char *path, uint64_t flags,
     path = readable.c_str();
   }
 
+  // A file that is to be locked is cut once the lock is there (cutLocked).
+  // Only Linux can cut it through a descriptor that only reads.
+  bool cut = locks && (hf & O_TRUNC);
+#ifndef __linux__
+  cut = cut && (hf & O_ACCMODE) != O_RDONLY;
+#endif
+
   bool slash = false;
   int fd;
 
   // SystemVersion.plist is a file that the loader makes up.
   if (isSystemVersionPath(path, &slash)) {
     fd = slash ? -ENOTDIR : openSystemVersion(hostOpenFlags(flags));
+    cut = false;
 
     if (fd < 0)
       return fd;
   } else {
-    fd = openFile(dirfd, path, hf, mode);
+    fd = openFile(dirfd, path, cut ? hf & ~O_TRUNC : hf, mode);
 
     if (fd < 0)
       return fd;
   }
 
   if (locks) {
-    if (int error = lockOpened(fd, hf, flags))
+    if (int error = lockOpened(fd, hf, flags, cut))
       return error;
   }
 
@@ -184,30 +198,94 @@ int DescriptorCalls::openFile(int dirfd, const char *path, int hf,
   return fd;
 }
 
-int DescriptorCalls::lockOpened(int fd, int hf, uint64_t flags) {
+int DescriptorCalls::lockOpened(int fd, int hf, uint64_t flags, bool cut) {
   int op = (flags & darwin::EXCLUSIVE_LOCK) ? LOCK_EX : LOCK_SH;
 
   if (flags & darwin::NON_BLOCK)
     op |= LOCK_NB;
 
-  // A signal can end the wait for the lock. With O_EXCL, a restarted call
-  // would fail because the file exists.
-  int rc;
-  calls.willNotBlock = op & LOCK_NB;
+  struct stat st = {};
+  int error = fstat(fd, &st) ? errno : 0;
 
-  if (int64_t g = blockingCall(machine, !(hf & O_EXCL), rc,
-                               [&] { return flock(fd, op); })) {
-    ::close(fd);
-    return (int)g;
+  // Darwin locks no FIFO.
+  if (!error && S_ISFIFO(st.st_mode))
+    error = EOPNOTSUPP;
+
+  if (!error && cut)
+    error = mayNotCut(fd, hf, st);
+
+  if (!error) {
+    // A signal can end the wait for the lock. With O_EXCL, a restarted call
+    // would fail because the file exists.
+    int rc;
+    calls.willNotBlock = op & LOCK_NB;
+    descriptors.reserve(fd);
+    const int64_t g = blockingCall(machine, !(hf & O_EXCL), rc,
+                                   [&] { return flock(fd, op); });
+    error = !g && rc < 0 ? errno : 0;
+
+    if (!g && !error && cut && S_ISREG(st.st_mode))
+      error = cutLocked(fd, hf);
+
+    descriptors.release(fd);
+
+    if (g) {
+      ::close(fd);
+      return (int)g;
+    }
   }
 
-  if (rc < 0) {
-    int e = errno;
+  if (error) {
     ::close(fd);
-    return -e;
+    return -error;
   }
 
   return 0;
+}
+
+int DescriptorCalls::mayNotCut(int fd, int hf, const struct stat &st) {
+  if (S_ISDIR(st.st_mode))
+    return EISDIR;
+
+  // The open has checked the permission to write, except with O_RDONLY. An
+  // empty file with O_CREAT may be a new one, whose mode does not matter.
+#ifdef __linux__
+  if ((hf & O_ACCMODE) == O_RDONLY && S_ISREG(st.st_mode) &&
+      !((hf & O_CREAT) && !st.st_size) &&
+      faccessat(AT_FDCWD, descriptorPath(fd).c_str(), W_OK, AT_EACCESS)) {
+    return errno;
+  }
+#else
+  (void)fd;
+  (void)hf;
+#endif
+
+  return 0;
+}
+
+int DescriptorCalls::cutLocked(int fd, int hf) {
+  // Private mappings of the file keep their contents (beforeWriting,
+  // beforeCut). The file may have changed while the call waited for the lock.
+  struct stat st;
+
+  if (calls.space.hasPrivateMaps() && fstat(fd, &st) == 0) {
+    calls.space.beforeWriting(st);
+    calls.space.beforeCut(st, 0);
+  }
+
+  const int rc = unlocked(machine, [&] {
+#ifdef __linux__
+    if ((hf & O_ACCMODE) == O_RDONLY)
+      return truncate(descriptorPath(fd).c_str(), 0);
+#else
+    (void)hf;
+#endif
+    return ftruncate(fd, 0);
+  });
+  const int error = rc ? errno : 0;
+  machine.mem().filesCut();
+
+  return error;
 }
 
 int64_t DescriptorCalls::close(int fd) {
@@ -401,6 +479,15 @@ int64_t DescriptorCalls::seek(int fd, uint64_t second, uint64_t third,
 int64_t DescriptorCalls::dup2(int from, int to) {
   if (descriptors.belongsToLoader(from) || to < 0)
     return -EBADF;
+
+  // dup2() waits until the open() that reserves 'to' is done, as on Darwin.
+  while (descriptors.isReserved(to)) {
+    int rc;
+
+    if (int64_t g =
+            blockingCall(machine, true, rc, [] { return usleep(1000); }))
+      return g;
+  }
 
   // What 'to' was ends as with close(): waits for it and a kqueue. The kqueues
   // are told before the call, and again if it fails.
