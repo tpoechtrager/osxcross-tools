@@ -31,9 +31,9 @@ run() {
   [ "${V:-1}" = 0 ] || echo "$*"
   "$@"
 }
-build() { # name target emulation base flags sources besides helper.c
+build() { # name target emulation base flags, then the sources of the architecture
   local name=$1 target=$2 emulation=$3 base=$4 flags=$5 src objs=(); shift 5
-  for src in "$@" helper.c; do
+  for src in "$@" messages.c threads.c context.c traps.c faults.c helper.c; do
     run $CC -target "$target" $C $flags -c "$D/$src" -o "$T/$src.o"
     objs+=("$T/$src.o")
   done
