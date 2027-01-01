@@ -251,7 +251,7 @@ public:
 
   bool realThreads() const override { return real; }
 
-  bool threadsRun() const override { return real && live > 1; }
+  bool threadsRun() const override { return real && liveThreads > 1; }
 
   int hostPid() const override { return pid > 0 ? (int)pid : 0; }
 
@@ -624,9 +624,9 @@ private:
   std::mutex lock;
   std::condition_variable threadEndCv; // the program ended, or a thread ended
   // threads of the program that have not ended
-  int live = 1;
+  int liveThreads = 1;
   // threads in a host call that can block (hostWait)
-  int hostWaits = 0;
+  int threadsInHostCalls = 0;
   bool watched = false; // watchProgram() has run for this helper
   int watchFd = -1;     // its pidfd, open until the process ends
   // the helper has ended, and its thread waits for hostWaits

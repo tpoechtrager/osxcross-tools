@@ -75,7 +75,7 @@ void NativeCpu::hostWait(bool begin) {
     return;
 
   if (begin) {
-    hostWaits++;
+    threadsInHostCalls++;
 
     if (helperGone)
       helperGoneCv.notify_one();
@@ -83,7 +83,7 @@ void NativeCpu::hostWait(bool begin) {
     currentLock->unlock();
   } else {
     takeLock(*currentLock);
-    hostWaits--;
+    threadsInHostCalls--;
   }
 }
 
@@ -115,7 +115,7 @@ void NativeCpu::watchProgram() {
 
       std::unique_lock<std::mutex> l(lock);
       helperGone = true;
-      helperGoneCv.wait(l, [this] { return ended || hostWaits > 0; });
+      helperGoneCv.wait(l, [this] { return ended || threadsInHostCalls > 0; });
 
       if (ended)
         return;
@@ -159,7 +159,7 @@ NativeCpu::Channel *NativeCpu::findThread(uint64_t id) {
 }
 
 void NativeCpu::threadEnded(Channel &ch) {
-  live--;
+  liveThreads--;
   ch.done = true;
   ch.running = false;
 
@@ -474,7 +474,7 @@ void NativeCpu::runThreads(uint64_t start, uint64_t timeoutUs) {
 
 // The guest thread of the primary thread has ended: wait for the others.
 void NativeCpu::awaitEnd(std::unique_lock<std::mutex> &l) {
-  while (!ended && live > 0) {
+  while (!ended && liveThreads > 0) {
     if (limit) {
       double left = limit - nowS();
 
@@ -521,7 +521,7 @@ void NativeCpu::finish(Channel &ch, std::unique_lock<std::mutex> &l) {
 // also receive descriptors of mappings, most of them one at a time, and the
 // helper cannot go on without one of these.
 bool NativeCpu::helperHasRoom() const {
-  const rlim_t threads = (rlim_t)live + 1, others = 8;
+  const rlim_t threads = (rlim_t)liveThreads + 1, others = 8;
   rlimit rl;
 
   return getrlimit(RLIMIT_NOFILE, &rl) != 0 ||
@@ -580,7 +580,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
   ops.push_back(
       {SPAWN_ARGS, a0, a1, (uint64_t)raw->record, -1, false, nullptr, false});
   threadChannels.push_back(std::move(ch));
-  live++;
+  liveThreads++;
   return 0;
 }
 } // namespace native

@@ -326,7 +326,7 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
       freeRecords.push_back(i);
 
     opSeq = 0;
-    live = 1;
+    liveThreads = 1;
     // The thread keeps its record: the program has the address of it in memory
     // that a child of vfork shares with the parent.
     records[ch.id] = ch.record;
@@ -335,7 +335,7 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
     new (&ch.stateCv) std::condition_variable;
     new (&threadEndCv) std::condition_variable;
     new (&helperGoneCv) std::condition_variable;
-    hostWaits = 0;
+    threadsInHostCalls = 0;
     watched = helperGone = false;
 
     if (watchFd >= 0) {
