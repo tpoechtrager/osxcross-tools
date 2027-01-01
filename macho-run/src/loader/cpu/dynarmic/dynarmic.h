@@ -130,10 +130,10 @@ public:
   // ---- pointer authentication ----
   bool enablePtrauth() override;
 
-  bool checksPointers() const override { return checked; }
+  bool checksPointers() const override { return pointersChecked; }
 
   uint64_t stripPointer(uint64_t p) const override {
-    return checked ? p & ptrauth::Address : p;
+    return pointersChecked ? p & ptrauth::Address : p;
   }
 
   void writeAuthPointers(const std::vector<AuthPointer> &pointers) override;
@@ -328,7 +328,7 @@ private:
   std::atomic<bool> changing{false};
   int memFd = -1; // /proc/self/mem, see forced()
   Dynarmic::ExclusiveMonitor monitor{1};
-  bool checked = false; // the signatures of pointers
+  bool pointersChecked = false; // the signatures of pointers
   // the translations of real threads
   std::shared_ptr<A64::Jit::SharedCode> code;
   std::unique_ptr<TranslationCache> cache; // null: they are not kept

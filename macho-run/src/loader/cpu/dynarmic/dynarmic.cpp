@@ -66,7 +66,7 @@ A64::UserConfig DynarmicCpu::config() {
   // Without checked pointers, the instructions of pointer authentication do
   // nothing. Otherwise dynarmic leaves them to InterpreterFallback. It has
   // pacga itself.
-  c.ptrauth_address_keys_disabled = !checked;
+  c.ptrauth_address_keys_disabled = !pointersChecked;
   c.ptrauth_address_layout =
       A64::PAuthAddressLayout{ptrauth::AddressBits, false, true};
   c.ptrauth_generic_key = {{0x636920d871574e69ull, 0x0801f2e2858efc16ull}};
@@ -125,7 +125,7 @@ bool DynarmicCpu::enablePtrauth() {
   if (mainThread.theJit)
     return false;
 
-  checked = true;
+  pointersChecked = true;
   return true;
 }
 
@@ -136,8 +136,9 @@ void DynarmicCpu::writeAuthPointers(const std::vector<AuthPointer> &pointers) {
             ? (p.addr & 0xffffffffffffull) | (uint64_t)p.diversity << 48
             : p.diversity;
     writeWord(p.addr,
-              checked ? ptrauth::sign(p.value, modifier, (ptrauth::Key)p.key)
-                      : p.value,
+              pointersChecked
+                  ? ptrauth::sign(p.value, modifier, (ptrauth::Key)p.key)
+                  : p.value,
               8);
   }
 }
@@ -149,7 +150,7 @@ void DynarmicCpu::startCache() {
     // Machine::prepareProgram gives main of a dynamically linked program to the
     // start code of the C library.
     const uint64_t main = jit.GetRegister(1);
-    cache->start(code, codeSize() | (uint64_t)checked, codeSize(),
+    cache->start(code, codeSize() | (uint64_t)pointersChecked, codeSize(),
                  stripPointer(main ? main : jit.GetPC()));
   }
 }

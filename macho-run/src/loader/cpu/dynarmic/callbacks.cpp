@@ -126,7 +126,7 @@ std::optional<uint32_t> DynarmicCpu::MemoryReadCode(uint64_t addr) {
   if (real && isAtomicPair(addr, *insn))
     return 0; // undefined: dynarmic calls InterpreterFallback
 
-  return checked ? ptrauth::withoutHint(*insn) : *insn;
+  return pointersChecked ? ptrauth::withoutHint(*insn) : *insn;
 }
 
 uint8_t DynarmicCpu::MemoryRead8(uint64_t a) { return load<uint8_t>(a); }
@@ -179,7 +179,7 @@ void DynarmicCpu::ExceptionRaised(uint64_t pc, A64::Exception e) {
   jit.SetPC(pc); // dynarmic has set the next one
 
   if (e == A64::Exception::NoExecuteFault) {
-    if (checked)
+    if (pointersChecked)
       jit.SetPC(pc = ptrauth::faultAddress(pc));
 
     Reading lock(*this);
@@ -204,7 +204,7 @@ void DynarmicCpu::ExceptionRaised(uint64_t pc, A64::Exception e) {
 void DynarmicCpu::InterpreterFallback(uint64_t pc, size_t) {
   self().jit().SetPC(pc);
 
-  if ((checked && authenticate(pc)) || (real && atomicPair(pc)))
+  if ((pointersChecked && authenticate(pc)) || (real && atomicPair(pc)))
     return;
 
   interrupt(1);
