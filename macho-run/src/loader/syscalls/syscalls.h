@@ -107,6 +107,8 @@ private:
 
   bool parentRuns(uint64_t num);
   void dispatchCall();
+  // The result of the call 'num' that fails with the errno 'error' of Darwin.
+  void fail(uint64_t num, int error);
   void serveCall(uint64_t num);
   void serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
                       uint64_t arg2);

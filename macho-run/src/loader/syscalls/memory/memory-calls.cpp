@@ -103,23 +103,39 @@ int64_t MemoryCalls::msync(uint64_t addr, uint64_t len, uint64_t flags) {
   return 0;
 }
 
-// mincore(addr, len, vec): never fails on Darwin; pages that are not mapped
-// read as 0x80
+// mincore(addr, len, vec): pages that are not mapped read as 0x80. It fails as
+// on Darwin when the end of the pages is beyond the address space (EINVAL) or
+// the list does not fit into the memory at 'vec' (EFAULT).
 int64_t MemoryCalls::mincore(uint64_t addr, uint64_t len, uint64_t vecAddress) {
   Memory &m = machine.mem();
   const uint64_t page = machine.arch().page;
   uint64_t first = addr - addr % page;
 
-  if (len == 0 || addr + len < addr)
+  if (len == 0)
     return 0;
 
-  uint64_t pages = (roundup(addr + len, page) - first) / page;
-  std::vector<uint8_t> vec(pages, 0x80);
+  const uint64_t limit = machine.arch().reg64 ? UINT64_MAX : UINT32_MAX;
 
-  for (uint64_t i = 0; i < pages; i++)
-    vec[i] = incoreByte(first + i * page);
+  if (len > limit - addr || addr + len > limit - (page - 1))
+    return -darwin::INVALID_ARGUMENT;
 
-  return m.store(vecAddress, vec.data(), vec.size()) ? 0 : -darwin::BAD_ADDRESS;
+  // in pieces: the length can be far more than the memory of the program
+  const uint64_t pages = (roundup(addr + len, page) - first) / page;
+  std::vector<uint8_t> vec((size_t)std::min<uint64_t>(pages, 4096));
+
+  for (uint64_t done = 0; done < pages;) {
+    const size_t n = (size_t)std::min<uint64_t>(pages - done, vec.size());
+
+    for (size_t i = 0; i < n; i++)
+      vec[i] = incoreByte(first + (done + i) * page);
+
+    if (!m.store(vecAddress + done, vec.data(), n))
+      return -darwin::BAD_ADDRESS;
+
+    done += n;
+  }
+
+  return 0;
 }
 
 uint8_t MemoryCalls::incoreByte(uint64_t p) {

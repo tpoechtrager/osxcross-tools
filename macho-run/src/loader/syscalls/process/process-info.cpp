@@ -21,7 +21,9 @@
 #include "syscalls/process/children.h"
 #include "syscalls/process/process-calls.h"
 #include <algorithm>
+#include <algorithm>
 #include <cerrno>
+#include <climits>
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -77,6 +79,8 @@ int64_t ProcessCalls::getGroups(int n, uint64_t addr) {
   if (n < 0)
     return -EINVAL;
 
+  // no process is in more groups than this
+  n = std::min(n, NGROUPS_MAX + 1);
   std::vector<gid_t> g(n ? n : 1);
   int got = getgroups(n, g.data());
 

@@ -22,6 +22,8 @@
 #include "syscalls/system/mach-session.h"
 #include "syscalls/system/system-info.h"
 #include <cerrno>
+#include <new>
+#include <stdexcept>
 #include <climits>
 #include <cstdlib>
 #include <fcntl.h>
@@ -165,6 +167,13 @@ static int64_t entropy(Machine &machine, uint64_t buffer, uint64_t size) {
   return machine.mem().store(buffer, b, size) ? 0 : -EFAULT;
 }
 
+// FILE_INFO and FILE_OP return the positive error.
+void Syscalls::fail(uint64_t num, int error) {
+  machine.setRet(num == guest::Call::FILE_INFO || num == guest::Call::FILE_OP
+                     ? error
+                     : -error);
+}
+
 void Syscalls::dispatchCall() {
   const uint64_t num = machine.reg(Reg::NUMBER);
 
@@ -173,10 +182,12 @@ void Syscalls::dispatchCall() {
   } catch (const ProgramAddressFault &) {
     if (!failsWithEfault(num))
       throw;
-    // FILE_INFO and FILE_OP return the positive error.
-    machine.setRet(num == guest::Call::FILE_INFO || num == guest::Call::FILE_OP
-                       ? EFAULT
-                       : -EFAULT);
+    fail(num, darwin::BAD_ADDRESS);
+    // The sizes that a program passes must not end the loader.
+  } catch (const std::bad_alloc &) {
+    fail(num, darwin::NO_MEMORY);
+  } catch (const std::length_error &) {
+    fail(num, darwin::NO_MEMORY);
   }
 }
 

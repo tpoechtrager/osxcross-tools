@@ -19,6 +19,8 @@
 #include "syscalls/files/descriptors.h"
 #include "syscalls/files/extended-attributes.h"
 #ifdef __linux__
+#include <algorithm>
+#include <linux/limits.h>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -101,14 +103,19 @@ int64_t doList(const std::string &path, int fd, std::vector<char> &out,
 int64_t getAttribute(Machine &machine, const std::string &path, int fd,
                      const std::string &attr, const uint64_t *a) {
   Memory &m = machine.mem();
-  size_t size = a[3];
+  // No value is longer than the host's limit, whatever buffer the program has.
+  // The limit is applied before the size is narrowed to size_t.
+  const size_t size = (size_t)std::min<uint64_t>(a[3], XATTR_SIZE_MAX);
   std::vector<char> buf(a[2] ? size : 0);
   bool nofollow = a[4] & XattrNoFollow;
 
   int64_t r = doGet(path, fd, attr, buf.empty() ? nullptr : buf.data(),
                     buf.size(), nofollow);
 
-  if (r > 0 && a[2] && !m.store(a[2], buf.data(), (size_t)r))
+  // With a buffer of size 0, Linux returns the size as without one.
+  if (r > 0 && a[2] && buf.empty())
+    r = -darwin::OUT_OF_RANGE;
+  else if (r > 0 && a[2] && !m.store(a[2], buf.data(), (size_t)r))
     r = -darwin::BAD_ADDRESS;
 
   return r;
@@ -117,7 +124,12 @@ int64_t getAttribute(Machine &machine, const std::string &path, int fd,
 int64_t setAttribute(Machine &machine, const std::string &path, int fd,
                      const std::string &attr, const uint64_t *a) {
   Memory &m = machine.mem();
-  std::vector<char> buf(a[3]);
+
+  // The host refuses a longer value before it looks at the buffer.
+  if (a[3] > XATTR_SIZE_MAX)
+    return doSet(path, fd, attr, nullptr, XATTR_SIZE_MAX + 1, a[4]);
+
+  std::vector<char> buf((size_t)a[3]);
 
   if (a[3] && (!a[2] || !m.read(a[2], buf.data(), buf.size())))
     return -darwin::BAD_ADDRESS;

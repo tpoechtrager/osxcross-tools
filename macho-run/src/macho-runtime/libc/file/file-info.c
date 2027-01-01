@@ -260,12 +260,11 @@ int munlock(const void* p, size_t n) {
   return merr(mrun_munlock(p, n));
 }
 
-/* One byte per page, as Darwin: 0x80 for a page that is not resident or not mapped (mincore never fails there), 0x87
+/* One byte per page, as Darwin: 0x80 for a page that is not resident or not mapped (no error there), 0x87
    (resident, referenced, modified) for a resident page of anonymous memory, 0x03 for one of a file. The loader cannot
    tell a page that was only read from one that was written. */
 int mincore(const void* p, size_t n, char* vec) {
-  mrun_mincore(p, n, vec);
-  return 0;
+  return merr(mrun_mincore(p, n, vec));
 }
 
 int minherit(void* p, size_t n, int inherit) {
