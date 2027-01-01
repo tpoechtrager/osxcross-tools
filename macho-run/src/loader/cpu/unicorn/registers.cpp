@@ -23,6 +23,124 @@ const int I386State[16] = {
     UC_X86_REG_SS,  UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_CS,
     UC_X86_REG_DS,  UC_X86_REG_ES,     UC_X86_REG_FS,  UC_X86_REG_GS};
 
+// The Unicorn register for a role on each architecture, -1: none.
+int arm32Register(Reg r) {
+  switch (r) {
+  case Reg::PC:
+    return UC_ARM_REG_PC;
+  case Reg::LR:
+    return UC_ARM_REG_LR;
+  case Reg::SP:
+    return UC_ARM_REG_SP;
+  case Reg::FP:
+    return UC_ARM_REG_R7;
+  case Reg::NUMBER:
+    return UC_ARM_REG_R12;
+  case Reg::ARG0:
+  case Reg::RESULT:
+    return UC_ARM_REG_R0;
+  case Reg::ARG1:
+    return UC_ARM_REG_R1;
+  case Reg::ARG2:
+    return UC_ARM_REG_R2;
+  case Reg::ARG3:
+    return UC_ARM_REG_R3;
+  case Reg::CPSR:
+    return UC_ARM_REG_CPSR;
+  default:
+    return -1;
+  }
+}
+
+int x64Register(Reg r) {
+  switch (r) {
+  case Reg::PC:
+    return UC_X86_REG_RIP;
+  case Reg::LR:
+  case Reg::SP:
+    return UC_X86_REG_RSP;
+  case Reg::FP:
+    return UC_X86_REG_RBP;
+  case Reg::NUMBER:
+  case Reg::RESULT:
+    return UC_X86_REG_RAX;
+  case Reg::ARG0:
+    return UC_X86_REG_RDI;
+  case Reg::ARG1:
+    return UC_X86_REG_RSI;
+  case Reg::ARG2:
+    return UC_X86_REG_RDX;
+  case Reg::ARG3:
+    return UC_X86_REG_R10;
+  case Reg::ARG4:
+    return UC_X86_REG_R8;
+  case Reg::ARG5:
+    return UC_X86_REG_R9;
+  default:
+    return -1;
+  }
+}
+
+// those of macho-runtime/syscalls/sys-i386.S
+int i386Register(Reg r) {
+  switch (r) {
+  case Reg::PC:
+    return UC_X86_REG_EIP;
+  case Reg::LR:
+  case Reg::SP:
+    return UC_X86_REG_ESP;
+  case Reg::FP:
+    return UC_X86_REG_EBP;
+  case Reg::NUMBER:
+  case Reg::RESULT:
+    return UC_X86_REG_EAX;
+  case Reg::ARG0:
+    return UC_X86_REG_ECX;
+  case Reg::ARG1:
+    return UC_X86_REG_EDX;
+  case Reg::ARG2:
+    return UC_X86_REG_EBX;
+  case Reg::ARG3:
+    return UC_X86_REG_ESI;
+  case Reg::ARG4:
+    return UC_X86_REG_EDI;
+  case Reg::ARG5:
+    return UC_X86_REG_EBP;
+  default:
+    return -1;
+  }
+}
+
+int arm64Register(Reg r) {
+  switch (r) {
+  case Reg::PC:
+    return UC_ARM64_REG_PC;
+  case Reg::LR:
+    return UC_ARM64_REG_LR;
+  case Reg::SP:
+    return UC_ARM64_REG_SP;
+  case Reg::FP:
+    return UC_ARM64_REG_X29;
+  case Reg::NUMBER:
+    return UC_ARM64_REG_X16;
+  case Reg::ARG0:
+  case Reg::RESULT:
+    return UC_ARM64_REG_X0;
+  case Reg::ARG1:
+    return UC_ARM64_REG_X1;
+  case Reg::ARG2:
+    return UC_ARM64_REG_X2;
+  case Reg::ARG3:
+    return UC_ARM64_REG_X3;
+  case Reg::ARG4:
+    return UC_ARM64_REG_X4;
+  case Reg::ARG5:
+    return UC_ARM64_REG_X5;
+  default:
+    return -1;
+  }
+}
+
 } // namespace
 
 uint64_t UnicornCpu::reg(Reg r) {
@@ -227,122 +345,13 @@ void UnicornCpu::contextRestore(Context c) {
 void UnicornCpu::contextFree(Context c) { ucf->context_free((uc_context *)c); }
 
 int UnicornCpu::ucReg(Reg r) {
-  switch (arch) {
-  case ARCH_ARM32:
-    switch (r) {
-    case Reg::PC:
-      return UC_ARM_REG_PC;
-    case Reg::LR:
-      return UC_ARM_REG_LR;
-    case Reg::SP:
-      return UC_ARM_REG_SP;
-    case Reg::FP:
-      return UC_ARM_REG_R7;
-    case Reg::NUMBER:
-      return UC_ARM_REG_R12;
-    case Reg::ARG0:
-    case Reg::RESULT:
-      return UC_ARM_REG_R0;
-    case Reg::ARG1:
-      return UC_ARM_REG_R1;
-    case Reg::ARG2:
-      return UC_ARM_REG_R2;
-    case Reg::ARG3:
-      return UC_ARM_REG_R3;
-    case Reg::CPSR:
-      return UC_ARM_REG_CPSR;
-    default:
-      break;
-    }
+  const int id = arch == ARCH_ARM32    ? arm32Register(r)
+                 : arch == ARCH_X86_64 ? x64Register(r)
+                 : arch == ARCH_I386   ? i386Register(r)
+                                       : arm64Register(r);
 
-    break;
-  case ARCH_X86_64:
-    switch (r) {
-    case Reg::PC:
-      return UC_X86_REG_RIP;
-    case Reg::LR:
-    case Reg::SP:
-      return UC_X86_REG_RSP;
-    case Reg::FP:
-      return UC_X86_REG_RBP;
-    case Reg::NUMBER:
-    case Reg::RESULT:
-      return UC_X86_REG_RAX;
-    case Reg::ARG0:
-      return UC_X86_REG_RDI;
-    case Reg::ARG1:
-      return UC_X86_REG_RSI;
-    case Reg::ARG2:
-      return UC_X86_REG_RDX;
-    case Reg::ARG3:
-      return UC_X86_REG_R10;
-    case Reg::ARG4:
-      return UC_X86_REG_R8;
-    case Reg::ARG5:
-      return UC_X86_REG_R9;
-    default:
-      break;
-    }
+  if (id < 0)
+    throw Fail(EXIT_INTERNAL, "internal error: register not available");
 
-    break;
-  case ARCH_I386: // the registers of macho-runtime/syscalls/sys-i386.S
-    switch (r) {
-    case Reg::PC:
-      return UC_X86_REG_EIP;
-    case Reg::LR:
-    case Reg::SP:
-      return UC_X86_REG_ESP;
-    case Reg::FP:
-      return UC_X86_REG_EBP;
-    case Reg::NUMBER:
-    case Reg::RESULT:
-      return UC_X86_REG_EAX;
-    case Reg::ARG0:
-      return UC_X86_REG_ECX;
-    case Reg::ARG1:
-      return UC_X86_REG_EDX;
-    case Reg::ARG2:
-      return UC_X86_REG_EBX;
-    case Reg::ARG3:
-      return UC_X86_REG_ESI;
-    case Reg::ARG4:
-      return UC_X86_REG_EDI;
-    case Reg::ARG5:
-      return UC_X86_REG_EBP;
-    default:
-      break;
-    }
-
-    break;
-  default:
-    switch (r) {
-    case Reg::PC:
-      return UC_ARM64_REG_PC;
-    case Reg::LR:
-      return UC_ARM64_REG_LR;
-    case Reg::SP:
-      return UC_ARM64_REG_SP;
-    case Reg::FP:
-      return UC_ARM64_REG_X29;
-    case Reg::NUMBER:
-      return UC_ARM64_REG_X16;
-    case Reg::ARG0:
-    case Reg::RESULT:
-      return UC_ARM64_REG_X0;
-    case Reg::ARG1:
-      return UC_ARM64_REG_X1;
-    case Reg::ARG2:
-      return UC_ARM64_REG_X2;
-    case Reg::ARG3:
-      return UC_ARM64_REG_X3;
-    case Reg::ARG4:
-      return UC_ARM64_REG_X4;
-    case Reg::ARG5:
-      return UC_ARM64_REG_X5;
-    default:
-      break;
-    }
-  }
-
-  throw Fail(EXIT_INTERNAL, "internal error: register not available");
+  return id;
 }
