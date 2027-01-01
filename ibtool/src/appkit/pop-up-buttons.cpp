@@ -41,6 +41,11 @@ Choices readChoices(document::Reader &reader, const document::Node &menu,
                     nib::Builder &builder) {
   Choices choices;
   const document::Node *selected = reader.reference("selectedItem");
+  // A storyboard selects an item on its own without it, in a way that is not
+  // known.
+  if (!selected && builder.getPass().head.storyboard)
+    reader.refuseElement("without a selected item is not supported in "
+                         "storyboards of macOS");
   for (const document::Node *list : menu.getChildren()) {
     if (list->getName() != "items")
       continue;
@@ -157,12 +162,14 @@ void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,
                          nib::Builder &builder) {
   Flags flags(CellAlways), flags2;
   CellLook &look = readCell(reader, builder, LineBreakMode);
+  // Apple's ibtool does not wrap the title of a pop-up button in a storyboard.
+  if (builder.getPass().head.storyboard && look.values.lineBreakMode < 2)
+    look.values.lineBreakMode = 2; // clipping
   const CellValues &values = look.values;
   setCellBits(values, flags, flags2);
   // Below macOS 15.0, the cell has the title and the state of the shown item,
   // from then on its own.
-  const bool ownValues =
-      builder.getPass().target.deployment >= target::Version(15, 0);
+  const bool ownValues = builder.getViewTarget() >= target::Version(15, 0);
   readCellFlags(reader, flags, flags2, /*withState=*/false);
   const document::Choice states[] = {
       {"off", 0}, {"on", 1}, {"mixed", 2}, {nullptr, 0}};

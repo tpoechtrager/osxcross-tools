@@ -169,9 +169,13 @@ void fillStepper(document::Reader &reader, resources::Object &object,
       [&pass](const CellLook &cell) {
         // Below macOS 15.0 and without Auto Layout, only a stepper without a
         // focus ring has the list of its subviews.
-        const bool subviews = pass.head.autolayout ||
-                              pass.target.deployment >= NoFocusFlag ||
-                              cell.viewFlags;
+        // A storyboard from 15.0 on as well.
+        const bool asOld = pass.head.storyboard &&
+                           pass.target.deployment >= NoFocusFlag;
+        const bool subviews =
+            cell.viewFlags ||
+            (!asOld && (pass.head.autolayout ||
+                        pass.target.deployment >= NoFocusFlag));
         return ViewClass{cell.viewFlags, 750, 750, subviews};
       },
       builder);
@@ -202,7 +206,7 @@ void fillStepperCell(document::Reader &reader, resources::Object &object,
              reader.flag("sendsActionOnEndEditing", false));
   const document::Choice rings[] = {{"none", 1}, {nullptr, 0}};
   if (reader.choice("focusRingType", rings, 0) &&
-      builder.getPass().target.deployment < NoFocusFlag)
+      builder.getViewTarget() < NoFocusFlag)
     look.viewFlags = NoFocusRing;
   resources::Object *font = nullptr;
   if (reader.child("font", "font")) {

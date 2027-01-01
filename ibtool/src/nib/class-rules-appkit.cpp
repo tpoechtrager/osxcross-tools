@@ -120,6 +120,7 @@ const char *const AppKitClassRules[] = {
     "NSControlTextAlignment:i NSControlLineBreakMode:i "
     "NSControlWritingDirection:i NSControlSendActionMask:i "
     "NSPreferredMaxLayoutWidth:d NSTextFieldAlignmentRectInsetsVersion:i "
+    "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
     "NSAllowsWritingTools:b NSTextFieldAllowsWritingToolsAffordance:b "
     "NS.resolvesNaturalAlignmentWithBaseWritingDirection:b NSDataSource:r",
     "NSComboBoxCell\t-\t-\tNSClassName:r NSOriginalClassName:r NSCellFlags:i "
@@ -499,7 +500,9 @@ const char *const AppKitClassRules[] = {
     "NSControlRefusesFirstResponder:b NSControlUsesSingleLineMode:b "
     "NSControlTextAlignment:i NSControlLineBreakMode:i "
     "NSControlWritingDirection:i NSControlSendActionMask:i "
-    "NSTextFieldAlignmentRectInsetsVersion:i NSAllowsWritingTools:b "
+    "NSTextFieldAlignmentRectInsetsVersion:i "
+    "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
+    "NSAllowsWritingTools:b "
     "NSTextFieldAllowsWritingToolsAffordance:b "
     "NS.resolvesNaturalAlignmentWithBaseWritingDirection:b",
     "NSSearchFieldCell\t-\t-\tNSClassName:r NSOriginalClassName:r "
@@ -536,6 +539,7 @@ const char *const AppKitClassRules[] = {
     "NSControlTextAlignment:i NSControlLineBreakMode:i "
     "NSControlWritingDirection:i NSControlSendActionMask:i "
     "NSPreferredMaxLayoutWidth:d NSTextFieldAlignmentRectInsetsVersion:i "
+    "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
     "NSAllowsWritingTools:b NSTextFieldAllowsWritingToolsAffordance:b "
     "NS.resolvesNaturalAlignmentWithBaseWritingDirection:b",
     "NSSecureTextFieldCell\t-\t-\tNSClassName:r NSOriginalClassName:r "
@@ -784,6 +788,7 @@ const char *const AppKitClassRules[] = {
     "NSControlUsesSingleLineMode:b NSControlTextAlignment:i "
     "NSControlLineBreakMode:i NSControlWritingDirection:i "
     "NSControlSendActionMask:i NSTextFieldAlignmentRectInsetsVersion:i "
+    "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
     "NSAllowsWritingTools:b NSTextFieldAllowsWritingToolsAffordance:b "
     "NS.resolvesNaturalAlignmentWithBaseWritingDirection:b "
     "NSTokenFieldVersion:i",

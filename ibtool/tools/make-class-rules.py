@@ -93,6 +93,19 @@ GESTURE_KEYS = """UIGestureRecognizer.disabled:b
         UIGestureRecognizer.allowedTouchTypes:i
         UIGestureRecognizer.requiresExclusiveTouchType:b"""
 MEASURED = {
+    # Fields in storyboards below macOS 15.0.
+    ("appkit", "NSComboBox"): "NSTextFieldAlignmentRectInsetsVersion:i "
+        "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
+        "NSAllowsWritingTools:b",
+    ("appkit", "NSSearchField"): "NSTextFieldAlignmentRectInsetsVersion:i "
+        "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
+        "NSAllowsWritingTools:b",
+    ("appkit", "NSSecureTextField"): "NSTextFieldAlignmentRectInsetsVersion:i "
+        "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
+        "NSAllowsWritingTools:b",
+    ("appkit", "NSTokenField"): "NSTextFieldAlignmentRectInsetsVersion:i "
+        "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
+        "NSAllowsWritingTools:b",
     ("uikit", "UIButton"): VIEW_KEYS + """ UIHighlighted:b UISelected:b
         UIDisabled:b UIContentVerticalAlignment:i
         UIContentVerticalAlignment2:i UIContentHorizontalAlignment:i

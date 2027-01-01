@@ -61,10 +61,6 @@ const uint32_t ActsOnEndEditing = 0x400000;
 const int64_t LastControlTextVersion = 14200;
 const int64_t FirstTextColorVersion = 14300;
 
-// From this macOS on, a text field with a bezel has a list of subviews. Below
-// it has one if a constraint is about its baseline.
-const target::Version EmptySubviews(15, 0);
-
 const target::Version DetachedSearchButtons(15, 0);
 
 const target::Version TokenBitOnlyRich(15, 0);
@@ -139,7 +135,8 @@ void fillInputLocales(document::Reader &cell, resources::Object &object,
         locale.refuseElement("of this input source is not supported");
     }
   }
-  if (!cell.flag("echosBullets", true))
+  // In a storyboard, also without bullets.
+  if (!cell.flag("echosBullets", true) && !builder.getPass().head.storyboard)
     return;
   resources::Graph &graph = builder.getGraph();
   resources::Object *locales = graph.list("NSArray");
@@ -187,6 +184,9 @@ void fillComboBoxItems(document::Reader &cell, resources::Object &object,
   object.setNumber("NSComboBoxIntercellSpacingHeight", 0);
   if (!cell.flag("buttonBordered", true))
     object.setBoolean("NSButtonBordered", false);
+  // Such a storyboard makes the field its own delegate.
+  if (builder.isOldStoryboard())
+    object.setObject("NSDelegate", builder.getParent(node));
   if (cell.flag("usesDataSource", false)) {
     object.setObject("NSDataSource", nullptr);
     object.setBoolean("NSUsesDataSource", true);
@@ -200,27 +200,30 @@ resources::Object *makeSearchButton(const resources::Object &cell,
                                     bool enabled, nib::Builder &builder) {
   // From macOS 15.0 on the buttons do not know their field.
   const bool modern =
-      builder.getPass().target.deployment >= DetachedSearchButtons;
+      builder.getViewTarget() >= DetachedSearchButtons;
   resources::Graph &graph = builder.getGraph();
   resources::Object *button = graph.make("NSButtonCell", "NSButtonCell");
+  // In a storyboard below macOS 15.0 each of them has both.
+  const bool both = builder.isOldStoryboard();
   // The cancel button has an accessibility description, the other a title.
   const int64_t disabled = enabled ? 0 : DisabledButton;
   button->setInteger("NSCellFlags",
                      cancel ? static_cast<int64_t>(INT32_MIN) | disabled
                             : disabled);
   button->setInteger("NSCellFlags2", modern ? DetachedButtonFlags2 : 0);
-  if (cancel) {
+  if (both || !cancel)
+    button->setObject("NSContents", graph.text("NSString", cancel ? "clear"
+                                                                  : "search"));
+  if (both || cancel) {
     resources::Object *attribute = graph.dictionary("NSMutableDictionary");
     attribute->append(graph.text("NSString", "AXDescription"),
-                      graph.text("NSString", "cancel"));
+                      graph.text("NSString", cancel ? "cancel" : "search"));
     attribute->append(
         graph.text("NSString", "NSAccessibilityEncodedAttributesValueType"),
         graph.integer(1));
     resources::Object *attributes = graph.list("NSMutableArray");
     attributes->append(attribute);
     button->setObject("NSAccessibilityOverriddenAttributes", attributes);
-  } else {
-    button->setObject("NSContents", graph.text("NSString", "search"));
   }
   button->setObject("NSControlView", modern ? nullptr : field);
   button->setObject("NSAction",
@@ -296,11 +299,17 @@ void fillField(document::Reader &reader, resources::Object &object, Field field,
   const Control control = fillControl(
       reader, object, element,
       [&](const CellLook &cell) {
-        return ViewClass{
-            0, 250, 750,
-            cell.emptySubviews &&
-                (builder.getPass().target.deployment >= EmptySubviews ||
-                 builder.isAligned(reader.getNode()))};
+        // From macOS 15.0 on, a text field with a bezel has a list of
+        // subviews. Below it has one if a constraint is about its baseline.
+        // A storyboard for 15.0 or later has no such list at all.
+        const nib::Pass &pass = builder.getPass();
+        const bool wanted =
+            pass.head.storyboard
+                ? pass.target.deployment < target::Version(15, 0) &&
+                      builder.isAligned(reader.getNode())
+                : pass.target.deployment >= target::Version(15, 0) ||
+                      builder.isAligned(reader.getNode());
+        return ViewClass{0, 250, 750, cell.emptySubviews && wanted};
       },
       builder);
   if (!control.look)
@@ -325,14 +334,20 @@ void fillField(document::Reader &reader, resources::Object &object, Field field,
     object.setObject("NSDragTypes", types);
     object.setInteger("NSTokenFieldVersion", 2);
   }
-  // Apple's ibtool writes other fields than labels in yet another way in the
-  // NIB of a prototype view; below macOS 15.0, labels have these keys there.
+  // What Apple's ibtool writes for other fields than labels in the NIB of a
+  // prototype view is not known.
   if (builder.isPrototype() &&
       (field != Field::TEXT || !isLabel(reader.getNode())))
     reader.refuseElement("in a prototype view is only supported as a label");
-  // Storyboards have only labels otherwise (checkViews()).
-  if ((builder.isPrototype() || builder.getPass().head.storyboard) &&
-      builder.getPass().target.deployment < target::Version(15, 0)) {
+  // Below macOS 15.0, every field that is not editable has these keys there.
+  const document::Node *cell =
+      document::findChild(reader.getNode(), element, "cell");
+  const std::string *editable =
+      cell ? document::findValue(*cell, "editable") : nullptr;
+  const bool old = builder.isPrototype()
+                       ? builder.getViewTarget() < target::Version(15, 0)
+                       : builder.isOldStoryboard();
+  if (old && !(editable && *editable == "YES")) {
     object.setInteger("NSTextFieldLineBreakStrategyVersion", 2);
     object.setInteger("NSLineBreakStrategy", 65535);
   }
@@ -363,8 +378,7 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
     reader.refuseElement("that scrolls and truncates is not supported");
   flags.set(Editable, editable);
   flags.set(SelectableText, editable || selectable);
-  flags.set(Selectable, selectable || (editable && builder.getPass().target
-                                                       .deployment <
+  flags.set(Selectable, selectable || (editable && builder.getViewTarget() <
                                                    EditableNotSelectable));
   flags.set(Scrollable, scrollable);
   const document::Choice borders[] = {
@@ -390,7 +404,7 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
   if (field == Field::TOKEN)
     flags2.set(RichText,
                reader.flag("allowsEditingTextAttributes", false) ||
-                   builder.getPass().target.deployment < TokenBitOnlyRich);
+                   builder.getViewTarget() < TokenBitOnlyRich);
   object.setInteger("NSCellFlags2", flags2.value());
   setLargeSize(object, values);
 
@@ -421,7 +435,7 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
           : reader.choice("bezelStyle", bezels, 0) == 1;
   const bool drawsBackground = reader.flag("drawsBackground", false);
   if (drawsBackground &&
-      (!round || builder.getPass().target.deployment >= RoundDrawsBackground))
+      (!round || builder.getViewTarget() >= RoundDrawsBackground))
     object.setBoolean("NSDrawsBackground", true);
   if (round)
     object.setInteger("NSTextBezelStyle", 1);

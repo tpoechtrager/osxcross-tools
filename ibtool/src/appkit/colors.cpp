@@ -236,7 +236,22 @@ resources::Object *makeDeviceColor(document::Reader &color, int64_t space,
   if (alpha != 1)
     text += " " + formatComponent(alpha);
 
-  const Sharing sharing = getSharing(components, alpha);
+  // For a storyboard Apple's ibtool takes colors with the same written values
+  // for the same, and decides by those values from macOS 15.0 on. Below, it
+  // decides by the values of the document where the written ones would not be
+  // shared.
+  const std::vector<double> exact = components;
+  const double exactAlpha = alpha;
+  const bool storyboard = builder.getPass().head.storyboard;
+  if (storyboard) {
+    for (double &value : components)
+      value = std::stod(formatComponent(value));
+    alpha = std::stod(formatComponent(alpha));
+  }
+  Sharing sharing = getSharing(components, alpha);
+  if (storyboard && sharing == Sharing::SEPARATE &&
+      builder.getPass().target.deployment < target::Version(15, 0))
+    sharing = getSharing(exact, exactAlpha);
   resources::Object *&shared = builder.getNamed(
       "color:" + std::to_string(space) + (custom ? "c:" : ":") +
       formatExact(components, alpha));
