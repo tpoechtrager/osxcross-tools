@@ -26,6 +26,15 @@ namespace uikit {
 // the one that was measured.
 void readAdaptation(document::Reader &device, document::Problems &problems);
 
+// The attributes of a <device> that only decide how the editor shows the
+// document (measured: no change, also for a storyboard).
+void readDeviceDisplay(document::Reader &device);
+
+// <accessibilityOverrides>, with which the editor shows another size of the
+// text (measured: no change with each of its values).
+void readAccessibilityOverrides(document::Reader &root,
+                                document::Problems &problems);
+
 // The simulated bars of the editor around a view or controller, which change
 // nothing.
 void readSimulatedBars(document::Reader &reader, document::Problems &problems);

@@ -311,10 +311,12 @@ bool readXib(const document::Document &document, document::Problems &problems,
   // The device only decides what the editor shows.
   if (const document::Node *node = root.child("device", "")) {
     document::Reader device(*node, problems);
-    for (const char *attribute : {"id", "orientation", "appearance"})
-      device.text(attribute, "");
+    device.text("id", "");
+    device.text("orientation", "");
+    readDeviceDisplay(device);
     readAdaptation(device, problems);
   }
+  readAccessibilityOverrides(root, problems);
   readDesignables(root, problems);
   const document::Node *list = root.child("objects", "");
   if (!list) {

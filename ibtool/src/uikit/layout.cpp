@@ -19,6 +19,33 @@
 
 namespace uikit {
 
+void readDeviceDisplay(document::Reader &device) {
+  // Of an iPad.
+  const document::Choice layouts[] = {{"fullscreen", 0},
+                                      {"onethird", 1},
+                                      {"half", 2},
+                                      {"twothirds", 3},
+                                      {nullptr, 0}};
+  device.choice("layout", layouts, 0);
+  const document::Choice modes[] = {{"macOS", 0}, {nullptr, 0}};
+  device.choice("renderMode", modes, 0);
+  const document::Choice appearances[] = {
+      {"light", 0}, {"dark", 1}, {nullptr, 0}};
+  device.choice("appearance", appearances, 0);
+}
+
+void readAccessibilityOverrides(document::Reader &root,
+                                document::Problems &problems) {
+  const document::Node *node = root.child("accessibilityOverrides", "");
+  if (!node)
+    return;
+  document::Reader overrides(*node, problems);
+  overrides.flag("isEnabled", false);
+  const int64_t size = overrides.integer("dynamicTypePreference", 0);
+  if (size < 0 || size > 11)
+    overrides.refuse("dynamicTypePreference");
+}
+
 namespace {
 
 struct Size {
@@ -44,6 +71,7 @@ const struct {
 Size getViewSize(const Size &own, const document::Document &document,
                  const target::Target &target, document::Problems &problems) {
   document::Reader root(document.getRoot(), problems);
+  readAccessibilityOverrides(root, problems);
   const document::Node *node = root.child("device", "");
   if (!node) {
     if (target.deployment >= target::Version(17, 0))
@@ -54,15 +82,12 @@ Size getViewSize(const Size &own, const document::Document &document,
   const document::Choice orientations[] = {
       {"portrait", 0}, {"landscape", 1}, {nullptr, 0}};
   const bool landscape = device.choice("orientation", orientations, 0) == 1;
-  // The layout of an iPad in the editor.
-  if (device.has("layout"))
-    device.expect("layout", "fullscreen");
-  const document::Choice appearances[] = {
-      {"light", 0}, {"dark", 1}, {nullptr, 0}};
-  // The appearance in the editor.
-  device.choice("appearance", appearances, 0);
+  readDeviceDisplay(device);
   readAdaptation(device, problems);
   const std::string id = device.text("id", "");
+  // A Mac has one size in portrait, which is wider than high.
+  if (id == "mac" && !landscape)
+    return Size{800, 600};
   for (const auto &known : Devices)
     if (id == known.id)
       return landscape ? Size{known.size.height, known.size.width}

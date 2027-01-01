@@ -17,11 +17,36 @@
 
 #include "compare-data.h"
 #include "document/design-names.h"
+#include "harness/compare.h"
+#include "harness/nib-query.h"
+#include "harness/run.h"
 #include "test-framework/test.h"
 
 TEST("canvas locations of objects of a XIB change nothing") {
   for (const char *target : {"12.0", "13.0", "17.0"})
     compareData("ios/canvas-locations.xib", "iphone", target);
+}
+
+TEST("the device and the text size of the editor change nothing") {
+  for (const char *target : {"12.0", "13.0", "17.0"}) {
+    compareData("ios/editor-settings.xib", "iphone", target);
+    compareData("ios/mac-device.storyboard", "iphone", target);
+  }
+}
+
+// The size of a Mac in landscape was not measured.
+TEST("a Mac in landscape is refused for a storyboard") {
+  std::string text = harness::readData("ios/mac-device.storyboard");
+  const std::string part = "id=\"mac\"";
+  const size_t at = text.find(part);
+  REQUIRE(at != std::string::npos);
+  text.insert(at + part.size(), " orientation=\"landscape\"");
+  const harness::Result result = harness::compile(
+      "x.storyboard", text,
+      {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+  ut::Context context(result.out);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "of <device>");
 }
 
 // It was not measured on macOS.
