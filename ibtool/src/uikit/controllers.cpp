@@ -299,7 +299,7 @@ void fillController(document::Reader &reader, resources::Object &object,
           builder.getNamed(getSegueTemplatesName(reader.getNode())))
     object.setObject("UIStoryboardSegueTemplates", templates);
   // Of the other controllers, these were not measured.
-  if (reader.getNode().getName() == "viewController") {
+  if (hasViewElement(node.getName())) {
     setExtendedLayout(reader, object, builder);
     setPresentation(reader, object);
   }

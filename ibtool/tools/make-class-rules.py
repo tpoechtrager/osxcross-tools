@@ -84,7 +84,10 @@ CONTROLLER_KEYS = """UITitle:r UITabBarItem:r UINavigationItem:r
     UIStoryboardIdentifier:r UIRestorationIdentifier:r UIParentViewController:r
     UIAutoresizesArchivedViewToFullSize:b UIToolbarItems:r
     UIStoryboardSegueTemplates:r UITopLevelObjectsToKeepAliveFromStoryboard:r
-    UIDefinesPresentationContext:b UIKeyAutomaticallyAdjustsScrollViewInsets:i
+    UIDefinesPresentationContext:b UIModalTransitionStyle:i
+    UIModalPresentationStyle:i UIHidesBottomBarWhenPushed:b
+    UIKeyEdgesForExtendedLayout:i UIKeyExtendedLayoutIncludesOpaqueBars:i
+    UIKeyAutomaticallyAdjustsScrollViewInsets:i
     UIClearsSelectionOnViewWillAppear:b"""
 GESTURE_KEYS = """UIGestureRecognizer.disabled:b
         UIGestureRecognizer.cancelsTouchesInView:b

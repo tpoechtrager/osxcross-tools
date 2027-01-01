@@ -270,4 +270,5 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/toolbars.storyboard", "ios/toolbars-storyboard", true, true},
     {"ios/split-controller.storyboard", "ios/split-controller-storyboard",
      true, true},
+    {"ios/table-styles.storyboard", "ios/table-styles-storyboard", true, true},
 };
