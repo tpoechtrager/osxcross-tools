@@ -184,7 +184,7 @@ ButtonLook readButtonLook(document::Reader &cell, const std::string &type,
                                        {nullptr, 0}};
   // A border without a bezel style has the bit of the rounded one.
   result.flags2 = style.value || !border ? style.flags : RoundedFlags;
-  const bool byType = builder.getPass().target.deployment >= ByType;
+  const bool byType = builder.getViewTarget() >= ByType;
   if (byType ? type == "recessed" : style.value == 13)
     result.flags2 |= Recessed;
   result.flags2 |=

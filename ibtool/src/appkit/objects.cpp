@@ -94,8 +94,7 @@ resources::Object *createCustomObject(document::Reader &reader,
   // created by the NIB itself and not by NSCustomObject, except for classes
   // of AppKit. How Apple's tool knows these is not measured; NSFontManager is
   // the only one.
-  const bool swapped = (head.storyboard || head.direct) &&
-                       (head.storyboard || id != "-2");
+  const bool swapped = head.direct && (head.storyboard || id != "-2");
   if (attributes.name == "NSFontManager") {
     if (attributes.hasModule)
       reader.refuseElement("of NSFontManager cannot have a module");

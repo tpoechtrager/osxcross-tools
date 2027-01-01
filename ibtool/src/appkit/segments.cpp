@@ -146,7 +146,7 @@ void fillSegments(document::Reader &cell, resources::Object &object,
     object.setObject("NSSegmentImages", items);
   }
   if (tracking == MOMENTARY &&
-      builder.getPass().target.deployment < MomentaryKeepsSelection)
+      builder.getViewTarget() < MomentaryKeepsSelection)
     last = -1;
   if (last)
     object.setInteger("NSSelectedSegment", last);

@@ -247,7 +247,7 @@ void fillImageCell(document::Reader &reader, resources::Object &object,
   if (reader.flag("editable", false)) {
     flags.set(Editable);
     flags.set(Selectable,
-              builder.getPass().target.deployment < NoSelectable);
+              builder.getViewTarget() < NoSelectable);
   }
   object.setInteger("NSCellFlags", flags.value());
   object.setInteger("NSCellFlags2", flags2.value());
@@ -271,11 +271,8 @@ void fillImageCell(document::Reader &reader, resources::Object &object,
                     reader.choice("imageFrameStyle", frames, 0));
   // In the NIB of a prototype view, Apple's ibtool has it animate, even if
   // the cell says that it does not.
-  // In a storyboard or prototype view, images animate.
-  const bool inStoryboard =
-      builder.isPrototype() || builder.getPass().head.storyboard;
-  const bool animates = reader.flag("animates", inStoryboard);
-  if (inStoryboard && !animates)
+  const bool animates = reader.flag("animates", builder.isEmbedded());
+  if (builder.isEmbedded() && !animates)
     reader.refuse("animates");
   object.setBoolean("NSAnimates", animates);
   object.setInteger("NSImageAnimation", -1);

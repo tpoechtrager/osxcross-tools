@@ -536,7 +536,7 @@ void readConstraints(const std::vector<const document::Node *> &roots,
   for (const document::Node *root : roots)
     readLists(*root, builder, constraints, placeholders, left, ties);
   // Only now is every real constraint known.
-  if (builder.getPass().target.deployment < target::Version(15, 0))
+  if (builder.getViewTarget() < target::Version(15, 0))
     for (const auto &entry : left)
       if (!keepsFrames(entry.second, *entry.first, constraints, builder))
         builder.getPass().problems.add(

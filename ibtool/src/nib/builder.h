@@ -128,6 +128,23 @@ public:
   resources::Graph &getGraph() { return graph; }
   bool contains(const document::Node &node) const;
   bool isPrototype() const { return prototype; }
+  // The NIB of a prototype view or of a storyboard. Apple's ibtool writes some
+  // keys in them that a XIB does not get, and images in them animate.
+  bool isEmbedded() const { return prototype || pass.head.storyboard; }
+  // A storyboard below macOS 15.0, where Apple's ibtool writes some keys of
+  // views, menus and windows otherwise than in XIBs or from 15.0 on.
+  bool isOldStoryboard() const {
+    return pass.head.storyboard && !pass.head.ios &&
+           pass.target.deployment < target::Version(15, 0);
+  }
+  // The deployment target that decides how a view is written. Apple's ibtool
+  // writes the views of a storyboard of macOS as below 15.0 for every target.
+  target::Version getViewTarget() const {
+    const target::Version capped(14, 0);
+    const target::Version &given = pass.target.deployment;
+    return pass.head.storyboard && !pass.head.ios && capped < given ? capped
+                                                                    : given;
+  }
   // The object of a node of this NIB, null for others. Calls 'create' on
   // first use, so the order of uses does not matter.
   resources::Object *getObject(const document::Node &node);

@@ -283,8 +283,7 @@ void setMaximumSize(document::Reader &reader, resources::Object &object,
   // gets another output, as one that is lower than its minimum or, from macOS
   // 15.0 on, higher than its maximum.
   if (!vertically) {
-    const bool later =
-        builder.getPass().target.deployment >= target::Version(15, 0);
+    const bool later = builder.getViewTarget() >= target::Version(15, 0);
     if (text->height > frame->height ||
         (later && text->height < frame->height))
       reader.refuseElement("of another height than its scroll view is not "

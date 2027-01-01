@@ -173,6 +173,10 @@ bool readHead(const Document &document, Problems &problems, Head &head) {
     reader.expect("customObjectInstantitationMethod", "direct");
     head.direct = true;
   }
+  // Apple's ibtool makes the views of a storyboard like those of a "direct"
+  // XIB.
+  if (head.storyboard)
+    head.direct = true;
 
   if (const Node *dependencies = reader.child("dependencies", ""))
     readDependencies(*dependencies, problems, /*ios=*/false);

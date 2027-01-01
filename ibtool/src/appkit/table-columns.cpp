@@ -187,7 +187,7 @@ void fillTableColumn(document::Reader &reader, resources::Object &object,
   object.setObject("NSIdentifier", graph.text("NSString", note->identifier));
   if (note->width - note->narrower < note->least)
     reader.refuse("width");
-  const bool rounded = builder.getPass().target.deployment < WrittenWidths;
+  const bool rounded = builder.getViewTarget() < WrittenWidths;
   object.setNumber("NSWidth",
                    (rounded ? note->width : note->written) - note->narrower);
   object.setNumber("NSMinWidth", note->least);

@@ -87,7 +87,7 @@ void addTies(const document::Node *const (&items)[2],
 }
 
 void refuseSizedScrollViews(const AllTies &ties, nib::Builder &builder) {
-  if (builder.getPass().target.deployment >= target::Version(15, 0))
+  if (builder.getViewTarget() >= target::Version(15, 0))
     return;
   for (const auto &entry : ties) {
     const document::Node &view = *entry.second.view;

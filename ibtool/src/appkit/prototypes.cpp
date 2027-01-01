@@ -90,7 +90,7 @@ std::vector<ReusableView> placePrototypes(const document::Node &table,
   // of them further in.
   const bool first =
       layout.style == AutomaticStyle &&
-      builder.getPass().target.deployment < target::Version(15, 0);
+      builder.getViewTarget() < target::Version(15, 0);
   std::set<std::string> identifiers;
   for (size_t i = 0; i < columns->getChildren().size(); ++i) {
     const document::Node &column = *columns->getChildren()[i];

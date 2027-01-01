@@ -68,7 +68,7 @@ void fillVisualEffectView(document::Reader &reader, resources::Object &object,
   const int64_t material = reader.choice("material", Materials, 0);
   const int64_t appearance =
       reader.choice("appearanceType", appearances, 0);
-  if (builder.getPass().target.deployment < target::Version(10, 14)) {
+  if (builder.getViewTarget() < target::Version(10, 14)) {
     if (!isOldMaterial(material))
       reader.refuse("material");
     if (appearance)

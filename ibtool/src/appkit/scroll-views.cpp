@@ -250,7 +250,7 @@ void fillScrollView(document::Reader &reader, resources::Object &object,
   // From macOS 15.0 on, Apple's ibtool then writes a minimum size of the text
   // view, which depends on sizes in ways that are not known.
   if (!border.width && !builder.getPass().head.autolayout &&
-      builder.getPass().target.deployment >= target::Version(15, 0))
+      builder.getViewTarget() >= target::Version(15, 0))
     reader.refuseElement("without a border needs Auto Layout from macOS 15.0 "
                          "on");
   const document::Node *content = reader.child("clipView", "contentView");
