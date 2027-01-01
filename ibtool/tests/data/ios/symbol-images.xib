@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="23000" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" colorMatched="YES">
+<device id="retina6_12" orientation="portrait" appearance="light"/>
+<dependencies><plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23000"/><capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/></dependencies>
+<objects>
+<placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner"/>
+<placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+<view contentMode="scaleToFill" id="roo-00-000">
+<rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+<subviews>
+<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="shuffle" catalog="system" id="sym-iv-001"><rect key="frame" x="10" y="50" width="40" height="40"/></imageView>
+<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="shuffle" catalog="system" id="sym-iv-002"><rect key="frame" x="10" y="100" width="40" height="40"/><preferredSymbolConfiguration key="preferredSymbolConfiguration" scale="small"/></imageView>
+<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="shuffle" catalog="system" id="sym-iv-003"><rect key="frame" x="10" y="150" width="40" height="40"/><preferredSymbolConfiguration key="preferredSymbolConfiguration" configurationType="font" scale="large"><fontDescription key="fontDescription" style="UICTFontTextStyleFootnote"/></preferredSymbolConfiguration></imageView>
+<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit"  id="sym-iv-004"><rect key="frame" x="10" y="200" width="40" height="40"/><imageReference key="image" image="shuffle" catalog="system" symbolScale="medium" renderingMode="original"/></imageView>
+<button opaque="NO" contentMode="scaleToFill" buttonType="system" id="sym-bt-005"><rect key="frame" x="10" y="250" width="40" height="40"/><state key="normal" image="shuffle" catalog="system"><preferredSymbolConfiguration key="preferredSymbolConfiguration" scale="large"/></state><state key="selected" image="shuffle" catalog="system"><preferredSymbolConfiguration key="preferredSymbolConfiguration" scale="default"/></state></button>
+<button opaque="NO" contentMode="scaleToFill" buttonType="system" id="sym-bt-006"><rect key="frame" x="10" y="300" width="40" height="40"/><state key="normal"><imageReference key="image" image="shuffle" catalog="system" symbolScale="large" renderingMode="template"/><preferredSymbolConfiguration key="preferredSymbolConfiguration" configurationType="font" scale="large"><fontDescription key="fontDescription" style="UICTFontTextStyleHeadline"/></preferredSymbolConfiguration></state></button>
+<button opaque="NO" contentMode="scaleToFill" buttonType="system" id="sym-bt-007"><rect key="frame" x="10" y="350" width="40" height="40"/><state key="normal" image="shuffle" catalog="system" backgroundImage="pic"/></button>
+<button opaque="NO" contentMode="scaleToFill" buttonType="system" id="sym-bt-008"><rect key="frame" x="60" y="50" width="40" height="40"/><state key="normal"><imageReference key="image" image="shuffle" catalog="system" symbolScale="default"/><preferredSymbolConfiguration key="preferredSymbolConfiguration" scale="large"/></state></button>
+<button opaque="NO" contentMode="scaleToFill" buttonType="system" id="sym-bt-009"><rect key="frame" x="60" y="100" width="40" height="40"/><state key="normal"><imageReference key="image" image="shuffle" catalog="system" symbolScale="default"/><preferredSymbolConfiguration key="preferredSymbolConfiguration" scale="large"/></state></button>
+<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="shuffle" id="sym-iv-010"><rect key="frame" x="60" y="150" width="40" height="40"/></imageView>
+</subviews>
+</view>
+</objects>
+<resources><image name="shuffle" catalog="system" width="128" height="95"/><image name="pic" width="85" height="85"/></resources>
+</document>

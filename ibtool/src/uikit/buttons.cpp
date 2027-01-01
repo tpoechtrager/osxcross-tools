@@ -22,6 +22,7 @@
 #include "uikit/fonts.h"
 #include "uikit/image-views.h"
 #include "uikit/labels.h"
+#include "uikit/symbol-images.h"
 #include "uikit/views.h"
 
 namespace uikit {
@@ -62,8 +63,11 @@ resources::Object *makeContent(document::Reader &button, const char *key,
         "UITitle", nib::makeLocalizedText(builder, button.getNode(),
                                           std::string(key) + "Title",
                                           state.string("title", "")));
-  if (state.has("image"))
-    values.emplace_back("UIImage", makeImage(state, "image", builder));
+  const StateImage image = makeStateImage(state, builder);
+  if (image.image)
+    values.emplace_back("UIImage", image.image);
+  if (image.configuration)
+    values.emplace_back("UIImageSymbolConfiguration", image.configuration);
   if (state.has("backgroundImage"))
     values.emplace_back("UIBackgroundImage",
                         makeImage(state, "backgroundImage", builder));

@@ -91,6 +91,7 @@ LIB_SRCS = \
   uikit/size-classes.cpp \
   uikit/stack-views.cpp \
   uikit/storyboard.cpp \
+  uikit/symbol-images.cpp \
   uikit/table-views.cpp \
   uikit/text-fields.cpp \
   uikit/text-input.cpp \

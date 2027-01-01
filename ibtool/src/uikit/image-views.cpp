@@ -16,6 +16,7 @@
 #include <string>
 
 #include "document/resources.h"
+#include "uikit/symbol-images.h"
 #include "uikit/views.h"
 
 namespace uikit {
@@ -29,8 +30,14 @@ resources::Object *makeImage(document::Reader &reader, const char *attribute,
   }
   // Apple's output is the same without the resource, and its size changes
   // nothing.
-  document::findResource(builder.getPass().document, "image", name,
-                         builder.getPass().problems);
+  document::Problems &problems = builder.getPass().problems;
+  if (const document::Node *resource = document::findResource(
+          builder.getPass().document, "image", name, problems)) {
+    // A symbol of that name leaves an image without a catalog as it is.
+    document::Reader entry(*resource, problems);
+    if (entry.has("catalog") && entry.text("catalog", "") != "system")
+      entry.refuse("catalog");
+  }
   resources::Graph &graph = builder.getGraph();
   resources::Object *image =
       graph.make("UIImageNibPlaceholder", "UIImageNibPlaceholder");
@@ -46,12 +53,20 @@ resources::Object *makeImage(document::Reader &reader, const char *attribute,
 void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
   const document::Node &node = reader.getNode();
-  if (!setViewValues(reader, object, builder, Usual()))
+  // A view that prefers a symbol configuration is not opaque for Apple's
+  // ibtool, whatever the document says.
+  Usual usual;
+  for (const document::Node *child : node.getChildren())
+    if (child->getName() == "preferredSymbolConfiguration")
+      usual.opaque = false;
+  if (!setViewValues(reader, object, builder, usual))
     return;
 
-  if (reader.has("image"))
-    if (resources::Object *image = makeImage(reader, "image", builder))
-      object.setObject("UIImage", image);
+  const StateImage image = makeStateImage(reader, builder);
+  if (image.image)
+    object.setObject("UIImage", image.image);
+  if (image.configuration)
+    object.setObject("UIPreferredSymbolConfiguration", image.configuration);
 
   setOwnConstraints(node, object, builder);
 }

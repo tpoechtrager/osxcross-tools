@@ -153,7 +153,7 @@ void setMargins(document::Reader &reader, resources::Object &view,
 void setFlags(document::Reader &reader, resources::Object &view,
               const Usual &usual) {
   view.setBoolean("UIDeepDrawRect", true);
-  if (reader.flag("opaque", true))
+  if (reader.flag("opaque", true) && usual.opaque)
     view.setBoolean("UIOpaque", true);
   if (reader.flag("autoresizesSubviews", true))
     view.setBoolean("UIAutoresizeSubviews", true);

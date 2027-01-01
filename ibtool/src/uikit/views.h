@@ -55,6 +55,7 @@ struct Usual {
   double minimumHeight = 0; // Apple's ibtool makes a lower frame this high
   bool writesHidden = true;
   bool clips = true; // whether clipsSubviews is written
+  bool opaque = true; // whether an opaque view says so
   bool margins = true; // whether layout margins of the document are supported
   const char *tintKey = nullptr; // gets the tint color, too
   Background background = Background::VIEW;

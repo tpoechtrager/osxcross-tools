@@ -459,7 +459,7 @@ TEST("what was not measured about buttons") {
   check("role=\"destructive\"", "", "role");
   check("", "<buttonConfiguration key=\"configuration\" style=\"plain\"/>",
         "buttonConfiguration");
-  check("", "<state key=\"normal\" image=\"x\" catalog=\"system\"/>",
+  check("", "<state key=\"normal\" backgroundImage=\"x\" catalog=\"system\"/>",
         "catalog");
   check("",
         "<state key=\"normal\"><imageReference key=\"image\" image=\"x\"/>"

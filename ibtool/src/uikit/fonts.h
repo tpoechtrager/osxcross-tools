@@ -29,6 +29,18 @@ struct Font {
   double shrinkSize;
 };
 
+struct TextStyle {
+  const char *name;
+  // The sizes of the NIB are not those on the screen. A label counts its
+  // smallest size from that at the usual content size.
+  int size, shrinkSize;
+  // That of a symbol beside a text of this style: 4 regular, 6 semibold.
+  int symbolWeight;
+};
+
+// The text style of this name, or null.
+const TextStyle *findTextStyle(const std::string &name);
+
 // The font of the <fontDescription> child of 'reader' with this key, or the
 // system font of 'missing' points without one.
 Font makeFont(document::Reader &reader, const char *key, int missing,

@@ -39,23 +39,18 @@ const Weight Weights[] = {
     {"boldSystem", nullptr, ".SFUI-Bold", "CTFontEmphasizedUsage", 2},
 };
 
-// The sizes of the NIB are not those on the screen. A label counts its
-// smallest size with the latter, those of the usual content size.
-const struct {
-  const char *style;
-  int size, shrinkSize;
-} TextStyles[] = {
-    {"UICTFontTextStyleTitle0", 31, 34},
-    {"UICTFontTextStyleTitle1", 25, 28},
-    {"UICTFontTextStyleTitle2", 19, 22},
-    {"UICTFontTextStyleTitle3", 17, 20},
-    {"UICTFontTextStyleHeadline", 14, 17},
-    {"UICTFontTextStyleBody", 14, 17},
-    {"UICTFontTextStyleCallout", 13, 16},
-    {"UICTFontTextStyleSubhead", 12, 15},
-    {"UICTFontTextStyleFootnote", 12, 13},
-    {"UICTFontTextStyleCaption1", 11, 12},
-    {"UICTFontTextStyleCaption2", 11, 11},
+const TextStyle TextStyles[] = {
+    {"UICTFontTextStyleTitle0", 31, 34, 4},
+    {"UICTFontTextStyleTitle1", 25, 28, 4},
+    {"UICTFontTextStyleTitle2", 19, 22, 4},
+    {"UICTFontTextStyleTitle3", 17, 20, 4},
+    {"UICTFontTextStyleHeadline", 14, 17, 6},
+    {"UICTFontTextStyleBody", 14, 17, 4},
+    {"UICTFontTextStyleCallout", 13, 16, 4},
+    {"UICTFontTextStyleSubhead", 12, 15, 4},
+    {"UICTFontTextStyleFootnote", 12, 13, 4},
+    {"UICTFontTextStyleCaption1", 11, 12, 4},
+    {"UICTFontTextStyleCaption2", 11, 11, 4},
 };
 
 resources::Object *makeDescriptor(const Weight &weight, double size,
@@ -112,6 +107,13 @@ resources::Object *getFont(const Weight &weight, double size,
 
 } // unnamed namespace
 
+const TextStyle *findTextStyle(const std::string &name) {
+  for (const TextStyle &style : TextStyles)
+    if (name == style.name)
+      return &style;
+  return nullptr;
+}
+
 Font makeFont(document::Reader &reader, const char *key, int missing,
               nib::Builder &builder) {
   const document::Node *node = reader.child("fontDescription", key);
@@ -122,13 +124,12 @@ Font makeFont(document::Reader &reader, const char *key, int missing,
 
   if (font.has("style")) {
     const std::string style = font.text("style", "");
-    for (const auto &entry : TextStyles)
-      if (style == entry.style) {
-        const Weight &weight =
-            Weights[style == "UICTFontTextStyleHeadline" ? 6 : 0];
-        return Font{getFont(weight, entry.size, entry.style, builder),
-                    static_cast<double>(entry.shrinkSize)};
-      }
+    if (const TextStyle *entry = findTextStyle(style)) {
+      // The semibold style has the font of that weight.
+      const Weight &weight = Weights[entry->symbolWeight == 6 ? 6 : 0];
+      return Font{getFont(weight, entry->size, entry->name, builder),
+                  static_cast<double>(entry->shrinkSize)};
+    }
     font.refuse("style");
     return Font{nullptr, 0};
   }
