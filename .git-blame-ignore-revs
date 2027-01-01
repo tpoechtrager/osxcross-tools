@@ -111,3 +111,6 @@ c66dac5b3a47477ced14d2db059e6d4b4c544e63
 
 # [macho-run] Refactor: Split helper.c of the native helper by topic
 cef75fbe3110ccc7a1fd0d94d16bec6a422e20a5
+
+# [ibtool] uikit: Move the safe area guide of a view to a file of its own
+751b93e77e5d01aee1f0e33bac5d92204704cba7
