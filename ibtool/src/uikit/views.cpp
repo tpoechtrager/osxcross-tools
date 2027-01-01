@@ -105,6 +105,40 @@ void setPriorities(document::Reader &reader, resources::Object &view,
                                             std::to_string(v) + "}"));
 }
 
+// The margins that constraints count with in a XIB, measured with ibtool 27.3:
+// 8, and 0 for a stack view. Neither the margins of the superview nor the safe
+// area change them. A readable content width makes those of a view wider than
+// 680 points larger.
+void setUsualMargins(const document::Node &node, nib::Builder &builder,
+                     bool readable, const document::Node *directional,
+                     Note &note) {
+  static const char *const Measured[] = {
+      "activityIndicatorView",
+      "button",
+      "collectionReusableView",
+      "imageView",
+      "label",
+      "progressView",
+      "scrollView",
+      "slider",
+      "stackView",
+      "switch",
+      "tableView",
+      "tableViewCellContentView",
+      "textField",
+      "textView",
+      "view",
+      "visualEffectView"};
+  bool measured = isContentView(node);
+  for (const char *name : Measured)
+    measured = measured || node.getName() == name;
+  const nib::Rect *frame = builder.getPass().frames.find(node);
+  note.hasMargins = measured && !directional &&
+                    (!readable || (frame && frame->width <= 680));
+  note.top = note.left = note.bottom = note.right =
+      node.getName() == "stackView" ? 0 : 8;
+}
+
 // <edgeInsets key="layoutMargins"> or its directional form, and the margins
 // that constraints count with.
 void setMargins(document::Reader &reader, resources::Object &view,
@@ -128,12 +162,7 @@ void setMargins(document::Reader &reader, resources::Object &view,
   if (plain && directional)
     reader.refuseElement("with both kinds of layout margins is not "
                          "supported");
-  // What the margins of a view are without its own was only measured for a
-  // plain view that takes none from its superview.
-  note.hasMargins = (reader.getNode().getName() == "view" ||
-                     isContentView(reader.getNode())) &&
-                    !preserves && !readable && !directional;
-  note.top = note.left = note.bottom = note.right = 8;
+  setUsualMargins(reader.getNode(), builder, readable, directional, note);
   const document::Node *insets = plain ? plain : directional;
   if (!supported && (insets || preserves || readable))
     reader.refuseElement("with layout margins is not supported");

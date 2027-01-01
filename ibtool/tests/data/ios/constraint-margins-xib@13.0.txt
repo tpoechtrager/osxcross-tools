@@ -1,0 +1,572 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 63
+  UINibConnectionsKey object 66
+  UINibVisibleWindowsKey object 66
+  UINibAccessibilityConfigurationsKey object 66
+  UINibTraitStorageListsKey object 66
+  UINibKeyValuePairsKey object 66
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 52
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Œ@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00|@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewAutolayoutConstraints object 27
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 26
+8 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00\x00D@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 7
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 9
+  UIFont object 12
+  UITextColor object 20
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange false
+9 NSLocalizableString
+  NS.bytes data "x"
+  NSKey object 10
+  NSDev object 11
+10 NSString
+  NS.bytes data "lbl-aa-aaa.text"
+11 NSString
+  NS.bytes data "x"
+12 UIFont NSFont
+  UIFontName object 13
+  UIFontDescriptor object 14
+  UIFontPointSize double 17
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 13
+  NSSize double 17
+13 NSString
+  NS.bytes data ".SFUI-Regular"
+14 UIFontDescriptor
+  UIFontDescriptorAttributes object 15
+  UIFontDescriptorOptions int64 2147517444
+15 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 19
+16 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+17 NSString
+  NS.bytes data "CTFontRegularUsage"
+18 NSString
+  NS.bytes data "NSFontSizeAttribute"
+19 NSNumber
+  NS.dblval double 17
+20 UIColor NSColor
+  UISystemColorName object 21
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+21 NSString
+  NS.bytes data "labelColor"
+22 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00\x00^@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewPreservesSuperviewMargins true
+  UIViewPreservesSpecificSuperviewMargins int8 15
+  UIViewInsetsLayoutMarginsFromSafeArea int8 0
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+23 UIStackView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00\x00i@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewAxis int8 0
+  UIStackViewDistribution int8 0
+  UIStackViewAlignment int8 0
+  UIStackViewSpacing double 0
+  UIStackViewBaselineRelative false
+  UIStackViewLayoutMarginsRelative false
+24 UIStackView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00€q@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x005@\x00\x00\x00\x00\x00\x006@\x00\x00\x00\x00\x00\x007@\x00\x00\x00\x00\x00\x008@"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIStackViewAxis int8 0
+  UIStackViewDistribution int8 0
+  UIStackViewAlignment int8 0
+  UIStackViewSpacing double 0
+  UIStackViewBaselineRelative false
+  UIStackViewLayoutMarginsRelative true
+25 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00€v@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewLayoutMarginsFollowReadableWidth true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+26 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00€{@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x005@\x00\x00\x00\x00\x00\x006@\x00\x00\x00\x00\x00\x007@\x00\x00\x00\x00\x00\x008@"
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+27 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 29
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 31
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 33
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 38
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 40
+  UINibEncoderEmptyKey object 41
+  UINibEncoderEmptyKey object 42
+  UINibEncoderEmptyKey object 43
+  UINibEncoderEmptyKey object 44
+  UINibEncoderEmptyKey object 45
+  UINibEncoderEmptyKey object 46
+  UINibEncoderEmptyKey object 47
+  UINibEncoderEmptyKey object 48
+  UINibEncoderEmptyKey object 49
+  UINibEncoderEmptyKey object 50
+  UINibEncoderEmptyKey object 51
+28 NSLayoutConstraint
+  NSFirstItem object 8
+  NSFirstAttributeV2 int8 18
+  NSFirstAttribute int8 6
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 6
+  NSSecondAttribute int8 6
+  NSShouldBeArchived true
+  NSConstant double 8
+29 NSLayoutConstraint
+  NSFirstItem object 8
+  NSFirstAttributeV2 int8 17
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+  NSConstant double -8
+30 NSLayoutConstraint
+  NSFirstItem object 8
+  NSFirstAttributeV2 int8 15
+  NSFirstAttribute int8 3
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSConstantV2 double 3
+  NSShouldBeArchived true
+  NSConstant double -5
+31 NSLayoutConstraint
+  NSFirstItem object 8
+  NSFirstAttributeV2 int8 16
+  NSFirstAttribute int8 4
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 4
+  NSSecondAttribute int8 4
+  NSShouldBeArchived true
+  NSConstant double 8
+32 NSLayoutConstraint
+  NSFirstItem object 22
+  NSFirstAttributeV2 int8 18
+  NSFirstAttribute int8 6
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 6
+  NSSecondAttribute int8 6
+  NSShouldBeArchived true
+  NSConstant double 8
+33 NSLayoutConstraint
+  NSFirstItem object 22
+  NSFirstAttributeV2 int8 17
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+  NSConstant double -8
+34 NSLayoutConstraint
+  NSFirstItem object 22
+  NSFirstAttributeV2 int8 15
+  NSFirstAttribute int8 3
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSConstantV2 double 3
+  NSShouldBeArchived true
+  NSConstant double -5
+35 NSLayoutConstraint
+  NSFirstItem object 22
+  NSFirstAttributeV2 int8 16
+  NSFirstAttribute int8 4
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 4
+  NSSecondAttribute int8 4
+  NSShouldBeArchived true
+  NSConstant double 8
+36 NSLayoutConstraint
+  NSFirstItem object 23
+  NSFirstAttributeV2 int8 18
+  NSFirstAttribute int8 6
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 6
+  NSSecondAttribute int8 6
+  NSShouldBeArchived true
+37 NSLayoutConstraint
+  NSFirstItem object 23
+  NSFirstAttributeV2 int8 17
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+38 NSLayoutConstraint
+  NSFirstItem object 23
+  NSFirstAttributeV2 int8 15
+  NSFirstAttribute int8 3
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSConstantV2 double 3
+  NSShouldBeArchived true
+  NSConstant double 3
+39 NSLayoutConstraint
+  NSFirstItem object 23
+  NSFirstAttributeV2 int8 16
+  NSFirstAttribute int8 4
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 4
+  NSSecondAttribute int8 4
+  NSShouldBeArchived true
+40 NSLayoutConstraint
+  NSFirstItem object 24
+  NSFirstAttributeV2 int8 18
+  NSFirstAttribute int8 6
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 6
+  NSSecondAttribute int8 6
+  NSShouldBeArchived true
+  NSConstant double 24
+41 NSLayoutConstraint
+  NSFirstItem object 24
+  NSFirstAttributeV2 int8 17
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+  NSConstant double -22
+42 NSLayoutConstraint
+  NSFirstItem object 24
+  NSFirstAttributeV2 int8 15
+  NSFirstAttribute int8 3
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSConstantV2 double 3
+  NSShouldBeArchived true
+  NSConstant double -18
+43 NSLayoutConstraint
+  NSFirstItem object 24
+  NSFirstAttributeV2 int8 16
+  NSFirstAttribute int8 4
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 4
+  NSSecondAttribute int8 4
+  NSShouldBeArchived true
+  NSConstant double 23
+44 NSLayoutConstraint
+  NSFirstItem object 25
+  NSFirstAttributeV2 int8 18
+  NSFirstAttribute int8 6
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 6
+  NSSecondAttribute int8 6
+  NSShouldBeArchived true
+  NSConstant double 8
+45 NSLayoutConstraint
+  NSFirstItem object 25
+  NSFirstAttributeV2 int8 17
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+  NSConstant double -8
+46 NSLayoutConstraint
+  NSFirstItem object 25
+  NSFirstAttributeV2 int8 15
+  NSFirstAttribute int8 3
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSConstantV2 double 3
+  NSShouldBeArchived true
+  NSConstant double -5
+47 NSLayoutConstraint
+  NSFirstItem object 25
+  NSFirstAttributeV2 int8 16
+  NSFirstAttribute int8 4
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 4
+  NSSecondAttribute int8 4
+  NSShouldBeArchived true
+  NSConstant double 8
+48 NSLayoutConstraint
+  NSFirstItem object 26
+  NSFirstAttributeV2 int8 18
+  NSFirstAttribute int8 6
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 6
+  NSSecondAttribute int8 6
+  NSShouldBeArchived true
+  NSConstant double 24
+49 NSLayoutConstraint
+  NSFirstItem object 26
+  NSFirstAttributeV2 int8 17
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+  NSConstant double -22
+50 NSLayoutConstraint
+  NSFirstItem object 26
+  NSFirstAttributeV2 int8 15
+  NSFirstAttribute int8 3
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSConstantV2 double 3
+  NSShouldBeArchived true
+  NSConstant double -18
+51 NSLayoutConstraint
+  NSFirstItem object 26
+  NSFirstAttributeV2 int8 16
+  NSFirstAttribute int8 4
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 4
+  NSSecondAttribute int8 4
+  NSShouldBeArchived true
+  NSConstant double 23
+52 UITableViewCell
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00I@"
+  UISubviews object 53
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIIndentationWidth float 10
+  UISystemBackgroundView nil
+  UIContentConfigurationView nil
+  UIContentView object 54
+  UITextLabel nil
+  UIDetailTextLabel nil
+  UIImageView nil
+53 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 54
+  UINibEncoderEmptyKey object 62
+54 UITableViewCellContentView UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ày@\x00\x00\x00\x00\x00\x00Y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00ài@\x00\x00\x00\x00\x00\x00I@"
+  UISubviews object 55
+  UIDeepDrawRect true
+  UIMultipleTouchEnabled true
+  UIAutoresizeSubviews true
+  UIContentMode int8 4
+  UIClipsToBounds true
+  UIViewAutolayoutConstraints object 57
+  UIViewPreservesSuperviewMargins true
+  UIViewPreservesSpecificSuperviewMargins int8 15
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+55 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 56
+56 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x004@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€F@\x00\x00\x00\x00\x00\x00>@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+57 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 58
+  UINibEncoderEmptyKey object 59
+  UINibEncoderEmptyKey object 60
+  UINibEncoderEmptyKey object 61
+58 NSLayoutConstraint
+  NSFirstItem object 56
+  NSFirstAttributeV2 int8 6
+  NSFirstAttribute int8 6
+  NSSecondItem object 54
+  NSSecondAttributeV2 int8 18
+  NSSecondAttribute int8 6
+  NSShouldBeArchived true
+  NSConstant double -8
+59 NSLayoutConstraint
+  NSFirstItem object 56
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 54
+  NSSecondAttributeV2 int8 17
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+  NSConstant double 8
+60 NSLayoutConstraint
+  NSFirstItem object 56
+  NSFirstAttributeV2 int8 4
+  NSFirstAttribute int8 4
+  NSSecondItem object 54
+  NSSecondAttributeV2 int8 16
+  NSSecondAttribute int8 4
+  NSShouldBeArchived true
+  NSConstant double -8
+61 NSLayoutConstraint
+  NSFirstItem object 56
+  NSFirstAttributeV2 int8 3
+  NSFirstAttribute int8 3
+  NSSecondItem object 54
+  NSSecondAttributeV2 int8 15
+  NSSecondAttribute int8 3
+  NSShouldBeArchived true
+  NSConstant double 8
+62 _UITableViewCellSeparatorView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00`y@\x00\x00\x00\x00\x00\x00ð?"
+  UICenter data "\x07\x00\x00\x00\x00\x00`j@\x00\x00\x00\x00\x00àX@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+63 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 52
+  UINibEncoderEmptyKey object 64
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 29
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 31
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 33
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 38
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 40
+  UINibEncoderEmptyKey object 41
+  UINibEncoderEmptyKey object 42
+  UINibEncoderEmptyKey object 43
+  UINibEncoderEmptyKey object 44
+  UINibEncoderEmptyKey object 45
+  UINibEncoderEmptyKey object 46
+  UINibEncoderEmptyKey object 47
+  UINibEncoderEmptyKey object 48
+  UINibEncoderEmptyKey object 49
+  UINibEncoderEmptyKey object 50
+  UINibEncoderEmptyKey object 51
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 54
+  UINibEncoderEmptyKey object 56
+  UINibEncoderEmptyKey object 58
+  UINibEncoderEmptyKey object 59
+  UINibEncoderEmptyKey object 60
+  UINibEncoderEmptyKey object 61
+64 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 65
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+65 NSString
+  NS.bytes data ""
+66 NSArray
+  NSInlinedValue true
