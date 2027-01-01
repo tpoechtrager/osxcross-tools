@@ -14,7 +14,7 @@
 #include "driver/options.h"
 #include "driver/build-info.h"
 #include "driver/mode.h"
-#include "macho/macho.h"
+#include "macho/file.h"
 #include "support/color.h"
 #include "support/error.h"
 #include "support/own-descriptors.h"

@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "macho/file.h"
+#include "macho/platform.h"
 #include "core/machine.h"
 #include "cpu/host-features.h"
 #include "debugger/gdb-stub.h"

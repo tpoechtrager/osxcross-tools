@@ -11,6 +11,10 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "macho/file.h"
+#include "macho/load.h"
+#include "macho/platform.h"
+#include "macho/static-pointers.h"
 #include "../../macho-runtime/include/mrun-interface.h"
 #include "../../macho-runtime/include/mrun-sysinfo.h"
 #include "core/machine.h"

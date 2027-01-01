@@ -52,7 +52,6 @@ src/loader/cpu/native/native.cpp
 src/loader/cpu/unicorn/unicorn.cpp
 src/loader/macho/binding.cpp
 src/loader/macho/loader.cpp
-src/loader/macho/macho.cpp
 src/loader/support/terminal-settings.cpp
 END
 }
@@ -75,7 +74,7 @@ src/loader/macho/binding.cpp chainedFixups
 src/loader/macho/binding.cpp walkBinds
 src/loader/macho/dlfcn.cpp dlopen
 src/loader/macho/image.cpp Image
-src/loader/macho/macho.cpp loadMacho
+src/loader/macho/load.cpp loadMacho
 src/loader/macho/relocations.cpp relocationFixups
 END
 }

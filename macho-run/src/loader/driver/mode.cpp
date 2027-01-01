@@ -16,7 +16,9 @@
 #include "cpu/cpu.h"
 #include "cpu/host-features.h"
 #include "guest/arch.h"
-#include "macho/macho.h"
+#include "macho/file.h"
+#include "macho/format.h"
+#include "macho/load.h"
 #include "support/color.h"
 #include <cstring>
 #include <sys/utsname.h>

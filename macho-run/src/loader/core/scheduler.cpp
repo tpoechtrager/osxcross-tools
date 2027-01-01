@@ -21,7 +21,7 @@
 #include "core/scheduler.h"
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
-#include "macho/macho.h"
+#include "macho/format.h"
 #include "signals/signals.h"
 #include "syscalls/syscalls.h"
 

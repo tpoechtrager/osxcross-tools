@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "macho/file.h"
+#include "macho/load.h"
 #include "support/path.h"
 #include "macho/loader.h"
 #include <algorithm>

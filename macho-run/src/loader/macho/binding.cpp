@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+#include "macho/static-pointers.h"
 #include "macho/loader.h"
 #include <algorithm>
 #include <climits>

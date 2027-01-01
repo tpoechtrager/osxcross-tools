@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 #include "core/runtime-choice.h"
-#include "macho/macho.h"
+#include "macho/format.h"
 #include "support/directories.h"
 #include <sys/stat.h>
 

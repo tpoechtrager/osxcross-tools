@@ -20,7 +20,7 @@
 
 #include <memory>
 #include <unordered_set>
-#include "macho/macho.h"
+#include "macho/format.h"
 
 enum DepKind { DEP_LOAD, DEP_WEAK, DEP_REEXPORT, DEP_UPWARD };
 
