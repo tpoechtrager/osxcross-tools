@@ -150,8 +150,17 @@ void patchImage(Memory &mem, const Bytes &d, uint64_t slide, uint64_t stubs,
       mem.patchText(seg.vmaddr + slide, seg.vmsize, stubs, stubSize);
 }
 
-uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
-                   int bits) {
+namespace {
+struct StaticSegment {
+  std::string name;
+  uint64_t vmaddr, vmsize, fileoff, filesize;
+  int initprot;
+};
+} // namespace
+
+// Fails unless D is a static executable for BITS.
+static void checkStaticHeader(const Bytes &d, const std::string &path,
+                              int bits) {
   if (d.size() < 28)
     throw Fail(EXIT_BAD_IMAGE, path + ": too short for a Mach-O file");
 
@@ -168,7 +177,6 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
                path + ": not a 32-bit ARM, arm64_32 or i386 Mach-O file");
   }
 
-  bool a32 = bits == 32 && cpu == CpuTypeArm64Ilp32;
   if (ftype != MhExecute) {
     throw Fail(EXIT_BAD_IMAGE,
                fmt("%s: not an executable (filetype %d)", path.c_str(), ftype));
@@ -183,87 +191,130 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
     throw Fail(EXIT_BAD_IMAGE,
                path + ": dyld-linked image (link with -static)");
   }
+}
 
+// The segment command at offset O.
+static StaticSegment staticSegment(const Bytes &d, uint64_t o, int bits) {
+  StaticSegment s;
+  s.name = name16(d, o + 8);
+
+  if (bits == 32) {
+    s.vmaddr = get<uint32_t>(d, o + 24);
+    s.vmsize = get<uint32_t>(d, o + 28);
+    s.fileoff = get<uint32_t>(d, o + 32);
+    s.filesize = get<uint32_t>(d, o + 36);
+    s.initprot = get<uint32_t>(d, o + 44);
+  } else {
+    s.vmaddr = get<uint64_t>(d, o + 24);
+    s.vmsize = get<uint64_t>(d, o + 32);
+    s.fileoff = get<uint64_t>(d, o + 40);
+    s.filesize = get<uint64_t>(d, o + 48);
+    s.initprot = get<int32_t>(d, o + 60);
+  }
+
+  return s;
+}
+
+// The address where the program starts, from the thread state of the
+// LC_UNIXTHREAD at offset O.
+static uint64_t unixThreadEntry(const Bytes &d, uint64_t o,
+                                const std::string &path, int bits) {
+  const uint32_t cpu = get<uint32_t>(d, 4);
+  const uint32_t flavor = get<uint32_t>(d, o + 8),
+                 count = get<uint32_t>(d, o + 12);
+  const bool a32 = bits == 32 && cpu == CpuTypeArm64Ilp32;
+
+  if (bits == 64 && cpu == CpuTypeX64) {
+    if (flavor != X86ThreadState64 || count < 42) {
+      throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
+                                     path.c_str(), flavor));
+    }
+
+    return get<uint64_t>(d, o + 16 + 8 * 16);
+  }
+
+  if (bits == 64 || a32) {
+    if (flavor != ArmThreadState64 || count < 68) {
+      throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
+                                     path.c_str(), flavor));
+    }
+
+    return get<uint64_t>(d, o + 16 + 8 * 32);
+  }
+
+  if (cpu == CpuTypeI386) {
+    if (flavor != X86ThreadState32 || count < 16) {
+      throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
+                                     path.c_str(), flavor));
+    }
+
+    return get<uint32_t>(d, o + 16 + 4 * 10); // eip of i386_thread_state_t
+  }
+
+  // ARM: bit 0 of the entry is set for Thumb
+  if (flavor != 1 || count < 17) {
+    throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
+                                   path.c_str(), flavor));
+  }
+
+  uint64_t entry = get<uint32_t>(d, o + 16 + 4 * 15);
+
+  if (get<uint32_t>(d, o + 16 + 4 * 16) & 0x20)
+    entry |= 1;
+
+  return entry;
+}
+
+// Maps segment S of the file D, with its protection.
+static void mapStaticSegment(Memory &mem, const Bytes &d,
+                             const std::string &path, const StaticSegment &s) {
+  if (s.vmaddr & (PageSize - 1)) {
+    throw Fail(EXIT_BAD_IMAGE,
+               path + ": segment " + s.name + " is not page aligned");
+  }
+
+  if (s.fileoff + s.filesize > d.size()) {
+    throw Fail(EXIT_BAD_IMAGE,
+               path + ": segment " + s.name + " exceeds the file");
+  }
+
+  if (s.vmaddr + s.vmsize >= StackTop - stackSize &&
+      s.vmaddr < StackTop + PageSize) {
+    throw Fail(EXIT_BAD_IMAGE,
+               path + ": segment " + s.name + " overlaps the stack");
+  }
+
+  if (inHeap(s.vmaddr) || inHeap(s.vmaddr + s.vmsize - 1)) {
+    throw Fail(EXIT_BAD_IMAGE,
+               path + ": segment " + s.name + " overlaps the heap area");
+  }
+
+  uint64_t size = roundup(s.vmsize);
+  checkAddress(mem, s.vmaddr, size, path, s.name);
+
+  // Write while the pages are writable, then apply the segment's protection.
+  mem.mmapOrDie(s.vmaddr, size, MEM_ALL);
+  mem.mustWrite(s.vmaddr, d.data() + s.fileoff, s.filesize);
+
+  if (!mem.protect(s.vmaddr, size, segmentProtection(s.initprot)))
+    throw Fail(EXIT_INTERNAL, "internal error: mem_protect");
+}
+
+uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
+                   int bits) {
+  checkStaticHeader(d, path, bits);
   LoadCommands commands(d, bits == 32 ? 28 : 32);
   uint32_t cmd;
   uint64_t o;
   bool haveEntry = false;
   uint64_t entry = 0;
-
-  struct Seg {
-    std::string name;
-    uint64_t vmaddr, vmsize, fileoff, filesize;
-    int initprot;
-  };
-
-  std::vector<Seg> segs;
+  std::vector<StaticSegment> segs;
 
   while (commands.next(cmd, o)) {
     if (cmd == (bits == 32 ? LC_SEGMENT : LC_SEGMENT_64)) {
-      Seg s;
-      s.name = name16(d, o + 8);
-
-      if (bits == 32) {
-        s.vmaddr = get<uint32_t>(d, o + 24);
-        s.vmsize = get<uint32_t>(d, o + 28);
-        s.fileoff = get<uint32_t>(d, o + 32);
-        s.filesize = get<uint32_t>(d, o + 36);
-        s.initprot = get<uint32_t>(d, o + 44);
-      } else {
-        s.vmaddr = get<uint64_t>(d, o + 24);
-        s.vmsize = get<uint64_t>(d, o + 32);
-        s.fileoff = get<uint64_t>(d, o + 40);
-        s.filesize = get<uint64_t>(d, o + 48);
-        s.initprot = get<int32_t>(d, o + 60);
-      }
-
-      segs.push_back(s);
-    } else if (cmd == LC_UNIXTHREAD && bits == 64 && cpu == CpuTypeX64) {
-      uint32_t flavor = get<uint32_t>(d, o + 8),
-               count = get<uint32_t>(d, o + 12);
-
-      if (flavor != X86ThreadState64 || count < 42) {
-        throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
-                                       path.c_str(), flavor));
-      }
-
-      entry = get<uint64_t>(d, o + 16 + 8 * 16);
-      haveEntry = true;
-    } else if (cmd == LC_UNIXTHREAD && (bits == 64 || a32)) {
-      uint32_t flavor = get<uint32_t>(d, o + 8),
-               count = get<uint32_t>(d, o + 12);
-
-      if (flavor != ArmThreadState64 || count < 68) {
-        throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
-                                       path.c_str(), flavor));
-      }
-
-      entry = get<uint64_t>(d, o + 16 + 8 * 32);
-      haveEntry = true;
-    } else if (cmd == LC_UNIXTHREAD && cpu == CpuTypeI386) {
-      uint32_t flavor = get<uint32_t>(d, o + 8),
-               count = get<uint32_t>(d, o + 12);
-
-      if (flavor != X86ThreadState32 || count < 16) {
-        throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
-                                       path.c_str(), flavor));
-      }
-
-      entry = get<uint32_t>(d, o + 16 + 4 * 10); // eip of i386_thread_state_t
-      haveEntry = true;
+      segs.push_back(staticSegment(d, o, bits));
     } else if (cmd == LC_UNIXTHREAD) {
-      uint32_t flavor = get<uint32_t>(d, o + 8),
-               count = get<uint32_t>(d, o + 12);
-
-      if (flavor != 1 || count < 17) {
-        throw Fail(EXIT_BAD_IMAGE, fmt("%s: unexpected thread state flavor %d",
-                                       path.c_str(), flavor));
-      }
-
-      entry = get<uint32_t>(d, o + 16 + 4 * 15);
-      if (get<uint32_t>(d, o + 16 + 4 * 16) & 0x20)
-        entry |= 1;
-
+      entry = unixThreadEntry(d, o, path, bits);
       haveEntry = true;
     } else if (!isHarmlessCmd(cmd)) {
       throw unsupportedCmd(path, cmd);
@@ -273,41 +324,9 @@ uint64_t loadMacho(Memory &mem, const Bytes &d, const std::string &path,
   if (!haveEntry)
     throw Fail(EXIT_BAD_IMAGE, path + ": no LC_UNIXTHREAD");
 
-  for (auto &s : segs) {
-    if (s.vmsize == 0 || s.name == "__PAGEZERO")
-      continue;
-
-    if (s.vmaddr & (PageSize - 1)) {
-      throw Fail(EXIT_BAD_IMAGE,
-                 path + ": segment " + s.name + " is not page aligned");
-    }
-
-    if (s.fileoff + s.filesize > d.size()) {
-      throw Fail(EXIT_BAD_IMAGE,
-                 path + ": segment " + s.name + " exceeds the file");
-    }
-
-    if (s.vmaddr + s.vmsize >= StackTop - stackSize &&
-        s.vmaddr < StackTop + PageSize) {
-      throw Fail(EXIT_BAD_IMAGE,
-                 path + ": segment " + s.name + " overlaps the stack");
-    }
-
-    if (inHeap(s.vmaddr) || inHeap(s.vmaddr + s.vmsize - 1)) {
-      throw Fail(EXIT_BAD_IMAGE,
-                 path + ": segment " + s.name + " overlaps the heap area");
-    }
-
-    uint64_t size = roundup(s.vmsize);
-    checkAddress(mem, s.vmaddr, size, path, s.name);
-
-    // Write while the pages are writable, then apply the segment's protection.
-    mem.mmapOrDie(s.vmaddr, size, MEM_ALL);
-    mem.mustWrite(s.vmaddr, d.data() + s.fileoff, s.filesize);
-
-    if (!mem.protect(s.vmaddr, size, segmentProtection(s.initprot)))
-      throw Fail(EXIT_INTERNAL, "internal error: mem_protect");
-  }
+  for (auto &s : segs)
+    if (s.vmsize != 0 && s.name != "__PAGEZERO")
+      mapStaticSegment(mem, d, path, s);
 
   codeLoaded(mem, d, 0);
   return entry;
