@@ -79,6 +79,13 @@ VIEW_KEYS = """UIBounds:D UICenter:D UISubviews:r UIBackgroundColor:r
     UIViewLayoutMarginsAreDirectional:b UIViewInsetsLayoutMarginsFromSafeArea:i
     UIRestorationIdentifier:r UIViewSemanticContentAttribute:i
     UIViewLargeContentStoredProperties:r"""
+CONTROLLER_KEYS = """UITitle:r UITabBarItem:r UINavigationItem:r
+    UIExternalObjectsTableForViewLoading:r UINibName:r
+    UIStoryboardIdentifier:r UIRestorationIdentifier:r UIParentViewController:r
+    UIAutoresizesArchivedViewToFullSize:b UIToolbarItems:r
+    UIStoryboardSegueTemplates:r UITopLevelObjectsToKeepAliveFromStoryboard:r
+    UIDefinesPresentationContext:b UIKeyAutomaticallyAdjustsScrollViewInsets:i
+    UIClearsSelectionOnViewWillAppear:b"""
 GESTURE_KEYS = """UIGestureRecognizer.disabled:b
         UIGestureRecognizer.cancelsTouchesInView:b
         UIGestureRecognizer.delaysTouchesBegan:b
@@ -126,6 +133,8 @@ MEASURED = {
         UIMinimumTintColor:r UIMaximumTintColor:r UIThumbTintColor:r
         UIBehavioralStyle:i""",
     ("uikit", "UIImageView"): VIEW_KEYS + " UIImage:r",
+    ("uikit", "UITableViewController"): CONTROLLER_KEYS,
+    ("uikit", "UICollectionViewController"): CONTROLLER_KEYS,
     ("uikit", "UILabel"): VIEW_KEYS + """ UIText:r
         UIAdjustsFontForContentSizeCategory:b UIFont:r UITextColor:r
         UIHighlightedColor:r UIShadowOffset:D UINumberOfLines:i

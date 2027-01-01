@@ -171,15 +171,20 @@ void setMargins(document::Reader &reader, resources::Object &view,
 void setFlags(document::Reader &reader, resources::Object &view,
               const Usual &usual) {
   view.setBoolean("UIDeepDrawRect", true);
-  if (reader.flag("opaque", true) && usual.opaque)
+  if (reader.flag("opaque", true) && usual.opaque &&
+      takes(reader, view, "UIOpaque", "opaque"))
     view.setBoolean("UIOpaque", true);
   if (reader.flag("autoresizesSubviews", true))
     view.setBoolean("UIAutoresizeSubviews", true);
-  if (reader.flag("hidden", false) && usual.writesHidden)
+  if (reader.flag("hidden", false) && usual.writesHidden &&
+      takes(reader, view, "UIHidden", "hidden"))
     view.setBoolean("UIHidden", true);
-  if (reader.flag("clipsSubviews", false) && usual.clips)
+  if (reader.flag("clipsSubviews", false) && usual.clips &&
+      takes(reader, view, "UIClipsToBounds", "clipsSubviews"))
     view.setBoolean("UIClipsToBounds", true);
-  if (!reader.flag("userInteractionEnabled", true))
+  if (!reader.flag("userInteractionEnabled", true) &&
+      takes(reader, view, "UIUserInteractionDisabled",
+            "userInteractionEnabled"))
     view.setBoolean("UIUserInteractionDisabled", true);
   if (reader.flag("multipleTouchEnabled", false) &&
       takes(reader, view, "UIMultipleTouchEnabled", "multipleTouchEnabled"))
@@ -194,7 +199,8 @@ void setFlags(document::Reader &reader, resources::Object &view,
     reader.refuse("alpha");
   else if (alpha != 1 && takes(reader, view, "UIAlpha", "alpha"))
     view.setNumber("UIAlpha", static_cast<float>(alpha));
-  if (const int64_t tag = reader.integer("tag", 0))
+  const int64_t tag = reader.integer("tag", 0);
+  if (tag != 0 && takes(reader, view, "UITag", "tag"))
     view.setInteger("UITag", tag);
   if (const int64_t mode = reader.choice("contentMode", ContentModes, 0))
     view.setInteger("UIContentMode", mode);

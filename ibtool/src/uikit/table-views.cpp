@@ -20,6 +20,7 @@
 #include "uikit/colors.h"
 #include "uikit/scroll-views.h"
 #include "uikit/views.h"
+#include "uikit/walk.h"
 
 namespace uikit {
 
@@ -54,7 +55,54 @@ void setColor(document::Reader &reader, const char *name, const char *key,
     view.setObject(key, makeForegroundColor(*color, builder));
 }
 
+// The <refreshControl> of the table view controller whose view this is.
+void setRefreshControl(const document::Node &view, resources::Object &object,
+                       nib::Builder &builder) {
+  const document::Node *controller = view.getParent();
+  if (view.getKey() != "view" || !controller ||
+      controller->getName() != "tableViewController")
+    return;
+  const document::Node *node =
+      document::findChild(*controller, "refreshControl", "refreshControl");
+  if (!node)
+    return;
+  if (resources::Object *control = builder.compile(*node)) {
+    object.setObject("UIRefreshControl", control);
+    getNote(view, builder).references.push_back(control);
+  }
+}
+
 } // unnamed namespace
+
+void fillRefreshControl(document::Reader &reader, resources::Object &object,
+                        nib::Builder &builder) {
+  Usual usual;
+  usual.margins = false;
+  if (!reader.requireID() ||
+      !setViewValues(reader, object, builder, usual))
+    return;
+  // The builder does not read it for an object that it is asked for.
+  reader.expect("key", "refreshControl");
+  // Only what Interface Builder writes was measured.
+  reader.expect("enabled", "NO");
+  reader.expect("contentHorizontalAlignment", "center");
+  reader.expect("contentVerticalAlignment", "center");
+  const nib::Rect *frame = builder.getPass().frames.find(reader.getNode());
+  if (frame && (frame->x != 0 || frame->y != 0 || frame->width != 1000 ||
+                frame->height != 1000))
+    reader.refuseElement("with another frame is not supported");
+  if (document::findChild(reader.getNode(), "color", "backgroundColor") ||
+      document::findChild(reader.getNode(), "color", "tintColor"))
+    reader.refuseElement("with a color is not supported");
+  object.setBoolean("UIDisabled", true);
+  object.setInteger("UIRefreshControlStyle", 2);
+  // It gets the tint of the document, whatever its table view has.
+  if (const document::Node *tint = getDocumentTint(builder.getPass())) {
+    resources::Object *color = makeForegroundColor(*tint, builder);
+    if (!isInheritedTint(*tint))
+      object.setObject("UITintColor", color);
+  }
+}
 
 void fillTableView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
@@ -116,6 +164,7 @@ void fillTableView(document::Reader &reader, resources::Object &object,
     if (const document::Node *list = reader.child("prototypes", ""))
       document::Reader(*list, builder.getPass().problems);
 
+  setRefreshControl(reader.getNode(), object, builder);
   setSafeAreaContent(reader, object, builder);
 }
 

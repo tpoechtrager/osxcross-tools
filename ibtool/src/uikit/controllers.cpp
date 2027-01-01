@@ -40,6 +40,25 @@ const struct {
     {"viewControllerPlaceholder", "UIViewController"},
 };
 
+// The element of the view of a controller.
+const char *getViewElement(const document::Node &controller) {
+  if (controller.getName() == "tableViewController")
+    return "tableView";
+  return controller.getName() == "collectionViewController" ? "collectionView"
+                                                            : "view";
+}
+
+// What only table and collection view controllers have, and was only measured
+// for them.
+void setListValues(document::Reader &reader, resources::Object &object) {
+  if (reader.flag("definesPresentationContext", false))
+    object.setBoolean("UIDefinesPresentationContext", true);
+  if (!reader.flag("clearsSelectionOnViewWillAppear", true))
+    object.setBoolean("UIClearsSelectionOnViewWillAppear", false);
+  if (!reader.flag("autoresizesArchivedViewToFullSize", true))
+    object.setBoolean("UIAutoresizesArchivedViewToFullSize", false);
+}
+
 // The top and the bottom layout guide, which only a document without safe
 // areas has.
 void readLayoutGuides(document::Reader &controller,
@@ -136,6 +155,11 @@ bool isPlain(const document::Node &node, nib::Builder &builder) {
 
 } // unnamed namespace
 
+bool hasViewElement(const std::string &element) {
+  return element == "viewController" || element == "tableViewController" ||
+         element == "collectionViewController";
+}
+
 const char *getControllerClass(const std::string &element) {
   for (const auto &entry : Controllers)
     if (element == entry.element)
@@ -149,7 +173,8 @@ void checkController(const document::Node &node, const document::Head &head,
   reader.expect("sceneMemberID", "viewController");
   if (node.getID().empty())
     reader.refuseElement("without an id is not supported");
-  // A navigation or tab bar controller has no layout guides.
+  // A navigation or tab bar controller has no layout guides, and a table or
+  // collection view controller has none either.
   if (node.getName() == "viewController")
     readLayoutGuides(reader, head, problems);
   readSimulatedBars(reader, problems);
@@ -167,12 +192,13 @@ void checkController(const document::Node &node, const document::Head &head,
     if (const document::Node *metrics =
             reader.child(element, "simulatedDestinationMetrics"))
       document::Reader(*metrics, problems);
-  // The others have their view from UIKit.
-  if (node.getName() != "viewController")
+  // Navigation and tab bar controllers have their view from UIKit.
+  if (!hasViewElement(node.getName()))
     return;
-  // A controller whose code makes the view has none.
-  const document::Node *view = reader.child("view", "view");
-  if (view && view->getID().empty())
+  // The code of a view controller can make its view. A table or collection
+  // view controller without one was not measured.
+  const document::Node *view = reader.child(getViewElement(node), "view");
+  if (view ? view->getID().empty() : node.getName() != "viewController")
     reader.refuseElement("without a view with an id is not supported");
 }
 
@@ -216,11 +242,14 @@ resources::Object *makeController(document::Reader &reader,
 void fillController(document::Reader &reader, resources::Object &object,
                     nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
-  const document::Node *view = reader.child("view", "view");
+  const document::Node &node = reader.getNode();
+  const document::Node *view = reader.child(getViewElement(node), "view");
+  if (node.getName() == "tableViewController" ||
+      node.getName() == "collectionViewController")
+    setListValues(reader, object);
   if (reader.has("title")) {
-    resources::Object *&title =
-        builder.getNamed(getTitleName(reader.getNode()));
-    title = nib::makeLocalizedText(builder, reader.getNode(), "title",
+    resources::Object *&title = builder.getNamed(getTitleName(node));
+    title = nib::makeLocalizedText(builder, node, "title",
                                    reader.text("title", ""));
     object.setObject("UITitle", title);
   }
@@ -228,7 +257,7 @@ void fillController(document::Reader &reader, resources::Object &object,
     object.setInteger("UIKeyAutomaticallyAdjustsScrollViewInsets", 0);
   if (view) {
     resources::Object *table =
-        builder.getNamed(getExternalObjectsName(reader.getNode()));
+        builder.getNamed(getExternalObjectsName(node));
     object.setObject("UIExternalObjectsTableForViewLoading", table);
     object.setObject(
         "UINibName",

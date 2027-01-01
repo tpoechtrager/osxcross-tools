@@ -26,6 +26,10 @@ namespace uikit {
 // a view controller there.
 const char *getControllerClass(const std::string &element);
 
+// Whether the element is a controller with a view of its own in the document,
+// which is compiled: a view, table view or collection view controller.
+bool hasViewElement(const std::string &element);
+
 // The name by which the builder of a NIB knows the table of external objects
 // of a controller.
 std::string getExternalObjectsName(const document::Node &controller);

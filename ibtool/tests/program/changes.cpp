@@ -251,9 +251,10 @@ bool ignoresDocumentTint(xml::Element &root) {
   bool ignores =
       has(root, "type", "com.apple.InterfaceBuilder3.CocoaTouch.XIB");
   visit(root, [&](xml::Element &element, const std::string &) {
-    if (element.name == "viewController")
+    if (element.name == "viewController" ||
+        element.name == "tableViewController")
       for (const xml::Element &view : element.children)
-        if (view.name == "view" && hasKey(view, "view"))
+        if (hasKey(view, "view"))
           for (const xml::Element &child : view.children)
             ignores = ignores ||
                       (child.name == "color" && hasKey(child, "tintColor"));
@@ -483,6 +484,13 @@ std::set<const xml::Element *> findFixed(xml::Element &root) {
                 fixed.insert(&part);
       }
     }
+    // The screen replaces the frame of the view of a controller.
+    if (isIos(root) &&
+        (element.name == "tableView" || element.name == "collectionView") &&
+        hasKey(element, "view"))
+      for (const xml::Element &child : element.children)
+        if (child.name == "rect")
+          fixed.insert(&child);
     // Black and white are the only converted colors.
     if (!isIos(root) && element.name == "color" &&
         has(element, "colorSpace", "custom") &&
@@ -991,6 +999,64 @@ TEST("every kind of view is compiled at the origin") {
     if ((entry.roles & nib::IsView) && std::string(entry.name) != "clipView")
       CHECK(found.count(entry.name));
   }
+}
+
+// A class rule that lacks the key of an attribute must not be found out only
+// when the object is written.
+TEST("common attributes of the views of iOS give no internal error") {
+  // A null value removes the attribute.
+  const std::pair<const char *, const char *> changes[] = {
+      {"hidden", "YES"},
+      {"tag", "1"},
+      {"clipsSubviews", "YES"},
+      {"userInteractionEnabled", "NO"},
+      {"opaque", "YES"},
+      {"opaque", nullptr},
+      {"multipleTouchEnabled", "YES"},
+      {"clearsContextBeforeDrawing", "NO"},
+      {"autoresizesSubviews", "NO"},
+      {"alpha", "0.5"},
+      {"contentMode", "center"},
+      {"semanticContentAttribute", "spatial"}};
+  std::set<std::string> done;
+  for (const TestDocument &document : TestDocuments) {
+    if (std::string(document.path).compare(0, 4, "ios/") != 0)
+      continue;
+    xml::Element root = load(document.path);
+    visit(root, [&](xml::Element &element, const std::string &) {
+      bool view = element.name == "refreshControl";
+      for (const xml::Element &child : element.children)
+        view |= child.name == "rect" && has(child, "key", "frame");
+      if (!view || !done.insert(element.name).second)
+        return;
+      for (const auto &change : changes) {
+        ut::Context context(element.name + " " + change.first);
+        const auto before = element.attributes;
+        auto &attributes = element.attributes;
+        for (size_t i = attributes.size(); i-- > 0;)
+          if (attributes[i].first == change.first)
+            attributes.erase(attributes.begin() + i);
+        if (change.second)
+          attributes.emplace_back(change.first, change.second);
+        std::string text, messages;
+        write(root, text);
+        element.attributes = before;
+        document::Problems problems;
+        document::Document parsed;
+        REQUIRE(parsed.parse(util::toBytes(text), problems));
+        target::Target target;
+        target.platform = target::IOS;
+        target.deployment = target.runtime = target::Version(12, 0);
+        target.localized = true;
+        nib::Result result;
+        uikit::compile(parsed, target, result, problems);
+        for (const auto &problem : problems.get())
+          messages += problem.message + "\n";
+        CHECK(messages.find("Internal error") == std::string::npos);
+      }
+    });
+  }
+  CHECK(done.count("refreshControl"));
 }
 
 TEST("subviews of what has none are refused") {

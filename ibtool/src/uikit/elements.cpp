@@ -88,10 +88,10 @@ const nib::Element Elements[] = {
     {"progressView", "UIProgressView", makeViewObject, fillProgressView, View,
      nullptr, nullptr},
     {"slider", "UISlider", makeViewObject, fillSlider, View, nullptr, nullptr},
-    {"tableView", "UITableView", makeViewObject, fillTableView, View, nullptr,
-     nullptr},
+    {"tableView", "UITableView", makeViewObject, fillTableView, View,
+     "tableViewController/view", nullptr},
     {"collectionView", "UICollectionView", makeViewObject, fillCollectionView,
-     View, nullptr, nullptr},
+     View, "collectionViewController/view", nullptr},
     {"textField", "UITextField", makeViewObject, fillTextField, View,
      nullptr, nullptr},
     {"textView", "UITextView", makeViewObject, fillTextView, View, nullptr,
@@ -134,7 +134,10 @@ const nib::Element Elements[] = {
      0, "tabBarController/tabBar",
      nullptr},
     {"navigationItem", "UINavigationItem", nib::makePlain, fillNavigationItem,
-     0, "viewController/navigationItem navigationController/navigationItem",
+     0,
+     "viewController/navigationItem navigationController/navigationItem "
+     "tableViewController/navigationItem "
+     "collectionViewController/navigationItem",
      nullptr},
     {"barButtonItem", "UIBarButtonItem", nib::makePlain, fillBarButtonItem, 0,
      "navigationItem/leftBarButtonItem navigationItem/rightBarButtonItem "
@@ -142,7 +145,15 @@ const nib::Element Elements[] = {
      "rightBarButtonItems/ toolbarItems/",
      nullptr},
     {"tabBarItem", "UITabBarItem", nib::makePlain, fillTabBarItem, 0,
-     "viewController/tabBarItem navigationController/tabBarItem", nullptr},
+     "viewController/tabBarItem navigationController/tabBarItem "
+     "tableViewController/tabBarItem collectionViewController/tabBarItem",
+     nullptr},
+    {"tableViewController", "UITableViewController", makeController,
+     fillController, nib::AsObject, nullptr, nullptr},
+    {"collectionViewController", "UICollectionViewController", makeController,
+     fillController, nib::AsObject, nullptr, nullptr},
+    {"refreshControl", "UIRefreshControl", makeViewObject, fillRefreshControl,
+     nib::IsView, "tableViewController/refreshControl", nullptr},
     {"viewControllerPlaceholder", "UIStoryboardViewControllerPlaceholder",
      makeViewObject, fillControllerReference, nib::AsObject, nullptr, nullptr},
 };

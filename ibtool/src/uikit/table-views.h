@@ -20,6 +20,10 @@
 
 namespace uikit {
 
+// The fill function of the <refreshControl> of a table view controller.
+void fillRefreshControl(document::Reader &reader, resources::Object &object,
+                        nib::Builder &builder);
+
 // The fill function of <tableView>.
 void fillTableView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);

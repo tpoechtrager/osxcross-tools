@@ -194,14 +194,17 @@ const char *const UIKitClassRules[] = {
     "UIViewLargeContentStoredProperties:r UIReuseIdentifier:r "
     "UISystemBackgroundView:r UIContentConfigurationView:r UIContentView:r "
     "UIClassName:r UIOriginalClassName:r",
-    "UICollectionViewController\t-\t-\tUITitle:r UINavigationItem:r "
-    "UIExternalObjectsTableForViewLoading:r UINibName:r "
-    "UIStoryboardIdentifier:r UITopLevelObjectsToKeepAliveFromStoryboard:r "
-    "UIRestorationIdentifier:r UIAutoresizesArchivedViewToFullSize:b "
-    "UIParentViewController:r UIStoryboardSegueTemplates:r UIToolbarItems:r "
-    "UIStoryboardPreviewSegueTemplates:r UIClearsSelectionOnViewWillAppear:b "
-    "UIStoryboardCommitSegueTemplates:r UIStoryboardPreviewingRegistrants:r "
-    "UIClassName:r UIOriginalClassName:r",
+    "UICollectionViewController\t-\t-\tUITitle:r UITabBarItem:r "
+    "UINavigationItem:r UIExternalObjectsTableForViewLoading:r UINibName:r "
+    "UIStoryboardIdentifier:r UIRestorationIdentifier:r "
+    "UIParentViewController:r UIAutoresizesArchivedViewToFullSize:b "
+    "UIToolbarItems:r UIStoryboardSegueTemplates:r "
+    "UIStoryboardPreviewSegueTemplates:r "
+    "UITopLevelObjectsToKeepAliveFromStoryboard:r "
+    "UIStoryboardCommitSegueTemplates:r UIDefinesPresentationContext:b "
+    "UIStoryboardPreviewingRegistrants:r "
+    "UIKeyAutomaticallyAdjustsScrollViewInsets:i "
+    "UIClearsSelectionOnViewWillAppear:b UIClassName:r UIOriginalClassName:r",
     "UICollectionViewFlowLayout\t-\t-\tUIInteritemSpacing:f UILineSpacing:f "
     "UIItemSize:D UIHeaderReferenceSize:D UISectionInsetReference:i "
     "UIFooterReferenceSize:D UISectionInset:D UIScrollDirection:i "
@@ -701,14 +704,15 @@ const char *const UIKitClassRules[] = {
     "UIViewInsetsLayoutMarginsFromSafeArea:i UIRestorationIdentifier:r "
     "UIViewSemanticContentAttribute:i UIViewLargeContentStoredProperties:r "
     "UIClassName:r UIOriginalClassName:r",
-    "UITableViewController\t-\t-\tUITabBarItem:r UITitle:r "
-    "UINavigationItem:r UIExternalObjectsTableForViewLoading:r UINibName:r "
-    "UIStoryboardIdentifier:r UIDefinesPresentationContext:b "
-    "UIRestorationIdentifier:r UIParentViewController:r "
-    "UIStoryboardSegueTemplates:r "
+    "UITableViewController\t-\t-\tUITitle:r UITabBarItem:r UINavigationItem:r "
+    "UIExternalObjectsTableForViewLoading:r UINibName:r "
+    "UIStoryboardIdentifier:r UIRestorationIdentifier:r "
+    "UIParentViewController:r UIAutoresizesArchivedViewToFullSize:b "
+    "UIToolbarItems:r UIStoryboardSegueTemplates:r "
+    "UITopLevelObjectsToKeepAliveFromStoryboard:r "
+    "UIDefinesPresentationContext:b "
     "UIKeyAutomaticallyAdjustsScrollViewInsets:i "
-    "UITopLevelObjectsToKeepAliveFromStoryboard:r UIClassName:r "
-    "UIOriginalClassName:r",
+    "UIClearsSelectionOnViewWillAppear:b UIClassName:r UIOriginalClassName:r",
     "UITableViewDataSource\t-\t-\tUITableSections:r UIClassName:r "
     "UIOriginalClassName:r",
     "UITableViewLabel\t-\t-\tUIBounds:D UICenter:D UISubviews:r "

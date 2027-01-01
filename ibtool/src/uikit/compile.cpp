@@ -81,8 +81,7 @@ void checkScene(const Storyboard &storyboard, const Scene &scene,
       controller ? controller->node->getName() : std::string();
   const bool reference = kind == "viewControllerPlaceholder";
   const bool supported =
-      kind == "viewController" ||
-      (controller && isContainer(*controller->node));
+      hasViewElement(kind) || (controller && isContainer(*controller->node));
   if (supported)
     checkController(*controller->node, head, problems);
   else if (controller && !reference)
@@ -103,8 +102,9 @@ void checkScene(const Storyboard &storyboard, const Scene &scene,
     else
       checkOther(*other, problems);
   if ((!supported && !reference) || !scene.firstResponder)
-    problems.add("Only storyboards whose scenes have a view, navigation or tab "
-                 "bar controller and a First Responder are supported.");
+    problems.add("Only storyboards whose scenes have a view, table view, "
+                 "collection view, navigation or tab bar controller and a "
+                 "First Responder are supported.");
   // A controller that nothing can reach has no NIB, and Apple's ibtool leaves
   // its scene out.
   else if (!controller->reachable)
@@ -133,8 +133,10 @@ void readFrames(const document::Node &node, document::Problems &problems,
       nib::findElement(Elements, ElementCount, node.getName());
   if (element && (element->roles & nib::IsView))
     frames.read(node, element->roles & nib::MayBeEmpty, problems);
-  // Without a frame, Apple's ibtool makes a content view 1000 by 1000.
-  if (isContentView(node) && !frames.find(node))
+  // Without a frame, Apple's ibtool makes a content view and a refresh
+  // control 1000 by 1000.
+  if ((isContentView(node) || node.getName() == "refreshControl") &&
+      !frames.find(node))
     frames.set(node, nib::Rect{0, 0, 1000, 1000});
   for (const document::Node *child : node.getChildren())
     readFrames(*child, problems, frames);

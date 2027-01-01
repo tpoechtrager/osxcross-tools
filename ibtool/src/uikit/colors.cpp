@@ -13,6 +13,8 @@
 
 #include "uikit/colors.h"
 
+#include "uikit/controllers.h"
+
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -587,8 +589,7 @@ const document::Node *getDocumentTint(const nib::Pass &pass) {
 const document::Node *getRootTint(const document::Node &view,
                                   const nib::Pass &pass) {
   const document::Node *parent = view.getParent();
-  if (!parent || parent->getName() != "viewController" ||
-      view.getKey() != "view")
+  if (!parent || !hasViewElement(parent->getName()) || view.getKey() != "view")
     return nullptr;
   for (const document::Node *child : view.getChildren())
     if (child->getName() == "color" && child->getKey() == "tintColor")

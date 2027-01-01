@@ -277,10 +277,10 @@ void Model::makeViewArchive(size_t index) {
                       {TopObject::FIRST_RESPONDER,
                        storyboard.scenes[controller.scene].firstResponder}};
   archive.part.roots.push_back(controller.view);
+  archive.topLevel.push_back({TopObject::OBJECT, controller.view});
+  // The table view refers to it, so it is not at the top.
   if (controller.refreshControl)
     archive.part.roots.push_back(controller.refreshControl);
-  for (const document::Node *root : archive.part.roots)
-    archive.topLevel.push_back({TopObject::OBJECT, root});
   findCells(archive, problems);
   addArchive(std::move(archive));
 }

@@ -341,9 +341,11 @@ TEST("common attributes of views are no internal error on any view") {
   size_t views = 0;
   for (size_t i = 0; i < uikit::ElementCount; ++i) {
     const nib::Element &element = uikit::Elements[i];
-    // A container is a <view> that a XIB does not have.
+    // A container is a <view> that a XIB does not have, and a refresh control
+    // is of a controller.
     if (!(element.roles & nib::IsView) ||
-        std::string(element.name) == "containerView")
+        std::string(element.name) == "containerView" ||
+        std::string(element.name) == "refreshControl")
       continue;
     ++views;
     const std::string name = element.name;
