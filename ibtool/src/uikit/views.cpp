@@ -562,18 +562,9 @@ void fillView(document::Reader &reader, resources::Object &object,
   const bool controllerView =
       parent && parent->getName() == "viewController";
 
-  // The view of a controller was only measured with this mask.
-  if (controllerView) {
-    const document::Node *mask =
-        reader.child("autoresizingMask", "autoresizingMask");
-    if (mask) {
-      document::Reader flags(*mask, builder.getPass().problems);
-      flags.expect("widthSizable", "YES");
-      flags.expect("heightSizable", "YES");
-    } else {
-      reader.refuseElement("without an autoresizing mask is not supported");
-    }
-  }
+  if (controllerView &&
+      !document::findChild(node, "autoresizingMask", "autoresizingMask"))
+    reader.refuseElement("without an autoresizing mask is not supported");
   if (!setViewValues(reader, object, builder, Usual()))
     return;
 
