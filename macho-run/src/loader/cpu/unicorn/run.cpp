@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// UnicornCpu: a run with its time limit and count, and its fault.
 #include "unicorn.h"
 #include <thread>
 

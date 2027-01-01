@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// UnicornCpu: breakpoints, watchpoints and registers for the debugger.
 #include "unicorn.h"
 #include <cstring>
 

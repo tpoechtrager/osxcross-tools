@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// UnicornCpu: the mappings of the program (ranges) and the regions of Unicorn,
+// which are a cache of them.
 #include "unicorn.h"
 #include <algorithm>
 #include <vector>

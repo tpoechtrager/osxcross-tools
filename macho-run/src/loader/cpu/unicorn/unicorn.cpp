@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// UnicornCpu: setup, the processor model and pointer authentication.
 #include "unicorn.h"
 #include <memory>
 

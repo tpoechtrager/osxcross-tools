@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// UnicornCpu: making the mappings, the access of the loader to them and the
+// SIGBUS of a mapped file that has been cut.
 #include "unicorn.h"
 #include <algorithm>
 #include <cstring>

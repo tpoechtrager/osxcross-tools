@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// UnicornCpu: the hooks of Unicorn that are not those of the debugger.
 #include "unicorn.h"
 #include "alignment.h"
 

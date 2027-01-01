@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// UnicornCpu: the registers, the state of a thread and the contexts.
 #include "unicorn.h"
 #include <cstring>
 
