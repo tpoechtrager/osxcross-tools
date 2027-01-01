@@ -23,9 +23,6 @@ our output, the hash of Apple's and the deployment target. Else it is "frames"
 A document that needs the tolerance of the order of the storyboard outlets
 (tests/harness/outlet-order.h) is "outlets", which --expect accepts.
 
-A document that needs the tolerance of repeated trait storages
-(tests/harness/storages.h) is "copies", which --expect accepts.
-
 A file that Apple's ibtool refused in the reference run is "apple-refused" if
 ibtool refuses it too and "different" if it does not. Exits with 1 if an output
 is different or an expected file is not the same."""
@@ -146,8 +143,6 @@ def check(job, options, work):
                             if line.startswith("tolerance ")]
     if any(not line.startswith("tolerance ") for line in differences):
         return name, document, "different", "\n".join(differences[:8])
-    copies = any(line.startswith("tolerance storage copies:")
-                 for line in differences)
     if any(line.startswith("tolerance frames:") for line in differences):
         # A load check is one of these two products at this target.
         products = [name for name in listFiles(reference)
@@ -159,8 +154,6 @@ def check(job, options, work):
     if any(line.startswith("tolerance storyboard outlet order:")
            for line in differences):
         return name, document, "outlets", ", ".join(differences)
-    if copies:
-        return name, document, "copies", ", ".join(differences)
     return name, document, "same", ", ".join(differences)
 
 
@@ -229,8 +222,6 @@ def main():
     if counts["outlets"]:
         print("%d same but for the order of the storyboard outlets" %
               counts["outlets"])
-    if counts["copies"]:
-        print("%d same but for repeated trait storages" % counts["copies"])
     for reason, count in reasons.most_common(15):
         print("%6d  %s" % (count, reason))
     for name, document, state, _ in results:
@@ -238,7 +229,7 @@ def main():
             print("apple-refused: %s %s" % (name, document))
     states = {result[0]: result[2] for result in results}
     missing = [name for name in expected
-               if states.get(name) not in ("same", "copies", "outlets")]
+               if states.get(name) not in ("same", "outlets")]
     for name in missing:
         print("expected to be same: %s is %s" %
               (name, states.get(name, "not in the reference")))

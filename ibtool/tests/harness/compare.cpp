@@ -24,7 +24,6 @@
 #include "harness/nib-model.h"
 #include "harness/nib-text.h"
 #include "harness/outlet-order.h"
-#include "harness/storages.h"
 
 namespace harness {
 
@@ -263,9 +262,6 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
     removeColorProfiles(x);
   }
 
-  // After the profiles, which shift the numbers of the objects.
-  const size_t copies = removeStorageCopies(a, b);
-  removeStorageCopies(x, y);
   const bool outlets = storyboard && tolerateOutletOrder(a, b);
   if (outlets)
     tolerateOutletOrder(x, y);
@@ -310,8 +306,6 @@ void compareNibs(const util::Bytes &reference, const util::Bytes &ours,
       compareArchives(x, y, name + ": ");
   if (differences.empty() && icc)
     ++comparison.tolerated["icc"];
-  if (differences.empty() && copies)
-    comparison.tolerated["storage copies"] += copies;
   if (differences.empty() && outlets)
     ++comparison.tolerated["storyboard outlet order"];
   if (differences.empty() && frames)
