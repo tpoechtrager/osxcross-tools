@@ -230,11 +230,7 @@ std::set<std::pair<const xml::Element *, std::string>>
 findIgnored(xml::Element &root) {
   std::set<std::pair<const xml::Element *, std::string>> ignored;
   visit(root, [&](xml::Element &element, const std::string &) {
-    // Only black and white of calibrated RGB are supported, and calibrated
-    // white that is not opaque is refused for white.
-    if (element.name == "color" && has(element, "colorSpace", "calibratedRGB"))
-      for (const char *attribute : {"red", "green", "blue"})
-        ignored.emplace(&element, attribute);
+    // Calibrated white that is not opaque is refused for white.
     if (element.name == "color" &&
         has(element, "colorSpace", "calibratedWhite") &&
         has(element, "white", "1"))

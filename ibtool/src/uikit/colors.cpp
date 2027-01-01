@@ -169,22 +169,19 @@ bool readWhite(document::Reader &reader, bool full, Components &color) {
          readComponent(reader, "alpha", full, color.alpha);
 }
 
-// The conversion of calibrated RGB to sRGB is not known to the last bit. Black
-// stays black, and white always comes out as the same numbers.
-bool readCalibratedRgb(document::Reader &reader, Components &color) {
+// Calibrated and device RGB of a view, which Apple's ibtool converts.
+bool readConvertedRgb(document::Reader &reader,
+                      void (*convert)(const float (&)[3], float (&)[3]),
+                      Components &color) {
   if (!readRgb(reader, /*full=*/true, color))
     return false;
-  const double first = color.value[0];
-  if ((first != 0 && first != 1) || color.value[1] != first ||
-      color.value[2] != first) {
-    reader.refuseElement("in calibrated RGB is only supported if it is black "
-                         "or white");
-    return false;
-  }
-  if (first == 1) {
-    color.value[0] = 0.99999994039535522; // 1 - 2^-24
-    color.value[1] = color.value[2] = 1.0000001192092896; // 1 + 2^-23
-  }
+  const float rgb[3] = {static_cast<float>(color.value[0]),
+                        static_cast<float>(color.value[1]),
+                        static_cast<float>(color.value[2])};
+  float srgb[3];
+  convert(rgb, srgb);
+  for (int i = 0; i < 3; ++i)
+    color.value[i] = srgb[i];
   return true;
 }
 
@@ -227,8 +224,11 @@ bool readValues(document::Reader &reader, const document::Head &head,
   if (custom == "genericGamma22GrayColorSpace")
     return readWhite(reader, full, color) &&
            checkGray(reader, color);
-  if (space == "calibratedRGB" && full)
-    return readCalibratedRgb(reader, color);
+  // Only in XIBs were these measured.
+  if (full && (space == "calibratedRGB" || custom == "calibratedRGB"))
+    return readConvertedRgb(reader, convertCalibratedRgb, color);
+  if (full && space == "deviceRGB")
+    return readConvertedRgb(reader, convertDeviceRgb, color);
   if (calibrated) {
     if (!readWhite(reader, full, color))
       return false;
@@ -446,15 +446,6 @@ bool readNamedColor(const nib::Pass &pass, document::Reader &reader,
   }
   if (!readRgb(entry, true, color))
     return false;
-  // Only components with the precision of a float are measured.
-  for (const double component :
-       {color.value[0], color.value[1], color.value[2], color.alpha}) {
-    if (static_cast<double>(static_cast<float>(component)) != component) {
-      entry.refuseElement("with more digits than a float has is not "
-                          "supported");
-      return false;
-    }
-  }
   return true;
 }
 

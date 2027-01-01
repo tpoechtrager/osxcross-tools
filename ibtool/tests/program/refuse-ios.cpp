@@ -25,6 +25,16 @@
 
 namespace {
 
+const resources::NibArchive::Value *
+findValue(const resources::NibArchive &archive, size_t object,
+          const std::string &key) {
+  for (const resources::NibArchive::Value &value :
+       archive.objects[object].values)
+    if (archive.keys[value.key] == key)
+      return &value;
+  return nullptr;
+}
+
 const char *const Proxies =
     "<placeholder placeholderIdentifier=\"IBFilesOwner\" id=\"-1\"/>"
     "<placeholder placeholderIdentifier=\"IBFirstResponder\" id=\"-2\"/>";
@@ -340,6 +350,33 @@ TEST("what was not measured about connections and named colors") {
   CHECK_EQ(compileXib(document, "17.0").status, 0);
 }
 
+// The components of a named color keep all their digits beside the floats.
+TEST("a named color with more digits than a float has") {
+  std::string document = makeXib("");
+  document = harness::change(
+      document, "<objects></objects>",
+      "<objects>" + std::string(Proxies) + "<view id=\"v\">" +
+          makeRect("0", "0", "414", "896") +
+          "<color key=\"backgroundColor\" name=\"Precise\"/></view></objects>\n"
+          "<resources><namedColor name=\"Precise\"><color "
+          "red=\"0.90980392156862744\" green=\"0.5\" blue=\"0\" alpha=\"1\" "
+          "colorSpace=\"custom\" customColorSpace=\"sRGB\"/>"
+          "</namedColor></resources>");
+  const harness::Result result = harness::compile(
+      "x.xib", document,
+      {"--module", "App", "--minimum-deployment-target", "17.0"});
+  CHECK_EQ(result.status, 0);
+  const resources::NibArchive archive = harness::readNib("menu.nib");
+  const resources::NibArchive::Value *background = nullptr;
+  for (size_t i = 0; i < archive.objects.size() && !background; ++i)
+    background = findValue(archive, i, "UIBackgroundColor");
+  REQUIRE(background);
+  const resources::NibArchive::Value *red =
+      findValue(archive, background->integer, "UIRed-Double");
+  REQUIRE(red);
+  CHECK_EQ(red->number, 0.90980392156862744);
+}
+
 TEST("a frame of zeros and a view at the top without a size are refused") {
   checkRefused(makeXib(Proxies + std::string("<view id=\"root\">") +
                        makeRect("0", "0", "100", "100") + "<subviews>" +
@@ -511,7 +548,7 @@ TEST("a constant and a margin that only fit a number each are refused") {
   checkRefused(xib, "constant this large");
 }
 
-// Only the colors of the table and of calibrated RGB only black and white are
+// Only the colors of the table are
 // known.
 TEST("colors that are not measured") {
   const auto make = [](const std::string &color) {
@@ -530,12 +567,6 @@ TEST("colors that are not measured") {
   checkRefused(make("systemColor=\"labelColor\" "
                     "cocoaTouchSystemColor=\"nonsense\""),
                "\"cocoaTouchSystemColor\"");
-  checkRefused(make("red=\"0.5\" green=\"0.5\" blue=\"0.5\" alpha=\"1\" "
-                    "colorSpace=\"calibratedRGB\""),
-               "black or white");
-  checkRefused(make("red=\"1\" green=\"1\" blue=\"0.0\" alpha=\"1\" "
-                    "colorSpace=\"calibratedRGB\""),
-               "black or white");
   const std::string labelColor = make("systemColor=\"labelColor\"");
   CHECK_EQ(compileXib(labelColor).status, 0);
   checkRefused(

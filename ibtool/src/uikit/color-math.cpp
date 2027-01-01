@@ -111,13 +111,60 @@ float encode(float light) {
   return std::copysign(component, light);
 }
 
+// The light a calibrated component stands for: a gamma of 1.8 that is a
+// straight line near black.
+float decodeCalibrated(float component) {
+  const float curve = power(component, 1.8f);
+  const float line = component * 0.0625f;
+  return curve < line ? line : curve;
+}
+
+// The order of the operations matters: another one rounds differently.
+void multiply(const float (&matrix)[3][3], const float (&in)[3],
+              float (&out)[3]) {
+  for (int i = 0; i < 3; ++i) {
+    const float middle = matrix[i][1] * in[1];
+    out[i] = std::fma(in[2], matrix[i][2],
+                      std::fma(in[0], matrix[i][0], middle));
+  }
+}
+
+// To sRGB by way of Display P3, which cannot have a component outside 0 to 1.
+void convertByP3(const float (&toP3)[3][3], const float (&light)[3],
+                 float (&srgb)[3]) {
+  float p3[3];
+  multiply(toP3, light, p3);
+  for (int i = 0; i < 3; ++i) {
+    const float component = encode(p3[i]);
+    p3[i] = component < 0 ? 0 : component > 1 ? 1 : component;
+  }
+  convertP3(p3, srgb);
+}
+
 } // unnamed namespace
 
 float convertCalibratedWhite(float white) {
-  // A gamma of 1.8 that is a straight line near black.
-  const float curve = power(white, 1.8f);
-  const float line = white * 0.0625f;
-  return encode(curve < line ? line : curve);
+  return encode(decodeCalibrated(white));
+}
+
+void convertCalibratedRgb(const float (&rgb)[3], float (&srgb)[3]) {
+  static const float ToP3[3][3] = {
+      {0.8466301f, 0.14649412f, 0.0068756933f},
+      {0.05281499f, 0.91565156f, 0.031533465f},
+      {0.01730477f, 0.06685252f, 0.9158427f}};
+  float light[3];
+  for (int i = 0; i < 3; ++i)
+    light[i] = decodeCalibrated(rgb[i]);
+  convertByP3(ToP3, light, srgb);
+}
+
+void convertDeviceRgb(const float (&rgb)[3], float (&srgb)[3]) {
+  static const float ToP3[3][3] = {
+      {0.8224261f, 0.177557f, 1.6891721e-5f},
+      {0.03321983f, 0.96679825f, -1.8069626e-5f},
+      {0.017074177f, 0.07237478f, 0.9105511f}};
+  const float light[3] = {decode(rgb[0]), decode(rgb[1]), decode(rgb[2])};
+  convertByP3(ToP3, light, srgb);
 }
 
 void convertP3(const float (&p3)[3], float (&srgb)[3]) {
@@ -126,11 +173,10 @@ void convertP3(const float (&p3)[3], float (&srgb)[3]) {
       {-0.042092215f, 1.0420707f, 2.146464e-5f},
       {-0.019624917f, -0.07860995f, 1.0982349f}};
   const float light[3] = {decode(p3[0]), decode(p3[1]), decode(p3[2])};
-  for (int i = 0; i < 3; ++i) {
-    const float middle = Matrix[i][1] * light[1];
-    srgb[i] = encode(std::fma(light[2], Matrix[i][2],
-                              std::fma(light[0], Matrix[i][0], middle)));
-  }
+  float mixed[3];
+  multiply(Matrix, light, mixed);
+  for (int i = 0; i < 3; ++i)
+    srgb[i] = encode(mixed[i]);
 }
 
 } // namespace uikit
