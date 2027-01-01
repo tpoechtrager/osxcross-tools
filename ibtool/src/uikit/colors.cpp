@@ -170,10 +170,10 @@ bool readWhite(document::Reader &reader, bool full, Components &color) {
 }
 
 // Calibrated and device RGB of a view, which Apple's ibtool converts.
-bool readConvertedRgb(document::Reader &reader,
+bool readConvertedRgb(document::Reader &reader, bool full,
                       void (*convert)(const float (&)[3], float (&)[3]),
                       Components &color) {
-  if (!readRgb(reader, /*full=*/true, color))
+  if (!readRgb(reader, full, color))
     return false;
   const float rgb[3] = {static_cast<float>(color.value[0]),
                         static_cast<float>(color.value[1]),
@@ -224,18 +224,17 @@ bool readValues(document::Reader &reader, const document::Head &head,
   if (custom == "genericGamma22GrayColorSpace")
     return readWhite(reader, full, color) &&
            checkGray(reader, color);
-  // Only in XIBs were these measured.
-  if (full && (space == "calibratedRGB" || custom == "calibratedRGB"))
-    return readConvertedRgb(reader, convertCalibratedRgb, color);
+  if (space == "calibratedRGB" || custom == "calibratedRGB")
+    return readConvertedRgb(reader, full, convertCalibratedRgb, color);
+  // Only in XIBs was this one measured.
   if (full && space == "deviceRGB")
-    return readConvertedRgb(reader, convertDeviceRgb, color);
+    return readConvertedRgb(reader, full, convertDeviceRgb, color);
   if (calibrated) {
     if (!readWhite(reader, full, color))
       return false;
     // White that is not opaque is converted like the other grays and comes
-    // out too close to white, and black that is not was only measured in XIBs.
-    if (color.alpha != 1 &&
-        (color.value[0] == 1 || (color.value[0] == 0 && !full))) {
+    // out too close to white.
+    if (color.alpha != 1 && color.value[0] == 1) {
       reader.refuse("alpha");
       return false;
     }
