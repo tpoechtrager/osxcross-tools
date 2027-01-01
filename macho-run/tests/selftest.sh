@@ -677,6 +677,9 @@ exclusive-reservation exclusive-reservation 0 -- --timeout 60 --env UNALIGNED=$(
 # Instruction aborts of arm64.
 TABLE="$TABLE
 exec-fault exec-fault 0"
+# Many first writes to private mappings at one address.
+TABLE="$TABLE
+mmap-write-again mmap-write-again 0"
 # thread_suspend, signals and fork with threads that read the clock, yield or wake without a pause.
 TABLE="$TABLE
 thread-frequent-calls thread-frequent-calls 0 -- --timeout 120"

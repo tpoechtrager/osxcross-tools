@@ -378,7 +378,7 @@ bool NativeCpu::fixFault(Channel &c) {
   bool ok = false;
 
   // Another thread can have changed the mapping since the access. An access
-  // that faults again and again is an error.
+  // that faults again and again without a page to copy is an error.
   c.fixes = c.fixed[0] == pc && c.fixed[1] == addr ? c.fixes + 1 : 0;
   c.fixed[0] = pc;
   c.fixed[1] = addr;
@@ -412,6 +412,10 @@ bool NativeCpu::fixFault(Channel &c) {
       promoteLazy(a, e - a);
       r = find(addr);
       ok = r && !r->lazy;
+
+      // a real change: a later mapping at the address starts anew
+      if (ok)
+        c.fixes = 0;
     } else {
       ok = true;
     }
