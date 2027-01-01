@@ -127,7 +127,7 @@ void fillTabView(document::Reader &reader, resources::Object &object,
   const int64_t size = reader.choice("controlSize", ControlSizes, 0);
   const Content &content = Contents[type][size == 3 ? 0 : size];
   const Content later =
-      builder.getPass().target.deployment < target::Version(15, 0)
+      builder.getViewTarget() < target::Version(15, 0)
           ? shrink(content, type, size)
           : content;
 
@@ -182,7 +182,10 @@ void fillTabView(document::Reader &reader, resources::Object &object,
     if (i == 0 || i == selected)
       below->setObject("NSNextKeyView", &object);
     if (subview) {
-      object.setObject("NSNextKeyView", below);
+      // Such a storyboard has it only to a view that is swapped.
+      if (!builder.isOldStoryboard() || shown->getName() != "view" ||
+          document::findValue(*shown, "customClass"))
+        object.setObject("NSNextKeyView", below);
       subviews->append(below);
       object.setObject("NSSelectedTabViewItem", entry);
     }

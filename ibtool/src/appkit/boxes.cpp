@@ -38,7 +38,8 @@ resources::Object *makeTitleCell(document::Reader &reader,
   cell->setObject("NSContents", title);
   cell->setObject("NSSupport", makeSystemFont(".AppleSystemUIFont", 11,
                                               3100, builder));
-  cell->setObject("NSControlView", nullptr);
+  if (!builder.isOldStoryboard())
+    cell->setObject("NSControlView", nullptr);
   cell->setObject("NSBackgroundColor",
                   makeSystemColor(reader, "textBackgroundColor", builder));
   cell->setObject("NSTextColor",
@@ -78,7 +79,7 @@ void fillSeparator(document::Reader &reader, resources::Object &object,
   // Without another priority, a separator hugs its thickness.
   const nib::Rect *frame = builder.findFrame(reader.getNode());
   // From macOS 15.0 on, Apple's ibtool leaves this to the system.
-  if (builder.getPass().target.deployment < target::Version(15, 0) &&
+  if (builder.getViewTarget() < target::Version(15, 0) &&
       frame && reader.integer("horizontalHuggingPriority", 250) == 250 &&
       reader.integer("verticalHuggingPriority", 250) == 250)
     object.setObject("NSHuggingPriority",
@@ -155,6 +156,11 @@ void fillBox(document::Reader &reader, resources::Object &object,
                            "size is not supported");
   }
   fillViewKeys(reader, object, view, builder);
+  // Of a content view of a class of its own, it is not written.
+  if (content && builder.isOldStoryboard() &&
+      !document::findValue(*content, "customClass"))
+    if (resources::Object *inner = builder.findObject(*content))
+      inner->setBoolean("NSViewClipsToBoundsKeyName", true);
 
   resources::Graph &graph = builder.getGraph();
   object.setObject("NSOffsets", graph.text("NSString", "{0, 0}"));

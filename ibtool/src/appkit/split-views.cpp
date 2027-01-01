@@ -108,7 +108,7 @@ void addPriorities(document::Reader &reader, resources::Object &object,
     }
     // From macOS 15.0 on, Apple's ibtool leaves out only exactly the usual
     // one, not one that becomes it as a float.
-    if (builder.getPass().target.deployment >= target::Version(15, 0)
+    if (builder.getViewTarget() >= target::Version(15, 0)
             ? given == UsualPriority
             : priority == UsualPriority)
       continue;
@@ -129,15 +129,19 @@ void fillSplitView(document::Reader &reader, resources::Object &object,
   const ViewClass view = {readFocusRing(reader), 250, 250, false};
   fillViewKeys(reader, object, view, builder);
   // A split view with a layer of its own has this like the views in one. One
-  // in a split view gets it below, with the other views of that one.
+  // in a split view gets it below, with the other views of that one. Below
+  // macOS 15.0, a storyboard has it for neither, but for the views of a split
+  // view that does not arrange all of them.
   const document::Node *above = getViewAbove(node);
   // With clipsToBounds="YES" the view has it already.
-  if (reader.flag("wantsLayer", false) &&
+  if (!builder.isOldStoryboard() && reader.flag("wantsLayer", false) &&
       !reader.flag("clipsToBounds", false) &&
       !(above && above->getName() == "splitView"))
     object.setBoolean("NSViewClipsToBoundsKeyName", true);
 
   const bool vertical = reader.flag("vertical", false);
+  const bool clipsPanes = !builder.isOldStoryboard() ||
+                          !reader.flag("arrangesAllSubviews", true);
   const int64_t style = reader.choice("dividerStyle", Styles, 1);
   const std::vector<const document::Node *> panes = getViewsBelow(node);
   if (!fill(node, panes, vertical, getDividerWidth(style),
@@ -153,7 +157,7 @@ void fillSplitView(document::Reader &reader, resources::Object &object,
     // clipsToBounds="YES" has it already.
     else if (resources::Object *below = builder.findObject(*pane)) {
       const std::string *clips = document::findValue(*pane, "clipsToBounds");
-      if (!clips || *clips != "YES")
+      if (clipsPanes && (!clips || *clips != "YES"))
         below->setBoolean("NSViewClipsToBoundsKeyName", true);
     }
   }
