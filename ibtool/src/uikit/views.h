@@ -25,9 +25,10 @@
 namespace uikit {
 
 // Without the element, the right and the bottom margin are flexible. A view
-// at the top that does not translate its mask gets those whatever it says.
+// that says that it does not translate its mask ('untranslated') gets those
+// whatever it says, at the top and in a storyboard.
 void setAutoresizingMask(document::Reader &reader, resources::Object &view,
-                         nib::Builder &builder, bool translates);
+                         nib::Builder &builder, bool untranslated);
 
 // The content modes of views.
 extern const document::Choice ContentModes[];

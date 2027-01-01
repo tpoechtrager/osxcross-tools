@@ -78,17 +78,6 @@ const document::Choice Semantics[] = {
     {"spatial", 2},          {"forceLeftToRight", 3},
     {"forceRightToLeft", 4}, {nullptr, 0}};
 
-// A view at the top that does not translate its mask always says so. Below
-// that, only one that a constraint is about does: without one, Apple's ibtool
-// leaves the key out for a fixed frame and for a view in a plain view.
-void setTranslation(document::Reader &reader, resources::Object &view,
-                    nib::Builder &builder, bool translates) {
-  if (!translates &&
-      (isAtTop(reader.getNode()) || builder.isConstrained(reader.getNode())))
-    view.setBoolean("UIViewDoesNotTranslateAutoresizingMaskIntoConstraints",
-                    true);
-}
-
 void setPriorities(document::Reader &reader, resources::Object &view,
                    nib::Builder &builder, const char *horizontal,
                    const char *vertical, int64_t missing, int64_t usualH,
@@ -105,7 +94,7 @@ void setPriorities(document::Reader &reader, resources::Object &view,
                                             std::to_string(v) + "}"));
 }
 
-// The margins that constraints count with in a XIB, measured with ibtool 27.3:
+// The margins that constraints count with, measured with ibtool 27.3:
 // 8, and 0 for a stack view. Neither the margins of the superview nor the safe
 // area change them. A readable content width makes those of a view wider than
 // 680 points larger.
@@ -278,19 +267,17 @@ void setGeometry(document::Reader &reader, resources::Object &view,
 }
 
 void setAutoresizingMask(document::Reader &reader, resources::Object &view,
-                         nib::Builder &builder, bool translates) {
+                         nib::Builder &builder, bool untranslated) {
   unsigned bits = 36;
   if (const document::Node *mask =
           reader.child("autoresizingMask", "autoresizingMask")) {
     document::Reader flags(*mask, builder.getPass().problems);
     bits = shared::readAutoresizingBits(flags);
   }
-  // In a storyboard, Apple's ibtool also drops it for a view below that says
-  // it does not translate it (see setTranslation).
-  if (!translates &&
-      (isAtTop(reader.getNode()) ||
-       (builder.getPass().head.storyboard &&
-        builder.isConstrained(reader.getNode()))))
+  // Apple's ibtool drops it for a view at the top that does not translate it,
+  // and in a storyboard for every view that says so.
+  if (untranslated &&
+      (builder.getPass().head.storyboard || isAtTop(reader.getNode())))
     bits = 36;
   if (bits)
     view.setInteger("UIAutoresizingMask", bits);
@@ -348,8 +335,17 @@ bool setViewValues(document::Reader &reader, resources::Object &view,
       reader.number(attribute, 0);
   const bool translates =
       reader.flag("translatesAutoresizingMaskIntoConstraints", true);
-  setAutoresizingMask(reader, view, builder, translates);
-  setTranslation(reader, view, builder, translates);
+  // Whether the view says that it does not translate its mask. At the top it
+  // always does. Below that, only if a constraint is about it: without one,
+  // Apple's ibtool leaves the key out for a fixed frame and for a view in a
+  // plain view.
+  const bool untranslated =
+      !translates &&
+      (isAtTop(reader.getNode()) || builder.isConstrained(reader.getNode()));
+  setAutoresizingMask(reader, view, builder, untranslated);
+  if (untranslated)
+    view.setBoolean("UIViewDoesNotTranslateAutoresizingMaskIntoConstraints",
+                    true);
   setMargins(reader, view, builder, usual.margins);
   setPriorities(reader, view, builder, "horizontalHuggingPriority",
                 "verticalHuggingPriority", 250, usual.horizontalHugging,

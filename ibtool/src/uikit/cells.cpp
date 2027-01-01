@@ -377,7 +377,7 @@ void fillAnonymousContentView(document::Reader &reader,
   setGeometry(reader, object,
               *builder.getPass().frames.find(reader.getNode()));
   setDrawing(object);
-  setAutoresizingMask(reader, object, builder, /*translates=*/true);
+  setAutoresizingMask(reader, object, builder, /*untranslated=*/false);
   setClosing(object);
   // Apple's ibtool does not take these from the document.
   for (const char *attribute :
