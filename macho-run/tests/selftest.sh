@@ -1838,6 +1838,33 @@ dyn_check() {
     echo "FAIL $name: output differs from $name.expected:"; head "$OUT/$name.diff"; fail=$((fail+1))
   elif [ "$VERBOSE" = 1 ]; then echo "ok   $name"; fi
 }
+# A thread that the native helper cannot start: pthread_create returns EAGAIN. A limit of one process, which does not bind
+# root, makes the clone of the helper fail, while the loader still starts its own thread for the new one.
+thr_clone_fail_check() {
+local P=$OUT/thr-clone-fail hm=${MODES%% *} pid helper= p i soft rc
+[ -n "$NATIVE_OPT" ] && [ $REAL = 1 ] && [ -d /proc/self ] || return 0
+[ "$(id -u)" != 0 ] && command -v prlimit > /dev/null || { echo "limit thr-clone-fail: skipped, needs prlimit and a user that is not root"; return 0; }
+[ "$hm" = none ] && hm=
+n=$((n+1))
+"$CLANG_REF" -O2 $hm -c "$TS/thr-clone-fail.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
+[ -x "$P" ] || { echo "FAIL thr-clone-fail: does not build"; fail=$((fail+1)); return; }
+rm -f "$P.in"; mkfifo "$P.in"; : > "$P.out"
+"$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$P" < "$P.in" > "$P.out" 2> "$P.err" &
+pid=$!
+exec 7> "$P.in"
+for i in $(seq 300); do [ -s "$P.out" ] && break; sleep 0.1; done
+for p in $(grep -l "^PPid:[[:space:]]*$pid\$" /proc/[0-9]*/status 2> /dev/null | cut -d/ -f3); do
+  [ "$(readlink /proc/$p/exe)" = "$(readlink /proc/$pid/exe)" ] || helper=$p
+done
+soft=$([ -n "$helper" ] && prlimit --pid $helper --nproc --noheadings --output SOFT) && prlimit --pid $helper --nproc=1:
+echo >&7
+for i in $(seq 300); do [ "$(wc -l < "$P.out")" -ge 2 ] && break; sleep 0.1; done
+[ -n "$soft" ] && prlimit --pid $helper --nproc=$soft: 2> /dev/null
+echo >&7
+exec 7>&-
+wait $pid; rc=$?
+[ -n "$soft" ] && [ $rc = 0 ] || { echo "FAIL thr-clone-fail: exit $rc: $(tail -n +2 "$P.out") $(tail -1 "$P.err")"; fail=$((fail+1)); }
+}
 # What the programs of Go, Rust and others need of the start of a process: the thread data at a fixed address, and on x86_64
 # a program for macOS 10.7 (LC_VERSION_MIN_MACOSX) with LC_UNIXTHREAD and without main.
 thr_fixed_slots_check() {
@@ -2217,6 +2244,7 @@ if [ -n "$MACHO_RUN_ONLY" ] && [[ getsect-framework =~ $MACHO_RUN_ONLY ]]; then 
 if [ -n "$MACHO_RUN_ONLY" ] && [[ asan =~ $MACHO_RUN_ONLY ]]; then asan_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ vm-region-dyn =~ $MACHO_RUN_ONLY ]]; then vm_dyn_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-fixed-slots =~ $MACHO_RUN_ONLY ]]; then thr_fixed_slots_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-clone-fail =~ $MACHO_RUN_ONLY ]]; then thr_clone_fail_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ unixthread-start =~ $MACHO_RUN_ONLY ]]; then unixthread_start_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ version-min-macos =~ $MACHO_RUN_ONLY ]]; then version_min_macos_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ script =~ $MACHO_RUN_ONLY ]]; then script_check; fi
@@ -2580,6 +2608,7 @@ fi
 [ -z "$MACHO_RUN_ONLY" ] && asan_check
 [ -z "$MACHO_RUN_ONLY" ] && vm_dyn_check
 [ -z "$MACHO_RUN_ONLY" ] && thr_fixed_slots_check
+[ -z "$MACHO_RUN_ONLY" ] && thr_clone_fail_check
 [ -z "$MACHO_RUN_ONLY" ] && script_check
 [ -z "$MACHO_RUN_ONLY" ] && unixthread_start_check
 [ -z "$MACHO_RUN_ONLY" ] && version_min_macos_check

@@ -482,3 +482,30 @@ int main(void) {
     printf("ok\n");
     return 0;
 }
+//--- thr-clone-fail.c
+/* The native helper cannot start the thread: the script sets the helper's limit of processes to 1 after "ready", and
+   back after the line with the result. pthread_create returns EAGAIN, and a later call starts the thread. */
+#include <errno.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <unistd.h>
+
+static void* run(void* arg) { return arg; }
+
+int main(void)
+{
+  pthread_t t;
+  void* value;
+  char c;
+
+  puts("ready");
+  fflush(stdout);
+  if (read(0, &c, 1) != 1) return 1;
+  int error = pthread_create(&t, 0, run, 0);
+  printf("pthread_create: %d\n", error);
+  fflush(stdout);
+  if (read(0, &c, 1) != 1) return 1;
+  if (error != EAGAIN) return 2;
+  if (pthread_create(&t, 0, run, &c) || pthread_join(t, &value) || value != &c) return 3;
+  return 0;
+}

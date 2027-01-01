@@ -324,7 +324,7 @@ static void take_registers(struct helper_thread *t, const char *message) {
   for (int i = 0; i < REGS; i++)
     t->report.regs[i] = src[i];
   if (t->spawn_failed)
-    t->report.regs[S_RET] = (reg_t)-35; /* EAGAIN of Darwin */
+    t->report.regs[S_RET] = 35; /* EAGAIN of Darwin */
   t->spawn_failed = 0;
 }
 
