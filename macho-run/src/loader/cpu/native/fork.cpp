@@ -193,7 +193,7 @@ void NativeCpu::enterChild(Channel &ch, const ForkEnds &p, Vfork *share,
   close(ch.sock);
   ch.sock = p.sv[0];
   closeLife();
-  lifeFd = p.life[1];
+  lifelineFd = p.life[1];
   {
     std::lock_guard<std::mutex> l(kickLock);
     pidFd = p.helperFd;
@@ -325,7 +325,7 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
     for (int i = 0; i < ch.record; i++)
       freeRecords.push_back(i);
 
-    opSeq = 0;
+    lastOpNumber = 0;
     liveThreads = 1;
     // The thread keeps its record: the program has the address of it in memory
     // that a child of vfork shares with the parent.
@@ -371,7 +371,7 @@ bool NativeCpu::helperRuns() const {
 void NativeCpu::closeLife() {
   std::lock_guard<std::mutex> l(kickLock);
 
-  for (int *fd : {&lifeFd, &pidFd}) {
+  for (int *fd : {&lifelineFd, &pidFd}) {
     if (*fd >= 0) {
       close(*fd);
       *fd = -1;

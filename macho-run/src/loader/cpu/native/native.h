@@ -636,8 +636,8 @@ private:
   bool ended = false;
   bool exited = false; // by exit or abort
   bool timedOut = false;
-  std::exception_ptr error; // what ended the program
-  uint64_t opSeq = 0;       // numbers of the messages with operations
+  std::exception_ptr error;  // what ended the program
+  uint64_t lastOpNumber = 0; // numbers of the messages with operations
 
   Channel &channel() { return currentChannel ? *currentChannel : mainChannel; }
 
@@ -660,7 +660,7 @@ private:
   // of helpers that ended without being reaped (takeHelperTimes)
   uint64_t lostUserUs = 0, lostSystemUs = 0;
   // of a helper that a fork made: the write end of its lifeline
-  int lifeFd = -1;
+  int lifelineFd = -1;
   int pidFd = -1; // and its pidfd
   bool stopped = false;
   std::atomic<bool> started{false};

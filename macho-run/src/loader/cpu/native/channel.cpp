@@ -121,7 +121,7 @@ void NativeCpu::sendBlock(Channel &ch, bool go) {
     std::vector<uint8_t> msg(24 + rb + k * 32);
     // With real threads the helper applies the operations of different messages
     // in the order of the numbers.
-    uint64_t hdr[3] = {k, last && go ? 1u : 0u, real && k ? ++opSeq : 0};
+    uint64_t hdr[3] = {k, last && go ? 1u : 0u, real && k ? ++lastOpNumber : 0};
     memcpy(msg.data(), hdr, 24);
 
     storeBlock(&msg[24], ch.regs);

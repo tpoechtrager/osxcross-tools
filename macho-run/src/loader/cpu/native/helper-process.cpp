@@ -248,7 +248,7 @@ static Fail exitFailure(int ex) {
 }
 
 Fail NativeCpu::helperFailure() {
-  const bool forked = lifeFd >= 0;
+  const bool forked = lifelineFd >= 0;
   killHelper();
 
   if (forked) // its parent is another helper
@@ -278,10 +278,10 @@ void NativeCpu::killHelper(bool wait) {
 
   // The times of a helper that is reaped here go to this process and from there
   // to its parent.
-  if (pid > 0 && (lifeFd >= 0 || !wait))
+  if (pid > 0 && (lifelineFd >= 0 || !wait))
     addProcessTimes(pid, lostUserUs, lostSystemUs);
 
-  if (pid > 0 && lifeFd >= 0) {
+  if (pid > 0 && lifelineFd >= 0) {
     killForkedHelper(wait);
     setHelper(-2);
     return;
