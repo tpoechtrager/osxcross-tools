@@ -502,8 +502,7 @@ const char *const AppKitClassRules[] = {
     "NSControlWritingDirection:i NSControlSendActionMask:i "
     "NSTextFieldAlignmentRectInsetsVersion:i "
     "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
-    "NSAllowsWritingTools:b "
-    "NSTextFieldAllowsWritingToolsAffordance:b "
+    "NSAllowsWritingTools:b NSTextFieldAllowsWritingToolsAffordance:b "
     "NS.resolvesNaturalAlignmentWithBaseWritingDirection:b",
     "NSSearchFieldCell\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSCellFlags:i NSCellFlags2:i NSControlSize2:i NSControlSizeExtraLarge:b "
