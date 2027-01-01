@@ -1052,6 +1052,22 @@ TEST("segues that are not supported") {
         "\"animates\"");
 }
 
+TEST("presentation styles that are not supported") {
+  const auto check = [](const char *document, const std::string &from,
+                        const std::string &to, const char *message) {
+    ut::Context context(to);
+    const harness::Result result = harness::compile(
+        "x.storyboard",
+        harness::change(harness::readData(document), from, to),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, message);
+  };
+  check("ios/controller-styles.storyboard",
+        "modalPresentationStyle=\"popover\"",
+        "modalPresentationStyle=\"custom\"", "\"custom\"");
+}
+
 TEST("a container in a XIB") {
   checkRefused(makeXib(Proxies + std::string("<containerView id=\"c\">") +
                        makeRect("0", "0", "10", "10") + "</containerView>"),

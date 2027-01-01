@@ -569,6 +569,8 @@ const std::vector<Attribute> IosAttributes = {
     {"popoverArrowDirection", "up", "x", Removed},
     {"popoverArrowDirection", "right", "x", Removed},
     {"segue", "popoverAnchorBarButtonItem", "x", NoOther},
+    {"viewController", "modalPresentationStyle", "x", "formSheet"},
+    {"viewController", "modalTransitionStyle", "x", "crossDissolve"},
     {"segue", "relationship", "x", NoOther},
     {"nil", "name", "x", NoOther},
     {"containerView", "contentMode", "x", "center"},

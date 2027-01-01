@@ -109,6 +109,35 @@ void setExtendedLayout(document::Reader &reader, resources::Object &object,
     object.setBoolean("UIHidesBottomBarWhenPushed", true);
 }
 
+// The styles of a controller. The automatic one and "none" write nothing, and
+// neither does "coverVertical".
+const document::Choice PresentationStyles[] = {
+    {"automatic", -2},    {"none", -2},           {"fullScreen", 0},
+    {"pageSheet", 1},     {"formSheet", 2},       {"currentContext", 3},
+    {"overFullScreen", 5}, {"overCurrentContext", 6}, {"popover", 7},
+    {nullptr, 0}};
+
+const document::Choice TransitionStyles[] = {{"coverVertical", 0},
+                                             {"flipHorizontal", 1},
+                                             {"crossDissolve", 2},
+                                             {"partialCurl", 3},
+                                             {nullptr, 0}};
+
+void setPresentation(document::Reader &reader, resources::Object &object) {
+  if (reader.has("modalTransitionStyle")) {
+    const int64_t style =
+        reader.choice("modalTransitionStyle", TransitionStyles, 0);
+    if (style)
+      object.setInteger("UIModalTransitionStyle", style);
+  }
+  if (reader.has("modalPresentationStyle")) {
+    const int64_t style =
+        reader.choice("modalPresentationStyle", PresentationStyles, -2);
+    if (style != -2)
+      object.setInteger("UIModalPresentationStyle", style);
+  }
+}
+
 // The storyboard identifier, and the restoration identifier, which can be the
 // same.
 void setIdentifiers(document::Reader &reader, resources::Object &object,
@@ -270,8 +299,10 @@ void fillController(document::Reader &reader, resources::Object &object,
           builder.getNamed(getSegueTemplatesName(reader.getNode())))
     object.setObject("UIStoryboardSegueTemplates", templates);
   // Of the other controllers, these were not measured.
-  if (reader.getNode().getName() == "viewController")
+  if (reader.getNode().getName() == "viewController") {
     setExtendedLayout(reader, object, builder);
+    setPresentation(reader, object);
+  }
   readItems(reader, object, builder);
   setIdentifiers(reader, object, graph);
   if (isPlain(reader.getNode(), builder))

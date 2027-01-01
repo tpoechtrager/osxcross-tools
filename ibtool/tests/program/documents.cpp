@@ -257,4 +257,6 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/bar-tint.storyboard", "ios/bar-tint-storyboard", true, true},
     {"ios/popover-controller.storyboard", "ios/popover-controller-storyboard",
      true, true},
+    {"ios/controller-styles.storyboard", "ios/controller-styles-storyboard",
+     true, true},
 };
