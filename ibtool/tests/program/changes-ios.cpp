@@ -496,6 +496,8 @@ const std::vector<Attribute> IosAttributes = {
     {"swipeGestureRecognizer", "direction", "x", "up"},
     // Which other kind fits depends on the other attributes of a segue.
     {"segue", "kind", "x", NoOther},
+    {"segue", "trigger", "x", NoOther},
+    {"collectionReusableView", "key", "x", NoOther},
     {"segue", "destination", "x", NoOther},
     {"segue", "identifier", nullptr, Removed},
     {"segue", "customClass", "", "Other"},

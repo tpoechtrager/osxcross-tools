@@ -24,7 +24,9 @@
 
 namespace uikit {
 
-// The node and everything below it, in the order of the document.
+// The node and everything below it, in the order of the document, but as
+// Apple's ibtool has the segues of prototypes: those of a cell before those of
+// its views, and a header before a footer.
 void collectNodes(const document::Node &node,
                   std::vector<const document::Node *> &nodes);
 

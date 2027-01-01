@@ -35,9 +35,10 @@ struct Prototype {
   bool supplementary; // a header or footer of a collection view
 };
 
-// The prototypes of a <tableView> or <collectionView> that get a NIB, in the
-// order of the dictionaries: by key. One without a reuse identifier gets none.
-// Refuses two with one key and a key that is not ASCII.
+// The prototypes of a <tableView> or <collectionView>: the cells in the order
+// of the document, then the headers and the footers. Refuses two with one key,
+// a key that is not ASCII, and every element in the place of a prototype that
+// is none or has no reuse identifier.
 std::vector<Prototype> readPrototypes(const document::Node &view,
                                       document::Problems &problems);
 
@@ -50,7 +51,7 @@ struct PrototypeNib {
 };
 
 // Writes the dictionaries of the prototypes into the table or collection view.
-// 'nibs' is in the order of readPrototypes(). Without any, writes nothing.
+// Without any, writes nothing.
 void setPrototypeNibs(resources::Object &view, bool table,
                       const std::vector<PrototypeNib> &nibs,
                       resources::Graph &graph);

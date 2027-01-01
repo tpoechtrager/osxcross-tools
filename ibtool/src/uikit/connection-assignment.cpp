@@ -18,51 +18,28 @@
 #include <map>
 #include <set>
 
+#include "document/reader.h"
+#include "uikit/cell-archives.h"
+#include "uikit/members.h"
+
 namespace uikit {
-
-namespace {
-
-// Which archives have which objects.
-class Members {
-public:
-  explicit Members(const std::vector<Archive> &archives) {
-    for (size_t i = 0; i < archives.size(); ++i) {
-      for (const document::Node *node : archives[i].part.roots)
-        roots[node].push_back(i);
-      for (const document::Node *node : archives[i].part.excluded)
-        excluded[node].push_back(i);
-    }
-  }
-
-  // The archives that have the object, ascending.
-  std::vector<size_t> find(const document::Node *node) const {
-    std::vector<size_t> found;
-    std::set<size_t> decided;
-    for (; node; node = node->getParent()) {
-      const auto without = excluded.find(node);
-      if (without != excluded.end())
-        decided.insert(without->second.begin(), without->second.end());
-      const auto with = roots.find(node);
-      if (with != roots.end())
-        for (size_t archive : with->second)
-          if (decided.insert(archive).second)
-            found.push_back(archive);
-    }
-    std::sort(found.begin(), found.end());
-    return found;
-  }
-
-private:
-  std::map<const document::Node *, std::vector<size_t>> roots, excluded;
-};
-
-} // unnamed namespace
 
 void collectNodes(const document::Node &node,
                   std::vector<const document::Node *> &nodes) {
   nodes.push_back(&node);
-  for (const document::Node *child : node.getChildren())
-    collectNodes(*child, nodes);
+  const document::Node *first =
+      isCell(node) ? document::findChild(node, "connections", "") : nullptr;
+  if (first)
+    collectNodes(*first, nodes);
+  std::vector<const document::Node *> children = node.getChildren();
+  if (node.getName() == "collectionView")
+    std::stable_sort(children.begin(), children.end(),
+                     [](const document::Node *a, const document::Node *b) {
+                       return getPrototypeRank(*a) < getPrototypeRank(*b);
+                     });
+  for (const document::Node *child : children)
+    if (child != first)
+      collectNodes(*child, nodes);
 }
 
 // A connection that an object of a view has, or that leads to one, is in the
@@ -92,14 +69,15 @@ void assignConnections(const std::vector<Connection> &connections,
   }
 
   const Members members(storyboard.archives);
+  CellConnections cells(storyboard.archives, responders, members, problems);
   std::vector<std::set<const document::Node *>> named(
       storyboard.archives.size());
   for (const Connection &connection : connections) {
     if (!reached.count(connection.source))
       continue;
-    const document::Node *target = connection.kind == Connection::SEGUE
-                                       ? nullptr
-                                       : connection.destination;
+    const bool segue = connection.kind == Connection::SEGUE ||
+                       connection.kind == Connection::TEMPLATE;
+    const document::Node *target = segue ? nullptr : connection.destination;
     // Interface Builder cannot connect the objects of two scenes. Apple's
     // ibtool leaves such a connection out of every NIB.
     if (target && connection.kind != Connection::EMBED) {
@@ -113,6 +91,8 @@ void assignConnections(const std::vector<Connection> &connections,
         continue;
       }
     }
+    if (cells.assign(connection))
+      continue;
     const std::vector<size_t> sources = members.find(connection.source);
     const std::vector<size_t> targets =
         target ? members.find(target) : std::vector<size_t>();
@@ -139,8 +119,7 @@ void assignConnections(const std::vector<Connection> &connections,
       archive.connections.push_back(connection);
       // The template of a segue belongs to the controller.
       const document::Node *segueTemplate =
-          view && (connection.kind == Connection::SEGUE ||
-                   connection.kind == Connection::EMBED)
+          view && (segue || connection.kind == Connection::EMBED)
               ? connection.node
               : nullptr;
       for (const document::Node *end :
@@ -157,6 +136,7 @@ void assignConnections(const std::vector<Connection> &connections,
                        " connects objects that no NIB has together, which is "
                        "not supported.");
   }
+  cells.finish();
 }
 
 } // namespace uikit

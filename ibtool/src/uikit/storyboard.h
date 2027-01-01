@@ -20,6 +20,7 @@
 // count anything as read: what a compiler does not support stays unread.
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +30,7 @@
 #include "document/problems.h"
 #include "nib/builder.h"
 #include "uikit/connection-list.h"
+#include "uikit/prototypes.h"
 
 namespace uikit {
 
@@ -103,7 +105,8 @@ struct Member {
 
 // One NIB of the compiled storyboard.
 struct Archive {
-  enum Kind { CONTROLLER, VIEW };
+  // A CELL is the NIB of a prototype inside of that of a view.
+  enum Kind { CONTROLLER, VIEW, CELL };
   Kind kind;
   std::string name; // without ".nib"
   size_t controller;
@@ -116,6 +119,12 @@ struct Archive {
   std::vector<const document::Node *> outside;
   // Of a controller NIB, depth first.
   std::vector<Member> members;
+  // Of a view NIB, those of its prototypes: by host as the levels of the views
+  // go, cells in the order of the document, then the header and the footer.
+  std::vector<std::shared_ptr<Archive>> cells;
+  // Of a CELL, what it is and the table or collection view that it is of.
+  Prototype prototype{};
+  const document::Node *host = nullptr;
 };
 
 struct Storyboard {

@@ -11,16 +11,18 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-// Prototype cells and reusable views. The program refuses them until their
-// NIBs are made, so this calls what will make them.
+// Prototype cells and reusable views: their keys and NIBs, and what the
+// program refuses about them.
 
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "common/base/util/text.h"
+#include "harness/nib-query.h"
 #include "nib/builder.h"
 #include "nib/class-rules.h"
+#include "test-framework/files.h"
 #include "test-framework/test.h"
 #include "uikit/constraints.h"
 #include "uikit/elements.h"
@@ -166,24 +168,100 @@ std::string collectionCell(const std::string &content) {
          "</collectionViewCellContentView></collectionViewCell>";
 }
 
+// Compiles the storyboard with two table view prototypes and one collection
+// view with cell, header and footer, after replacing each first part of
+// 'changes' with its second.
+void checkRefused(
+    const std::vector<std::pair<std::string, std::string>> &changes,
+    const char *message) {
+  std::string text = harness::readData("ios/prototypes.storyboard");
+  for (const auto &change : changes) {
+    ut::Context context(change.first);
+    const size_t at = text.find(change.first);
+    REQUIRE(at != std::string::npos);
+    text.replace(at, change.first.size(), change.second);
+  }
+  const harness::Result result = harness::compile(
+      "x.storyboard", text,
+      {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+  ut::Context context(result.out);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, message);
+  CHECK(result.out.find("Internal error") == std::string::npos);
+}
+
 } // unnamed namespace
 
-TEST("prototypes are ordered by the bytes of their keys") {
+TEST("what was not measured about prototypes is refused") {
+  checkRefused({{"reuseIdentifier=\"one\"", ""}},
+               "as a prototype without a reuse identifier");
+  checkRefused({{"key=\"sectionHeaderView\"", "key=\"other\""}},
+               "as a prototype is not supported here");
+  checkRefused({{"reuseIdentifier=\"foot\"", "reuseIdentifier=\"head\""}},
+               "with the reuse identifier of another prototype");
+  const std::string label = "<accessibility key=\"accessibilityConfiguration\" "
+                            "label=\"a\"/>";
+  checkRefused({{"id=\"lab-aa-one\">", "id=\"lab-aa-one\">" + label},
+                {"id=\"btn-aa-one\">", "id=\"btn-aa-one\">" + label}},
+               "More than one view with accessibility in a prototype");
+}
+
+TEST("what was not measured about connections of prototypes is refused") {
+  const char *const message = "of or to a prototype is not supported";
+  const std::string outlet = "property=\"title\" destination=\"lab-aa-one\"";
+  // An outlet to the First Responder, and one into another prototype.
+  for (const char *other : {"fr0", "lab-aa-hea"})
+    checkRefused({{outlet, std::string("property=\"title\" destination=\"") +
+                               other + "\""}},
+                 message);
+  // One from the controller into a prototype.
+  checkRefused({{"destination=\"tbl-aa-aaa\" id=\"out-aa-ctl\"",
+                 "destination=\"lab-aa-one\" id=\"out-aa-ctl\""}},
+               message);
+  checkRefused({{"<outlet property=\"title\"",
+                 "<outletCollection property=\"many\" "
+                 "destination=\"tbl-aa-aaa\" "
+                 "collectionClass=\"NSMutableArray\" id=\"many-one\"/>"
+                 "<outlet property=\"title\""}},
+               message);
+  // Connections of one name in two prototypes to two new outside objects.
+  checkRefused({{"<tapGestureRecognizer id=\"tap-aa-aaa\">",
+                 "<tapGestureRecognizer id=\"tap-bb-aaa\"/>"
+                 "<tapGestureRecognizer id=\"tap-aa-aaa\">"},
+                {"<outlet property=\"root\"",
+                 "<outlet property=\"recognizer\" destination=\"tap-bb-aaa\" "
+                 "id=\"rec-two\"/><outlet property=\"root\""}},
+               "that differ only in the object outside");
+}
+
+TEST("only a table view cell has a segue of its accessory") {
+  checkRefused({{"<outlet property=\"delegate\" destination=\"vc0\" "
+                 "id=\"out-aa-col\"/>",
+                 "<segue destination=\"vc0\" kind=\"show\" "
+                 "trigger=\"accessoryAction\" id=\"seg-col\"/>"}},
+               "trigger");
+}
+
+TEST("the prototypes of a view in the order of the document") {
   document::Document document;
   parse(wrap("<tableView id=\"t\"><prototypes>" +
-             cell("tableViewCell", "b") + cell("tableViewCell", "a9") +
-             cell("tableViewCell", "a10") + cell("tableViewCell", "_x") +
-             cell("tableViewCell", "Z") + cell("tableViewCell", "a") +
-             "<tableViewCell id=\"none\"/>" + cell("tableViewCell", "") +
+             cell("tableViewCell", "b") + cell("tableViewCell", "a") +
              "</prototypes></tableView>"),
         document);
   document::Problems problems;
-  const std::vector<uikit::Prototype> list =
-      uikit::readPrototypes(*document.find("t"), problems);
+  CHECK_EQ(keys(uikit::readPrototypes(*document.find("t"), problems)),
+           std::vector<std::string>({"b", "a"}));
   CHECK(problems.empty());
-  // One without a reuse identifier gets no NIB.
-  CHECK_EQ(keys(list),
-           std::vector<std::string>({"Z", "_x", "a", "a10", "a9", "b"}));
+}
+
+TEST("a prototype without a reuse identifier is refused") {
+  document::Document document;
+  parse(wrap("<tableView id=\"t\"><prototypes><tableViewCell id=\"none\"/>" +
+             cell("tableViewCell", "") + "</prototypes></tableView>"),
+        document);
+  document::Problems problems;
+  CHECK(uikit::readPrototypes(*document.find("t"), problems).empty());
+  CHECK_EQ(problems.get().size(), 2u);
 }
 
 TEST("a collection view has cells and supplementary views") {
@@ -201,11 +279,11 @@ TEST("a collection view has cells and supplementary views") {
       uikit::readPrototypes(*document.find("c"), problems);
   CHECK(problems.empty());
   CHECK_EQ(keys(list), std::vector<std::string>(
-                           {"UICollectionElementKindSectionFooter/x",
-                            "UICollectionElementKindSectionHeader/y", "x"}));
+                           {"x", "UICollectionElementKindSectionHeader/y",
+                            "UICollectionElementKindSectionFooter/x"}));
   REQUIRE(list.size() == 3);
-  CHECK(list[0].supplementary && list[1].supplementary);
-  CHECK(!list[2].supplementary);
+  CHECK(!list[0].supplementary);
+  CHECK(list[1].supplementary && list[2].supplementary);
 }
 
 TEST("prototypes with one key or a key that is not ASCII are refused") {
@@ -231,9 +309,9 @@ TEST("the dictionaries of the prototypes") {
   std::vector<uikit::PrototypeNib> nibs(3);
   nibs[0] = {{node, "UICollectionElementKindSectionHeader/h", true},
              util::toBytes("h"), {}};
-  nibs[1] = {{node, "a", false}, util::toBytes("a"), {}};
-  nibs[2] = {{node, "b", false}, util::toBytes("b"),
+  nibs[1] = {{node, "b", false}, util::toBytes("b"),
              {{"UpstreamPlaceholder-1", owner}}};
+  nibs[2] = {{node, "a", false}, util::toBytes("a"), {}};
 
   resources::Object *collection =
       graph.make("UICollectionView", "UICollectionView");
@@ -265,6 +343,18 @@ TEST("the dictionaries of the prototypes") {
            "UpstreamPlaceholder-1");
   CHECK(external->getItems()[3]->getItems()[1] == owner);
 
+  std::vector<uikit::PrototypeNib> mixed;
+  for (const char *key : {"b", "a9", "a10", "_x", "Z", "a"})
+    mixed.push_back({{node, key, false}, util::toBytes(key), {}});
+  resources::Object *sorted = graph.make("UITableView", "UITableView");
+  uikit::setPrototypeNibs(*sorted, true, mixed, graph);
+  const resources::Object *ordered =
+      get(*sorted, "UITableViewCellPrototypeNibs");
+  REQUIRE(ordered);
+  CHECK_EQ(entries(*ordered),
+           std::vector<std::string>(
+               {"Z=Z", "_x=_x", "a=a", "a10=a10", "a9=a9", "b=b"}));
+
   // A kind without prototypes has neither of its two.
   resources::Object *table = graph.make("UITableView", "UITableView");
   uikit::setPrototypeNibs(*table, true, {nibs[1]}, graph);
@@ -277,7 +367,7 @@ TEST("the dictionaries of the prototypes") {
   CHECK_EQ(graph.getError(), "");
 }
 
-TEST("an empty content view of a prototype has no constraints") {
+TEST("a content view of a prototype without constraints gets none") {
   const std::string empty = collectionCell("<subviews/>");
   const Compiled prototype(empty, true), whole(empty, false);
   CHECK(prototype.problems.empty());
@@ -290,11 +380,11 @@ TEST("an empty content view of a prototype has no constraints") {
   const std::string constrained = collectionCell(
       "<constraints><constraint firstAttribute=\"height\" constant=\"50\" "
       "id=\"k\"/></constraints>");
-  for (const std::string &text : {filled, constrained}) {
-    const Compiled cell(text, true);
-    CHECK(cell.problems.empty());
-    CHECK(get(*cell.object, "UIViewAutolayoutConstraints"));
-  }
+  const Compiled unconstrained(filled, true), with(constrained, true);
+  CHECK(unconstrained.problems.empty());
+  CHECK(!get(*unconstrained.object, "UIViewAutolayoutConstraints"));
+  CHECK(with.problems.empty());
+  CHECK(get(*with.object, "UIViewAutolayoutConstraints"));
 }
 
 TEST("a supplementary view of a prototype without a safe area has a guide") {
@@ -319,4 +409,27 @@ TEST("a constraint of a prototype can name the margin of its content view") {
   CHECK(Compiled(cell, true).problems.empty());
   // Not measured for the view of a controller.
   CHECK(!Compiled(cell, false).problems.empty());
+}
+
+TEST("an outlet for a template that a segue of the cell has is refused") {
+  checkRefused({{"<outlet property=\"delegate\" destination=\"vc0\" "
+                 "id=\"out-aa-col\"/>",
+                 "<outlet property=\"selectionSegueTemplate\" "
+                 "destination=\"vc0\" id=\"out-aa-col\"/>"
+                 "<segue destination=\"vc0\" kind=\"show\" id=\"seg-col\"/>"}},
+               "is a second outlet \"selectionSegueTemplate\"");
+}
+
+TEST("outlet collections of several objects in a prototype are refused") {
+  const auto collection = [](const char *id) {
+    return std::string("<outletCollection property=\"many\" "
+                       "destination=\"lab-aa-one\" "
+                       "collectionClass=\"NSMutableArray\" id=\"") +
+           id + "\"/>";
+  };
+  checkRefused({{"<outlet property=\"title\"",
+                 collection("many-one") + "<outlet property=\"title\""},
+                {"<action selector=\"more:\"",
+                 collection("many-two") + "<action selector=\"more:\""}},
+               "Outlet collections of several objects in a prototype");
 }

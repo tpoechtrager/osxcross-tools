@@ -21,6 +21,7 @@
 
 #include "uikit/accessibility.h"
 #include "uikit/bar-items.h"
+#include "uikit/cell-archives.h"
 #include "uikit/cells.h"
 #include "uikit/connections.h"
 #include "uikit/containers.h"
@@ -102,10 +103,6 @@ resources::Object *makeStoryboardProxy(resources::Graph &graph,
                               : "UIStoryboardPlaceholder");
 }
 
-std::string getUpstreamName(size_t number) {
-  return "UpstreamPlaceholder-" + std::to_string(number);
-}
-
 // What the views of a controller cannot have in the way of connections.
 void checkConnection(const Connection &connection,
                      document::Problems &problems) {
@@ -141,14 +138,16 @@ void checkControllerConnection(
 }
 
 // The NIB of these views and objects: all of a XIB, or with 'viewArchive' the
-// view of a controller, which has proxies for 'outside' in this order.
+// view of a controller or a prototype, which has proxies for 'outside' in this
+// order.
 bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
                    const Archive *viewArchive,
                    const std::vector<const document::Node *> &outside,
                    util::Bytes &data) {
+  const bool prototype = viewArchive && viewArchive->kind == Archive::CELL;
   const document::Node *controllerView =
-      viewArchive ? viewArchive->principal : nullptr;
-  nib::Builder builder(pass, part);
+      viewArchive && !prototype ? viewArchive->principal : nullptr;
+  nib::Builder builder(pass, part, prototype);
   resources::Graph &graph = builder.getGraph();
   Lists lists = {nullptr, nullptr, graph.list("NSArray")};
   builder.getNamed(TraitStoragesName) = lists.traitStorages;
@@ -161,12 +160,13 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
     for (const document::Node *root : part.roots)
       objects.push_back({TopObject::OBJECT, root});
   for (const document::Node *root : part.roots) {
-    readSizeClasses(*root, controllerView != nullptr, builder);
+    readSizeClasses(*root, viewArchive != nullptr, builder);
     findConstrained(*root, builder);
   }
   std::vector<resources::Object *> top;
   Surroundings surroundings;
   surroundings.view = controllerView;
+  surroundings.prototype = prototype ? viewArchive->principal : nullptr;
   // The proxies for the outside objects follow that of the First Responder, in
   // the order of their numbers.
   std::vector<resources::Object *> proxies;
@@ -178,6 +178,8 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
     proxies.push_back(proxy);
     surroundings.proxies[node] = {proxy, true, proxies.size()};
   }
+  if (viewArchive)
+    announceCellNibs(*viewArchive, builder);
   for (const TopObject &object : objects) {
     if (object.kind != TopObject::OBJECT) {
       top.push_back(makeStoryboardProxy(graph, object.kind));
@@ -193,7 +195,7 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
     resources::Object *compiled = builder.compile(*object.node);
     if (compiled)
       top.push_back(compiled);
-    else if (controllerView)
+    else if (viewArchive)
       return false;
   }
   for (const document::Node *root : part.roots)
@@ -207,20 +209,28 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
                                       surroundings, builder);
   // Only an end of a connection has a number.
   if (viewArchive && outside.size() != viewArchive->outside.size())
-    pass.problems.add(*controllerView,
+    pass.problems.add(*viewArchive->principal,
                       "A connection of this view is not supported.");
   lists.accessibility = makeAccessibility(builder);
-  // Their order is that of the views in a XIB, but not always in the view of a
-  // controller.
-  if (controllerView && lists.accessibility->getItems().size() > 1)
-    pass.problems.add(*controllerView,
-                      "More than one view with accessibility in the view of "
-                      "a controller is not supported.");
+  // Their order is that of the views in a XIB, but not always in a storyboard.
+  if (viewArchive && lists.accessibility->getItems().size() > 1)
+    pass.problems.add(*viewArchive->principal,
+                      prototype ? "More than one view with accessibility in a "
+                                  "prototype is not supported."
+                                : "More than one view with accessibility in "
+                                  "the view of a controller is not "
+                                  "supported.");
   addSizeClasses(part.roots, builder, *lists.traitStorages);
+  if (viewArchive && !addCellNibs(*viewArchive, surroundings, builder))
+    return false;
   return finishArchive(builder, top, lists, /*attributes=*/true, data);
 }
 
 } // unnamed namespace
+
+std::string getUpstreamName(size_t number) {
+  return "UpstreamPlaceholder-" + std::to_string(number);
+}
 
 bool makeXibNib(const nib::Pass &pass,
                 const std::vector<const document::Node *> &roots,
@@ -233,9 +243,14 @@ bool makeXibNib(const nib::Pass &pass,
 bool makeViewNib(const nib::Pass &pass, const Archive &archive,
                  const std::vector<const document::Node *> &outside,
                  util::Bytes &data) {
-  nib::Part part;
-  part.roots = archive.part.roots;
-  return makeObjectNib(pass, part, &archive, outside, data);
+  return makeObjectNib(pass, archive.part, &archive, outside, data);
+}
+
+bool makeCellNib(const nib::Pass &pass, const Archive &archive,
+                 std::vector<const document::Node *> &outside,
+                 util::Bytes &data) {
+  outside = numberOutside(archive, pass);
+  return makeObjectNib(pass, archive.part, &archive, outside, data);
 }
 
 bool makeControllerNib(

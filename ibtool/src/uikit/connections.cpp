@@ -14,7 +14,6 @@
 #include "uikit/connections.h"
 
 #include <algorithm>
-#include <deque>
 #include <map>
 #include <set>
 #include <string>
@@ -25,6 +24,7 @@
 #include "uikit/connection-entries.h"
 #include "uikit/containers.h"
 #include "uikit/segues.h"
+#include "uikit/view-places.h"
 #include "uikit/walk.h"
 
 namespace uikit {
@@ -94,34 +94,6 @@ resources::Object *findObject(const document::Node &node,
              : nullptr;
 }
 
-// Apple's ibtool has equal connections of the views of a storyboard in this
-// order: the root view, then the subviews of one view after the other, each
-// time of the view that was met last. It numbers segue templates in the order
-// of the levels of the views, 'byLevel'.
-std::map<const document::Node *, int64_t>
-placeViews(const document::Node &view, bool byLevel = false) {
-  std::map<const document::Node *, int64_t> places{{&view, 0}};
-  std::deque<const document::Node *> pending{&view};
-  const auto place = [&](const document::Node *node) {
-    places.emplace(node, int64_t(places.size()));
-    pending.push_back(node);
-  };
-  while (!pending.empty()) {
-    const document::Node *node = byLevel ? pending.front() : pending.back();
-    if (byLevel)
-      pending.pop_front();
-    else
-      pending.pop_back();
-    for (const document::Node *child : node->getChildren())
-      if (child->getName() == "subviews")
-        for (const document::Node *subview : child->getChildren())
-          place(subview);
-      else if (child->getKey() == "contentView")
-        place(child);
-  }
-  return places;
-}
-
 std::string getAttribute(const document::Node &node, const char *name) {
   const std::string *value = document::findValue(node, name);
   return value ? *value : std::string();
@@ -158,6 +130,7 @@ ConnectionEntry makeEntry(const Connection &read,
   const document::Node &source = *read.source;
   const bool action = read.kind == Connection::ACTION;
   const bool segue = read.kind == Connection::SEGUE;
+  const bool ofTemplate = read.kind == Connection::TEMPLATE;
   const End from = describeEnd(source, surroundings, pass);
   const End to = describeEnd(*read.destination, surroundings, pass);
   const Group group =
@@ -166,8 +139,9 @@ ConnectionEntry makeEntry(const Connection &read,
               action  ? getEvents(*read.node)
               : segue ? getTriggerEvents(source)
                       : 0,
-              segue ? "perform:"
-                    : getAttribute(*read.node,
+              segue        ? "perform:"
+              : ofTemplate ? getTemplateOutlet(*read.node)
+                           : getAttribute(*read.node,
                                    action ? "selector" : "property"),
               from.builderClass,
               to.builderClass,
@@ -237,15 +211,17 @@ void readConnection(const Connection &read, const Surroundings &surroundings,
     return;
   }
   // The template reads the <segue>.
-  if (read.kind == Connection::SEGUE) {
+  if (read.kind == Connection::SEGUE || read.kind == Connection::TEMPLATE) {
+    const char *connector = read.kind == Connection::SEGUE
+                                ? "UIRuntimeEventConnection"
+                                : "UIRuntimeOutletConnection";
     resources::Object *destination =
         findObject(*read.destination, surroundings, builder);
     if (!destination)
       return;
     ConnectionEntry connection =
         makeEntry(read, surroundings, pass, connections);
-    connection.connector = graph.make("UIRuntimeEventConnection",
-                                      "UIRuntimeEventConnection");
+    connection.connector = graph.make(connector, connector);
     connection.connector->setObject("UILabel",
                                     graph.text("NSString", connection.label));
     connection.connector->setObject(
@@ -253,7 +229,9 @@ void readConnection(const Connection &read, const Surroundings &surroundings,
     connection.connector->setObject("UIDestination", destination);
     if (connection.events)
       connection.connector->setInteger("UIEventMask", connection.events);
-    connections.actions.push_back(connection);
+    (read.kind == Connection::SEGUE ? connections.actions
+                                    : connections.outlets)
+        .push_back(connection);
     return;
   }
   document::Reader entry(*read.node, pass.problems);
@@ -435,24 +413,34 @@ numberOutside(const Archive &archive, const nib::Pass &pass) {
       surroundings.proxies[object.node] = {nullptr, false, 0};
 
   Connections connections;
-  connections.viewPlaces = placeViews(*archive.principal);
-  for (const Connection &read : archive.connections) {
-    // What is wrong with one is reported when the NIB is made.
-    if (!read.destination)
-      continue;
-    if (read.kind == Connection::COLLECTION) {
-      Collection &collection =
-          findCollection(read, surroundings, pass, connections);
-      if (const document::Node *outside =
-              describeEnd(*read.destination, surroundings, pass).outside)
-        collection.outside.push_back(outside);
-      continue;
+  connections.viewPlaces = placeViews(*archive.principal, false,
+                                      archive.kind == Archive::CELL);
+  // The prototypes in a view share its numbers.
+  std::vector<const Archive *> parts{&archive};
+  for (const auto &cell : archive.cells)
+    parts.push_back(cell.get());
+  for (const Archive *part : parts)
+    for (const Connection &read : part->connections) {
+      // What is wrong with one is reported when the NIB is made.
+      if (!read.destination)
+        continue;
+      if (read.kind == Connection::COLLECTION) {
+        Collection &collection =
+            findCollection(read, surroundings, pass, connections);
+        if (const document::Node *outside =
+                describeEnd(*read.destination, surroundings, pass).outside)
+          collection.outside.push_back(outside);
+        continue;
+      }
+      ConnectionEntry entry =
+          makeEntry(read, surroundings, pass, connections);
+      // Only the list of the own ones has an order that is not known then.
+      entry.unplaced = entry.unplaced && part == &archive;
+      (read.kind == Connection::ACTION || read.kind == Connection::SEGUE
+           ? connections.actions
+           : connections.outlets)
+          .push_back(entry);
     }
-    (read.kind == Connection::OUTLET || read.kind == Connection::EMBED
-         ? connections.outlets
-         : connections.actions)
-        .push_back(makeEntry(read, surroundings, pass, connections));
-  }
   sortEntries(connections);
   for (const std::vector<ConnectionEntry> *kind :
        {&connections.outlets, &connections.actions})
@@ -465,23 +453,8 @@ numberOutside(const Archive &archive, const nib::Pass &pass) {
                               "not supported.");
   std::vector<const document::Node *> order =
       orderOutside(connections, *archive.principal, pass.problems);
-
-  // The templates, by the levels of the views that trigger them.
-  const std::map<const document::Node *, int64_t> levels =
-      placeViews(*archive.principal, true);
-  std::vector<std::pair<int64_t, const document::Node *>> templates;
-  for (const document::Node *node : archive.outside)
-    if (node->getName() == "segue") {
-      const auto level = levels.find(node->getParent()->getParent());
-      if (level == levels.end())
-        pass.problems.add(*node, document::describe(*node) +
-                                     " of this element is not supported.");
-      else
-        templates.emplace_back(level->second, node);
-    }
-  std::sort(templates.begin(), templates.end());
-  for (const auto &segueTemplate : templates)
-    order.push_back(segueTemplate.second);
+  for (const document::Node *node : orderTemplates(archive, pass.problems))
+    order.push_back(node);
   return order;
 }
 
@@ -497,7 +470,8 @@ makeConnections(const std::vector<Connection> &read,
         OTHER, "view", *surroundings.owner, "IBProxyObject", OwnerPlace,
         *findObject(*surroundings.view, surroundings, builder),
         to.builderClass, to.place, graph));
-    connections.viewPlaces = placeViews(*surroundings.view);
+    connections.viewPlaces =
+        placeViews(*surroundings.view, false, false);
   }
   if (surroundings.controller) {
     const End to = describeEnd(*surroundings.controller, surroundings, pass);
@@ -556,6 +530,9 @@ makeConnections(const std::vector<Connection> &read,
   }
   for (size_t i = 0; i < surroundings.children.size(); ++i)
     connections.childPlaces[surroundings.children[i].node] = int64_t(i);
+  if (surroundings.prototype)
+    connections.viewPlaces =
+        placeViews(*surroundings.prototype, false, true);
   std::set<const document::Node *> listed;
   for (const Connection &connection : read) {
     const document::Node &source = *connection.source;
@@ -576,6 +553,17 @@ makeConnections(const std::vector<Connection> &read,
         document::Reader(*list, pass.problems);
     readConnection(connection, surroundings, builder, connections);
   }
+  // In a prototype the collections of one object follow the document. Those of
+  // several objects do not in Apple's NIBs.
+  if (surroundings.prototype)
+    for (const Collection &collection : connections.collections)
+      if (collection.source != connections.collections[0].source) {
+        builder.getPass().problems.add(
+            *surroundings.prototype,
+            "Outlet collections of several objects in a prototype are not "
+            "supported.");
+        break;
+      }
   sortEntries(connections);
 
   resources::Object *list = graph.list("NSArray");

@@ -18,6 +18,7 @@
 #include "document/reader.h"
 #include "nib/custom-class.h"
 #include "target/class-names.h"
+#include "uikit/cell-archives.h"
 #include "uikit/controllers.h"
 
 namespace uikit {
@@ -145,7 +146,8 @@ std::string getSegueTemplatesName(const document::Node &controller) {
 void checkSegues(const Storyboard &storyboard,
                  const document::Document &document,
                  document::Problems &problems) {
-  std::set<const document::Node *> triggers;
+  // A cell can have one segue for its selection and one for its accessory.
+  std::set<std::pair<const document::Node *, std::string>> triggers;
   for (const Segue &segue : storyboard.segues) {
     const document::Node &source = *segue.source;
     const std::string what = document::describe(*segue.node);
@@ -175,7 +177,7 @@ void checkSegues(const Storyboard &storyboard,
           segue.destination == storyboard.controllers[controller].node)
         problems.add(*segue.node, what + " of a view controller into itself "
                                          "is not supported.");
-      else if (!triggers.insert(&source).second)
+      else if (!triggers.insert({&source, ""}).second)
         problems.add(*segue.node, what + " is a second segue of one element, "
                                          "which is not supported.");
       continue;
@@ -194,6 +196,9 @@ void checkSegues(const Storyboard &storyboard,
                                          "supported.");
       continue;
     }
+    const bool cell = isCell(source);
+    const std::string trigger =
+        cell ? getAttribute(*segue.node, "trigger") : std::string();
     if (getAttribute(*segue.node, "kind") == "popoverPresentation" &&
         !isAnchored(*segue.node))
       problems.add(*segue.node, what + " without its bar button as the anchor "
@@ -201,10 +206,14 @@ void checkSegues(const Storyboard &storyboard,
     else if (isInBar(source))
       problems.add(*segue.node,
                    what + " of a view in a bar is not supported.");
-    else if (!canTrigger(source.getName()))
+    else if (!trigger.empty() && (trigger != "accessoryAction" ||
+                                  source.getName() != "tableViewCell"))
+      problems.add(*segue.node,
+                   what + " with this trigger is not supported.");
+    else if (!cell && !canTrigger(source.getName()))
       problems.add(*segue.node,
                    what + " of a <" + source.getName() + "> is not supported.");
-    else if (!triggers.insert(&source).second)
+    else if (!triggers.insert({&source, trigger}).second)
       problems.add(*segue.node, what + " is a second segue of one element, "
                                        "which is not supported.");
     else if (hasOtherAction(source))
@@ -228,6 +237,9 @@ resources::Object *makeSegueTemplate(const document::Node &segue,
     return nullptr;
   reader.text("kind", "");
   reader.reference("destination");
+  // Which outlet of the cell gets the template.
+  if (isCell(*segue.getParent()->getParent()))
+    reader.text("trigger", "");
 
   const char *className = getSegueClass(segue);
   const char *action = nullptr;

@@ -21,6 +21,8 @@
 #include "document/reader.h"
 #include "storyboard/scene.h"
 #include "uikit/bar-items.h"
+#include "uikit/cell-archives.h"
+#include "uikit/cells.h"
 #include "uikit/connection-assignment.h"
 #include "uikit/controllers.h"
 #include "uikit/gestures.h"
@@ -279,6 +281,7 @@ void Model::makeViewArchive(size_t index) {
     archive.part.roots.push_back(controller.refreshControl);
   for (const document::Node *root : archive.part.roots)
     archive.topLevel.push_back({TopObject::OBJECT, root});
+  findCells(archive, problems);
   addArchive(std::move(archive));
 }
 
@@ -411,7 +414,9 @@ void Model::readList(const document::Node &source,
       connections.push_back(
           getAttribute(*child, "kind") == "embed"
               ? Connection{Connection::EMBED, child, &source, &source}
-              : Connection{Connection::SEGUE, child, &source, child});
+              : Connection{isCell(source) ? Connection::TEMPLATE
+                                          : Connection::SEGUE,
+                           child, &source, child});
   }
   const size_t first = connections.size();
   readConnectionList(source, list, document, problems, connections);
@@ -440,10 +445,16 @@ void Model::readConnections() {
     for (const document::Node *other : scene.others)
       collectNodes(*other, nodes);
   }
-  for (const document::Node *node : nodes)
+  for (const document::Node *node : nodes) {
+    // Apple's ibtool drops those of the anonymous content view of a collection
+    // view cell, before it numbers any object. fillAnonymousContentView()
+    // reads them.
+    if (node->getName() == "view" && isContentView(*node))
+      continue;
     if (const document::Node *list =
             document::findChild(*node, "connections", ""))
       readList(*node, *list);
+  }
 }
 
 bool Model::read() {

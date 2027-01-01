@@ -1,0 +1,214 @@
+== anonymous-content.storyboardc/Info.plist
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIStoryboardDesignatedEntryPointIdentifier</key>
+	<string>UIViewController-vc0</string>
+	<key>UIStoryboardVersion</key>
+	<integer>1</integer>
+	<key>UIViewControllerIdentifiersToNibNames</key>
+	<dict>
+		<key>UIViewController-vc0</key>
+		<string>UIViewController-vc0</string>
+	</dict>
+</dict>
+</plist>
+== anonymous-content.storyboardc/UIViewController-vc0.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 16
+  UINibConnectionsKey object 17
+  UINibVisibleWindowsKey object 22
+  UINibAccessibilityConfigurationsKey object 22
+  UINibTraitStorageListsKey object 22
+  UINibKeyValuePairsKey object 22
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 10
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+8 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 9
+9 UITapRecognizer
+10 UIClassSwapper
+  UIExternalObjectsTableForViewLoading object 11
+  UINibName object 13
+  UITopLevelObjectsToKeepAliveFromStoryboard object 14
+  UIClassName object 15
+  UIOriginalClassName object 15
+11 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 10
+12 NSString
+  NS.bytes data "UpstreamPlaceholder-1"
+13 NSString
+  NS.bytes data "vc0-view-v0"
+14 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+15 NSString
+  NS.bytes data "UIViewController"
+16 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 10
+17 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 20
+18 UIRuntimeOutletConnection
+  UILabel object 19
+  UISource object 10
+  UIDestination object 6
+19 NSString
+  NS.bytes data "storyboard"
+20 UIRuntimeOutletConnection
+  UILabel object 21
+  UISource object 2
+  UIDestination object 10
+21 NSString
+  NS.bytes data "sceneViewController"
+22 NSArray
+  NSInlinedValue true
+== anonymous-content.storyboardc/vc0-view-v0.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 18
+  UINibConnectionsKey object 21
+  UINibVisibleWindowsKey object 26
+  UINibAccessibilityConfigurationsKey object 26
+  UINibTraitStorageListsKey object 26
+  UINibKeyValuePairsKey object 26
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "UpstreamPlaceholder-1"
+8 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UISubviews object 9
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+9 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 10
+10 UICollectionView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00\x00y@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00¿Ç@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIScrollViewIndicatorInsetAdjustmentBehavior int8 1
+  UIBouncesZoom true
+  UIDelegate nil
+  UIScrollViewContentInsetAdjustmentBehavior int8 0
+  UICollectionLayout object 11
+  UIAllowsUserInitiatedMultipleSelection true
+  UICollectionViewCellPrototypeNibExternalObjects object 12
+  UICollectionViewCellNibDict object 15
+  UICollectionViewPrefetchingEnabled true
+11 UICollectionViewFlowLayout
+  UIInteritemSpacing float 0
+  UILineSpacing float 0
+  UIItemSize data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00Y@"
+12 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 14
+13 NSString
+  NS.bytes data "cell"
+14 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 7
+  UINibEncoderEmptyKey object 6
+15 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 16
+16 UINib
+  captureEnclosingNIBBundleOnDecode true
+  archiveData object 17
+17 NSData
+  NS.bytes data "NIBArchive\x01\x00\x00\x00\x0a\x00\x00\x00#\x00\x00\x002\x00\x00\x007\x00\x00\x00õ\x00\x00\x00o\x00\x00\x00p\x04\x00\x00\x12\x00\x00\x00ò\x07\x00\x00áÄàÄàÖéçÅàéÅéèÅàêÅéëÅàíÅãìéÑ°Çë£âÑ¨ÇâÆçÖªÉÜæÅäøÅÉ¿Éà√ÅàƒÅå≈äàœÅç–ÇÅ“Öà◊ÅàÿÅàŸÅÜ⁄Åà€ÅÄ‹ÜÄ‚ÉêÂÉàËÅèÈÑàÌÅÄÓÅîIBUINibLNEVersionKeyàNS.bytesâNS.dblvalâNS.intvalÖNSDevéNSInlinedValueÖNSKeyÜNSNameÜNSSizeöUIAdjustsImageWhenDisabledùUIAdjustsImageWhenHighlightedîUIAutoresizeSubviewsíUIAutoresizingMaskàUIBoundsïUIButtonConfigurationóUIButtonStatefulContentåUIButtonTypeàUICenterèUIClipsToBoundsöUIContentConfigurationViewçUIContentModeçUIContentViewéUIDeepDrawRectçUIDestinationãUIEventMaskÜUIFontêUIFontDescriptoröUIFontDescriptorAttributesóUIFontDescriptorOptions¢UIFontMaximumPointSizeAfterScalingäUIFontNameèUIFontPointSizeôUIFontPointSizeForScalingôUIFontTextStyleForScalingåUIFontTraitsáUILabelñUIMultipleTouchEnabled£UINibAccessibilityConfigurationsKeyìUINibConnectionsKeyîUINibEncoderEmptyKeyïUINibKeyValuePairsKeyèUINibObjectsKeyóUINibTopLevelObjectsKeyôUINibTraitStorageListsKeyñUINibVisibleWindowsKeyàUIOpaqueôUIProxiedObjectIdentifierëUIReuseIdentifieràUISourceäUISubviewsñUISystemBackgroundViewåUISystemFontáUITitle¢UIViewLargeContentStoredPropertiesûUIViewSemanticContentAttribute™\x0a\x01\x00\x00\x00©\x0a\x1c\x00\x00\x00¶\x0a\x1d\x00\x00\x00¨\x0a"\x00\x00\x00•\x0a"\x00\x00\x00´\x0a"\x00\x00\x00®\x0a"\x00\x00\x00Ä\x00\x01Ö\x05ß\x0a\x02\x00\x00\x00ß\x0a\x04\x00\x00\x00ß\x0a\x06\x00\x00\x00ß\x0a\x08\x00\x00\x00Æ\x0a\x03\x00\x00\x00Å\x08åIBFilesOwnerÆ\x0a\x05\x00\x00\x00Å\x08êIBFirstResponderÆ\x0a\x07\x00\x00\x00Å\x08ïUpstreamPlaceholder-1ç\x08°\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00Y@ë\x08ë\x07\x00\x00\x00\x00\x00\x00I@\x00\x00\x00\x00\x00\x00I@±\x0a\x09\x00\x00\x00ñ\x05§\x05ã\x05î\x00\x04í\x05∂\x00\x00µ\x09Ø\x0a\x1b\x00\x00\x00≤\x09ì\x09ï\x0a\x0a\x00\x00\x00Ö\x05ß\x0a\x0a\x00\x00\x00ç\x08°\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00@è@\x00\x00\x00\x00\x00@è@ë\x08ë\x07\x00\x00\x00\x00\x00@\x7f@\x00\x00\x00\x00\x00@\x7f@±\x0a\x0b\x00\x00\x00ñ\x05≠\x05ã\x05å\x00$∂\x00\x00µ\x09Ö\x05ß\x0a\x0c\x00\x00\x00ç\x08°\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x004@ë\x08ë\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00\x00$@ñ\x05ã\x05å\x00$∂\x00\x00µ\x09è\x0a\x0d\x00\x00\x00ä\x05â\x05ê\x00\x01ô\x0a\x13\x00\x00\x00é\x09Ö\x05ß\x0a\x0e\x00\x00\x00ß\x0a\x0f\x00\x00\x00É\x00\x00¥\x0a\x10\x00\x00\x00Å\x08ÇGoÜ\x0a\x11\x00\x00\x00Ñ\x0a\x12\x00\x00\x00Å\x08ñbtn-aa-col.normalTitleÅ\x08ÇGoû\x0a\x14\x00\x00\x00ö\x0a\x15\x00\x00\x00ü\x07\x00\x00\x00\x00\x00\x00.@°\x09†\x07\x00\x00\x00\x00\x00\x00\x00\x00ù\x07\x00\x00\x00\x00\x00\x00\x00\x00¢\x00\x00≥\x05á\x0a\x14\x00\x00\x00à\x07\x00\x00\x00\x00\x00\x00.@Å\x08ç.SFUI-Regularõ\x0a\x16\x00\x00\x00ú\x03\x04Ñ\x00Ä\x00\x00\x00\x00Ö\x05ß\x0a\x17\x00\x00\x00ß\x0a\x18\x00\x00\x00ß\x0a\x19\x00\x00\x00ß\x0a\x1a\x00\x00\x00Å\x08òNSCTFontUIUsageAttributeÅ\x08íCTFontRegularUsageÅ\x08ìNSFontSizeAttributeÇ\x07\x00\x00\x00\x00\x00\x00.@Å\x08ÑcellÖ\x05ß\x0a\x02\x00\x00\x00ß\x0a\x04\x00\x00\x00ß\x0a\x06\x00\x00\x00ß\x0a\x08\x00\x00\x00ß\x0a\x0c\x00\x00\x00Ö\x05ß\x0a\x1e\x00\x00\x00ß\x0a \x00\x00\x00£\x0a\x1f\x00\x00\x00∞\x0a\x08\x00\x00\x00ó\x0a\x06\x00\x00\x00Å\x08àdelegate£\x0a!\x00\x00\x00∞\x0a\x0c\x00\x00\x00ó\x0a\x06\x00\x00\x00ò\x00@Å\x08Öpick:Ö\x05àÄNSArray\x00çÄNSDictionary\x00áÄNSFont\x00îÄNSLocalizableString\x00èÄNSMutableArray\x00îÄNSMutableDictionary\x00âÄNSNumber\x00âÄNSObject\x00âÄNSString\x00âÄUIButton\x00êÄUIButtonContent\x00ïÄUICollectionViewCell\x00áÅ\x02\x00\x00\x00UIFont\x00ëÄUIFontDescriptor\x00éÄUIProxyObject\x00ôÄUIRuntimeEventConnection\x00öÄUIRuntimeOutletConnection\x00áÄUIView\x00LNE\x00"
+18 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 11
+19 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 20
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+20 NSString
+  NS.bytes data ""
+21 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 24
+22 UIRuntimeOutletConnection
+  UILabel object 23
+  UISource object 10
+  UIDestination object 6
+23 NSString
+  NS.bytes data "dataSource"
+24 UIRuntimeOutletConnection
+  UILabel object 25
+  UISource object 2
+  UIDestination object 8
+25 NSString
+  NS.bytes data "view"
+26 NSArray
+  NSInlinedValue true

@@ -54,12 +54,23 @@ void readList(const document::Node &view, const document::Node &list,
               document::Problems &problems,
               std::vector<Prototype> &prototypes) {
   for (const document::Node *node : list.getChildren()) {
+    // Of the children of the view itself only these are prototypes.
+    if (&list == &view && node->getName() != "collectionReusableView")
+      continue;
     const char *prefix = getPrefix(view, list, *node);
     const std::string *identifier =
-        prefix ? document::findValue(*node, "reuseIdentifier") : nullptr;
-    // Apple's ibtool leaves out one without, with a warning.
-    if (!identifier || identifier->empty())
+        document::findValue(*node, "reuseIdentifier");
+    // Apple's ibtool leaves out a prototype without a reuse identifier, with a
+    // warning. What else it does then was not measured. Neither was another
+    // element in the place of a prototype.
+    if (!identifier || identifier->empty() || !prefix) {
+      document::Reader(*node, problems)
+          .refuseElement(identifier && !identifier->empty()
+                             ? "as a prototype is not supported here"
+                             : "as a prototype without a reuse identifier is "
+                               "not supported");
       continue;
+    }
     // Apple's ibtool does not order other identifiers by their bytes.
     if (!isAscii(*identifier))
       document::Reader(*node, problems)
@@ -78,15 +89,20 @@ std::vector<Prototype> readPrototypes(const document::Node &view,
     if (list->getName() == "prototypes" || list->getName() == "cells")
       readList(view, *list, problems, prototypes);
   // The supplementary views are children of the collection view itself.
-  if (view.getName() == "collectionView")
-    readList(view, view, problems, prototypes);
-  std::stable_sort(prototypes.begin(), prototypes.end(),
+  const size_t cells = prototypes.size();
+  readList(view, view, problems, prototypes);
+  std::stable_sort(prototypes.begin() + cells, prototypes.end(),
                    [](const Prototype &a, const Prototype &b) {
-                     return a.key < b.key;
+                     return a.node->getKey() == "sectionHeaderView" &&
+                            b.node->getKey() != "sectionHeaderView";
                    });
   std::set<std::pair<bool, std::string>> keys;
   for (const Prototype &prototype : prototypes)
-    if (!keys.insert({prototype.supplementary, prototype.key}).second)
+    // A header and a footer cannot share one either.
+    if (!keys
+             .insert({prototype.supplementary,
+                      *document::findValue(*prototype.node, "reuseIdentifier")})
+             .second)
       document::Reader(*prototype.node, problems)
           .refuseElement("with the reuse identifier of another prototype is "
                          "not supported");
@@ -96,9 +112,18 @@ std::vector<Prototype> readPrototypes(const document::Node &view,
 void setPrototypeNibs(resources::Object &view, bool table,
                       const std::vector<PrototypeNib> &nibs,
                       resources::Graph &graph) {
+  std::vector<const PrototypeNib *> sorted;
+  for (const PrototypeNib &nib : nibs)
+    sorted.push_back(&nib);
+  // The order of the dictionaries: by the bytes of the keys.
+  std::sort(sorted.begin(), sorted.end(),
+            [](const PrototypeNib *a, const PrototypeNib *b) {
+              return a->prototype.key < b->prototype.key;
+            });
   const auto set = [&](const char *key, bool supplementary, bool external) {
     resources::Object *dictionary = nullptr;
-    for (const PrototypeNib &nib : nibs) {
+    for (const PrototypeNib *entry : sorted) {
+      const PrototypeNib &nib = *entry;
       if (nib.prototype.supplementary != supplementary)
         continue;
       if (!dictionary)

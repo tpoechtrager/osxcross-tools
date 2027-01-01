@@ -398,14 +398,14 @@ void fillCollectionViewCell(document::Reader &reader,
 
   // Apple's ibtool constrains the content view from iOS 17 on. Before that it
   // does so for one with constraints, but not for systems before 12.3. In a
-  // prototype it does neither for one without subviews and constraints.
+  // prototype it does neither for one without constraints.
   const target::Target &target = builder.getPass().target;
   // There it writes two NIBs as for iOS 12.0, which is not supported.
   if (constrained && target.deployment >= target::Version(12, 3) &&
       target.deployment < target::Version(13, 0))
     reader.refuseElement("with constraints is not supported for iOS 12.3 to "
                          "12.x");
-  if ((!builder.isPrototype() || constrained || !inside.children.empty()) &&
+  if ((!builder.isPrototype() || constrained) &&
       (target.deployment >= target::Version(17, 0) ||
        (constrained && target.runtime >= target::Version(12, 3)))) {
     view->setBoolean("UIViewDoesNotTranslateAutoresizingMaskIntoConstraints",
@@ -435,6 +435,9 @@ void fillReusableView(document::Reader &reader, resources::Object &object,
                       nib::Builder &builder) {
   setReuseIdentifier(reader, object, builder);
   fillView(reader, object, builder);
+  // Which dictionary of the collection view has it.
+  if (builder.isPrototype())
+    reader.text("key", "");
   // In a prototype, Apple's ibtool lists an empty guide for one that has no
   // safe area although the document uses safe areas.
   const document::Node &node = reader.getNode();

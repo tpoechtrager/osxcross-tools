@@ -71,6 +71,7 @@ LIB_SRCS = \
   uikit/bar-items.cpp \
   uikit/bars.cpp \
   uikit/buttons.cpp \
+  uikit/cell-archives.cpp \
   uikit/cells.cpp \
   uikit/collection-views.cpp \
   uikit/color-math.cpp \
@@ -92,6 +93,7 @@ LIB_SRCS = \
   uikit/image-views.cpp \
   uikit/labels.cpp \
   uikit/layout.cpp \
+  uikit/members.cpp \
   uikit/prototypes.cpp \
   uikit/proxies.cpp \
   uikit/runtime-attributes.cpp \
@@ -107,6 +109,7 @@ LIB_SRCS = \
   uikit/text-views.cpp \
   uikit/uninstalled.cpp \
   uikit/variations.cpp \
+  uikit/view-places.cpp \
   uikit/views.cpp \
   uikit/visual-effects.cpp \
   uikit/walk.cpp

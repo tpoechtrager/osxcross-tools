@@ -35,16 +35,39 @@ void addValues(const std::string &name, const plist::Value &value,
     addValues(name + "/" + value.keys[i], value.values[i], lines);
 }
 
+// Without a default case the compiler warns about a kind that has no name.
 const char *getKind(uikit::Connection::Kind kind) {
-  const char *const kinds[] = {"outlet", "collection", "action", "segue",
-                               "embed"};
-  return kinds[kind];
+  switch (kind) {
+  case uikit::Connection::OUTLET:
+    return "outlet";
+  case uikit::Connection::COLLECTION:
+    return "collection";
+  case uikit::Connection::ACTION:
+    return "action";
+  case uikit::Connection::SEGUE:
+    return "segue";
+  case uikit::Connection::EMBED:
+    return "embed";
+  case uikit::Connection::TEMPLATE:
+    return "template";
+  }
+  return "";
 }
 
 const char *getKind(uikit::TopObject::Kind kind) {
-  const char *const kinds[] = {"child-placeholder", "files-owner",
-                               "first-responder", "storyboard", "object"};
-  return kinds[kind];
+  switch (kind) {
+  case uikit::TopObject::CHILD_PLACEHOLDER:
+    return "child-placeholder";
+  case uikit::TopObject::FILES_OWNER:
+    return "files-owner";
+  case uikit::TopObject::FIRST_RESPONDER:
+    return "first-responder";
+  case uikit::TopObject::STORYBOARD:
+    return "storyboard";
+  case uikit::TopObject::OBJECT:
+    return "object";
+  }
+  return "";
 }
 
 } // unnamed namespace

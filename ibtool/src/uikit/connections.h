@@ -46,6 +46,9 @@ struct Surroundings {
   // The NIB of the view of a controller has the outlet "view" from 'owner' to
   // this.
   const document::Node *view = nullptr;
+  // The NIB of a prototype has its order of connections from this, its cell or
+  // reusable view.
+  const document::Node *prototype = nullptr;
   // The NIB of a controller has this and the proxy for the storyboard, and the
   // outlets "storyboard" and "sceneViewController".
   const document::Node *controller = nullptr;

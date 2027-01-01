@@ -16,6 +16,7 @@
 #include <cmath>
 #include <limits>
 
+#include "uikit/cell-archives.h"
 #include "uikit/scroll-views.h"
 #include "uikit/views.h"
 #include "uikit/walk.h"
@@ -83,7 +84,8 @@ void fillCollectionView(document::Reader &reader, resources::Object &object,
   // The editor writes an empty list without prototypes.
   if (const document::Node *cells = reader.child("cells", "")) {
     document::Reader(*cells, builder.getPass().problems);
-    if (!cells->getChildren().empty())
+    if (!cells->getChildren().empty() &&
+        !builder.getNamed(getPrototypesName(reader.getNode())))
       reader.refuseElement("with prototype cells is not supported");
   }
 

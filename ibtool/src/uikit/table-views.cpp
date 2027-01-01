@@ -16,6 +16,7 @@
 #include <cmath>
 #include <limits>
 
+#include "uikit/cell-archives.h"
 #include "uikit/colors.h"
 #include "uikit/scroll-views.h"
 #include "uikit/views.h"
@@ -110,6 +111,10 @@ void fillTableView(document::Reader &reader, resources::Object &object,
            "UISectionIndexBackgroundColor", object, builder);
   setSeparatorInset(reader, object, builder);
   object.setInteger("UISeparatorInsetReference", 0);
+  // Their NIBs are added when the views are compiled.
+  if (builder.getNamed(getPrototypesName(reader.getNode())))
+    if (const document::Node *list = reader.child("prototypes", ""))
+      document::Reader(*list, builder.getPass().problems);
 
   setSafeAreaContent(reader, object, builder);
 }

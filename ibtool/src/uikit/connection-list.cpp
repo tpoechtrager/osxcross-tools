@@ -17,8 +17,16 @@
 #include <tuple>
 
 #include "document/reader.h"
+#include "uikit/cell-archives.h"
 
 namespace uikit {
+
+const char *getTemplateOutlet(const document::Node &segue) {
+  const std::string *trigger = document::findValue(segue, "trigger");
+  return trigger && *trigger == "accessoryAction"
+             ? "accessoryActionSegueTemplate"
+             : "selectionSegueTemplate";
+}
 
 void readConnectionList(const document::Node &source,
                         const document::Node &list,
@@ -32,6 +40,11 @@ void readConnectionList(const document::Node &source,
                           const std::string &reason) {
     problems.add(node, document::describe(node) + " " + reason + ".");
   };
+  // A cell gets an outlet for the template of each of its segues.
+  if (isCell(source))
+    for (const document::Node *child : list.getChildren())
+      if (child->getName() == "segue")
+        outlets.insert(getTemplateOutlet(*child));
   for (const document::Node *child : list.getChildren()) {
     const bool action = child->getName() == "action";
     const bool collection = child->getName() == "outletCollection";

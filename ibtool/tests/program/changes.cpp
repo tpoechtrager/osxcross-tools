@@ -620,6 +620,11 @@ void checkUnknownNames(size_t part) {
   for (const TestDocument &document : documentsOfPart(part)) {
     xml::Element root = load(document.path);
     REQUIRE(isAccepted(compileAll(root)));
+    // The children added below must not move those that are there: the sets
+    // have their addresses.
+    visit(root, [](xml::Element &element, const std::string &) {
+      element.children.reserve(element.children.size() + 1);
+    });
     // Anything goes in what is dropped.
     const std::set<const xml::Element *> dropped = findDropped(root);
     const std::set<const xml::Element *> notes = findNotes(root);
