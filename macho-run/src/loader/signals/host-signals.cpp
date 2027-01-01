@@ -191,8 +191,9 @@ void Signals::setHostAction(int sig) {
 // action would end or stop the program although every thread blocks the signal.
 // SIGTTIN and SIGTTOU are blocked on the host, because its terminal calls
 // depend on it: a background process that blocks SIGTTOU may call tcsetpgrp, as
-// the shells do, and gets no signal.
-void Signals::masksChanged() {
+// the shells do, and gets no signal. With 'later', a mask of the host that the
+// thread sets afterwards, they are blocked and unblocked in that one.
+void Signals::masksChanged(sigset_t *later) {
   uint32_t all = ~Unblockable;
 
   for (auto &kv : threads)
@@ -213,7 +214,15 @@ void Signals::masksChanged() {
       sigset_t s;
       sigemptyset(&s);
       sigaddset(&s, toHost(sig));
-      pthread_sigmask(onHost & bit(sig) ? SIG_BLOCK : SIG_UNBLOCK, &s, nullptr);
+
+      if (!later) {
+        pthread_sigmask(onHost & bit(sig) ? SIG_BLOCK : SIG_UNBLOCK, &s,
+                        nullptr);
+      } else if (onHost & bit(sig)) {
+        sigaddset(later, toHost(sig));
+      } else {
+        sigdelset(later, toHost(sig));
+      }
     }
   }
 

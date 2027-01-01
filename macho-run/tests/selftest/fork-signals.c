@@ -1,6 +1,7 @@
 /* Signals and fork: the child inherits the handlers and the mask, but no pending signal and no timer; signals and stops
    reach a child that computes; a child outlives its parent. The exit code is the number of the first check that fails. */
 #include <errno.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +56,15 @@ static pid_t spinner(void) { /* a child that only computes */
   read(p[0], &c, 1);
   close(p[0]);
   return pid;
+}
+
+static volatile int leave;
+
+/* a thread that does not block SIGTERM */
+static void *unblocked(void *arg) {
+  while (!leave)
+    ms(1);
+  return arg;
 }
 
 static int child(void) {
@@ -180,6 +190,26 @@ int main(void) {
   CHECK(read(p[0], c, 1) == 1 && read(p[0], c + 1, 1) == 1 && c[0] == 'a' && c[1] == 'b');
   CHECK(read(p[0], c, 1) == 0);
   CHECK(waitpid(-1, &st, 0) == -1 && errno == ECHILD);
+
+  /* A signal for a child whose only thread blocks it waits, although another thread of the parent does not. */
+  pthread_t t;
+  CHECK(pthread_create(&t, NULL, unblocked, NULL) == 0);
+  sigemptyset(&set);
+  sigaddset(&set, SIGTERM);
+  CHECK(pthread_sigmask(SIG_BLOCK, &set, NULL) == 0);
+  for (int i = 0; i < 20; i++) {
+    pid = fork();
+    if (pid == 0) {
+      sigset_t pending;
+      for (int k = 0; k < 2000 && sigpending(&pending) == 0 && !sigismember(&pending, SIGTERM); k++)
+        ms(1);
+      _exit(sigismember(&pending, SIGTERM) ? 0 : 1);
+    }
+    CHECK(pid > 0 && kill(pid, SIGTERM) == 0);
+    CHECK(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+  }
+  leave = 1;
+  CHECK(pthread_join(t, NULL) == 0 && pthread_sigmask(SIG_UNBLOCK, &set, NULL) == 0);
 
   /* vfork, as programs use it, and the functions on top of fork. */
   pid = vfork();

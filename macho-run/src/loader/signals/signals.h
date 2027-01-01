@@ -376,7 +376,7 @@ private:
   // ask for.
   void setHostAction(int sig);
   // After a change of a mask.
-  void masksChanged();
+  void masksChanged(sigset_t *later = nullptr);
   // Whether a signal of SET that another process sends can end a wait, though
   // no handler and no timer exist. Without one, and without them, nothing ends
   // a sigsuspend or sigwait of the only thread.

@@ -59,6 +59,10 @@ pid_t Signals::fork() {
 }
 
 void Signals::childReady() {
+  // The actions of the host are still those for the masks of all threads of the
+  // parent: a signal that waits must not take the default action of one that
+  // this thread blocks.
+  masksChanged(&childMask);
   pthread_sigmask(SIG_SETMASK, &childMask, nullptr);
 
   if (childWatches)
