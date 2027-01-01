@@ -382,6 +382,7 @@ private:
 
   // Moves hostPending into the pending signals of the process.
   void collectHost();
+  void kickTakers(uint32_t signals);
   // Whether SIG is dropped when it is sent, because it is ignored.
   bool discarded(int sig);
   // Makes SIG pending, for the process or for thread T.

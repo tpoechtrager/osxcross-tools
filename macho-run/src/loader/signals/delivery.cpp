@@ -116,12 +116,14 @@ uint64_t Signals::returnAddress() {
 
 void Signals::collectHost() {
   uint32_t b = hostPending.exchange(0);
+  uint32_t moved = 0;
   dropReaped();
 
   for (int s = 1; s < SIGNAL_COUNT; s++) {
     // xnu sends no SIGCHLD to a parent with SA_NOCLDWAIT; Linux does.
     if (b & bit(s) && !discarded(s) &&
         !(s == D_CHLD && (chldFlags & D_SA_NOCLDWAIT))) {
+      moved |= bit(s);
       procPending |= bit(s);
       procInfo[s] = Info();
       procInfo[s].code = hostInfo[s].code;
@@ -130,6 +132,36 @@ void Signals::collectHost() {
       procInfo[s].status = hostInfo[s].status;
     }
   }
+
+  // Green threads look at the pending signals of all when they switch.
+  if (moved && m.cpu().realThreads())
+    kickTakers(moved);
+}
+
+// SIGNALS are now pending for the process, and the timer thread only repeats
+// its interruptions for hostPending and kickIds. The thread that has collected
+// them may block them, or go on to wait in a call of the host, while those that
+// can take them wait in the helper. So a thread that does not block them is
+// interrupted until it has.
+void Signals::kickTakers(uint32_t signals) {
+  std::lock_guard<std::mutex> l(tmu);
+  bool added = false;
+
+  for (auto &kv : threads) {
+    if (!(signals & ~kv.second.mask))
+      continue;
+
+    signals &= kv.second.mask;
+    kickIds.insert(kv.first);
+    added = true;
+  }
+
+  if (!added)
+    return;
+
+  startWatcher();
+  urgent = true;
+  wake();
 }
 
 // Darwin drops a signal that is ignored, by SIG_IGN or by a default action that
