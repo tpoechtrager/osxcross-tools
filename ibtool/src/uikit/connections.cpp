@@ -62,7 +62,6 @@ struct Entry {
   int64_t source, destination; // places in the document, proxies before them
   resources::Object *connector;
   const document::Node *outside; // the end that a proxy stands for, or null
-  bool outsideIsSource;
   // The source is not a view that 'viewPlaces' has.
   bool unplaced;
 
@@ -98,33 +97,42 @@ struct Connections {
 };
 
 // Custom classes do not count.
-std::string getBuilderClass(const document::Node &node, nib::Builder &builder) {
+std::string getBuilderClass(const document::Node &node,
+                            const nib::Pass &pass) {
   if (node.getName() == "placeholder")
     return "IBProxyObject";
   const nib::Element *element = nib::findElement(
-      builder.getPass().elements, builder.getPass().elementCount,
-      node.getName());
+      pass.elements, pass.elementCount, node.getName());
   return std::string("IB") + (element ? element->className : "");
 }
 
-// One end of a connection.
+// What the order of the connections needs of one end.
 struct End {
-  resources::Object *object;
   std::string builderClass;
   int64_t place;
   const document::Node *outside; // 'node' if a proxy stands for it, else null
 };
 
-End findEnd(const document::Node &node, const Surroundings &surroundings,
-            nib::Builder &builder) {
+End describeEnd(const document::Node &node, const Surroundings &surroundings,
+                const nib::Pass &pass) {
   const auto proxy = surroundings.proxies.find(&node);
   if (proxy == surroundings.proxies.end())
-    return End{builder.findObject(node), getBuilderClass(node, builder),
-               int64_t(node.getIndex()), nullptr};
-  const bool outside = proxy->second.outside;
-  const int64_t place = outside ? int64_t(node.getIndex()) : 0;
-  return End{proxy->second.object, "IBProxyObject", place - ProxyPlaces,
-             outside ? &node : nullptr};
+    return End{getBuilderClass(node, pass), int64_t(node.getIndex()), nullptr};
+  if (!proxy->second.outside)
+    return End{"IBProxyObject", -ProxyPlaces, nullptr};
+  // Their places in the document only decide until the numbers are known.
+  const size_t number = proxy->second.number;
+  return End{"IBProxyObject",
+             int64_t(number ? number : node.getIndex()) - ProxyPlaces, &node};
+}
+
+// The object of a node in this NIB, or the proxy for it.
+resources::Object *findObject(const document::Node &node,
+                              const Surroundings &surroundings,
+                              nib::Builder &builder) {
+  const auto proxy = surroundings.proxies.find(&node);
+  return proxy == surroundings.proxies.end() ? builder.findObject(node)
+                                             : proxy->second.object;
 }
 
 // Apple's ibtool has equal connections of the views of a storyboard in this
@@ -151,20 +159,78 @@ placeViews(const document::Node &view) {
   return places;
 }
 
+std::string getAttribute(const document::Node &node, const char *name) {
+  const std::string *value = document::findValue(node, name);
+  return value ? *value : std::string();
+}
+
+// The value of "eventType", 0 without.
+int64_t getEvents(const document::Node &node) {
+  const std::string name = getAttribute(node, "eventType");
+  for (const document::Choice *choice = EventTypes; choice->name; ++choice)
+    if (name == choice->name)
+      return choice->value;
+  return 0;
+}
+
+// The place of an outlet or an action in its list.
+Entry makeEntry(const Connection &read, const Surroundings &surroundings,
+                const nib::Pass &pass, const Connections &connections) {
+  const document::Node &source = *read.source;
+  const bool action = read.kind == Connection::ACTION;
+  const End from = describeEnd(source, surroundings, pass);
+  const End to = describeEnd(*read.destination, surroundings, pass);
+  Entry entry{&source == surroundings.controller ? OF_CONTROLLER : OTHER,
+              action ? getEvents(*read.node) : 0,
+              getAttribute(*read.node, action ? "selector" : "property"),
+              from.builderClass,
+              to.builderClass,
+              from.place,
+              to.place,
+              nullptr,
+              from.outside ? from.outside : to.outside,
+              false};
+  if (!connections.viewPlaces.empty() && !surroundings.proxies.count(&source)) {
+    const auto place = connections.viewPlaces.find(&source);
+    if (place != connections.viewPlaces.end())
+      entry.source = place->second;
+    else
+      entry.unplaced = true;
+  }
+  return entry;
+}
+
+// The collection of 'read', which is new if the list had none of its source
+// and label.
+Collection &findCollection(const Connection &read,
+                           const Surroundings &surroundings,
+                           const nib::Pass &pass, Connections &connections) {
+  const std::string label = getAttribute(*read.node, "property");
+  const auto at = connections.groups.emplace(
+      std::make_pair(read.source, label), connections.collections.size());
+  if (!at.second)
+    return connections.collections[at.first->second];
+  connections.collections.push_back(Collection{
+      read.source, label, getAttribute(*read.node, "collectionClass"), {}, {}});
+  Collection &collection = connections.collections.back();
+  if (const document::Node *outside =
+          describeEnd(*read.source, surroundings, pass).outside)
+    collection.outside.push_back(outside);
+  return collection;
+}
+
 void readConnection(const Connection &read, const Surroundings &surroundings,
                     nib::Builder &builder, Connections &connections) {
-  document::Problems &problems = builder.getPass().problems;
-  const document::Node &source = *read.source;
+  const nib::Pass &pass = builder.getPass();
   resources::Graph &graph = builder.getGraph();
   const bool action = read.kind == Connection::ACTION;
-  document::Reader entry(*read.node, problems);
+  document::Reader entry(*read.node, pass.problems);
   if (!entry.requireID())
     return;
   const std::string label = entry.text(action ? "selector" : "property", "");
   const document::Node *node = entry.reference("destination");
-  const End to = node ? findEnd(*node, surroundings, builder)
-                      : End{nullptr, std::string(), 0, nullptr};
-  resources::Object *destination = to.object;
+  resources::Object *destination =
+      node ? findObject(*node, surroundings, builder) : nullptr;
   if (label.empty() || !destination || node->getName() == "viewLayoutGuide") {
     entry.refuseElement("needs a name and a destination that is a view, a "
                         "constraint or a proxy");
@@ -182,55 +248,25 @@ void readConnection(const Connection &read, const Surroundings &surroundings,
     if (entry.yes("appends") &&
         (label != "gestureRecognizers" || !className.empty()))
       entry.refuse("appends");
-    const auto at = connections.groups.emplace(
-        std::make_pair(&source, label), connections.collections.size());
-    Collection *group =
-        at.second ? nullptr : &connections.collections[at.first->second];
-    if (!group) {
-      connections.collections.push_back(
-          Collection{&source, label, className, {}, {}});
-      group = &connections.collections.back();
-      if (const document::Node *outside =
-              findEnd(source, surroundings, builder).outside)
-        group->outside.push_back(outside);
-    } else if (group->className != className) {
+    Collection &group =
+        findCollection(read, surroundings, pass, connections);
+    if (group.className != className)
       entry.refuse("collectionClass");
-    }
-    group->members.push_back(destination);
-    if (to.outside)
-      group->outside.push_back(to.outside);
+    group.members.push_back(destination);
     return;
   }
 
-  const End from = findEnd(source, surroundings, builder);
-  const Group group =
-      &source == surroundings.controller ? OF_CONTROLLER : OTHER;
-  Entry connection{group,
-                   0,
-                   label,
-                   from.builderClass,
-                   to.builderClass,
-                   from.place,
-                   to.place,
-                   nullptr,
-                   from.outside ? from.outside : to.outside,
-                   from.outside != nullptr,
-                   false};
-  if (!connections.viewPlaces.empty() && !surroundings.proxies.count(&source)) {
-    const auto place = connections.viewPlaces.find(&source);
-    if (place != connections.viewPlaces.end())
-      connection.source = place->second;
-    else
-      connection.unplaced = true;
-  }
+  Entry connection =
+      makeEntry(read, surroundings, pass, connections);
   // Without the attribute there are no events in the NIB.
   if (action)
-    connection.events = entry.choice("eventType", EventTypes, 0);
+    entry.choice("eventType", EventTypes, 0);
   connection.connector = graph.make(
       action ? "UIRuntimeEventConnection" : "UIRuntimeOutletConnection",
       action ? "UIRuntimeEventConnection" : "UIRuntimeOutletConnection");
   connection.connector->setObject("UILabel", graph.text("NSString", label));
-  connection.connector->setObject("UISource", from.object);
+  connection.connector->setObject(
+      "UISource", findObject(*read.source, surroundings, builder));
   connection.connector->setObject("UIDestination", destination);
   if (connection.events)
     connection.connector->setInteger("UIEventMask", connection.events);
@@ -249,8 +285,7 @@ resources::Object *makeCollection(const Collection &collection,
                  "UIRuntimeOutletCollectionConnection");
   connector->setObject("UILabel", graph.text("NSString", collection.label));
   connector->setObject(
-      "UISource",
-      findEnd(*collection.source, surroundings, builder).object);
+      "UISource", findObject(*collection.source, surroundings, builder));
   connector->setObject("UIDestination", members);
   connector->setObject(
       "runtimeCollectionClassName",
@@ -270,12 +305,11 @@ Entry makeOwnOutlet(Group group, const char *label,
                     int64_t sourcePlace, resources::Object &destination,
                     const std::string &destinationClass,
                     int64_t destinationPlace, resources::Graph &graph) {
-  Entry own{group,       0,
-            label,       sourceClass,
+  Entry own{group,            0,
+            label,            sourceClass,
             destinationClass, sourcePlace,
             destinationPlace, nullptr,
-            nullptr,     false,
-            false};
+            nullptr,          false};
   own.connector = graph.make("UIRuntimeOutletConnection",
                              "UIRuntimeOutletConnection");
   own.connector->setObject("UILabel", graph.text("NSString", label));
@@ -284,12 +318,18 @@ Entry makeOwnOutlet(Group group, const char *label,
   return own;
 }
 
+void sortEntries(Connections &connections) {
+  for (std::vector<Entry> *kind :
+       {&connections.outlets, &connections.actions})
+    std::stable_sort(kind->begin(), kind->end());
+}
+
 // The objects outside of the NIB in the order in which the list first names
 // them, which numbers their proxies. Where the order of the list itself
 // depends on more than what was measured, two new objects are one too many.
 std::vector<const document::Node *>
-numberOutside(const Connections &connections, const document::Node &view,
-              document::Problems &problems) {
+orderOutside(const Connections &connections, const document::Node &view,
+             document::Problems &problems) {
   std::vector<const document::Node *> order;
   std::set<const document::Node *> numbered;
   const auto number = [&](const document::Node *node) {
@@ -333,24 +373,6 @@ numberOutside(const Connections &connections, const document::Node &view,
   return order;
 }
 
-// Of equal connections, Apple's ibtool has first the one whose outside object
-// has the lower number. Their places in the document only decide until the
-// numbers are known.
-void placeByNumber(const std::vector<const document::Node *> &order,
-                   Connections &connections) {
-  std::map<const document::Node *, int64_t> places;
-  for (size_t i = 0; i < order.size(); ++i)
-    places[order[i]] = int64_t(i + 1) - ProxyPlaces;
-  for (std::vector<Entry> *kind :
-       {&connections.outlets, &connections.actions}) {
-    for (Entry &entry : *kind)
-      if (entry.outside)
-        (entry.outsideIsSource ? entry.source : entry.destination) =
-            places[entry.outside];
-    std::stable_sort(kind->begin(), kind->end());
-  }
-}
-
 } // unnamed namespace
 
 std::vector<Connection> readXibConnections(nib::Builder &builder) {
@@ -370,71 +392,94 @@ std::vector<Connection> readXibConnections(nib::Builder &builder) {
   return connections;
 }
 
+std::vector<const document::Node *>
+numberOutside(const Archive &archive, const nib::Pass &pass) {
+  Surroundings surroundings;
+  for (const document::Node *node : archive.outside)
+    surroundings.proxies[node] = {nullptr, true, 0};
+  for (const TopObject &object : archive.topLevel)
+    if (object.kind == TopObject::FIRST_RESPONDER && object.node)
+      surroundings.proxies[object.node] = {nullptr, false, 0};
+
+  Connections connections;
+  connections.viewPlaces = placeViews(*archive.principal);
+  for (const Connection &read : archive.connections) {
+    // What is wrong with one is reported when the NIB is made.
+    if (!read.destination || read.kind == Connection::SEGUE)
+      continue;
+    if (read.kind == Connection::COLLECTION) {
+      Collection &collection =
+          findCollection(read, surroundings, pass, connections);
+      if (const document::Node *outside =
+              describeEnd(*read.destination, surroundings, pass).outside)
+        collection.outside.push_back(outside);
+      continue;
+    }
+    (read.kind == Connection::ACTION ? connections.actions
+                                     : connections.outlets)
+        .push_back(makeEntry(read, surroundings, pass, connections));
+  }
+  sortEntries(connections);
+  for (const std::vector<Entry> *kind :
+       {&connections.outlets, &connections.actions})
+    for (size_t i = 1; i < kind->size(); ++i)
+      if (((*kind)[i - 1].unplaced || (*kind)[i].unplaced) &&
+          (*kind)[i].equalsUpToPlaces((*kind)[i - 1]))
+        pass.problems.add(*archive.principal,
+                          "Connections \"" + (*kind)[i].label +
+                              "\" of equal objects that are not views are "
+                              "not supported.");
+  return orderOutside(connections, *archive.principal, pass.problems);
+}
+
 resources::Object *
 makeConnections(const std::vector<Connection> &read,
-                const Surroundings &surroundings, nib::Builder &builder,
-                std::vector<const document::Node *> *outside) {
+                const Surroundings &surroundings, nib::Builder &builder) {
+  const nib::Pass &pass = builder.getPass();
   resources::Graph &graph = builder.getGraph();
   Connections connections;
   if (surroundings.view) {
-    const End to = findEnd(*surroundings.view, surroundings, builder);
+    const End to = describeEnd(*surroundings.view, surroundings, pass);
     connections.outlets.push_back(makeOwnOutlet(
         OTHER, "view", *surroundings.owner, "IBProxyObject", OwnerPlace,
-        *to.object, to.builderClass, to.place, graph));
+        *findObject(*surroundings.view, surroundings, builder),
+        to.builderClass, to.place, graph));
+    connections.viewPlaces = placeViews(*surroundings.view);
   }
   if (surroundings.controller) {
-    const End to = findEnd(*surroundings.controller, surroundings, builder);
+    const End to = describeEnd(*surroundings.controller, surroundings, pass);
+    resources::Object &controller =
+        *findObject(*surroundings.controller, surroundings, builder);
     // The storyboard is a proxy that no connection of the document names.
     connections.outlets.push_back(makeOwnOutlet(
-        STORYBOARD, "storyboard", *to.object, to.builderClass.c_str(),
+        STORYBOARD, "storyboard", controller, to.builderClass.c_str(),
         to.place, *surroundings.storyboard, "IBProxyObject", OwnerPlace,
         graph));
     connections.outlets.push_back(makeOwnOutlet(
         OTHER, "sceneViewController", *surroundings.owner, "IBProxyObject",
-        OwnerPlace, *to.object, to.builderClass, to.place, graph));
+        OwnerPlace, controller, to.builderClass, to.place, graph));
   }
-  if (surroundings.view)
-    connections.viewPlaces = placeViews(*surroundings.view);
   std::set<const document::Node *> listed;
   for (const Connection &connection : read) {
     const document::Node &source = *connection.source;
     // A storyboard has connections of every element, also of those that
     // become no object. Those stay unread.
-    if (!findEnd(source, surroundings, builder).object) {
-      builder.getPass().problems.add(
-          *connection.node,
-          document::describe(*connection.node) + " is a connection of " +
-              document::describe(source) +
-              ", which has no object in the NIB.");
+    if (!findObject(source, surroundings, builder)) {
+      pass.problems.add(*connection.node,
+                        document::describe(*connection.node) +
+                            " is a connection of " +
+                            document::describe(source) +
+                            ", which has no object in the NIB.");
       continue;
     }
     // Its list counts as read with it.
     if (listed.insert(&source).second)
       if (const document::Node *list =
-              document::Reader(source, builder.getPass().problems)
-                  .child("connections", ""))
-        document::Reader(*list, builder.getPass().problems);
+              document::Reader(source, pass.problems).child("connections", ""))
+        document::Reader(*list, pass.problems);
     readConnection(connection, surroundings, builder, connections);
   }
-
-  for (std::vector<Entry> *kind :
-       {&connections.outlets, &connections.actions})
-    std::stable_sort(kind->begin(), kind->end());
-  if (surroundings.view)
-    for (const std::vector<Entry> *kind :
-         {&connections.outlets, &connections.actions})
-      for (size_t i = 1; i < kind->size(); ++i)
-        if (((*kind)[i - 1].unplaced || (*kind)[i].unplaced) &&
-            (*kind)[i].equalsUpToPlaces((*kind)[i - 1]))
-          builder.getPass().problems.add(
-              *surroundings.view,
-              "Connections \"" + (*kind)[i].label +
-                  "\" of equal objects that are not views are not supported.");
-  if (outside) {
-    *outside = numberOutside(connections, *surroundings.view,
-                             builder.getPass().problems);
-    placeByNumber(*outside, connections);
-  }
+  sortEntries(connections);
 
   resources::Object *list = graph.list("NSArray");
   // Apple's ibtool writes several collections in an order that changes from

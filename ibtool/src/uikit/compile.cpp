@@ -22,6 +22,7 @@
 #include "nib/builder.h"
 #include "nib/class-rules.h"
 #include "uikit/archives.h"
+#include "uikit/connections.h"
 #include "uikit/cells.h"
 #include "uikit/controllers.h"
 #include "uikit/elements.h"
@@ -284,7 +285,9 @@ bool compile(const document::Document &document, const target::Target &target,
                           Elements,     ElementCount,
                           problems,     frames};
   util::Bytes controller, view;
-  std::vector<const document::Node *> outside;
+  // Before any NIB, since a NIB can have another one inside.
+  const std::vector<const document::Node *> outside =
+      numberOutside(viewArchive, pass);
   if (!makeViewNib(pass, viewArchive, outside, view) ||
       !problems.empty() ||
       !makeControllerNib(pass, controllerArchive, outside, controller))

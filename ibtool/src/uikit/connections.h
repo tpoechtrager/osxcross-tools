@@ -21,6 +21,7 @@
 
 #include "nib/builder.h"
 #include "uikit/connection-list.h"
+#include "uikit/storyboard.h"
 
 namespace uikit {
 
@@ -36,6 +37,7 @@ struct Surroundings {
     // It stands for an object of another NIB, which the NIB has to number.
     // The First Responder has a proxy of another kind.
     bool outside;
+    size_t number; // of the proxy for an outside object, from 1
   };
   // By the node that the proxy stands for.
   std::map<const document::Node *, Proxy> proxies;
@@ -49,15 +51,17 @@ struct Surroundings {
   resources::Object *storyboard = nullptr;
 };
 
+// The objects of other NIBs that the NIB of the view of a controller has
+// proxies for, in the order of their numbers. It is known before any NIB is
+// made. Connections for which it was not measured are a problem.
+std::vector<const document::Node *> numberOutside(const Archive &archive,
+                                                  const nib::Pass &pass);
+
 // The UINibConnectionsKey of these connections, whose ends 'builder' has
-// compiled or 'surroundings' stands in for. 'outside', which only the NIB of a
-// view needs, gets the objects of the proxies that the connections name, in
-// the order of their numbers. Connections for which that order was not
-// measured are a problem.
+// compiled or 'surroundings' stands in for.
 resources::Object *
 makeConnections(const std::vector<Connection> &connections,
-                const Surroundings &surroundings, nib::Builder &builder,
-                std::vector<const document::Node *> *outside = nullptr);
+                const Surroundings &surroundings, nib::Builder &builder);
 
 } // namespace uikit
 

@@ -136,11 +136,10 @@ void checkControllerConnection(const Connection &connection,
 }
 
 // The NIB of these views and objects: all of a XIB, or with 'viewArchive' the
-// view of a controller, whose outside objects 'outside' gets in the order of
-// their numbers.
+// view of a controller, which has proxies for 'outside' in this order.
 bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
                    const Archive *viewArchive,
-                   std::vector<const document::Node *> *outside,
+                   const std::vector<const document::Node *> &outside,
                    util::Bytes &data) {
   const document::Node *controllerView =
       viewArchive ? viewArchive->principal : nullptr;
@@ -163,22 +162,29 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
   std::vector<resources::Object *> top;
   Surroundings surroundings;
   surroundings.view = controllerView;
-  // The proxies for the outside objects follow that of the First Responder.
-  // The connections give them their numbers and with that their places.
-  size_t upstreamAt = 0;
+  // The proxies for the outside objects follow that of the First Responder, in
+  // the order of their numbers.
+  std::vector<resources::Object *> proxies;
+  for (const document::Node *node : outside) {
+    resources::Object *proxy = graph.make("UIProxyObject", "UIProxyObject");
+    proxy->setObject(
+        "UIProxiedObjectIdentifier",
+        graph.text("NSString", getUpstreamName(proxies.size() + 1)));
+    proxies.push_back(proxy);
+    surroundings.proxies[node] = {proxy, true, proxies.size()};
+  }
   for (const TopObject &object : objects) {
-    if (object.kind == TopObject::UPSTREAM) {
-      surroundings.proxies[object.node] = {
-          graph.make("UIProxyObject", "UIProxyObject"), true};
-      upstreamAt = top.size();
+    if (object.kind == TopObject::UPSTREAM)
       continue;
-    }
     if (object.kind != TopObject::OBJECT) {
       top.push_back(makeStoryboardProxy(graph, object.kind));
-      if (object.kind == TopObject::FILES_OWNER)
+      if (object.kind == TopObject::FILES_OWNER) {
         surroundings.owner = top.back();
-      else if (object.node)
-        surroundings.proxies[object.node] = {top.back(), false};
+        continue;
+      }
+      if (object.node)
+        surroundings.proxies[object.node] = {top.back(), false, 0};
+      top.insert(top.end(), proxies.begin(), proxies.end());
       continue;
     }
     resources::Object *compiled = builder.compile(*object.node);
@@ -195,23 +201,11 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
       checkConnection(connection, pass.problems);
   lists.connections = makeConnections(viewArchive ? viewArchive->connections
                                                   : readXibConnections(builder),
-                                      surroundings, builder, outside);
-  if (viewArchive) {
-    std::vector<resources::Object *> proxies;
-    for (const document::Node *node : *outside) {
-      resources::Object *proxy = surroundings.proxies[node].object;
-      proxy->setObject(
-          "UIProxiedObjectIdentifier",
-          graph.text("NSString", getUpstreamName(proxies.size() + 1)));
-      proxies.push_back(proxy);
-    }
-    // Only an end of a connection has a number.
-    if (proxies.size() != viewArchive->outside.size())
-      pass.problems.add(*controllerView,
-                        "A connection of this view is not supported.");
-    if (!proxies.empty())
-      top.insert(top.begin() + upstreamAt, proxies.begin(), proxies.end());
-  }
+                                      surroundings, builder);
+  // Only an end of a connection has a number.
+  if (viewArchive && outside.size() != viewArchive->outside.size())
+    pass.problems.add(*controllerView,
+                      "A connection of this view is not supported.");
   lists.accessibility = makeAccessibility(builder);
   // Their order is that of the views in a XIB, but not always in the view of a
   // controller.
@@ -230,15 +224,15 @@ bool makeXibNib(const nib::Pass &pass,
                 util::Bytes &data) {
   nib::Part part;
   part.roots = roots;
-  return makeObjectNib(pass, part, nullptr, nullptr, data);
+  return makeObjectNib(pass, part, nullptr, {}, data);
 }
 
 bool makeViewNib(const nib::Pass &pass, const Archive &archive,
-                 std::vector<const document::Node *> &outside,
+                 const std::vector<const document::Node *> &outside,
                  util::Bytes &data) {
   nib::Part part;
   part.roots = archive.part.roots;
-  return makeObjectNib(pass, part, &archive, &outside, data);
+  return makeObjectNib(pass, part, &archive, outside, data);
 }
 
 bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
@@ -284,7 +278,7 @@ bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
       surroundings.storyboard = compiled;
     } else if (object.kind == TopObject::FIRST_RESPONDER && object.node) {
       firstResponder = object.node;
-      surroundings.proxies[object.node] = {compiled, false};
+      surroundings.proxies[object.node] = {compiled, false, 0};
     }
     top.push_back(compiled);
   }

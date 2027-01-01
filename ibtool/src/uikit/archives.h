@@ -30,13 +30,13 @@ bool makeXibNib(const nib::Pass &pass,
                 util::Bytes &data);
 
 // The NIB of the view of a controller, whose proxies and outlet are not in the
-// document.
+// document. numberOutside() gives the objects of the proxies in 'outside'.
 bool makeViewNib(const nib::Pass &pass, const Archive &archive,
-                 std::vector<const document::Node *> &outside,
+                 const std::vector<const document::Node *> &outside,
                  util::Bytes &data);
 
 // The NIB of a view controller, which loads the NIB of its view and hands it
-// the outside objects that makeViewNib() has numbered.
+// the outside objects of that NIB.
 bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
                        const std::vector<const document::Node *> &outside,
                        util::Bytes &data);
