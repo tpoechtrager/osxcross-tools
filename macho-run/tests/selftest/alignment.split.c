@@ -105,6 +105,38 @@ int main(void)
 		    "vst1.32 {d16, d17}, [%1]\n\tvld1.64 {d16-d19}, [%2:256]" : : "r" (p), "r" (q), "r" (r) : "memory", "d16", "d17", "d18", "d19");
   return 0;
 }
+//--- it-access.c
+/* A load or store inside an IT block, and a branch behind the block: the instructions after the branch run, none of
+   them as a part of the block. */
+int main(void)
+{
+  static int data[8] __attribute__((aligned(8)));
+  int v = 0;
+  __asm__ volatile ("cmp %1, #0\n\t"
+                    "itt ne\n\t"
+                    "ldrne r2, [%2]\n\t"
+                    "cmpne r2, #0\n\t"
+                    "bne 1f\n\t"
+                    "add %0, %0, #1\n\t"
+                    "add %0, %0, #1\n"
+                    "1:\n\t"
+                    "cmp %1, #0\n\t"
+                    "it ne\n\t"
+                    "ldrne r2, [%2]\n\t"
+                    "cmp %1, %1\n\t"
+                    "b 2f\n"
+                    "2:\n\t"
+                    "add %0, %0, #1\n\t"
+                    "cmp %1, #0\n\t"
+                    "it ne\n\t"
+                    "strne r2, [%2]\n\t"
+                    "cmp %1, %1\n\t"
+                    "b 3f\n"
+                    "3:\n\t"
+                    "add %0, %0, #1\n"
+                    : "+r" (v) : "r" (1), "r" (data) : "r2", "cc", "memory");
+  return v == 4 ? 0 : 1;
+}
 //--- a64-unaligned.c
 /* Plain loads and stores from addresses that are not aligned work on arm64 (no alignment fault). */
 int main(void)

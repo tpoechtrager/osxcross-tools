@@ -218,6 +218,28 @@ void UnicornCpu::onMem32(uc_engine *u, uc_mem_type, uint64_t address, int,
   }
 }
 
+// Before it calls a memory hook, Unicorn writes the IT bits of the instruction
+// into the CPSR, and the translated code does not clear them when the IT block
+// ends in it: the instructions behind the block would be skipped. Translated
+// code does not read them there, and writes them itself when it ends inside an
+// IT block.
+void UnicornCpu::onMem32Done(uc_engine *u, uc_mem_type, uint64_t, int, int64_t,
+                             void *user) {
+  // CPSR.IT[1:0] and IT[7:2]
+  const uint32_t itBits = 0x0600fc00;
+  uint32_t cpsr = 0;
+
+  if (((UnicornCpu *)user)->pending)
+    return;
+
+  ucf->reg_read(u, UC_ARM_REG_CPSR, &cpsr);
+
+  if (cpsr & itBits) {
+    cpsr &= ~itBits;
+    ucf->reg_write(u, UC_ARM_REG_CPSR, &cpsr);
+  }
+}
+
 bool UnicornCpu::onInvalid(uc_engine *, uc_mem_type type, uint64_t address,
                            int size, int64_t value, void *user) {
   UnicornCpu *c = (UnicornCpu *)user;
@@ -283,5 +305,7 @@ void UnicornCpu::addHooks() {
   } else if (opts.checkAlign && arch == ARCH_ARM32) {
     ucf->hook_add(uc, &h, UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, (void *)onMem32,
                   this, 1, 0);
+    ucf->hook_add(uc, &h, UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE,
+                  (void *)onMem32Done, this, 1, 0);
   }
 }

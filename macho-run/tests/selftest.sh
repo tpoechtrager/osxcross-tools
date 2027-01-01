@@ -130,6 +130,8 @@ stm+align stm 116 -- --check-align
 vstm+align vstm 116 -- --check-align
 ldrexd+align ldrexd 116 -- --check-align
 aligned-multi+align aligned-multi 0 -- --check-align
+it-access it-access 0
+it-access+align it-access 0 -- --check-align
 hint+align hint 116 -- --check-align
 hint-store+align hint-store 116 -- --check-align
 hint-ok+align hint-ok 0 -- --check-align
@@ -140,7 +142,7 @@ print print 0
 vm vm 0
 '
 if [ $MACHO_RUN_ARCH = armv6 ]; then
-  TABLE=$(echo "$TABLE" | grep -vE '^(hint|aligned-multi)')
+  TABLE=$(echo "$TABLE" | grep -vE '^(hint|aligned-multi|it-access)')
   for i in movw ubfx dmb sdiv neon rbit mls; do TABLE="$TABLE
 v7-$i v7-$i 111"; done
   TABLE="$TABLE

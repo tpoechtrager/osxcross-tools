@@ -327,6 +327,9 @@ private:
                       void *user);
   static void onMem32(uc_engine *u, uc_mem_type, uint64_t address, int, int64_t,
                       void *user);
+  // Runs after onMem32.
+  static void onMem32Done(uc_engine *u, uc_mem_type, uint64_t, int, int64_t,
+                          void *user);
   // x86_64 `syscall` (macho-runtime/syscalls/sys-x86_64.S)
   static void onSyscall(uc_engine *u, void *user);
   // arm64_32: Clang loads 4 byte constants with an 8 byte ldr and branches to
