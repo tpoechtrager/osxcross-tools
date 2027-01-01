@@ -85,8 +85,8 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string> &argv,
 
   mainChannel.regs.assign(slots->nregs, 0);
   channels[mainChannel.id] = &mainChannel;
-  wmask = slots->wsize == 8 ? ~0ull : 0xffffffffull;
-  guestWord = arch == ARCH_ARM64_32 ? 4 : slots->wsize;
+  wordMask = slots->wsize == 8 ? ~0ull : 0xffffffffull;
+  programWordSize = arch == ARCH_ARM64_32 ? 4 : slots->wsize;
 
   if (arch == ARCH_ARM64_32)
     ops.push_back({ADDR32, 0, 0, 0, -1, false, nullptr, false});
@@ -211,7 +211,7 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeoutUs,
     ops.push_back({SET_SLICE, count, 0, 0, -1, false, nullptr, false});
   }
 
-  mainChannel.regs[slots->pc] = start & wmask;
+  mainChannel.regs[slots->pc] = start & wordMask;
   pushName();
 
   try {

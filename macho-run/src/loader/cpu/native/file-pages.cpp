@@ -366,7 +366,7 @@ void NativeCpu::promoteLazy(uint64_t addr, uint64_t n) {
 bool NativeCpu::fixFault(Channel &c) {
   const int sig = (int)c.fault[0], code = (int)c.fault[1],
             access = (int)c.fault[3];
-  const uint64_t addr = c.fault[2] & wmask, pc = c.regs[slots->pc];
+  const uint64_t addr = c.fault[2] & wordMask, pc = c.regs[slots->pc];
   // so much is copied at a write to a page of a file
   const uint64_t chunk = 0x10000;
   bool ok = false;

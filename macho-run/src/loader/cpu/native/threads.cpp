@@ -442,7 +442,7 @@ void NativeCpu::runThreads(uint64_t start, uint64_t timeoutUs) {
   if (pid == -1)
     launch();
 
-  mainChannel.regs[slots->pc] = start & wmask;
+  mainChannel.regs[slots->pc] = start & wordMask;
   pushName();
 
   const size_t sharedBytes = (size_t)SHARED_COUNT * SHARED_SIZE;
@@ -464,8 +464,8 @@ void NativeCpu::runThreads(uint64_t start, uint64_t timeoutUs) {
   *lastSignal() = 1;
   setProgramPid();
   record(mainChannel)->mask = handler->signalMask();
-  ops.push_back({REAL_THREADS, (uint64_t)guestWord, libStart, libSize, fd, true,
-                 nullptr, false});
+  ops.push_back({REAL_THREADS, (uint64_t)programWordSize, libStart, libSize, fd,
+                 true, nullptr, false});
   sendBlock(mainChannel);
   serve(mainChannel, l);
   finish(mainChannel, l);

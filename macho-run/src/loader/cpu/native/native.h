@@ -431,10 +431,10 @@ private:
   const char *helper;
   Area area;
 
-  uint64_t wmask;
+  uint64_t wordMask;
   // bytes of a pointer of the program: 4 for arm64_32, although its registers
   // have 8
-  int guestWord;
+  int programWordSize;
 
   // The channel of a thread of the program: the socket to its thread of the
   // helper and its registers.

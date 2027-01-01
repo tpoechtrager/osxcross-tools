@@ -353,7 +353,8 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
 
     *lastSignal() = 1;
     setProgramPid();
-    ops.push_back({REAL_THREADS, (uint64_t)guestWord | (uint64_t)ch.record << 8,
+    ops.push_back({REAL_THREADS,
+                   (uint64_t)programWordSize | (uint64_t)ch.record << 8,
                    libStart, libSize, table, true, nullptr, false});
   }
 

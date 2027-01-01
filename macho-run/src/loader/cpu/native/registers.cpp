@@ -35,7 +35,7 @@ void NativeCpu::setReg(Reg r, uint64_t v) {
   int s = slotOf(r);
 
   if (s >= 0)
-    channel().regs[s] = v & wmask;
+    channel().regs[s] = v & wordMask;
 }
 
 // The slots of the register block in the order of Darwin's thread state (see
@@ -91,7 +91,7 @@ void NativeCpu::changeState(std::vector<uint64_t> &regs,
     int s = stateSlot(x86, i386, (int)i);
 
     if (s >= 0)
-      regs[s] = v[i] & wmask;
+      regs[s] = v[i] & wordMask;
   }
 
   if (a32 && v.size() > 16)
@@ -104,7 +104,7 @@ Fault NativeCpu::faultOf(const Channel &c) {
   int sig = (int)c.fault[0], code = (int)c.fault[1];
   Fault f = {EXIT_INTERNAL,
              std::string("program terminated by ") + sigName(sig)};
-  f.addr = c.fault[2] & wmask;
+  f.addr = c.fault[2] & wordMask;
   f.access = (int)c.fault[3];
 
   switch (sig) {
