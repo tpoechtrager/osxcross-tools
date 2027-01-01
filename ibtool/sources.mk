@@ -75,6 +75,7 @@ LIB_SRCS = \
   uikit/colors.cpp \
   uikit/compile.cpp \
   uikit/connections.cpp \
+  uikit/constraint-order.cpp \
   uikit/constraints.cpp \
   uikit/controllers.cpp \
   uikit/controls.cpp \
