@@ -174,6 +174,25 @@ int main(void) {
   close(other);
   CHECK(waitpid(holder, &status, 0) == holder);
 
+  // a standard descriptor's number that the waiting open has got is not open
+  fill(F);
+  CHECK((holder = hold(&stop, 0)) > 0);
+  int saved = dup(2);
+  CHECK(close(2) == 0);
+  how = O_RDONLY;
+  CHECK(pthread_create(&t, 0, opener, 0) == 0);
+  int taken = await_taken(2);
+  char byte;
+  long got = read(2, &byte, 1);
+  int error = errno, flags = fcntl(2, F_GETFD);
+  long at = lseek(2, 0, SEEK_CUR);
+  close(stop);
+  CHECK(pthread_join(t, 0) == 0);
+  CHECK(opened == 2 && dup2(saved, 2) == 2);
+  close(saved);
+  CHECK(!taken && got == -1 && error == EBADF && flags == -1 && at == -1);
+  CHECK(waitpid(holder, &status, 0) == holder);
+
   // the file that was opened is cut, not what its name is by then; a child of
   // a fork does not wait for the open of the parent
   for (int i = 0; i < 2; i++) {

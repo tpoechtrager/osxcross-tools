@@ -24,11 +24,14 @@
 #include <unistd.h>
 
 bool Descriptors::belongsToLoader(int64_t fd) const {
-  return fd > 2 && !files.count((int)fd);
+  if (fd > 2)
+    return !files.count((int)fd);
+
+  return fd >= 0 && reserved.count((int)fd);
 }
 
 bool Descriptors::mayBeUsed(int64_t fd) const {
-  return fd >= 0 && (fd <= 2 || files.count((int)fd));
+  return fd >= 0 && !belongsToLoader(fd);
 }
 
 bool Descriptors::isOpen(int fd) const {
@@ -90,19 +93,22 @@ void Descriptors::copySocketNotes(int from, int to) {
   else
     sockets.erase(to);
 
-  if (socket || socketStates.count(from))
-    socketStates[to] = socketState(from);
-  else
+  if (socket || socketStates.count(from)) {
+    // first, as this may throw
+    const std::shared_ptr<SocketState> state = socketState(from);
+    socketStates[to] = state;
+  } else
     socketStates.erase(to);
 }
 
 std::shared_ptr<Descriptors::SocketState> &Descriptors::socketState(int fd) {
-  std::shared_ptr<SocketState> &state = socketStates[fd];
+  auto found = socketStates.find(fd);
 
-  if (!state)
-    state = std::make_shared<SocketState>();
+  // no entry without a state, also when there is no memory for one
+  if (found == socketStates.end())
+    found = socketStates.emplace(fd, std::make_shared<SocketState>()).first;
 
-  return state;
+  return found->second;
 }
 
 void Descriptors::duplicatedByFcntl(int from, int to, bool closeOnExec) {

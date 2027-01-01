@@ -51,14 +51,16 @@ public:
   // These are four different questions. They differ for negative numbers and
   // for the standard descriptors, so a call has to use the one that fits.
 
-  // Whether 'fd' is the loader's: above 2 and not opened by the program. A call
-  // that gets such a number fails with EBADF. A negative number is not the
-  // loader's: it goes on to the host, which refuses it.
+  // Whether 'fd' is the loader's: above 2 and not opened by the program, or a
+  // standard one that is reserved (see reserve()). A call that gets such a
+  // number fails with EBADF. A negative number is not the loader's: it goes on
+  // to the host, which refuses it.
   bool belongsToLoader(int64_t fd) const;
 
   // Whether the program may use 'fd': a standard descriptor or one that it
   // opened. Unlike belongsToLoader(), false for a negative number. A standard
-  // descriptor counts even when the program has closed it.
+  // descriptor counts even when the program has closed it, but not while it is
+  // reserved.
   bool mayBeUsed(int64_t fd) const;
 
   // Whether 'fd' is a descriptor of the program that is open. Asks the host

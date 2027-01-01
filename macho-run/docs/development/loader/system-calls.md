@@ -43,7 +43,8 @@ Most calls that belong together share one number, and the first argument selects
 | File | Content |
 |---|---|
 | `files/descriptors.cpp` | the table of the program's descriptors |
-| `files/descriptor-calls.cpp` | `open`, `close`, `read`, `write`, `lseek`, `dup2`, `pipe` |
+| `files/descriptor-calls.cpp` | `close`, `read`, `write`, `lseek`, `dup2`, `pipe` |
+| `files/open-calls.cpp` | `open` |
 | `files/file-at.cpp`, `files/fcntl.cpp`, `files/file-system.cpp` | the calls with a directory descriptor, `fcntl`, `flock`, `fsync`, `statfs` |
 | `files/file-info.cpp`, `files/file-operations.cpp`, `files/directories.cpp`, `files/rename.cpp`, `files/host-stat.cpp` | other calls on files and directories, `stat` |
 | `files/extended-attributes.cpp` | extended attributes |
