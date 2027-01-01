@@ -108,3 +108,6 @@ c66dac5b3a47477ced14d2db059e6d4b4c544e63
 
 # [macho-run] Refactor: Split dynarmic.cpp and threads.cpp by topic
 0183e3a96d444af22e04780fe236ef6f4dd9f43b
+
+# [macho-run] Refactor: Split helper.c of the native helper by topic
+cef75fbe3110ccc7a1fd0d94d16bec6a422e20a5
