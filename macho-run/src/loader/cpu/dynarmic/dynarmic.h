@@ -14,7 +14,7 @@
 #ifndef OSXCROSS_MACHO_RUN_CPU_DYNARMIC_DYNARMIC_H
 #define OSXCROSS_MACHO_RUN_CPU_DYNARMIC_DYNARMIC_H
 
-// The experimental dynarmic backend: arm64, arm64e and arm64_32 programs on
+// The dynarmic backend: arm64, arm64e and arm64_32 programs on
 // x86_64 Linux. See docs/development/loader/dynarmic.md.
 
 #include <atomic>

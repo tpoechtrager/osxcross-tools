@@ -1,7 +1,10 @@
-# The dynarmic backend (experimental)
+# The dynarmic backend
 
-A prototype that runs `arm64`, `arm64e` and `arm64_32` programs with [dynarmic](https://github.com/darlinghq/dynarmic) instead of Unicorn, on  
-x86_64 Linux hosts only. A loader for such a host includes it and uses it by default.
+Runs `arm64`, `arm64e` and `arm64_32` programs with [dynarmic](https://github.com/darlinghq/dynarmic) instead of  
+Unicorn, on x86_64 Linux hosts only. It is the default there because it is much faster.
+
+It is marked as experimental because dynarmic itself is still in development.  
+If a program crashes or gives wrong results, try `--unicorn`.
 
 - [Building and using it](#building-and-using-it)
 - [Choice of the backend](#choice-of-the-backend)

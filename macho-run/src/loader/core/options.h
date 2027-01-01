@@ -45,8 +45,7 @@ struct Options {
   bool nativeForced = false; // --native: native or an error
   // --unicorn, or MACHO_RUN_UNICORN=1 of macho-binfmt
   bool unicornForced = false;
-  // The experimental dynarmic backend runs the program: selectMode(), or
-  // --dynarmic.
+  // The dynarmic backend runs the program: selectMode(), or --dynarmic.
   bool dynarmic = false;
   // --dynarmic (not in the usage text): dynarmic or an error
   bool dynarmicForced = false;

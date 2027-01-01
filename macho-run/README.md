@@ -5,7 +5,8 @@
 It supports two modes:
 - **[Native mode](docs/using/native-mode.md)** is the default when the program can run on the host CPU.
 - **Emulation** is used when a program cannot run natively:
-  - **[dynarmic](docs/development/loader/dynarmic.md)** (experimental) runs `arm64` programs on `x86_64` hosts. It is much faster.
+  - **[dynarmic](docs/development/loader/dynarmic.md)** runs `arm64` programs on `x86_64` hosts. It is the default there because it is much faster than Unicorn.  
+    dynarmic itself is still in development, so it is marked as experimental.
   - **[Unicorn](docs/using/unicorn.md)** runs everything else.
 
 `macho-run` runs binaries for the following platforms:

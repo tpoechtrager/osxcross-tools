@@ -7,7 +7,7 @@
 #   make UNICORN_DLOPEN=0   link the system libunicorn directly (it must then be installed to run --native too)
 #   (other hosts than Linux: Unicorn mode only; cmake must be in PATH, see README)
 #   make UNICORN=0  build without Unicorn (only a native runner)
-#   make DYNARMIC=0 build without the experimental dynarmic backend for arm64, arm64e and arm64_32 programs. It is
+#   make DYNARMIC=0 build without the dynarmic backend for arm64, arm64e and arm64_32 programs. It is
 #                   built by default for an x86_64 Linux host, not with STATIC=1, and needs Git, cmake and a compiler
 #                   with C++20. The loader then uses it instead of Unicorn where it can. A pinned commit is built,
 #                   DYNARMIC_COMMIT=<hash> selects another one, see docs/development/loader/dynarmic.md

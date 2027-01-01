@@ -114,7 +114,7 @@ Loader:
 - [Native mode](loader/native-mode.md): mode selection, the native helper, emulated instructions.
 - [Pointer authentication](loader/pointer-authentication.md): signed pointers of arm64e programs.
 - [Debugger support](loader/debugger-support.md): the GDB remote protocol of `--gdb`.
-- [dynarmic](loader/dynarmic.md): an experimental second emulator for arm64 and arm64_32 programs.
+- [dynarmic](loader/dynarmic.md): the default emulator for arm64 and arm64_32 programs on x86_64 Linux hosts.
 - [binfmt_misc](loader/binfmt-misc.md): the entries that let Linux start Mach-O files directly.
 
 Runtime:

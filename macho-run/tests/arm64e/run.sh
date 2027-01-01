@@ -4,7 +4,7 @@
 #
 # MACHO_RUN_NATIVE=1 runs the programs with --native (without pointer authentication), else they run under Unicorn, with
 # checked signatures if the runtime arm64e-macos exists, and with --no-ptrauth. MACHO_RUN_DYNARMIC=1 does the same with
-# the experimental dynarmic backend, where the loader has it. ARM64E_REQUIRE_CHECKED=1: a missing
+# the dynarmic backend, where the loader has it. ARM64E_REQUIRE_CHECKED=1: a missing
 # runtime is a failure. The last line says how many checks ran with checked signatures.
 # The programs go into ARM64E_OUT (default tmp/arm64e), which is emptied first: it must be a directory that this script
 # has made, or an empty one.
