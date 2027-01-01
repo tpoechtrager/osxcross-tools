@@ -29,8 +29,8 @@ mrun_restorer:
   svc       #0
   udf       #0
 
-@ mrun_jump(regs): r0, r1, sp and pc from the block of 16 words, the other
-@ registers are cleared.
+@ mrun_jump(regs): r0, r1, sp and pc from the register block. r3 holds pc, as
+@ the jump goes through it; the other registers are cleared.
   .globl    mrun_jump
 mrun_jump:
   mov       r12, r0

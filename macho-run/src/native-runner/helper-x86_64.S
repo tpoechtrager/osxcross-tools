@@ -126,8 +126,8 @@ mrun_direct_call_moved:
   jmp       *%r11
 mrun_direct_end:
 
-# mrun_jump(regs): rdi, rsi, rsp and rip from the block (slots 1, 2, 7, 10), the
-# other registers are cleared.
+# mrun_jump(regs): rdi, rsi, rsp and rip from the block (slots 1, 2, 7, 10). rcx
+# holds rip, as the jump goes through it; the other registers are cleared.
   .globl    mrun_jump
 mrun_jump:
   movq      %rdi, %rax

@@ -27,8 +27,8 @@ mrun_restorer:
   svc       #0
   brk       #0
 
-// mrun_jump(regs): x0, x1, sp and pc from the block (x0-x30, sp, pc), the other
-// registers are cleared.
+// mrun_jump(regs): x0, x1, sp and pc from the block (x0-x30, sp, pc). x17 holds
+// pc, as the jump goes through it; the other registers are cleared.
   .globl    mrun_jump
 mrun_jump:
   mov       x16, x0

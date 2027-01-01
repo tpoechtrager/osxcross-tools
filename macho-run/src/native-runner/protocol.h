@@ -145,8 +145,9 @@ enum {
  * program follow it (while 'waiting' is set). The thread sets 'waiting' before
  * it sleeps in a futex wait and clears it after, then looks at 'stop'. The
  * loader sets 'stop' and then looks at 'waiting'. The accesses are sequentially
- * consistent, so either the loader sees that the thread waits, or the thread
- * sees that it has to stop. */
+ * consistent: a thread that the loader sees waiting sees 'stop' after its wait.
+ * A thread that the loader sees not waiting may have looked at 'stop' before it
+ * was set, so the loader repeats SIGALRM until it stops (waitStopped). */
 struct Shared {
   /* the thread has to ask the loader after a futex wait */
   MRUN_SHARED_VOLATILE uint32_t stop;
@@ -154,12 +155,13 @@ struct Shared {
   MRUN_SHARED_VOLATILE uint32_t waiting;
   /* the thread in the host, 0 until it runs */
   MRUN_SHARED_VOLATILE uint32_t tid;
-  /* a signal waits until the thread leaves the C library: SIGALRM has no effect
-   * inside it, as long as this is the number of the last signal; 0: none
-   * waits */
+  /* A signal waits until the thread leaves the C library; 0: none waits. While
+   * this is the number of the last signal, SIGALRM has no effect inside the
+   * library, unless 'stop' is set or the program is right behind a wait (see
+   * on_alarm). */
   MRUN_SHARED_VOLATILE uint32_t held;
-  /* the signal mask of the program: setjmp and longjmp read it (mrun_set_tp
-   * gives them the address) */
+  /* The signal mask of the program. On x86_64 with real threads mrun_set_tp
+   * returns its address, and setjmp and longjmp read it there. */
   MRUN_SHARED_VOLATILE uint32_t mask;
   uint32_t unused;
 };
