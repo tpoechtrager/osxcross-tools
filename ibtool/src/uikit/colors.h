@@ -58,6 +58,10 @@ resources::Object *makeGrayColor(const std::string &name, double white,
 resources::Object *makeForegroundColor(const document::Node &node,
                                        nib::Builder &builder);
 
+// Whether a tintColor is the system color of that name. Apple's ibtool takes a
+// view with it for one without a tint color.
+bool isInheritedTint(const document::Node &color);
+
 // The color of UIKit of this name, which has to be one of the known ones.
 resources::Object *makeSystemColor(const std::string &name,
                                    nib::Builder &builder);

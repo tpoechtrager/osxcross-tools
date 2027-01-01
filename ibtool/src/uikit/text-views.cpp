@@ -146,7 +146,8 @@ const document::Node *getSuperview(const document::Node &node) {
 
 const document::Node *findTintColor(const document::Node &view) {
   for (const document::Node *child : view.getChildren())
-    if (child->getName() == "color" && child->getKey() == "tintColor")
+    if (child->getName() == "color" && child->getKey() == "tintColor" &&
+        !isInheritedTint(*child))
       return child;
   return nullptr;
 }
@@ -159,6 +160,8 @@ void setHighlight(document::Reader &reader, resources::Object &view,
   resources::Object *color = nullptr;
   const document::Node *node = reader.child("color", "tintColor");
   const document::Node *superview = getSuperview(reader.getNode());
+  if (node && isInheritedTint(*node))
+    node = nullptr;
   if (!node && superview) {
     if (isEffectContent(*superview))
       color = getEffectTint(*superview, builder);

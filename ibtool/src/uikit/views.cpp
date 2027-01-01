@@ -192,7 +192,9 @@ void setColors(document::Reader &reader, resources::Object &view,
     bool known = false;
     for (const resources::KeyRule &rule : view.getRule()->keys)
       known |= rule.name == "UITintColor";
-    if (known) {
+    if (known && isInheritedTint(*node)) {
+      // The color is checked, and nothing is written.
+    } else if (known) {
       view.setObject("UITintColor", color);
       if (usual.tintKey)
         view.setObject(usual.tintKey, color);

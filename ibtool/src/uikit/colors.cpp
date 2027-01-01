@@ -496,6 +496,14 @@ resources::Object *makeGrayColor(const std::string &name, double white,
   return makeUIColor(gray, name, "", builder);
 }
 
+bool isInheritedTint(const document::Node &color) {
+  for (const char *candidate : SystemColorAttributes)
+    for (const auto &attribute : color.getAttributes())
+      if (attribute.first == candidate)
+        return attribute.second == "tintColor";
+  return false;
+}
+
 resources::Object *makeSystemColor(const std::string &name,
                                    nib::Builder &builder) {
   return makeUIColor(getComponents(*findSystemColor(name)), name, "", builder);

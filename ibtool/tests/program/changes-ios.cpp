@@ -84,6 +84,7 @@ const std::vector<Attribute> IosXibAttributes = {
     {"imageView", "contentMode", "x", "center"},
     {"imageView", "tag", "x", Removed},
     {"imageView", "semanticContentAttribute", "x", Removed},
+    {"imageView", "opaque", "x", Removed},
     {"freeformSimulatedSizeMetrics", "key", "x", NoOther},
     {"button", "buttonType", "x", Removed},
     {"button", "translatesAutoresizingMaskIntoConstraints", "x",
