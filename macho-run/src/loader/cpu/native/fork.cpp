@@ -177,6 +177,10 @@ int NativeCpu::forkHelper(Channel &ch, ForkEnds &p) {
 void NativeCpu::enterChild(Channel &ch, const ForkEnds &p, Vfork *share,
                            ForkMemory &memory,
                            const std::vector<uint64_t> &ranges) {
+  // The loader still names the helper of the parent. The child gives it up
+  // before anything can fail: the error path kills the helper that it names.
+  closeLife();
+  setHelper(-1);
   becomeChild(ch, p.table);
 
   if (share) {
@@ -192,7 +196,6 @@ void NativeCpu::enterChild(Channel &ch, const ForkEnds &p, Vfork *share,
 
   close(ch.sock);
   ch.sock = p.sv[0];
-  closeLife();
   lifelineFd = p.life[1];
   {
     std::lock_guard<std::mutex> l(kickLock);
