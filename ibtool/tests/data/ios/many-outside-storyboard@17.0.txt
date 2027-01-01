@@ -1,0 +1,416 @@
+== many-outside.storyboardc/Info.plist
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIStoryboardDesignatedEntryPointIdentifier</key>
+	<string>UIViewController-vc0</string>
+	<key>UIStoryboardVersion</key>
+	<integer>1</integer>
+	<key>UIViewControllerIdentifiersToNibNames</key>
+	<dict>
+		<key>UIViewController-vc0</key>
+		<string>UIViewController-vc0</string>
+	</dict>
+</dict>
+</plist>
+== many-outside.storyboardc/UIViewController-vc0.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 46
+  UINibConnectionsKey object 47
+  UINibVisibleWindowsKey object 52
+  UINibAccessibilityConfigurationsKey object 52
+  UINibTraitStorageListsKey object 52
+  UINibKeyValuePairsKey object 52
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 30
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+8 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 9
+9 UITapRecognizer
+10 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 11
+11 UITapRecognizer
+12 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 13
+13 UITapRecognizer
+14 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 15
+15 UITapRecognizer
+16 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 17
+17 UITapRecognizer
+18 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 19
+19 UITapRecognizer
+20 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 21
+21 UITapRecognizer
+22 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 23
+23 UITapRecognizer
+24 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 25
+25 UITapRecognizer
+26 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 27
+27 UITapRecognizer
+28 UITapGestureRecognizer
+  UIGestureRecognizer.allowedTouchTypes int8 15
+  UIGestureRecognizer.requiresExclusiveTouchType true
+  UITapGestureRecognizer._imp object 29
+29 UITapRecognizer
+30 UIClassSwapper
+  UIExternalObjectsTableForViewLoading object 31
+  UINibName object 43
+  UITopLevelObjectsToKeepAliveFromStoryboard object 44
+  UIClassName object 45
+  UIOriginalClassName object 45
+31 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 33
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 38
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 40
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 41
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 42
+  UINibEncoderEmptyKey object 12
+32 NSString
+  NS.bytes data "UpstreamPlaceholder-1"
+33 NSString
+  NS.bytes data "UpstreamPlaceholder-10"
+34 NSString
+  NS.bytes data "UpstreamPlaceholder-11"
+35 NSString
+  NS.bytes data "UpstreamPlaceholder-2"
+36 NSString
+  NS.bytes data "UpstreamPlaceholder-3"
+37 NSString
+  NS.bytes data "UpstreamPlaceholder-4"
+38 NSString
+  NS.bytes data "UpstreamPlaceholder-5"
+39 NSString
+  NS.bytes data "UpstreamPlaceholder-6"
+40 NSString
+  NS.bytes data "UpstreamPlaceholder-7"
+41 NSString
+  NS.bytes data "UpstreamPlaceholder-8"
+42 NSString
+  NS.bytes data "UpstreamPlaceholder-9"
+43 NSString
+  NS.bytes data "vc0-view-v0"
+44 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 8
+45 NSString
+  NS.bytes data "UIViewController"
+46 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 30
+47 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 48
+  UINibEncoderEmptyKey object 50
+48 UIRuntimeOutletConnection
+  UILabel object 49
+  UISource object 30
+  UIDestination object 6
+49 NSString
+  NS.bytes data "storyboard"
+50 UIRuntimeOutletConnection
+  UILabel object 51
+  UISource object 2
+  UIDestination object 30
+51 NSString
+  NS.bytes data "sceneViewController"
+52 NSArray
+  NSInlinedValue true
+== many-outside.storyboardc/vc0-view-v0.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 29
+  UINibConnectionsKey object 32
+  UINibVisibleWindowsKey object 57
+  UINibAccessibilityConfigurationsKey object 57
+  UINibTraitStorageListsKey object 57
+  UINibKeyValuePairsKey object 57
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 28
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "UpstreamPlaceholder-1"
+8 UIProxyObject
+  UIProxiedObjectIdentifier object 9
+9 NSString
+  NS.bytes data "UpstreamPlaceholder-2"
+10 UIProxyObject
+  UIProxiedObjectIdentifier object 11
+11 NSString
+  NS.bytes data "UpstreamPlaceholder-3"
+12 UIProxyObject
+  UIProxiedObjectIdentifier object 13
+13 NSString
+  NS.bytes data "UpstreamPlaceholder-4"
+14 UIProxyObject
+  UIProxiedObjectIdentifier object 15
+15 NSString
+  NS.bytes data "UpstreamPlaceholder-5"
+16 UIProxyObject
+  UIProxiedObjectIdentifier object 17
+17 NSString
+  NS.bytes data "UpstreamPlaceholder-6"
+18 UIProxyObject
+  UIProxiedObjectIdentifier object 19
+19 NSString
+  NS.bytes data "UpstreamPlaceholder-7"
+20 UIProxyObject
+  UIProxiedObjectIdentifier object 21
+21 NSString
+  NS.bytes data "UpstreamPlaceholder-8"
+22 UIProxyObject
+  UIProxiedObjectIdentifier object 23
+23 NSString
+  NS.bytes data "UpstreamPlaceholder-9"
+24 UIProxyObject
+  UIProxiedObjectIdentifier object 25
+25 NSString
+  NS.bytes data "UpstreamPlaceholder-10"
+26 UIProxyObject
+  UIProxiedObjectIdentifier object 27
+27 NSString
+  NS.bytes data "UpstreamPlaceholder-11"
+28 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+29 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 30
+30 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 31
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+31 NSString
+  NS.bytes data ""
+32 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 33
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 41
+  UINibEncoderEmptyKey object 43
+  UINibEncoderEmptyKey object 45
+  UINibEncoderEmptyKey object 47
+  UINibEncoderEmptyKey object 49
+  UINibEncoderEmptyKey object 51
+  UINibEncoderEmptyKey object 53
+  UINibEncoderEmptyKey object 55
+33 UIRuntimeOutletConnection
+  UILabel object 34
+  UISource object 28
+  UIDestination object 6
+34 NSString
+  NS.bytes data "tap00"
+35 UIRuntimeOutletConnection
+  UILabel object 36
+  UISource object 28
+  UIDestination object 8
+36 NSString
+  NS.bytes data "tap01"
+37 UIRuntimeOutletConnection
+  UILabel object 38
+  UISource object 28
+  UIDestination object 10
+38 NSString
+  NS.bytes data "tap02"
+39 UIRuntimeOutletConnection
+  UILabel object 40
+  UISource object 28
+  UIDestination object 12
+40 NSString
+  NS.bytes data "tap03"
+41 UIRuntimeOutletConnection
+  UILabel object 42
+  UISource object 28
+  UIDestination object 14
+42 NSString
+  NS.bytes data "tap04"
+43 UIRuntimeOutletConnection
+  UILabel object 44
+  UISource object 28
+  UIDestination object 16
+44 NSString
+  NS.bytes data "tap05"
+45 UIRuntimeOutletConnection
+  UILabel object 46
+  UISource object 28
+  UIDestination object 18
+46 NSString
+  NS.bytes data "tap06"
+47 UIRuntimeOutletConnection
+  UILabel object 48
+  UISource object 28
+  UIDestination object 20
+48 NSString
+  NS.bytes data "tap07"
+49 UIRuntimeOutletConnection
+  UILabel object 50
+  UISource object 28
+  UIDestination object 22
+50 NSString
+  NS.bytes data "tap08"
+51 UIRuntimeOutletConnection
+  UILabel object 52
+  UISource object 28
+  UIDestination object 24
+52 NSString
+  NS.bytes data "tap09"
+53 UIRuntimeOutletConnection
+  UILabel object 54
+  UISource object 28
+  UIDestination object 26
+54 NSString
+  NS.bytes data "tap10"
+55 UIRuntimeOutletConnection
+  UILabel object 56
+  UISource object 2
+  UIDestination object 28
+56 NSString
+  NS.bytes data "view"
+57 NSArray
+  NSInlinedValue true

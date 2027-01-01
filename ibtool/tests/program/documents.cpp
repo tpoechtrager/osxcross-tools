@@ -191,6 +191,7 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/size-classes.xib",
      "ios/size-classes-xib", false, true},
     {"ios/controller.storyboard", "ios/controller-storyboard", true, true},
+    {"ios/many-outside.storyboard", "ios/many-outside-storyboard", true, true},
     {"ios/controller-margins.storyboard",
      "ios/controller-margins-storyboard", true, true},
     {"ios/controller-colors.storyboard",

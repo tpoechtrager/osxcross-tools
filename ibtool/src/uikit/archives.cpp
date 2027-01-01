@@ -362,7 +362,7 @@ bool makeControllerNib(
   for (const Member &member : archive.members) {
     resources::Object *table =
         builder.getNamed(getExternalObjectsName(*member.node));
-    size_t upstream = 0;
+    std::vector<std::pair<std::string, resources::Object *>> external;
     for (const document::Node *node : outside[member.controller]) {
       resources::Object *object = builder.findObject(*node);
       const auto segueTemplate = surroundings.templatesBySegue.find(node);
@@ -374,9 +374,12 @@ bool makeControllerNib(
                                      " is not supported.");
         return false;
       }
-      table->append(graph.text("NSString", getUpstreamName(++upstream)),
-                    object);
+      external.emplace_back(getUpstreamName(external.size() + 1), object);
     }
+    // Apple's ibtool writes the entries in the order of the names: 10 before 2.
+    std::sort(external.begin(), external.end());
+    for (const auto &entry : external)
+      table->append(graph.text("NSString", entry.first), entry.second);
   }
 
   for (const document::Node *part : bars)
