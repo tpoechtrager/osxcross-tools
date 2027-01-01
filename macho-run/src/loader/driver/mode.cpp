@@ -11,6 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// selectMode(): looks at the load commands of the program before it is loaded
+// and decides whether it runs natively, under dynarmic or under Unicorn.
+
 #include "driver/mode.h"
 #include "core/dynarmic-hint.h"
 #include "cpu/cpu.h"
@@ -133,6 +136,7 @@ struct LoadedParts {
   std::vector<std::string> dylibs, rpaths;
 };
 
+// Reads the load commands of the image 'd'.
 static LoadedParts loadedParts(const Bytes &d) {
   LoadedParts parts;
   LoadCommands commands(d, 32);

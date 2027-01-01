@@ -11,6 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// --version: the commit and date of this build, and the CPU emulators that it
+// has.
+
 #include "driver/build-info.h"
 #include <cstdio>
 #include <string>

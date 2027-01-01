@@ -18,10 +18,10 @@
 
 #include "core/options.h"
 
-// Sets O.native or O.dynarmic for O.program, and O.cpu if --cpu did not. Says
+// Sets o.native or o.dynarmic for o.program, and o.cpu if --cpu did not. Says
 // why a program runs under Unicorn or dynarmic that nobody asked for with
-// --unicorn or --dynarmic. OPTION: the first option that needs Unicorn (--gdb,
-// ...), or null.
+// --unicorn or --dynarmic. 'option': the first option that needs Unicorn
+// (--gdb, ...), or null.
 void selectMode(Options &o, const char *option);
 
 #endif // OSXCROSS_MACHO_RUN_DRIVER_MODE_H

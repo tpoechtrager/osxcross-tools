@@ -11,6 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// parseOptions(). The options that are not in the usage text are those that the
+// loader of a parent process passes to that of a child, see core/options.h.
+
 #include "driver/options.h"
 #include "driver/build-info.h"
 #include "driver/mode.h"
@@ -81,6 +84,7 @@ static void requireMachO(const std::string &program) {
   exit(EXIT_BAD_IMAGE);
 }
 
+// The options that take a value, as the next argument or after '='.
 static const char *const ValueOpts[] = {
     "--cpu",        "--timeout", "--max-insns",     "--env",
     "--stack-mb",   "--lib-dir", "--slice",         "--slice-us",
@@ -97,6 +101,7 @@ static const char *usage =
     "                   [--native | --unicorn] [--green-threads]\n"
     "                   program ...\n";
 
+// Prints the usage text and 'msg' and exits with 2.
 [[noreturn]] static void usageError(const std::string &msg) {
   fputs(usage, stderr);
   const color::Style style;
@@ -105,6 +110,7 @@ static const char *usage =
   exit(2);
 }
 
+// The value 'v' of the option 'opt' as a number; a usage error if it is none.
 static double toDouble(const std::string &opt, const std::string &v) {
   char *e;
   double x = strtod(v.c_str(), &e);
@@ -266,7 +272,7 @@ static Options parseBinfmtOptions(int argc, char **argv) {
 
   if (fd > 0) {
     o.execFd = loaderFd((int)fd);
-    // the guest and the programs it starts do not inherit it
+    // the program and the programs it starts do not inherit it
     fcntl(o.execFd, F_SETFD, FD_CLOEXEC);
     useOpenedProgram(o.program, o.execFd);
   }
@@ -325,6 +331,7 @@ Options parseOptions(int argc, char **argv) {
       exit(0);
     }
 
+    // 'a' is the option, 'val' its value.
     std::string val;
     bool hasVal = false;
     size_t eq = a.find('=');
@@ -348,6 +355,7 @@ Options parseOptions(int argc, char **argv) {
       val = argv[++i];
     }
 
+    // The first of these decides the message of selectMode().
     static const char *const UnicornOpts[] = {"--gdb", "--check-align", "--cpu",
                                               "--max-insns", "--slice"};
 

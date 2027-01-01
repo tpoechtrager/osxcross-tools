@@ -14,8 +14,15 @@
 #ifndef OSXCROSS_MACHO_RUN_DRIVER_OPTIONS_H
 #define OSXCROSS_MACHO_RUN_DRIVER_OPTIONS_H
 
+// The command line and the environment of the loader.
+
 #include "core/options.h"
 
+// The options of a run from the command line of macho-run, or of macho-binfmt
+// when argv[0] has that name, and from the MACHO_RUN_ variables. Also replaces
+// a script by its interpreter and chooses the mode (selectMode). Does not
+// return for --help, --version or a wrong command line, or when the program is
+// not a Mach-O file.
 Options parseOptions(int argc, char **argv);
 
 #endif // OSXCROSS_MACHO_RUN_DRIVER_OPTIONS_H

@@ -11,6 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The entry of macho-run: sets up the descriptors of the loader, parses the
+// options and runs the program in a Machine.
+
 #include "support/directories.h"
 #include "support/own-descriptors.h"
 #include "support/path.h"

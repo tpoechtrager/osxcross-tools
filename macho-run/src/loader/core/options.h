@@ -104,7 +104,7 @@ struct Options {
   std::string runtimesNoted;
   int gdbPort = -1; // --gdb PORT: wait for a debugger (0: a free port)
   std::string program;
-  // argv[0] of the guest: the program, the name that a binfmt_misc start was
+  // argv[0] of the program: its path, the name that a binfmt_misc start was
   // given, or the one of an exec or spawn of another macho-run (--argv0).
   std::string argv0;
   // SIGPIPE was ignored when macho-run started; the loader itself always
