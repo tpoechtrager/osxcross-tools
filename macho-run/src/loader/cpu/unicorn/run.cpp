@@ -96,23 +96,10 @@ bool UnicornCpu::keepRunningIn(uint64_t lo, uint64_t hi) {
   return true;
 }
 
-bool UnicornCpu::run(uint64_t start, uint64_t until, uint64_t timeoutUs,
-                     uint64_t count, Fault &f) {
-  bool lost = false;
-  pending.reset();
-  restart = 0;
-  badPc = 0;
-  hitAt = ~0ull;
-  watchType = 0;
-
-  if (skipAt != (start & ~1ull))
-    skipAt = ~0ull;
-
+void UnicornCpu::countRun(uint64_t count, bool own) {
   // With a range to keep, the instructions are counted by onCount instead of
   // Unicorn's counter: a run that ends inside the range then goes on in the
   // same uc_emu_start, and not in many short runs of the caller.
-  bool own = count && keepLo < keepHi;
-
   bool changed = setHook(countHook, own, UC_HOOK_CODE, (void *)onCount);
   changed |= setHook(blockHook, kicks && !own, UC_HOOK_BLOCK, (void *)onBlock);
 
@@ -123,80 +110,142 @@ bool UnicornCpu::run(uint64_t start, uint64_t until, uint64_t timeoutUs,
 
   counted = 0;
   budget = count;
+}
 
-  Timer *t = nullptr;
+UnicornCpu::Timer *UnicornCpu::armTimer(uint64_t timeoutUs) {
+  Timer *t = timer();
+  std::lock_guard<std::mutex> lk(t->mu);
+  t->deadline =
+      std::chrono::steady_clock::now() + std::chrono::microseconds(timeoutUs);
+  t->armed = true;
+  t->cv.notify_one();
+  return t;
+}
 
-  if (timeoutUs) {
-    t = timer();
+void UnicornCpu::disarmTimer(Timer *t) {
+  if (t->pid == getpid()) {
     std::lock_guard<std::mutex> lk(t->mu);
-    t->deadline =
-        std::chrono::steady_clock::now() + std::chrono::microseconds(timeoutUs);
-    t->armed = true;
-    t->cv.notify_one();
+    t->armed = false;
+  } else {
+    // a guest fork() in the run: the thread is the parent's, the child
+    // starts its own
+    timerState = nullptr;
+  }
+}
+
+// onInvalidInsn went on many times. Run the instruction after the hint
+// alone: if it is the invalid one, it fails again. If not, the run ends
+// early without a fault, and the caller goes on from there.
+uc_err UnicornCpu::runAfterHint(uc_err e, uint64_t until) {
+  if (e == UC_ERR_INSN_INVALID && !pending) {
+    // Blocks from a run without a count do not count, and would run on.
+    ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TB_FLUSH, 0));
+    e = ucf->emu_start(uc, reg(Reg::PC), until, 0, 1);
   }
 
-  uc_err e = ucf->emu_start(uc, start, until, 0, own ? 0 : count);
+  hintCheck = ~0ull;
+  hintResumes = 0;
+  return e;
+}
 
-  // onInvalidInsn went on many times. Run the instruction after the hint
-  // alone: if it is the invalid one, it fails again. If not, the run ends
-  // early without a fault, and the caller goes on from there.
-  if (hintCheck != ~0ull) {
-    if (e == UC_ERR_INSN_INVALID && !pending) {
-      // Blocks from a run without a count do not count, and would run on.
-      ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TB_FLUSH, 0));
-      e = ucf->emu_start(uc, reg(Reg::PC), until, 0, 1);
-    }
+// The stop in the hook of a watchpoint undoes the access: the pc is that of
+// the instruction. Run it once more, so that the debugger sees the access
+// done, as on x86.
+uc_err UnicornCpu::finishWatchedAccess(uint64_t until) {
+  int wt = watchType;
+  uint64_t wa = watchAddr, pc = reg(Reg::PC);
+  watchMute = true;
+  uc_err e = UC_ERR_OK;
 
-    hintCheck = ~0ull;
-    hintResumes = 0;
+  // kick() can end a run before the instruction
+  for (int i = 0; i < 2 && e == UC_ERR_OK && reg(Reg::PC) == pc; i++) {
+    skipAt = pc & ~1ull;
+    e = ucf->emu_start(uc, pc, until, 0, 1);
   }
 
-  // The stop in the hook of a watchpoint undoes the access: the pc is that of
-  // the instruction. Run it once more, so that the debugger sees the access
-  // done, as on x86.
-  if (watchType && e == UC_ERR_OK && !pending) {
-    int wt = watchType;
-    uint64_t wa = watchAddr, pc = reg(Reg::PC);
-    watchMute = true;
+  watchMute = false;
+  watchType = wt;
+  watchAddr = wa;
+  return e;
+}
 
-    // kick() can end a run before the instruction
-    for (int i = 0; i < 2 && e == UC_ERR_OK && reg(Reg::PC) == pc; i++) {
-      skipAt = pc & ~1ull;
-      e = ucf->emu_start(uc, pc, until, 0, 1);
-    }
+bool UnicornCpu::takeLostPages(Fault &f) {
+  if (!lostCount)
+    return false;
 
-    watchMute = false;
-    watchType = wt;
-    watchAddr = wa;
-  }
+  showLostPages();
+  filesCut();
+  f.code = EXIT_READ_FAULT;
+  f.text = BehindEnd;
+  f.sig = 10;
+  f.sigCode = 2;
+  f.addr = lostAddr;
+  f.access = 0;
+  return true;
+}
 
-  skipAt = ~0ull;
+// The fault of a run that ended with the error E.
+void UnicornCpu::describeFault(uc_err e, Fault &f) {
+  faultFor(e, f);
+  f.addr = e == UC_ERR_INSN_INVALID ? reg(Reg::PC) & ~1ull : badAddr;
+  f.access = e == UC_ERR_READ_UNMAPPED || e == UC_ERR_READ_PROT ||
+                     e == UC_ERR_READ_UNALIGNED
+                 ? 1
+             : e == UC_ERR_WRITE_UNMAPPED || e == UC_ERR_WRITE_PROT ||
+                     e == UC_ERR_WRITE_UNALIGNED
+                 ? 2
+             : e == UC_ERR_FETCH_UNMAPPED || e == UC_ERR_FETCH_PROT ||
+                     e == UC_ERR_FETCH_UNALIGNED
+                 ? 3
+                 : 0;
 
-  if (lostCount) {
-    showLostPages();
-    filesCut();
-    f.code = EXIT_READ_FAULT;
+  auto it = rangeAt(badAddr);
+
+  if (f.sig == 11 && it != ranges.end() && it->second.file) {
     f.text = BehindEnd;
     f.sig = 10;
     f.sigCode = 2;
-    f.addr = lostAddr;
-    f.access = 0;
-    lost = true;
   }
+
+  if (badPc && e != UC_ERR_INSN_INVALID && e != UC_ERR_FETCH_UNMAPPED &&
+      e != UC_ERR_FETCH_PROT) {
+    setReg(Reg::PC, badPc);
+  }
+}
+
+bool UnicornCpu::run(uint64_t start, uint64_t until, uint64_t timeoutUs,
+                     uint64_t count, Fault &f) {
+  pending.reset();
+  restart = 0;
+  badPc = 0;
+  hitAt = ~0ull;
+  watchType = 0;
+
+  if (skipAt != (start & ~1ull))
+    skipAt = ~0ull;
+
+  const bool own = count && keepLo < keepHi;
+  countRun(count, own);
+
+  Timer *t = timeoutUs ? armTimer(timeoutUs) : nullptr;
+
+  uc_err e = ucf->emu_start(uc, start, until, 0, own ? 0 : count);
+
+  if (hintCheck != ~0ull)
+    e = runAfterHint(e, until);
+
+  if (watchType && e == UC_ERR_OK && !pending)
+    e = finishWatchedAccess(until);
+
+  skipAt = ~0ull;
+
+  const bool lost = takeLostPages(f);
 
   if (minMax)
     minMax->finish(e == UC_ERR_OK && !pending, reg(Reg::PC));
 
-  if (t) {
-    if (t->pid == getpid()) {
-      std::lock_guard<std::mutex> lk(t->mu);
-      t->armed = false;
-    } else {
-      // a guest fork() in the run: the thread is the parent's, the child
-      // starts its own
-      timerState = nullptr;
-    }
-  }
+  if (t)
+    disarmTimer(t);
 
   if (pending) {
     std::unique_ptr<Fail> p = std::move(pending);
@@ -212,32 +261,7 @@ bool UnicornCpu::run(uint64_t start, uint64_t until, uint64_t timeoutUs,
     return false;
 
   if (e != UC_ERR_OK) {
-    faultFor(e, f);
-    f.addr = e == UC_ERR_INSN_INVALID ? reg(Reg::PC) & ~1ull : badAddr;
-    f.access = e == UC_ERR_READ_UNMAPPED || e == UC_ERR_READ_PROT ||
-                       e == UC_ERR_READ_UNALIGNED
-                   ? 1
-               : e == UC_ERR_WRITE_UNMAPPED || e == UC_ERR_WRITE_PROT ||
-                       e == UC_ERR_WRITE_UNALIGNED
-                   ? 2
-               : e == UC_ERR_FETCH_UNMAPPED || e == UC_ERR_FETCH_PROT ||
-                       e == UC_ERR_FETCH_UNALIGNED
-                   ? 3
-                   : 0;
-
-    auto it = rangeAt(badAddr);
-
-    if (f.sig == 11 && it != ranges.end() && it->second.file) {
-      f.text = BehindEnd;
-      f.sig = 10;
-      f.sigCode = 2;
-    }
-
-    if (badPc && e != UC_ERR_INSN_INVALID && e != UC_ERR_FETCH_UNMAPPED &&
-        e != UC_ERR_FETCH_PROT) {
-      setReg(Reg::PC, badPc);
-    }
-
+    describeFault(e, f);
     return false;
   }
 

@@ -102,6 +102,20 @@ private:
   static constexpr const char *BehindEnd =
       "access to a mapped file behind its end";
 
+  static uint32_t up(int p) {
+    return (p & MEM_R ? UC_PROT_READ : 0) | (p & MEM_W ? UC_PROT_WRITE : 0) |
+           (p & MEM_X ? UC_PROT_EXEC : 0);
+  }
+
+  // ARM32: Unicorn 2.1.4 reports the hints YIELD and WFE as invalid
+  // instructions. They have already run then, and the pc is that of the next
+  // instruction, so the run can go on. An invalid instruction right after a
+  // hint looks the same and would come back here for ever. After HintResumes
+  // times, also over several runs, run() finds out which of the two it is. A
+  // longer instruction count is not checked: it ends the run, and --max-insns
+  // has to stay exact.
+  static constexpr uint64_t HintResumes = 1 << 20;
+
   // The time limit of a run: one thread for all runs that sleeps until the
   // deadline of the current one (Unicorn's own timer would start a thread for
   // every run, and runs of a few hundred instructions are common with threads).
@@ -116,19 +130,6 @@ private:
     bool quit = false; // the CPU is gone: the thread ends and frees the Timer
     pid_t pid = 0;
   };
-  static uint32_t up(int p) {
-    return (p & MEM_R ? UC_PROT_READ : 0) | (p & MEM_W ? UC_PROT_WRITE : 0) |
-           (p & MEM_X ? UC_PROT_EXEC : 0);
-  }
-
-  // ARM32: Unicorn 2.1.4 reports the hints YIELD and WFE as invalid
-  // instructions. They have already run then, and the pc is that of the next
-  // instruction, so the run can go on. An invalid instruction right after a
-  // hint looks the same and would come back here for ever. After HintResumes
-  // times, also over several runs, run() finds out which of the two it is. A
-  // longer instruction count is not checked: it ends the run, and --max-insns
-  // has to stay exact.
-  static constexpr uint64_t HintResumes = 1 << 20;
 
   // --- unicorn.cpp ---
 
@@ -275,6 +276,15 @@ public:
 
 private:
   Timer *timer();
+
+  // The steps of run().
+  void countRun(uint64_t count, bool own);
+  Timer *armTimer(uint64_t timeoutUs);
+  void disarmTimer(Timer *t);
+  uc_err runAfterHint(uc_err e, uint64_t until);
+  uc_err finishWatchedAccess(uint64_t until);
+  bool takeLostPages(Fault &f);
+  void describeFault(uc_err e, Fault &f);
 
   // --- hooks.cpp ---
 
