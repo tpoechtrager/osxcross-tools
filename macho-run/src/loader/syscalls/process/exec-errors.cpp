@@ -137,8 +137,8 @@ int execError(const std::string &path, const std::string &dir) {
 // pointer for each take at most a quarter of the stack limit, at least 128 KiB
 // and at most 6 MiB. A #! script adds its interpreter and replaces argv[0] by
 // its path.
-bool execTooBig(const std::string &path, const std::vector<char *> &av,
-                const std::vector<char *> &ev) {
+bool execTooBig(const std::string &path, const std::string &file,
+                const std::vector<char *> &av, const std::vector<char *> &ev) {
   const size_t stringMax = 32 * (size_t)sysconf(_SC_PAGESIZE);
   size_t used = path.size() + 1, pointers = 0;
 
@@ -159,7 +159,7 @@ bool execTooBig(const std::string &path, const std::vector<char *> &av,
 
   std::vector<std::string> words;
 
-  if (shebangWords(path, words)) {
+  if (shebangWords(file, words)) {
     used += path.size() + 1 - (av[0] ? strlen(av[0]) + 1 : 0);
 
     for (auto &w : words)

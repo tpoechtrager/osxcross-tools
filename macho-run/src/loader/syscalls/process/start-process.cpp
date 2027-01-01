@@ -237,7 +237,8 @@ void ProcessStart::exec(const std::string &dir,
 #ifdef __linux__
   // the program could not go on after the call of the host, and 'commit' cannot
   // be taken back
-  if ((machine.cpu().realThreads() || commit) && execTooBig(checked, av, ev))
+  if ((machine.cpu().realThreads() || commit) &&
+      execTooBig(path, checked, av, ev))
     throw std::system_error(E2BIG, std::generic_category());
 #endif
 

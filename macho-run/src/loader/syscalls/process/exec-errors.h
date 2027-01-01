@@ -25,8 +25,10 @@ int execError(const std::string &path, const std::string &dir = {});
 
 #ifdef __linux__
 // Whether Linux would fail execve of 'path' with 'av' and 'ev' with E2BIG.
-bool execTooBig(const std::string &path, const std::vector<char *> &av,
-                const std::vector<char *> &ev);
+// 'file' names the same file for reading it now: 'path' may be relative to a
+// directory that the process has not entered yet.
+bool execTooBig(const std::string &path, const std::string &file,
+                const std::vector<char *> &av, const std::vector<char *> &ev);
 #endif
 
 #endif // OSXCROSS_MACHO_RUN_SYSCALLS_PROCESS_EXEC_ERRORS_H

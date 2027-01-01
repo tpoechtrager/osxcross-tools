@@ -2197,11 +2197,13 @@ fork_symbols_check() {
 }
 # A small stack limit of Linux leaves less room for the arguments of execve (selftest/exec.split.c).
 exec_stack_check() {
-  local exe=$OUT/exec-e2big${MODES%% *} rc
+  local exe=$OUT/exec-e2big${MODES%% *} rc mode
   [ -x "$exe" ] && [ $PAGE != 0 ] || return 0
-  n=$((n+1))
-  ( ulimit -s 512 && exec "$MACHO_RUN_LOADER" $RUN_OPT --env MODE=total "$exe" ) > "$OUT/exec-stack.out" 2>&1; rc=$?
-  [ $rc = 0 ] || { echo "FAIL exec-e2big total: exit $rc: $(tail -1 "$OUT/exec-stack.out")"; fail=$((fail+1)); }
+  for mode in total relative; do
+    n=$((n+1))
+    ( ulimit -s 512 && exec "$MACHO_RUN_LOADER" $RUN_OPT --env MODE=$mode "$exe" ) > "$OUT/exec-stack.out" 2>&1; rc=$?
+    [ $rc = 0 ] || { echo "FAIL exec-e2big $mode: exit $rc: $(tail -1 "$OUT/exec-stack.out")"; fail=$((fail+1)); }
+  done
 }
 # The loader uses fewer memfds with a low limit for its descriptors, and shares them when none is left
 # (selftest/mem-backings.c).

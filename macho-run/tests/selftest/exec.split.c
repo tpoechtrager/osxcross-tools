@@ -43,13 +43,19 @@ int main(int argc, char** argv, char** envp) {
 //--- exec-e2big.c
 // Linux takes at most 32 pages for one argument or variable: execve fails with E2BIG and the program goes on. PAGE is
 // the page size of the host, 0 where it has no such limit. With MODE=total the stack limit of the loader is 512 KiB,
-// which leaves 128 KiB for all arguments and variables. The exit code is the number of the first failed check.
+// which leaves 128 KiB for all arguments and variables; MODE=relative also runs there. The exit code is the number of
+// the first failed check.
 #include <errno.h>
+#include <fcntl.h>
+#include <spawn.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 extern char** environ;
+// not declared by older SDKs
+int posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t*, const char*);
 
 #define MAX_SIZE (1 << 19) // ARG_MAX of Darwin is 1 MiB
 
@@ -76,6 +82,41 @@ int main(int argc, char** argv) {
     char* args[] = {argv[0], half, half, 0};
     execve(argv[0], args, environ);
     return errno == E2BIG ? 0 : 2;
+  }
+
+  // A host program by a relative name, in a directory with a long path that a file action enters: only the name
+  // counts for the limit.
+  if (mode && !strcmp(mode, "relative")) {
+    char name[101], deep[30 * 101 + 1] = "";
+    memset(name, 'd', 100);
+    name[100] = 0;
+    char* slash = strrchr(argv[0], '/');
+    if (slash) {
+      *slash = 0;
+      if (chdir(argv[0]))
+        return 6;
+    }
+    int top = open(".", O_RDONLY);
+    for (int i = 0; i < 30; i++) {
+      mkdir(name, 0755);
+      if (chdir(name))
+        return 7;
+      strcat(strcat(deep, name), "/");
+    }
+    symlink("/bin/true", "t");
+    if (fchdir(top))
+      return 8;
+    char* args[] = {"./t", sized("", 64500), 0, 0};
+    args[2] = args[1];
+    char* none[] = {0};
+    posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attr;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addchdir_np(&actions, deep);
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETEXEC);
+    posix_spawn(0, "./t", &actions, &attr, args, none);
+    return 9;
   }
 
   if (!max || max > MAX_SIZE)
