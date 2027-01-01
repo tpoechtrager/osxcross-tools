@@ -388,8 +388,14 @@ bool NativeCpu::fixFault(Channel &c) {
     return false;
   }
 
+  // c.fixes starts anew after a real change here: a later mapping at the
+  // address takes the same repair again.
   if (sig == SIGBUS && code == BUS_ADRERR) {
-    ok = coverTail(addr);
+    bool covered = false;
+    ok = coverTail(addr, &covered);
+
+    if (covered)
+      c.fixes = 0;
   } else if (sig == SIGSEGV && code == SEGV_ACCERR &&
              (access == 0 || access == 2)) {
     // a write, or not known
@@ -397,9 +403,14 @@ bool NativeCpu::fixFault(Channel &c) {
 
     // the child of a vfork does not know that a mapping of its parent is lazy
     if (!r || !(r->prot & MEM_W)) {
-      return isVforkChild() &&
-             promoteInParent(addr & ~(PageSize - 1), PageSize) &&
-             (r = find(addr)) && r->prot & MEM_W;
+      ok = isVforkChild() &&
+           promoteInParent(addr & ~(PageSize - 1), PageSize) &&
+           (r = find(addr)) && r->prot & MEM_W;
+
+      if (ok)
+        c.fixes = 0;
+
+      return ok;
     }
 
     if (r->lazy) {
@@ -413,7 +424,6 @@ bool NativeCpu::fixFault(Channel &c) {
       r = find(addr);
       ok = r && !r->lazy;
 
-      // a real change: a later mapping at the address starts anew
       if (ok)
         c.fixes = 0;
     } else {

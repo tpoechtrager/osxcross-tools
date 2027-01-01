@@ -1,11 +1,14 @@
 // The first write to a private mapping of a large file, again and again at one address with one instruction: after
-// unmapping, and with another thread that maps the file anew while the writer makes no system call.
+// unmapping, with another thread that maps the file anew while the writer makes no system call, and in the child of a
+// vfork. And the first read behind the end of a small file in its last page, which takes a repair where the host has
+// smaller pages than the program.
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define SIZE (2 << 20)
@@ -16,6 +19,7 @@ static char *at;
 static int mapped, written;
 
 static __attribute__((noinline)) void put(volatile char *p, char v) { *p = v; }
+static __attribute__((noinline)) char get(volatile char *p) { return *p; }
 
 static int map(void) {
   return mmap(at, SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, fd, 0) == MAP_FAILED;
@@ -83,6 +87,42 @@ int main(void) {
   if (pthread_join(t, &result) || result)
     return 1;
 
+  pid_t pid = vfork();
+
+  if (!pid) {
+    for (int i = 0; i < ROUNDS; i++) {
+      if (map())
+        _exit(2);
+
+      put(at, 'C');
+
+      if (*at != 'C' || at[1] != 'A')
+        _exit(1);
+    }
+
+    _exit(0);
+  }
+
+  int status;
+
+  if (waitpid(pid, &status, 0) != pid || status)
+    return 3;
+
+  int small = open("mmap-write-again.small", O_RDWR | O_CREAT | O_TRUNC, 0600);
+  size_t page = getpagesize();
+
+  if (small < 0 || write(small, buf, 100) != 100)
+    return 2;
+
+  for (int i = 0; i < ROUNDS; i++) {
+    if (mmap(at, page, PROT_READ, MAP_SHARED | MAP_FIXED, small, 0) == MAP_FAILED)
+      return 2;
+
+    if (get(at + page - 1) != 0 || get(at) != 'A')
+      return 4;
+  }
+
+  unlink("mmap-write-again.small");
   unlink("mmap-write-again.bin");
   puts("mmap-write-again: ok");
   return 0;

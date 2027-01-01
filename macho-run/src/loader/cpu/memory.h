@@ -226,8 +226,9 @@ public:
   // The page of the host at ADDR belongs to a mapped file, and its access has
   // failed. When the file ends in the page of the program around it, the
   // program sees zeros behind the end: maps them there and returns true. False
-  // when the file ends before the page of the program.
-  bool coverTail(uint64_t addr);
+  // when the file ends before the page of the program. Sets 'changed' when this
+  // call mapped zeros: the pages can also be there already.
+  bool coverTail(uint64_t addr, bool *changed = nullptr);
 
   // The file of the mapPrivateFile mapping [ADDR, ADDR + SIZE) becomes shorter:
   // the mapping keeps its contents, as on macOS.
