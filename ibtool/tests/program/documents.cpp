@@ -208,6 +208,7 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/static-cells.storyboard", "ios/static-cells-storyboard", true, true},
     {"ios/static-accessory.storyboard",
      "ios/static-accessory-storyboard", true, true},
+    {"ios/static-order.storyboard", "ios/static-order-storyboard", true, true},
     {"ios/prototypes.storyboard", "ios/prototypes-storyboard", true, true},
     {"ios/anonymous-content.storyboard",
      "ios/anonymous-content-storyboard", true, true},

@@ -30,7 +30,8 @@ namespace uikit {
 // order: the root view, then the subviews of one view after the other, each
 // time of the view that was met last. It numbers segue templates in the order
 // of the levels of the views, 'byLevel'. In the NIB of a prototype it takes the
-// subviews of each view from the last to the first, 'prototype'.
+// subviews of each view from the last to the first, 'prototype', and so in a
+// view with static cells.
 std::map<const document::Node *, int64_t>
 placeViews(const document::Node &view, bool byLevel, bool prototype);
 

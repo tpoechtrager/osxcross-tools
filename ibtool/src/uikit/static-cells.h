@@ -30,6 +30,10 @@ extern const char *const StaticDataSourceName;
 // Whether 'view' is a <tableView> with static cells.
 bool hasStaticCells(const document::Node &view);
 
+// The <tableViewCell>s of each section of 'view', which has static cells.
+std::vector<std::vector<const document::Node *>>
+getStaticCells(const document::Node &view);
+
 // Compiles the <sections> of 'view', which has static cells. 'reader' reads
 // it.
 void compileStaticSections(document::Reader &reader, nib::Builder &builder);
@@ -40,13 +44,10 @@ void fillStaticSections(document::Reader &reader, resources::Object &object,
 void fillStaticSection(document::Reader &reader, resources::Object &object,
                        nib::Builder &builder);
 
-// Appends the segue templates that the NIB of a view with static cells has
-// proxies for to 'order', which has its other outside objects. The order of
-// several objects or several templates is not known for such a view, and
-// where the outlet collections go in the list is not either.
-void addStaticTemplates(const Archive &archive,
-                        std::vector<const document::Node *> &order,
-                        document::Problems &problems);
+// Where the outlet collections of a view with static cells go in the list is
+// not known.
+void checkStaticCollections(const Archive &archive,
+                            document::Problems &problems);
 
 } // namespace uikit
 

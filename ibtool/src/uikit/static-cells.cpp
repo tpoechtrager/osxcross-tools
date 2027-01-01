@@ -63,6 +63,23 @@ bool hasStaticCells(const document::Node &view) {
   return view.getName() == "tableView" && mode && *mode == "static";
 }
 
+std::vector<std::vector<const document::Node *>>
+getStaticCells(const document::Node &view) {
+  std::vector<std::vector<const document::Node *>> sections;
+  const document::Node *list = document::findChild(view, "sections", "");
+  if (!list)
+    return sections;
+  for (const document::Node *section : list->getChildren()) {
+    sections.emplace_back();
+    if (const document::Node *cells =
+            document::findChild(*section, "cells", ""))
+      for (const document::Node *cell : cells->getChildren())
+        if (cell->getName() == "tableViewCell")
+          sections.back().push_back(cell);
+  }
+  return sections;
+}
+
 void compileStaticSections(document::Reader &reader, nib::Builder &builder) {
   const document::Node &view = reader.getNode();
   const document::Node *controller = view.getParent();
@@ -132,10 +149,8 @@ void fillStaticSection(document::Reader &reader, resources::Object &object,
   object.setObject("UITableSectionRows", list);
 }
 
-void addStaticTemplates(const Archive &archive,
-                        std::vector<const document::Node *> &order,
-                        document::Problems &problems) {
-  const document::Node &view = *archive.principal;
+void checkStaticCollections(const Archive &archive,
+                            document::Problems &problems) {
   for (const Connection &connection : archive.connections)
     if (connection.kind == Connection::COLLECTION) {
       problems.add(*connection.node,
@@ -143,14 +158,6 @@ void addStaticTemplates(const Archive &archive,
                        " in a view with static cells is not supported.");
       break;
     }
-  std::vector<const document::Node *> templates;
-  for (const document::Node *node : archive.outside)
-    if (node->getName() == "segue")
-      templates.push_back(node);
-  if (order.size() > 1 || templates.size() > 1)
-    problems.add(view, "More than one object or segue outside of a view with "
-                       "static cells is not supported.");
-  order.insert(order.end(), templates.begin(), templates.end());
 }
 
 } // namespace uikit

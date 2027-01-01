@@ -48,27 +48,18 @@ TEST("static cells are only those of a table view controller") {
                "<tableViewSection>");
 }
 
-TEST("one object and one segue outside of static cells are known") {
-  checkRefused("</subviews>",
-               "<button opaque=\"NO\" id=\"b9\"><rect key=\"frame\" x=\"0\" "
-               "y=\"0\" width=\"10\" height=\"10\"/><connections><segue "
-               "destination=\"vc1\" kind=\"show\" id=\"sg9\"/></connections>"
-               "</button></subviews>",
-               "outside of a view with static cells");
-}
-
-TEST("a second object outside of static cells is refused") {
-  std::string text = harness::readData("ios/static-cells.storyboard");
-  const std::string part = "selector=\"tog:\" destination=\"vc0\"";
-  text.replace(text.find(part), part.size(),
-               "selector=\"tog:\" destination=\"g1\"");
-  text.replace(text.find("</objects>"), 0,
-               "<tapGestureRecognizer id=\"g1\"/>");
+TEST("a controller and a recognizer of equal static actions are refused") {
+  std::string text = harness::readData("ios/static-order.storyboard");
+  const size_t at = text.find("selector=\"same:\" destination=\"");
+  REQUIRE(at != std::string::npos);
+  const size_t from = text.find("destination=\"", at) + 13;
+  text.replace(from, text.find('"', from) - from, "vc0");
   const harness::Result result = harness::compile(
       "x.storyboard", text,
       {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+  ut::Context context(result.out);
   CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.out, "outside of a view with static cells");
+  CHECK_CONTAINS(result.out, "differ only in the object outside");
 }
 
 TEST("outlet collections in a view with static cells are refused") {
@@ -76,14 +67,4 @@ TEST("outlet collections in a view with static cells are refused") {
                "<outletCollection property=\"labs\" destination=\"l1\" "
                "id=\"o3\"/>",
                "in a view with static cells");
-}
-
-TEST("equal connections of static cells are refused") {
-  checkRefused("</subviews>",
-               "<switch opaque=\"NO\" id=\"sw2\"><rect key=\"frame\" x=\"0\" "
-               "y=\"0\" width=\"51\" height=\"31\"/><connections><action "
-               "selector=\"tog:\" destination=\"vc0\" "
-               "eventType=\"valueChanged\" id=\"a2\"/></connections></switch>"
-               "</subviews>",
-               "of equal objects that are not views");
 }

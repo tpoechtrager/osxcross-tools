@@ -17,6 +17,8 @@
 #include <deque>
 #include <tuple>
 
+#include "uikit/static-cells.h"
+
 namespace uikit {
 
 std::map<const document::Node *, int64_t>
@@ -27,7 +29,31 @@ placeViews(const document::Node &view, bool byLevel, bool prototype) {
     places.emplace(node, int64_t(places.size()));
     pending.push_back(node);
   };
-  while (!pending.empty()) {
+  // Static cells are like subviews of their table view, the sections in the
+  // order of the document and the cells of each from the last to the first.
+  // Their subviews are taken as those of prototypes. Without 'byLevel', one
+  // section is done with all below it before the next one.
+  std::vector<std::vector<const document::Node *>> sections;
+  if (hasStaticCells(view)) {
+    prototype = true;
+    sections = getStaticCells(view);
+  }
+  const auto placeCells =
+      [&](const std::vector<const document::Node *> &cells) {
+        for (size_t i = cells.size(); i-- > 0;)
+          place(cells[i]);
+      };
+  if (byLevel) {
+    for (const auto &cells : sections)
+      placeCells(cells);
+    sections.clear();
+  }
+  size_t section = 0;
+  while (!pending.empty() || section < sections.size()) {
+    if (pending.empty()) {
+      placeCells(sections[section++]);
+      continue;
+    }
     const document::Node *node = byLevel ? pending.front() : pending.back();
     if (byLevel)
       pending.pop_front();

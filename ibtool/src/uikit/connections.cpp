@@ -363,19 +363,25 @@ orderOutside(const Connections &connections, const document::Node &view,
       number(node);
 
   // Of connections that only their places tell apart, Apple's ibtool does not
-  // always number in the order of the list.
+  // always number in the order of the list. It does in a view with static
+  // cells where all of them name tap recognizers, which was measured, but not
+  // where the controller is among them.
   for (const std::vector<ConnectionEntry> *kind :
        {&connections.outlets, &connections.actions})
     for (size_t first = 0, end = 0; first < kind->size(); first = end) {
       std::set<const document::Node *> added;
+      bool recognizers = hasStaticCells(view);
       for (end = first;
            end < kind->size() && (*kind)[end].equalsUpToPlaces((*kind)[first]);
-           ++end)
-        if ((*kind)[end].outside &&
-            (*kind)[end].outside->getName() != "segue" &&
-            !numbered.count((*kind)[end].outside))
-          added.insert((*kind)[end].outside);
-      if (added.size() > 1)
+           ++end) {
+        const document::Node *node = (*kind)[end].outside;
+        if (!node || node->getName() == "segue")
+          continue;
+        recognizers &= node->getName() == "tapGestureRecognizer";
+        if (!numbered.count(node))
+          added.insert(node);
+      }
+      if (added.size() > 1 && !recognizers)
         problems.add(view, "Connections \"" + (*kind)[first].label +
                                "\" that differ only in the object outside of "
                                "the view are not supported.");
@@ -455,10 +461,9 @@ numberOutside(const Archive &archive, const nib::Pass &pass) {
   std::vector<const document::Node *> order =
       orderOutside(connections, *archive.principal, pass.problems);
   if (hasStaticCells(*archive.principal))
-    addStaticTemplates(archive, order, pass.problems);
-  else
-    for (const document::Node *node : orderTemplates(archive, pass.problems))
-      order.push_back(node);
+    checkStaticCollections(archive, pass.problems);
+  for (const document::Node *node : orderTemplates(archive, pass.problems))
+    order.push_back(node);
   return order;
 }
 
