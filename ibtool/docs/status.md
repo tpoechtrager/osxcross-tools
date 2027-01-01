@@ -48,7 +48,7 @@ message that names the object and the attribute.
 
 | Element | | Notes |
 |---|---|---|
-| Views, image views, labels | ⚠️ | System fonts and plain text only. |
+| Views, image views, labels | ⚠️ | System fonts and a few named ones, plain text only. Symbols of the system from iOS 14.0. |
 | Stack views | ⚠️ | |
 | Buttons | ⚠️ | System and custom ones without a configuration. |
 | Scroll views | ⚠️ | |
@@ -59,7 +59,7 @@ message that names the object and the attribute.
 | Table view cells | ⚠️ | The default style without the built-in labels. |
 | Collection view cells and reusable views | ⚠️ | |
 | Table and collection views | ⚠️ | Without prototypes, static cells and header or footer views. Collection views with a flow layout or a layout of a custom class. |
-| Colors | ⚠️ | System colors and custom ones. Calibrated RGB only for black and white. |
+| Colors | ⚠️ | System colors and custom ones. Calibrated and device RGB only in XIBs. |
 | Text fields, text views | ⚠️ | Plain text only, in the fonts that labels take. No secure text views. |
 | Visual effect views | ⚠️ | Blur and vibrancy effects. |
 | Size classes | ⚠️ | Installed constraints and subviews, constants of constraints, spacing, axis, alignment and distribution of stack views, fonts of labels and buttons, hidden views. Not in storyboards. |
