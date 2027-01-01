@@ -74,8 +74,9 @@ const int64_t LastResizingVersion = 13000;
 const int64_t FirstLaterFixedVersion = 13122;
 
 // In a document up to the first of these versions of Xcode, a text view without
-// a text color gets textColor, and a plain white background is
-// textBackgroundColor. From the second on, both stay as the document says.
+// a text color gets textColor, a plain white background is textBackgroundColor
+// and a plain black insertion point is as if none was given. From the second
+// on, all stay as the document says.
 const int64_t LastSystemColorVersion = 14200;
 const int64_t FirstDocumentColorVersion = 14269;
 
@@ -202,12 +203,22 @@ bool hasSystemColors(document::Reader &reader, nib::Builder &builder) {
 resources::Object *makeBackgroundColor(document::Reader &reader,
                                        nib::Builder &builder) {
   const document::Node *node = reader.child("color", "backgroundColor");
-  const bool white = node && isCalibratedWhite(*node, builder);
+  const bool white = node && isCalibratedGray(*node, 1, builder);
   // readColor() reads the attributes of the element in any case.
   resources::Object *color = readColor(reader, "backgroundColor", builder);
   if (white && hasSystemColors(reader, builder))
     return makeSystemColor(reader, "textBackgroundColor", builder);
   return color;
+}
+
+// The color of the document for the pointer of the text; null for the default.
+resources::Object *makeInsertionPointColor(document::Reader &reader,
+                                           nib::Builder &builder) {
+  const document::Node *node = reader.child("color", "insertionPointColor");
+  const bool black = node && isCalibratedGray(*node, 0, builder);
+  // readColor() reads the attributes of the element in any case.
+  resources::Object *color = readColor(reader, "insertionPointColor", builder);
+  return black && hasSystemColors(reader, builder) ? nullptr : color;
 }
 
 resources::Object *makeSharedData(document::Reader &reader,
@@ -242,8 +253,7 @@ resources::Object *makeSharedData(document::Reader &reader,
   data->setObject("NSBackgroundColor", makeBackgroundColor(reader, builder));
   data->setObject("NSSelectedAttributes",
                   makeSelectedAttributes(reader, builder));
-  resources::Object *insertion =
-      readColor(reader, "insertionPointColor", builder);
+  resources::Object *insertion = makeInsertionPointColor(reader, builder);
   data->setObject("NSInsertionColor",
                   insertion ? insertion
                             : makeInsertionColor(reader, builder));

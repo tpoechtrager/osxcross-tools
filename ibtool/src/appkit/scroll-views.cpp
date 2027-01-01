@@ -108,7 +108,7 @@ void checkPlainView(document::Reader &reader, const document::Node &clipView,
 bool hasWhiteBackground(const document::Node &element, nib::Builder &builder) {
   const document::Node *color =
       document::findChild(element, "color", "backgroundColor");
-  return color && isCalibratedWhite(*color, builder);
+  return color && isCalibratedGray(*color, 1, builder);
 }
 
 // The <clipView> or <scroller> of a scroll view, compiled. Null with a

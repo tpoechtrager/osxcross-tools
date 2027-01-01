@@ -114,6 +114,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/tabs-xib", false, false},
     {"windows/texts.xib",
      "windows/texts-xib", false, false},
+    {"windows/oldinsertion.xib",
+     "windows/oldinsertion-xib", false, false},
     {"launch/safearea.storyboard",
      "launch/safearea-storyboard", true, true},
     {"launch/guides.storyboard",
