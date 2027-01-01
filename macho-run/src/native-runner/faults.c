@@ -108,8 +108,11 @@ void on_fault(int sig, void *info, void *uc) {
 #if defined(__aarch64__)
   uptr pc = UC_REGS(uc)[S_PC];
 
-  /* on_undefined_insn reports it */
-  if (pc >= (uptr)access_begin && pc < (uptr)access_end) {
+  /* A fault of an access routine: on_undefined_insn reports it. A signal that
+   * was sent while the pc is there is none, and the routine must go on: its
+   * store may be done, and the program would repeat the instruction. */
+  if (pc >= (uptr)access_begin && pc < (uptr)access_end &&
+      *(int *)((char *)info + 8) > 0) {
     record_fault(t, sig, info, uc);
     UC_REGS(uc)
     [S_PC] = (uptr)access_failed;
