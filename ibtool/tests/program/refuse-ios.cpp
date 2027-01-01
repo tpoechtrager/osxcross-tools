@@ -823,3 +823,59 @@ TEST("what was not measured about gesture recognizers") {
   checkRefused(make("<hoverGestureRecognizer id=\"g\"/>"),
                "<hoverGestureRecognizer>");
 }
+
+TEST("views of a controller that were not measured") {
+  const std::string text = harness::readData("ios/controller.storyboard");
+  const auto check = [&](const std::string &changed, const char *message) {
+    ut::Context context(message);
+    const harness::Result result = harness::compile(
+        "x.storyboard", changed,
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, message);
+  };
+  // A view that translates its mask, in a view of another size than the
+  // screen, would be resized.
+  check(harness::change(
+            harness::change(text, "width=\"393\" height=\"852\"",
+                            "width=\"375\" height=\"667\""),
+            "<subviews>",
+            "<subviews><view id=\"msk-aa-aaa\"><rect key=\"frame\" x=\"0\" "
+            "y=\"0\" width=\"10\" height=\"10\"/><autoresizingMask "
+            "key=\"autoresizingMask\" widthSizable=\"YES\"/></view>"),
+        "that the size of the screen moves or resizes");
+  check(harness::change(text, "label=\"A box\"/>",
+                        "label=\"A box\"/><accessibility "
+                        "key=\"accessibilityConfiguration\" label=\"b\"/>"),
+        "has two <accessibility");
+  check(harness::change(text, "<subviews>",
+                        "<subviews><view id=\"acc-aa-aaa\" "
+                        "translatesAutoresizingMaskIntoConstraints=\"NO\">"
+                        "<rect key=\"frame\" x=\"0\" y=\"0\" width=\"10\" "
+                        "height=\"10\"/><accessibility "
+                        "key=\"accessibilityConfiguration\" label=\"b\"/>"
+                        "</view>"),
+        "More than one view with accessibility");
+  check(harness::change(text, "useStoryboardIdentifierAsRestorationIdentifier",
+                        "restorationIdentifier=\"R\" "
+                        "useStoryboardIdentifierAsRestorationIdentifier"),
+        "\"restorationIdentifier\"");
+  for (const char *element :
+       {"<userDefinedRuntimeAttributes><userDefinedRuntimeAttribute "
+        "type=\"boolean\" keyPath=\"k\" value=\"YES\"/>"
+        "</userDefinedRuntimeAttributes>",
+        "<accessibility key=\"accessibilityConfiguration\" label=\"c\"/>"})
+    check(harness::change(text, "</viewController>",
+                          std::string(element) + "</viewController>"),
+          "of a view controller is not supported");
+  check(harness::change(
+            harness::change(text, "storyboardIdentifier=\"First\"", ""),
+            "initialViewController=\"ctl-aa-aaa\"", ""),
+        "neither the initial one nor has a storyboard identifier");
+}
+
+TEST("a view controller as an object of a XIB") {
+  // Apple's ibtool does not write it like the one of a storyboard.
+  checkRefused(makeXib(Proxies + std::string("<viewController id=\"c\"/>")),
+               "<viewController> as an object of a XIB");
+}

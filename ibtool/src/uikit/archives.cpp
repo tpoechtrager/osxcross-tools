@@ -145,17 +145,23 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
   for (const document::Node *root : part.roots)
     leaveOutGuides(*root, builder);
 
-  // What a XIB says about connections, accessibility and runtime attributes
-  // was not measured for the view of a controller.
+  // The connections of the document were not built for the view of a
+  // controller.
   if (controllerView) {
     lists.connections = graph.list("NSArray");
     lists.connections->append(makeOutlet(graph, "view", *owner, *view));
   } else {
     lists.connections = makeConnections(builder);
-    lists.accessibility = makeAccessibility(builder);
   }
+  lists.accessibility = makeAccessibility(builder);
+  // Their order is that of the views in a XIB, but not always in the view of a
+  // controller.
+  if (controllerView && lists.accessibility->getItems().size() > 1)
+    pass.problems.add(*controllerView,
+                      "More than one view with accessibility in the view of "
+                      "a controller is not supported.");
   addSizeClasses(part.roots, builder, *lists.traitStorages);
-  return finishArchive(builder, top, lists, !controllerView, data);
+  return finishArchive(builder, top, lists, /*attributes=*/true, data);
 }
 
 } // unnamed namespace

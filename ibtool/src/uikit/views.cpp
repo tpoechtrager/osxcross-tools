@@ -343,20 +343,6 @@ std::vector<resources::Object *> compileSubviews(document::Reader &reader,
   if (!list)
     return children;
   document::Reader all(*list, builder.getPass().problems);
-  // The frames of the view of a controller change with the screen. What that
-  // does to the views in it is only measured for one image view.
-  if (builder.getPass().head.storyboard) {
-    if (list->getChildren().size() > 1) {
-      all.refuseElement("with more than one view is not supported");
-      return children;
-    }
-    for (const document::Node *child : list->getChildren()) {
-      document::Reader subview(*child, builder.getPass().problems);
-      if (child->getName() != "imageView" ||
-          subview.flag("translatesAutoresizingMaskIntoConstraints", true))
-        subview.refuseElement("is not supported as a subview");
-    }
-  }
   for (const document::Node *child : list->getChildren())
     if (resources::Object *object = builder.compile(*child))
       children.push_back(object);
@@ -516,7 +502,6 @@ void fillView(document::Reader &reader, resources::Object &object,
     return;
   const document::Node &node = reader.getNode();
   const document::Node *parent = node.getParent();
-  const bool storyboard = builder.getPass().head.storyboard;
   const bool controllerView =
       parent && parent->getName() == "viewController";
 
@@ -541,16 +526,6 @@ void fillView(document::Reader &reader, resources::Object &object,
                          "safe areas");
 
   const Content content = compileContent(reader, builder);
-  // In a storyboard, its constraints name a view that does not translate its
-  // mask.
-  if (storyboard)
-    for (const document::Node *list : node.getChildren())
-      if (list->getName() == "subviews")
-        for (const document::Node *subview : list->getChildren())
-          if (std::find(content.named.begin(), content.named.end(), subview) ==
-              content.named.end())
-            reader.refuseElement("with a subview that no constraint of the "
-                                 "view names is not supported");
 
   Additions additions;
   addSafeArea(guide, object, content, additions, builder);

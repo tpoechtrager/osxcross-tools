@@ -26,8 +26,19 @@ namespace uikit {
 // the one that was measured.
 void readAdaptation(document::Reader &device, document::Problems &problems);
 
-// Gives the view of a controller the size of the screen in 'frames'; the views
-// in it keep their frames.
+// The simulated bars of the editor around a view or controller, which change
+// nothing.
+void readSimulatedBars(document::Reader &reader, document::Problems &problems);
+
+// The size that a controller has of its own in place of that of the screen.
+// False without one.
+bool readFreeformSize(const document::Node &controller,
+                      document::Problems &problems, double &width,
+                      double &height);
+
+// Gives the view of a controller the size of the screen in 'frames'. The views
+// in it keep their frames, and one that Apple's ibtool would move or resize is
+// a problem.
 void sizeControllerView(const document::Document &document,
                         const target::Target &target,
                         const document::Node &view,

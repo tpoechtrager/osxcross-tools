@@ -65,6 +65,56 @@ Size getViewSize(const Size &own, const document::Document &document,
   return own;
 }
 
+// Whether the views of the view of a controller keep their frames when it gets
+// another size. Apple's ibtool applies the autoresizing mask of a view that
+// translates it, and keeps the frame of the others, whatever their
+// constraints say.
+void checkResizing(const document::Node &view, const Size &change,
+                   document::Problems &problems) {
+  for (const document::Node *list : view.getChildren()) {
+    if (list->getName() != "subviews")
+      continue;
+    for (const document::Node *subview : list->getChildren()) {
+      const std::string *translates = document::findValue(
+          *subview, "translatesAutoresizingMaskIntoConstraints");
+      const document::Node *mask =
+          document::findChild(*subview, "autoresizingMask",
+                              "autoresizingMask");
+      if ((translates && *translates == "NO") || !mask)
+        continue;
+      const auto has = [mask](const char *name) {
+        const std::string *value = document::findValue(*mask, name);
+        return value && *value == "YES";
+      };
+      if ((change.width != 0 &&
+           (has("widthSizable") || has("flexibleMinX"))) ||
+          (change.height != 0 &&
+           (has("heightSizable") || has("flexibleMinY"))))
+        document::Reader(*subview, problems)
+            .refuseElement("that the size of the screen moves or resizes is "
+                           "not supported");
+    }
+  }
+}
+
+} // unnamed namespace
+
+bool readFreeformSize(const document::Node &controller,
+                      document::Problems &problems, double &width,
+                      double &height) {
+  const document::Node *size =
+      document::findChild(controller, "size", "freeformSize");
+  if (!size)
+    return false;
+  document::Reader values(*size, problems);
+  width = values.number("width", 0);
+  height = values.number("height", 0);
+  if (width > 0 && height > 0)
+    return true;
+  values.refuseElement("of a controller without a size is not supported");
+  return false;
+}
+
 // The bars that the editor draws around a view change nothing: "nil" for none,
 // or a bar with the attributes that were measured. Two bars at one place were
 // not.
@@ -104,8 +154,6 @@ void readSimulatedBars(document::Reader &reader,
     }
 }
 
-} // unnamed namespace
-
 void readAdaptation(document::Reader &device, document::Problems &problems) {
   const document::Node *node = device.child("adaptation", "");
   if (node &&
@@ -124,8 +172,18 @@ void sizeControllerView(const document::Document &document,
   if (own->x != 0 || own->y != 0)
     document::Reader(view, problems)
         .refuseElement("away from the origin is not supported");
-  const Size size = getViewSize(Size{own->width, own->height}, document,
-                                target, problems);
+  Size size = getViewSize(Size{own->width, own->height}, document, target,
+                          problems);
+  // A size that the controller has of its own goes before that of the screen,
+  // but without a device from iOS 17.0 on the view keeps its own.
+  Size other = {0, 0};
+  if (readFreeformSize(*view.getParent(), problems, other.width,
+                       other.height) &&
+      (document::findChild(document.getRoot(), "device", "") ||
+       target.deployment < target::Version(17, 0)))
+    size = other;
+  checkResizing(view, Size{size.width - own->width, size.height - own->height},
+                problems);
   frames.set(view, nib::Rect{0, 0, size.width, size.height});
 }
 

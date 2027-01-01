@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="sc0">
+            <objects>
+<viewController id="ctl-aa-aaa" sceneMemberID="viewController" storyboardIdentifier="Second" restorationIdentifier="Restored"><view key="view" contentMode="scaleToFill" id="vie-ww-aaa"><rect key="frame" x="0" y="0" width="393" height="852"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/><subviews><view contentMode="scaleToFill" id="c1-aa-aaa" translatesAutoresizingMaskIntoConstraints="NO"><rect key="frame" x="20" y="20" width="335" height="50"/></view></subviews><constraints><constraint firstItem="c1-aa-aaa" firstAttribute="leading" secondItem="vie-ww-aaa" secondAttribute="leading" constant="20" id="k1-aa-aaa"/><constraint firstItem="c1-aa-aaa" firstAttribute="top" secondItem="vie-ww-aaa" secondAttribute="top" constant="20" id="k2-aa-aaa"/><constraint firstItem="vie-ww-aaa" firstAttribute="trailing" secondItem="c1-aa-aaa" secondAttribute="trailing" constant="38" id="k3-aa-aaa"/><constraint firstItem="vie-ww-aaa" firstAttribute="bottom" secondItem="c1-aa-aaa" secondAttribute="bottom" constant="782" id="k4-aa-aaa"/></constraints><viewLayoutGuide key="safeArea" id="saf-aa-aaa"/></view><size key="freeformSize" width="400" height="500"/><freeformSimulatedSizeMetrics key="simulatedDestinationMetrics"/></viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="fr0" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+</document>

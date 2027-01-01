@@ -13,6 +13,11 @@
 
 #include "uikit/controllers.h"
 
+#include "nib/custom-class.h"
+#include "nib/localized-text.h"
+#include "target/class-names.h"
+#include "uikit/layout.h"
+
 namespace uikit {
 
 namespace {
@@ -32,6 +37,58 @@ const struct {
     {"viewControllerPlaceholder", "UIViewController"},
 };
 
+// The top and the bottom layout guide, which only a document without safe
+// areas has.
+void readLayoutGuides(document::Reader &controller,
+                      const document::Head &head,
+                      document::Problems &problems) {
+  const document::Node *list = controller.child("layoutGuides", "");
+  if (head.safeAreas == (list != nullptr)) {
+    controller.refuseElement("needs layout guides if and only if the "
+                             "document does not use safe areas");
+    return;
+  }
+  if (!list)
+    return;
+  document::Reader all(*list, problems);
+  const std::vector<const document::Node *> &guides = list->getChildren();
+  const char *const types[] = {"top", "bottom"};
+  if (guides.size() != 2 ||
+      guides[0]->getName() != "viewControllerLayoutGuide" ||
+      guides[1]->getName() != "viewControllerLayoutGuide") {
+    all.refuseElement("has to have the top and the bottom guide");
+    return;
+  }
+  for (size_t i = 0; i < 2; ++i) {
+    document::Reader guide(*guides[i], problems);
+    guide.expect("type", types[i]);
+    guide.requireID();
+  }
+}
+
+// The storyboard identifier, and the restoration identifier, which can be the
+// same.
+void setIdentifiers(document::Reader &reader, resources::Object &object,
+                    resources::Graph &graph) {
+  const std::string identifier = reader.text("storyboardIdentifier", "");
+  const bool use =
+      reader.flag("useStoryboardIdentifierAsRestorationIdentifier", false);
+  const std::string restoration = reader.text("restorationIdentifier", "");
+  resources::Object *own = nullptr;
+  if (!identifier.empty()) {
+    own = graph.text("NSString", identifier);
+    object.setObject("UIStoryboardIdentifier", own);
+  }
+  // Which of the two Apple's ibtool takes was not measured.
+  if (use && !restoration.empty())
+    reader.refuse("restorationIdentifier");
+  if (use && own)
+    object.setObject("UIRestorationIdentifier", own);
+  else if (!restoration.empty())
+    object.setObject("UIRestorationIdentifier",
+                     graph.text("NSString", restoration));
+}
+
 } // unnamed namespace
 
 const char *getControllerClass(const std::string &element) {
@@ -39,6 +96,33 @@ const char *getControllerClass(const std::string &element) {
     if (element == entry.element)
       return entry.className;
   return nullptr;
+}
+
+void checkController(const document::Node &node, const document::Head &head,
+                     document::Problems &problems) {
+  document::Reader reader(node, problems);
+  reader.expect("sceneMemberID", "viewController");
+  if (node.getID().empty())
+    reader.refuseElement("without an id is not supported");
+  readLayoutGuides(reader, head, problems);
+  readSimulatedBars(reader, problems);
+  // sizeControllerView() gives the view this size.
+  reader.child("size", "freeformSize");
+  double width = 0, height = 0;
+  readFreeformSize(node, problems, width, height);
+  // Where Apple's ibtool puts them for a controller was not measured.
+  for (const document::Node *child : node.getChildren())
+    if (child->getName() == "userDefinedRuntimeAttributes" ||
+        child->getName() == "accessibility")
+      problems.add(*child, "<" + child->getName() +
+                               "> of a view controller is not supported.");
+  for (const char *element : {"freeformSimulatedSizeMetrics", "nil"})
+    if (const document::Node *metrics =
+            reader.child(element, "simulatedDestinationMetrics"))
+      document::Reader(*metrics, problems);
+  const document::Node *view = reader.child("view", "view");
+  if (!view || view->getID().empty())
+    reader.refuseElement("without a view with an id is not supported");
 }
 
 std::string getViewNibName(const document::Node &controller,
@@ -56,16 +140,34 @@ void fillController(document::Reader &reader, resources::Object &object,
                     nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   const document::Node *view = reader.child("view", "view");
+  if (reader.has("title"))
+    object.setObject(
+        "UITitle", nib::makeLocalizedText(builder, reader.getNode(), "title",
+                                          reader.text("title", "")));
   object.setObject("UIExternalObjectsTableForViewLoading",
                    graph.dictionary("NSDictionary"));
   if (view)
     object.setObject(
         "UINibName",
         graph.text("NSString", getViewNibName(reader.getNode(), *view)));
-  resources::Object *className =
+  setIdentifiers(reader, object, graph);
+
+  resources::Object *original =
       graph.text("NSString", "UIViewController");
+  resources::Object *className = original;
+  if (reader.has("customClass") || reader.has("customModule") ||
+      reader.has("customModuleProvider")) {
+    const nib::ClassAttributes attributes = nib::readClass(reader);
+    if (attributes.name.empty())
+      reader.refuseElement("needs the name of its custom class");
+    className = graph.text(
+        "NSString", target::getCustomClass(attributes.name, attributes.module,
+                                           attributes.targetProvider,
+                                           builder.getPass().target)
+                        .name);
+  }
   object.setObject("UIClassName", className);
-  object.setObject("UIOriginalClassName", className);
+  object.setObject("UIOriginalClassName", original);
 }
 
 } // namespace uikit

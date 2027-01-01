@@ -16,6 +16,7 @@
 
 #include <string>
 
+#include "document/head.h"
 #include "nib/builder.h"
 
 namespace uikit {
@@ -28,6 +29,11 @@ const char *getControllerClass(const std::string &element);
 // The name of the NIB that has the view of a controller.
 std::string getViewNibName(const document::Node &controller,
                            const document::Node &view);
+
+// Reads what a view controller in a scene can have beside what fillController()
+// compiles, and refuses the rest of what it needs.
+void checkController(const document::Node &node, const document::Head &head,
+                     document::Problems &problems);
 
 // The create and fill functions of <viewController>.
 resources::Object *makeController(document::Reader &reader,

@@ -42,53 +42,11 @@ void readFirstResponder(const document::Node &node,
   reader.requireID();
 }
 
-// The top and the bottom layout guide, which only a document without safe
-// areas has.
-void readLayoutGuides(document::Reader &controller,
-                      const document::Head &head,
-                      document::Problems &problems) {
-  const document::Node *list = controller.child("layoutGuides", "");
-  if (head.safeAreas == (list != nullptr)) {
-    controller.refuseElement("needs layout guides if and only if the "
-                             "document does not use safe areas");
-    return;
-  }
-  if (!list)
-    return;
-  document::Reader all(*list, problems);
-  const std::vector<const document::Node *> &guides = list->getChildren();
-  const char *const types[] = {"top", "bottom"};
-  if (guides.size() != 2 ||
-      guides[0]->getName() != "viewControllerLayoutGuide" ||
-      guides[1]->getName() != "viewControllerLayoutGuide") {
-    all.refuseElement("has to have the top and the bottom guide");
-    return;
-  }
-  for (size_t i = 0; i < 2; ++i) {
-    document::Reader guide(*guides[i], problems);
-    guide.expect("type", types[i]);
-    guide.requireID();
-  }
-}
-
-void readController(const document::Node &node, const document::Head &head,
-                    document::Problems &problems) {
-  document::Reader reader(node, problems);
-  reader.expect("sceneMemberID", "viewController");
-  if (node.getID().empty())
-    reader.refuseElement("without an id is not supported");
-  readLayoutGuides(reader, head, problems);
-  const document::Node *view = reader.child("view", "view");
-  if (!view || view->getID().empty())
-    reader.refuseElement("without a view with an id is not supported");
-}
-
-// What can be compiled of a storyboard is a launch screen: one scene with the
-// initial view controller, its view and the First Responder.
-bool checkLaunchScene(const Storyboard &storyboard,
-                      const document::Document &document,
-                      const document::Head &head,
-                      document::Problems &problems) {
+// What can be compiled of a storyboard is one scene with a view controller, its
+// view and the First Responder.
+bool checkScene(const Storyboard &storyboard,
+                const document::Document &document, const document::Head &head,
+                document::Problems &problems) {
   if (storyboard.scenes.size() != 1) {
     problems.add("Only storyboards with one scene are supported.");
     return false;
@@ -98,7 +56,7 @@ bool checkLaunchScene(const Storyboard &storyboard,
   if (scene.controller != NoController)
     controller = &storyboard.controllers[scene.controller];
   if (controller && controller->node->getName() == "viewController")
-    readController(*controller->node, head, problems);
+    checkController(*controller->node, head, problems);
   else if (controller)
     document::Reader(*controller->node, problems)
         .refuseElement("is not supported in this scene");
@@ -115,9 +73,13 @@ bool checkLaunchScene(const Storyboard &storyboard,
     return false;
   }
 
-  document::Reader root(document.getRoot(), problems);
-  if (root.reference("initialViewController") != controller->node)
-    problems.add("The view controller has to be the initial one.");
+  // The model has already read what it says.
+  document::Reader(document.getRoot(), problems)
+      .reference("initialViewController");
+  // Without a reachable controller there is no NIB, which was not built.
+  if (!controller->reachable)
+    problems.add("A view controller that is neither the initial one nor has a "
+                 "storyboard identifier is not supported.");
   return problems.empty() && controller->view &&
          storyboard.findArchive(Archive::CONTROLLER, scene.controller) &&
          storyboard.findArchive(Archive::VIEW, scene.controller);
@@ -215,6 +177,11 @@ bool readXib(const document::Document &document, document::Problems &problems,
   }
   document::Reader all(*list, problems);
   objects = list->getChildren();
+  // A view controller of a XIB is not written like one of a storyboard.
+  for (const document::Node *object : objects)
+    if (getControllerClass(object->getName()))
+      problems.add(*object, "<" + object->getName() +
+                                "> as an object of a XIB is not supported.");
   // Every XIB that was measured has one of each, though not always first.
   size_t owners = 0, responders = 0;
   for (const document::Node *object : objects)
@@ -283,7 +250,7 @@ bool compile(const document::Document &document, const target::Target &target,
   }
   Storyboard storyboard;
   if (!readStoryboard(document, problems, storyboard) ||
-      !checkLaunchScene(storyboard, document, head, problems))
+      !checkScene(storyboard, document, head, problems))
     return false;
   const size_t only = storyboard.scenes[0].controller;
   const Archive &controllerArchive =
