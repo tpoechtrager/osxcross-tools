@@ -22,12 +22,13 @@
 #include "nib/builder.h"
 #include "nib/class-rules.h"
 #include "uikit/archives.h"
-#include "uikit/connections.h"
 #include "uikit/cells.h"
+#include "uikit/connections.h"
 #include "uikit/controllers.h"
 #include "uikit/elements.h"
 #include "uikit/gestures.h"
 #include "uikit/layout.h"
+#include "uikit/segues.h"
 #include "uikit/storyboard.h"
 
 namespace uikit {
@@ -58,16 +59,10 @@ void checkOther(const document::Node &node, document::Problems &problems) {
         .refuseElement("is not supported in this scene");
 }
 
-// What can be compiled of a storyboard is one scene with a view controller, its
-// view, the First Responder and gesture recognizers.
-bool checkScene(const Storyboard &storyboard,
-                const document::Document &document, const document::Head &head,
-                document::Problems &problems) {
-  if (storyboard.scenes.size() != 1) {
-    problems.add("Only storyboards with one scene are supported.");
-    return false;
-  }
-  const Scene &scene = storyboard.scenes[0];
+// A scene can have a view controller, its view, the First Responder and
+// gesture recognizers.
+void checkScene(const Storyboard &storyboard, const Scene &scene,
+                const document::Head &head, document::Problems &problems) {
   const Controller *controller = nullptr;
   if (scene.controller != NoController)
     controller = &storyboard.controllers[scene.controller];
@@ -84,22 +79,28 @@ bool checkScene(const Storyboard &storyboard,
   for (const document::Node *other : scene.others)
     checkOther(*other, problems);
   if (!controller || controller->node->getName() != "viewController" ||
-      !scene.firstResponder) {
-    problems.add("Only storyboards whose scene has a view controller and a "
+      !scene.firstResponder)
+    problems.add("Only storyboards whose scenes have a view controller and a "
                  "First Responder are supported.");
-    return false;
-  }
+  // Without a reachable controller there is no NIB, which was not built.
+  else if (!controller->reachable)
+    problems.add("A view controller that is neither the initial one nor has a "
+                 "storyboard identifier nor is the destination of a segue of "
+                 "such a one is not supported.");
+}
 
+bool checkStoryboard(const Storyboard &storyboard,
+                     const document::Document &document,
+                     const document::Head &head, document::Problems &problems) {
+  for (const Scene &scene : storyboard.scenes)
+    checkScene(storyboard, scene, head, problems);
+  checkSegues(storyboard, problems);
+  if (storyboard.scenes.empty())
+    problems.add("Storyboards without a scene are not supported.");
   // The model has already read what it says.
   document::Reader(document.getRoot(), problems)
       .reference("initialViewController");
-  // Without a reachable controller there is no NIB, which was not built.
-  if (!controller->reachable)
-    problems.add("A view controller that is neither the initial one nor has a "
-                 "storyboard identifier is not supported.");
-  return problems.empty() && controller->view &&
-         storyboard.findArchive(Archive::CONTROLLER, scene.controller) &&
-         storyboard.findArchive(Archive::VIEW, scene.controller);
+  return problems.empty();
 }
 
 // The frames of all views, which are those of the document.
@@ -254,11 +255,9 @@ bool compile(const document::Document &document, const target::Target &target,
           object->getName() != "collectionReusableView")
         layOutTopView(document, target, *object, frames, problems);
     }
-    const nib::Pass pass = {document,     head,
-                            target,       rules,
-                            resources::NIB_UIKIT,
-                            Elements,     ElementCount,
-                            problems,     frames};
+    const nib::Pass pass = {
+        document, head,         target,   rules, resources::NIB_UIKIT,
+        Elements, ElementCount, problems, frames};
     util::Bytes data;
     if (!makeXibNib(pass, objects, data))
       return false;
@@ -267,35 +266,45 @@ bool compile(const document::Document &document, const target::Target &target,
   }
   Storyboard storyboard;
   if (!readStoryboard(document, problems, storyboard) ||
-      !checkScene(storyboard, document, head, problems))
+      !checkStoryboard(storyboard, document, head, problems))
     return false;
-  const size_t only = storyboard.scenes[0].controller;
-  const Archive &controllerArchive =
-      *storyboard.findArchive(Archive::CONTROLLER, only);
-  const Archive &viewArchive = *storyboard.findArchive(Archive::VIEW, only);
 
   nib::Frames frames;
-  for (const document::Node *root : viewArchive.part.roots)
-    readFrames(*root, problems, frames);
-  sizeControllerView(document, target, *viewArchive.principal, problems,
-                     frames);
-  const nib::Pass pass = {document,     head,
-                          target,       rules,
-                          resources::NIB_UIKIT,
-                          Elements,     ElementCount,
-                          problems,     frames};
-  util::Bytes controller, view;
-  // Before any NIB, since a NIB can have another one inside.
-  const std::vector<const document::Node *> outside =
-      numberOutside(viewArchive, pass);
-  if (!makeViewNib(pass, viewArchive, outside, view) ||
-      !problems.empty() ||
-      !makeControllerNib(pass, controllerArchive, outside, controller))
-    return false;
+  for (const Archive &archive : storyboard.archives) {
+    if (archive.kind != Archive::VIEW)
+      continue;
+    for (const document::Node *root : archive.part.roots)
+      readFrames(*root, problems, frames);
+    sizeControllerView(document, target, *archive.principal, problems, frames);
+  }
+  const nib::Pass pass = {
+      document, head,         target,   rules, resources::NIB_UIKIT,
+      Elements, ElementCount, problems, frames};
+  // The outside objects get their numbers before any NIB is made, since a NIB
+  // can have another one inside.
+  std::vector<std::vector<const document::Node *>> outside(
+      storyboard.controllers.size());
+  for (const Archive &archive : storyboard.archives)
+    if (archive.kind == Archive::VIEW)
+      outside[archive.controller] = numberOutside(archive, pass);
+  std::vector<util::Bytes> data(storyboard.archives.size());
+  for (Archive::Kind kind : {Archive::VIEW, Archive::CONTROLLER})
+    for (size_t i = 0; i < storyboard.archives.size(); ++i) {
+      const Archive &archive = storyboard.archives[i];
+      if (archive.kind != kind)
+        continue;
+      const bool made =
+          kind == Archive::VIEW
+              ? makeViewNib(pass, archive, outside[archive.controller], data[i])
+              : makeControllerNib(pass, archive, outside[archive.controller],
+                                  data[i]);
+      if (!made || !problems.empty())
+        return false;
+    }
 
-  result.nibs.push_back(
-      nib::Nib{controllerArchive.name, std::move(controller)});
-  result.nibs.push_back(nib::Nib{viewArchive.name, std::move(view)});
+  for (size_t i = 0; i < storyboard.archives.size(); ++i)
+    result.nibs.push_back(
+        nib::Nib{storyboard.archives[i].name, std::move(data[i])});
   result.info = storyboard.makeInfo();
   return true;
 }

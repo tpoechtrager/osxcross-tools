@@ -21,6 +21,7 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/base/plist/plist.h"
@@ -56,6 +57,7 @@ struct Controller {
   bool inlined;   // written in the NIB of a parent
   bool external;  // a reference to another storyboard, reachable
   std::vector<size_t> children; // by relationship segues, in their order
+  std::vector<size_t> incoming; // the Storyboard::segues that lead to it
   size_t archives[2];           // by Archive::Kind, NoArchive for none
 };
 
@@ -74,14 +76,12 @@ struct TopObject {
     CHILD_PLACEHOLDER, // a proxy for the storyboard of a child
     FILES_OWNER,
     FIRST_RESPONDER,
-    UPSTREAM, // a proxy for an object that another NIB has
     STORYBOARD,
     OBJECT
   };
   Kind kind;
-  // Of an OBJECT, the child of a CHILD_PLACEHOLDER, the object of an UPSTREAM
-  // and the <placeholder> of the scene for a FIRST_RESPONDER, which can be
-  // null.
+  // Of an OBJECT, the child of a CHILD_PLACEHOLDER and the <placeholder> of the
+  // scene for a FIRST_RESPONDER, which can be null.
   const document::Node *node;
 };
 
@@ -95,9 +95,16 @@ struct Archive {
   const document::Node *principal;
   std::vector<TopObject> topLevel;
   std::vector<Connection> connections;
-  // Objects of other NIBs that the connections name. The NIB of a view numbers
-  // its proxies for them in the order of its own list of connections.
+  // Objects of other NIBs that the connections name. numberOutside() has the
+  // order of the proxies for them.
   std::vector<const document::Node *> outside;
+  // Of a controller NIB, the <segue>s that have a template, each with the name
+  // of the NIB of its destination. The name is that of the Controller, which
+  // a storyboard can make long and many segues can lead to.
+  std::vector<std::pair<const document::Node *, const std::string *>> segues;
+  // Of a controller NIB, whether a segue with a destinationCreationSelector
+  // leads to the controller.
+  bool created = false;
 };
 
 struct Storyboard {

@@ -207,4 +207,6 @@ const std::vector<TestDocument> TestDocuments = {
      true},
     {"ios/inset-grouped.storyboard", "ios/inset-grouped-storyboard", true,
      true},
+    {"ios/segues.storyboard", "ios/segues-storyboard", true, true},
+    {"ios/identifiers.storyboard", "ios/identifiers-storyboard", true, true},
 };

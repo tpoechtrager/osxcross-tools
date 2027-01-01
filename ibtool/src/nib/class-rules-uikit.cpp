@@ -549,6 +549,7 @@ const char *const UIKitClassRules[] = {
     "UIClassName:r UIOriginalClassName:r",
     "UIStoryboardPresentationSegueTemplate\t-\t-\tUIIdentifier:r "
     "UISegueClassName:r UIDestinationViewControllerIdentifier:r "
+    "UICustomPrepareForChildViewControllersSegueName:r "
     "UIModalPresentationStyle:i UIModalTransitionStyle:i UIClassName:r "
     "UIOriginalClassName:r",
     "UIStoryboardPreviewingRegistrant\t-\t-\tUIClassName:r "
@@ -558,7 +559,7 @@ const char *const UIKitClassRules[] = {
     "UIOriginalClassName:r",
     "UIStoryboardPreviewingSegueTemplateStorage\t-\t-\tUIClassName:r "
     "UIOriginalClassName:r",
-    "UIStoryboardShowSegueTemplate\t-\t-\tUIIdentifier:r "
+    "UIStoryboardShowSegueTemplate\t-\t-\tUIIdentifier:r UISegueClassName:r "
     "UIDestinationViewControllerIdentifier:r "
     "UICustomPrepareForChildViewControllersSegueName:r UIActionName:r "
     "UIClassName:r UIOriginalClassName:r",

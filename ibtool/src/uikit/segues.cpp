@@ -1,0 +1,189 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2027 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#include "uikit/segues.h"
+
+#include <set>
+
+#include "document/reader.h"
+#include "nib/custom-class.h"
+#include "target/class-names.h"
+#include "uikit/controllers.h"
+
+namespace uikit {
+
+namespace {
+
+const struct {
+  const char *kind, *className, *action; // 'action' is null without one
+} Kinds[] = {
+    {"show", "UIStoryboardShowSegueTemplate", "showViewController:sender:"},
+    {"showDetail", "UIStoryboardShowSegueTemplate",
+     "showDetailViewController:sender:"},
+    {"presentation", "UIStoryboardPresentationSegueTemplate", nullptr},
+};
+
+const document::Choice PresentationStyles[] = {
+    {"automatic", -2}, {"fullScreen", 0},         {"none", 0},
+    {"pageSheet", 1},  {"formSheet", 2},          {"currentContext", 3},
+    {"custom", 4},     {"overFullScreen", 5},     {"overCurrentContext", 6},
+    {"popover", 7},    {"blurOverFullScreen", 8}, {nullptr, 0}};
+
+const document::Choice TransitionStyles[] = {{"coverVertical", 0},
+                                             {"flipHorizontal", 1},
+                                             {"crossDissolve", 2},
+                                             {"partialCurl", 3},
+                                             {nullptr, 0}};
+
+std::string getAttribute(const document::Node &node, const char *name) {
+  const std::string *value = document::findValue(node, name);
+  return value ? *value : std::string();
+}
+
+// Apple's ibtool drops the segues of the recognizers that report more than
+// once: pan, screen edge pan, pinch, rotation and long press.
+bool canTrigger(const std::string &element) {
+  return element == "button" || element == "tapGestureRecognizer" ||
+         element == "swipeGestureRecognizer";
+}
+
+// What an element that has a segue cannot have: it is a second action without
+// an event type for a recognizer, of which Apple's ibtool keeps one.
+bool hasOtherAction(const document::Node &source) {
+  const document::Node *list = document::findChild(source, "connections", "");
+  if (list)
+    for (const document::Node *child : list->getChildren())
+      if (child->getName() == "action" &&
+          (source.getName() != "button" ||
+           getAttribute(*child, "eventType").empty()))
+        return true;
+  return false;
+}
+
+} // unnamed namespace
+
+const char *getSegueClass(const document::Node &segue) {
+  const std::string kind = getAttribute(segue, "kind");
+  for (const auto &entry : Kinds)
+    if (kind == entry.kind)
+      return entry.className;
+  return nullptr;
+}
+
+int64_t getTriggerEvents(const document::Node &source) {
+  // Touch up inside.
+  return source.getName() == "button" ? 64 : 0;
+}
+
+std::string getCreatedName(const document::Node &controller) {
+  return "createdBySelector " + controller.getID();
+}
+
+std::string getSegueTemplatesName(const document::Node &controller) {
+  return "segueTemplates " + controller.getID();
+}
+
+void checkSegues(const Storyboard &storyboard, document::Problems &problems) {
+  std::set<const document::Node *> triggers;
+  for (const Segue &segue : storyboard.segues) {
+    const document::Node &source = *segue.source;
+    const std::string what = document::describe(*segue.node);
+    if (!getSegueClass(*segue.node)) {
+      problems.add(*segue.node, what + " of this kind is not supported.");
+      continue;
+    }
+    if (getControllerClass(source.getName())) {
+      // Apple's ibtool fails with such a segue.
+      if (segue.destination == &source)
+        problems.add(*segue.node, what + " of a view controller to itself is "
+                                         "not supported.");
+      continue;
+    }
+    if (!canTrigger(source.getName()))
+      problems.add(*segue.node,
+                   what + " of a <" + source.getName() + "> is not supported.");
+    else if (!triggers.insert(&source).second)
+      problems.add(*segue.node, what + " is a second segue of one element, "
+                                       "which is not supported.");
+    else if (hasOtherAction(source))
+      problems.add(*segue.node,
+                   what + " beside an action of the same element is not "
+                          "supported.");
+  }
+}
+
+resources::Object *makeSegueTemplate(const document::Node &segue,
+                                     resources::Object &destination,
+                                     nib::Builder &builder) {
+  const nib::Pass &pass = builder.getPass();
+  resources::Graph &graph = builder.getGraph();
+  // The list of the controller has no other reader if it only has segues.
+  document::Reader source(*segue.getParent()->getParent(), pass.problems);
+  if (const document::Node *list = source.child("connections", ""))
+    document::Reader(*list, pass.problems);
+  document::Reader reader(segue, pass.problems);
+  if (!reader.requireID())
+    return nullptr;
+  reader.text("kind", "");
+  reader.reference("destination");
+
+  const char *className = getSegueClass(segue);
+  const char *action = nullptr;
+  const std::string kind = getAttribute(segue, "kind");
+  for (const auto &entry : Kinds)
+    if (kind == entry.kind)
+      action = entry.action;
+  resources::Object *object = graph.make(className, className);
+
+  // Also an empty one is written.
+  if (reader.has("identifier"))
+    object->setObject("UIIdentifier",
+                      graph.text("NSString", reader.text("identifier", "")));
+  if (reader.has("customClass") || reader.has("customModule") ||
+      reader.has("customModuleProvider")) {
+    const nib::ClassAttributes attributes = nib::readClass(reader);
+    if (attributes.name.empty())
+      reader.refuseElement("needs the name of its custom class");
+    object->setObject(
+        "UISegueClassName",
+        graph.text("NSString", target::getCustomClass(
+                                   attributes.name, attributes.module,
+                                   attributes.targetProvider, pass.target)
+                                   .name));
+  }
+  object->setObject("UIDestinationViewControllerIdentifier", &destination);
+  // Also an empty one is written.
+  if (reader.has("destinationCreationSelector"))
+    object->setObject(
+        "UICustomPrepareForChildViewControllersSegueName",
+        graph.text("NSString", reader.text("destinationCreationSelector", "")));
+  if (action) {
+    object->setObject("UIActionName", graph.text("NSString", action));
+    return object;
+  }
+  if (reader.has("modalPresentationStyle")) {
+    int64_t style =
+        reader.choice("modalPresentationStyle", PresentationStyles, 0);
+    // The automatic style is the full screen before iOS 13.
+    if (style == -2 && pass.target.runtime < target::Version(13, 0))
+      style = 0;
+    object->setInteger("UIModalPresentationStyle", style);
+  }
+  if (reader.has("modalTransitionStyle"))
+    object->setInteger(
+        "UIModalTransitionStyle",
+        reader.choice("modalTransitionStyle", TransitionStyles, 0));
+  return object;
+}
+
+} // namespace uikit

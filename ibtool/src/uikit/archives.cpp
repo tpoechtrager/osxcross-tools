@@ -14,6 +14,7 @@
 #include "uikit/archives.h"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,7 @@
 #include "uikit/controllers.h"
 #include "uikit/proxies.h"
 #include "uikit/runtime-attributes.h"
+#include "uikit/segues.h"
 #include "uikit/size-classes.h"
 #include "uikit/views.h"
 #include "uikit/walk.h"
@@ -107,9 +109,6 @@ void checkConnection(const Connection &connection,
     problems.add(*connection.node,
                  document::describe(*connection.node) +
                      " connects an object to itself, which is not supported.");
-  else if (connection.kind == Connection::SEGUE)
-    problems.add(*connection.node,
-                 document::describe(*connection.node) + " is not supported.");
 }
 
 // Of the connections between the objects of a controller NIB, what Apple's
@@ -174,8 +173,6 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
     surroundings.proxies[node] = {proxy, true, proxies.size()};
   }
   for (const TopObject &object : objects) {
-    if (object.kind == TopObject::UPSTREAM)
-      continue;
     if (object.kind != TopObject::OBJECT) {
       top.push_back(makeStoryboardProxy(graph, object.kind));
       if (object.kind == TopObject::FILES_OWNER) {
@@ -259,6 +256,31 @@ bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
   std::vector<resources::Object *> top;
   Surroundings surroundings;
   surroundings.controller = archive.principal;
+  // Only whether there is an object counts.
+  if (archive.created)
+    builder.getNamed(getCreatedName(*archive.principal)) =
+        graph.list("NSArray");
+  // The templates of the segues, which the controller has.
+  if (!archive.segues.empty()) {
+    resources::Object *templates = graph.list("NSArray");
+    builder.getNamed(getSegueTemplatesName(*archive.principal)) = templates;
+    // One string for each destination, however many segues lead there.
+    std::map<const std::string *, resources::Object *> destinations;
+    for (const auto &segue : archive.segues) {
+      resources::Object *&destination = destinations[segue.second];
+      if (!destination)
+        destination = graph.text("NSString", *segue.second);
+      resources::Object *object =
+          makeSegueTemplate(*segue.first, *destination, builder);
+      if (!object)
+        return false;
+      templates->append(object);
+      // UINibObjectsKey lists them after the controller.
+      getNote(*archive.principal, builder).references.push_back(object);
+      surroundings.templates.emplace_back(segue.first, object);
+      surroundings.templatesBySegue[segue.first] = object;
+    }
+  }
   const document::Node *firstResponder = nullptr;
   for (const TopObject &object : archive.topLevel) {
     if (object.kind == TopObject::CHILD_PLACEHOLDER) {
@@ -291,6 +313,9 @@ bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
   size_t upstream = 0;
   for (const document::Node *node : outside) {
     resources::Object *object = builder.findObject(*node);
+    const auto segueTemplate = surroundings.templatesBySegue.find(node);
+    if (segueTemplate != surroundings.templatesBySegue.end())
+      object = segueTemplate->second;
     if (!table || !object) {
       pass.problems.add(*node, "A connection to " + document::describe(*node) +
                                    " is not supported.");

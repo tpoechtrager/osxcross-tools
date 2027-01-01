@@ -17,6 +17,7 @@
 #include "nib/localized-text.h"
 #include "target/class-names.h"
 #include "uikit/layout.h"
+#include "uikit/segues.h"
 
 namespace uikit {
 
@@ -89,6 +90,27 @@ void setIdentifiers(document::Reader &reader, resources::Object &object,
                      graph.text("NSString", restoration));
 }
 
+// A controller that no code has to tell from others is of the class of UIKit:
+// one without a custom class and without a storyboard identifier that is not
+// the initial one and that no selector creates.
+bool isPlain(const document::Node &node, nib::Builder &builder) {
+  const document::Node &root = builder.getPass().document.getRoot();
+  const std::string *initial =
+      document::findValue(root, "initialViewController");
+  for (const char *attribute : {"customClass", "customModule",
+                                "customModuleProvider"})
+    if (document::findValue(node, attribute))
+      return false;
+  // An empty storyboard identifier is none.
+  const std::string *identifier =
+      document::findValue(node, "storyboardIdentifier");
+  if (identifier && !identifier->empty())
+    return false;
+  if (builder.getNamed(getCreatedName(node)))
+    return false;
+  return !initial || *initial != node.getID();
+}
+
 } // unnamed namespace
 
 const char *getControllerClass(const std::string &element) {
@@ -138,10 +160,13 @@ std::string getViewNibName(const document::Node &controller,
   return controller.getID() + "-view-" + view.getID();
 }
 
-resources::Object *makeController(document::Reader & /*reader*/,
+resources::Object *makeController(document::Reader &reader,
                                   const nib::Element &element,
                                   nib::Builder &builder) {
-  return builder.getGraph().make("UIClassSwapper", element.className);
+  return builder.getGraph().make(isPlain(reader.getNode(), builder)
+                                     ? element.className
+                                     : "UIClassSwapper",
+                                 element.className);
 }
 
 void fillController(document::Reader &reader, resources::Object &object,
@@ -163,7 +188,12 @@ void fillController(document::Reader &reader, resources::Object &object,
   if (resources::Object *kept =
           builder.getNamed(getKeptObjectsName(reader.getNode())))
     object.setObject("UITopLevelObjectsToKeepAliveFromStoryboard", kept);
+  if (resources::Object *templates =
+          builder.getNamed(getSegueTemplatesName(reader.getNode())))
+    object.setObject("UIStoryboardSegueTemplates", templates);
   setIdentifiers(reader, object, graph);
+  if (isPlain(reader.getNode(), builder))
+    return;
 
   resources::Object *original =
       graph.text("NSString", "UIViewController");

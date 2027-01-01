@@ -17,6 +17,7 @@
 // The <connections> of a NIB: outlets, outlet collections and actions.
 
 #include <map>
+#include <utility>
 #include <vector>
 
 #include "nib/builder.h"
@@ -49,6 +50,10 @@ struct Surroundings {
   // outlets "storyboard" and "sceneViewController".
   const document::Node *controller = nullptr;
   resources::Object *storyboard = nullptr;
+  // The <segue>s of the controller with their templates, in the order of these.
+  std::vector<std::pair<const document::Node *, resources::Object *>>
+      templates;
+  std::map<const document::Node *, resources::Object *> templatesBySegue;
 };
 
 // The objects of other NIBs that the NIB of the view of a controller has

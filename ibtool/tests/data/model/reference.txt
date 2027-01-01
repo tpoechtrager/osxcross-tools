@@ -27,7 +27,6 @@ principal ccc-cc-ccc-view-vcc-cc-ccc vcc-cc-ccc
 root ccc-cc-ccc-view-vcc-cc-ccc vcc-cc-ccc
 top ccc-cc-ccc-view-vcc-cc-ccc files-owner
 top ccc-cc-ccc-view-vcc-cc-ccc first-responder fr2
-top ccc-cc-ccc-view-vcc-cc-ccc upstream s3a-aa-aaa
 top ccc-cc-ccc-view-vcc-cc-ccc object vcc-cc-ccc
 outside ccc-cc-ccc-view-vcc-cc-ccc s3a-aa-aaa
 connection ccc-cc-ccc-view-vcc-cc-ccc segue - bt1-aa-aaa s3a-aa-aaa

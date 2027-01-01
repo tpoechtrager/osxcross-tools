@@ -996,6 +996,49 @@ TEST("views of a controller that were not measured") {
         "neither the initial one nor has a storyboard identifier");
 }
 
+TEST("segues that are not supported") {
+  const std::string text = harness::readData("ios/segues.storyboard");
+  const auto check = [&](const std::string &from, const std::string &to,
+                         const char *message) {
+    ut::Context context(message);
+    const harness::Result result = harness::compile(
+        "x.storyboard", harness::change(text, from, to),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, message);
+  };
+  for (const char *kind : {"popover", "modal", "push", "unwind", "embed"})
+    check("kind=\"showDetail\"", std::string("kind=\"") + kind + "\"",
+          "is not supported");
+  // Apple's ibtool drops these segues.
+  {
+    ut::Context context("a pan recognizer");
+    const harness::Result result = harness::compile(
+        "x.storyboard",
+        harness::change(
+            harness::change(text, "<tapGestureRecognizer ",
+                            "<panGestureRecognizer "),
+            "</tapGestureRecognizer>", "</panGestureRecognizer>"),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "of a <panGestureRecognizer> is not supported");
+  }
+  check("eventType=\"touchUpInside\" ", "",
+        "beside an action of the same element");
+  check("id=\"g2-aa-aaa\"/>",
+        "id=\"g2-aa-aaa\"/><segue destination=\"c02-aa-aaa\" kind=\"show\" "
+        "id=\"g3-aa-aaa\"/>",
+        "is a second segue of one element");
+  // Apple's ibtool fails with it.
+  check("destination=\"c04-aa-aaa\" kind=\"show\" identifier=\"again\"",
+        "destination=\"c01-aa-aaa\" kind=\"show\" identifier=\"again\"",
+        "to itself");
+  check("modalTransitionStyle=\"crossDissolve\"",
+        "modalTransitionStyle=\"other\"", "\"other\"");
+  check("identifier=\"later\"", "identifier=\"later\" animates=\"NO\"",
+        "\"animates\"");
+}
+
 TEST("a view controller as an object of a XIB") {
   // Apple's ibtool does not write it like the one of a storyboard.
   checkRefused(makeXib(Proxies + std::string("<viewController id=\"c\"/>")),

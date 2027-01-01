@@ -261,6 +261,15 @@ MEASURED = {
     ("uikit", "UITapRecognizer"):
         "UITapRecognizer.numberOfTapsRequired:i "
         "UITapRecognizer.numberOfTouchesRequired:i",
+    ("uikit", "UIStoryboardShowSegueTemplate"):
+        "UIIdentifier:r UISegueClassName:r "
+        "UIDestinationViewControllerIdentifier:r "
+        "UICustomPrepareForChildViewControllersSegueName:r UIActionName:r",
+    ("uikit", "UIStoryboardPresentationSegueTemplate"):
+        "UIIdentifier:r UISegueClassName:r "
+        "UIDestinationViewControllerIdentifier:r "
+        "UICustomPrepareForChildViewControllersSegueName:r "
+        "UIModalPresentationStyle:i UIModalTransitionStyle:i",
 }
 
 # The keys with the class names of a class swapper come first in AppKit and last

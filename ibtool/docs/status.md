@@ -12,7 +12,7 @@ message that names the object and the attribute.
 |---|---|---|
 | XIBs for macOS | ⚠️ | With the elements below, from macOS 10.13. |
 | Storyboards for macOS | ⚠️ | Only with the application as their only scene. |
-| Storyboards for iOS | ⚠️ | One scene with a view controller, its view and gesture recognizers, from iOS 12.0, with outlets, outlet collections and actions between them. Refused if the size of the screen would move or resize a view in it, or with accessibility on more than one view. |
+| Storyboards for iOS | ⚠️ | Scenes with a view controller, its view and gesture recognizers, from iOS 12.0, with outlets, outlet collections and actions in a scene, and show, show detail and presentation segues from the view controller, buttons, and tap and swipe recognizers. No unwind segues, embed segues or storyboard references. Every view controller has to be the initial one, have a storyboard identifier or be the destination of a segue. Refused if the size of the screen would move or resize a view in it, or with accessibility on more than one view. |
 | XIBs for iOS | ⚠️ | With the elements below, from iOS 12.0. |
 | Mac Catalyst, tvOS, watchOS | ❌ | |
 

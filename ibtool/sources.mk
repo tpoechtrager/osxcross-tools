@@ -79,6 +79,7 @@ LIB_SRCS = \
   uikit/constraint-order.cpp \
   uikit/constraints.cpp \
   uikit/controllers.cpp \
+  uikit/segues.cpp \
   uikit/controls.cpp \
   uikit/elements.cpp \
   uikit/fonts.cpp \
@@ -92,6 +93,7 @@ LIB_SRCS = \
   uikit/scroll-views.cpp \
   uikit/size-classes.cpp \
   uikit/stack-views.cpp \
+  uikit/storyboard-info.cpp \
   uikit/storyboard.cpp \
   uikit/symbol-images.cpp \
   uikit/table-views.cpp \

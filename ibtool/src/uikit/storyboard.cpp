@@ -73,7 +73,6 @@ private:
   void readConnections();
   void readList(const document::Node &source, const document::Node &list);
   void assignConnections();
-  void listOutside();
 
   size_t findController(const document::Node *node) const;
   void addArchive(Archive &&archive);
@@ -111,6 +110,7 @@ void Model::readObjects(const storyboard::Scene &read) {
                      false,
                      false,
                      false,
+                     {},
                      {},
                      {NoArchive, NoArchive}});
     } else if (name == "placeholder" && !scene.firstResponder &&
@@ -167,6 +167,11 @@ void Model::readSegues() {
                                    " is not supported.");
           continue;
         }
+        // No controller has an <exit>.
+        const size_t controller = findController(target);
+        if (controller != NoController)
+          storyboard.controllers[controller].incoming.push_back(
+              storyboard.segues.size());
         scene.segues.push_back(storyboard.segues.size());
         storyboard.segues.push_back(Segue{child, node->getParent(), i,
                                           target, relationship});
@@ -344,6 +349,16 @@ void Model::makeControllerArchive(size_t index) {
       archive.part.excluded.push_back(controller.refreshControl);
   }
   archive.topLevel.push_back({TopObject::OBJECT, controllers[index].node});
+  for (size_t i : storyboard.scenes[controllers[index].scene].segues) {
+    const Segue &segue = storyboard.segues[i];
+    const size_t destination = findController(segue.destination);
+    if (!segue.relationship && destination != NoController)
+      archive.segues.emplace_back(segue.node, &controllers[destination].name);
+  }
+  for (size_t i : controllers[index].incoming)
+    if (document::findValue(*storyboard.segues[i].node,
+                            "destinationCreationSelector"))
+      archive.created = true;
   addArchive(std::move(archive));
 }
 
@@ -509,19 +524,6 @@ void Model::assignConnections() {
   }
 }
 
-// The proxies for the outside objects follow that of the First Responder.
-void Model::listOutside() {
-  for (Archive &archive : storyboard.archives) {
-    if (archive.kind != Archive::VIEW)
-      continue;
-    std::vector<TopObject> proxies;
-    for (const document::Node *node : archive.outside)
-      proxies.push_back({TopObject::UPSTREAM, node});
-    archive.topLevel.insert(archive.topLevel.begin() + 2, proxies.begin(),
-                            proxies.end());
-  }
-}
-
 bool Model::read() {
   std::vector<storyboard::Scene> scenes;
   if (!storyboard::readScenes(document, problems, scenes))
@@ -543,48 +545,10 @@ bool Model::read() {
   makeArchives();
   readConnections();
   assignConnections();
-  listOutside();
   return true;
 }
 
 } // unnamed namespace
-
-const Archive *Storyboard::findArchive(Archive::Kind kind,
-                                       size_t controller) const {
-  const size_t index = controllers[controller].archives[kind];
-  return index == NoArchive ? nullptr : &archives[index];
-}
-
-plist::Value Storyboard::makeInfo() const {
-  plist::Value nibs = plist::makeDict();
-  plist::Value references = plist::makeDict();
-  for (const Controller &controller : controllers) {
-    if (controller.ownNib)
-      nibs.set(controller.name, plist::makeString(controller.name));
-    if (!controller.external)
-      continue;
-    plist::Value reference = plist::makeDict();
-    reference.set("UIReferencedStoryboardName",
-                  plist::makeString(
-                      getAttribute(*controller.node, "storyboardName")));
-    const std::string identifier =
-        getAttribute(*controller.node, "referencedIdentifier");
-    if (!identifier.empty())
-      reference.set("UIReferencedControllerIdentifier",
-                    plist::makeString(identifier));
-    references.set(controller.name, reference);
-  }
-  plist::Value info = plist::makeDict();
-  if (initial != NoController)
-    info.set("UIStoryboardDesignatedEntryPointIdentifier",
-             plist::makeString(controllers[initial].name));
-  info.set("UIViewControllerIdentifiersToNibNames", nibs);
-  if (references.size())
-    info.set("UIViewControllerIdentifiersToExternalStoryboardReferences",
-             references);
-  info.set("UIStoryboardVersion", plist::makeInteger(1));
-  return info;
-}
 
 bool readStoryboard(const document::Document &document,
                     document::Problems &problems, Storyboard &storyboard) {
