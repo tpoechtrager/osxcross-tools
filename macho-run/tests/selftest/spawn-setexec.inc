@@ -14,11 +14,11 @@
 "cwd=top group=old session=old std=111 20=kept 23=a", // 13
 "cwd=sub group=old session=old std=111 20=kept", // 14
 "cwd=sub group=old session=old std=111 20=kept 25=sub", // 15
-"cwd=top group=old session=old std=111 20=kept 24=kept 26=fifo", // 16
+"cwd=top group=old session=old std=111 20=kept 24=kept 26=fifo 27=fifo2", // 16
 "cwd=top group=old session=old std=111 20=kept 24=kept locked", // 17
 "cwd=top group=own session=old std=111 20=kept", // 18
 "cwd=top group=own session=own std=111 20=kept", // 19
-"error 2, unchanged, no file", // 20
+"error 2, unchanged, file made", // 20
 "error 13, unchanged", // 21
 "error 9, unchanged", // 22
 "error 2, unchanged", // 23
@@ -26,8 +26,15 @@
 "error 2, unchanged", // 25
 "error 20, unchanged", // 26
 "error 20, unchanged", // 27
-"", // 28
-"", // 29
+"killed by signal 9", // 28
+"killed by signal 9", // 29
 "error 9, unchanged", // 30
 "error 9, unchanged", // 31
-"", // 32
+"killed by signal 9", // 32
+"error 2, unchanged locked", // 33
+"cwd=top group=old session=old std=111 24=kept locked", // 34
+"error 9, unchanged", // 35
+"error 20, unchanged", // 36
+"error 9, unchanged", // 37
+"error 9, unchanged", // 38
+"cwd=? group=old session=old std=111 26=fifo 27=fifo2", // 39

@@ -198,10 +198,12 @@ ExecActions::~ExecActions() {
 bool ExecActions::mayBeUsed(int fd) const {
   auto found = slots.find(fd);
 
-  if (found != slots.end() && fd > 2)
+  if (found != slots.end())
     return found->second.source >= 0;
 
-  return descriptors.mayBeUsed(fd);
+  // the program may have closed a standard descriptor
+  return fd >= 0 && fd <= 2 ? descriptors.isOpen(fd)
+                            : descriptors.mayBeUsed(fd);
 }
 
 ExecActions::Slot &ExecActions::slot(int fd) {
@@ -230,17 +232,17 @@ int ExecActions::own(int fd) {
 int ExecActions::take(int fd, bool wait) {
   const int source = slot(fd).source;
 
-  // A number that keeps what it has needs no copy, which is better: closing a
-  // copy drops the fcntl locks on the file. One is taken if the number gets
-  // something else, or if another thread may change it during a later open.
-  if (source != fd || !(replaced.count(fd) || (wait && !holdsRecordLock(fd))))
+  // A number that keeps what it has needs no copy. One is taken if the number
+  // gets something else, or if another thread may change it during a later
+  // open. Closing a copy drops the fcntl locks on the file, which a call that
+  // fails must not do: commit() copies a locked descriptor.
+  if (source != fd || !(replaced.count(fd) || wait) || holdsRecordLock(fd))
     return source;
 
   return own(fd);
 }
 
-int ExecActions::openFile(const SpawnAction &a) {
-  std::string path = a.path;
+std::string ExecActions::viewPath(const std::string &path) {
   int number = -1;
   char end;
 
@@ -254,9 +256,14 @@ int ExecActions::openFile(const SpawnAction &a) {
     if (!mayBeUsed(number) || slot(number).source < 0)
       throw std::system_error(EBADF, std::generic_category());
 
-    path = "/dev/fd/" + std::to_string(slot(number).source);
+    return "/dev/fd/" + std::to_string(slot(number).source);
   }
 
+  return path;
+}
+
+int ExecActions::openFile(const SpawnAction &a) {
+  const std::string path = viewPath(a.path);
   int error = 0;
   // The open of a FIFO waits, maybe for another thread of the program.
   const int fd = unlocked(
@@ -330,6 +337,10 @@ void ExecActions::run(const std::vector<SpawnAction> &actions) {
   };
   size_t waits = 0; // the number of actions up to the last open that may wait
 
+  // Up to three for each action, and one of commit(): push_back() must not
+  // throw with a descriptor in hand.
+  owned.reserve(3 * actions.size() + 1);
+
   for (size_t i = 0; i < actions.size(); i++) {
     const SpawnAction &a = actions[i];
 
@@ -401,7 +412,7 @@ void ExecActions::run(const std::vector<SpawnAction> &actions) {
       break;
 
     case ActionKind::CHDIR:
-      changeDirectory(cwd < 0 ? AT_FDCWD : cwd, a.path.c_str());
+      changeDirectory(cwd < 0 ? AT_FDCWD : cwd, viewPath(a.path).c_str());
       break;
 
     case ActionKind::FCHDIR:
@@ -414,17 +425,37 @@ void ExecActions::run(const std::vector<SpawnAction> &actions) {
   }
 }
 
-void ExecActions::commit(const SpawnAttr &attr) {
+// The directory first: the permission to search it may be gone since the
+// action, and nothing else has changed then. Returns the way back for a later
+// failure, or -1.
+int ExecActions::enterDirectory() {
+  int back = -1;
+
+  if (cwd < 0)
+    return back;
+
+  const int here = open(".", DirectoryOnly | O_CLOEXEC);
+
+  if (here >= 0) {
+    back = fcntl(here, F_DUPFD_CLOEXEC, fdBase());
+    close(here);
+
+    if (back >= 0)
+      owned.push_back(back);
+  }
+
+  if (fchdir(cwd) != 0)
+    throw std::system_error(errno, std::generic_category());
+
+  return back;
+}
+
+// Nothing else has changed when one of these fails. setsid() fails for the
+// leader of a group, which SETPGROUP can make of the caller.
+static void setGroupAndSession(const SpawnAttr &attr) {
   auto fail = [](int e) {
     throw std::system_error(e, std::generic_category());
   };
-
-  if (committed)
-    return;
-
-  // The attributes first: nothing else has changed when one of them fails.
-  // setsid() fails for the leader of a group, which SETPGROUP can make of the
-  // caller.
   const bool group = attr.flags & SPAWN_SET_PGROUP;
 
   if ((attr.flags & SPAWN_SET_SID) &&
@@ -438,8 +469,20 @@ void ExecActions::commit(const SpawnAttr &attr) {
 
   if ((attr.flags & SPAWN_SET_SID) && setsid() < 0)
     fail(errno);
+}
 
-  committed = true;
+void ExecActions::applyDescriptors(uint32_t flags) {
+  // The copies that take() has left to here: of locked descriptors whose own
+  // number changes below.
+  for (auto &s : slots) {
+    Slot &to = s.second;
+    const auto from = slots.find(to.source);
+
+    if (to.source >= 0 && to.source != s.first && from != slots.end() &&
+        (from->second.closed || from->second.source != to.source)) {
+      to.source = own(to.source);
+    }
+  }
 
   // As with close(), everything noted for the descriptor goes. One that was
   // not open gives an error, which does not matter here.
@@ -455,15 +498,18 @@ void ExecActions::commit(const SpawnAttr &attr) {
 
     if (source != fd) {
       if (dup2(source, fd) < 0)
-        fail(errno);
+        throw std::system_error(errno, std::generic_category());
 
       descriptors.addAboveStandard(fd);
     }
 
-    descriptors.setCloseOnExec(fd, s.second.closeOnExec);
+    // A number that no action has named keeps its flag: another thread may
+    // have put another file there.
+    if (named.count(fd))
+      descriptors.setCloseOnExec(fd, s.second.closeOnExec);
   }
 
-  if (attr.flags & SPAWN_CLOEXEC_DEFAULT) {
+  if (flags & SPAWN_CLOEXEC_DEFAULT) {
     for (int fd = 0; fd <= 2; fd++)
       if (!named.count(fd))
         descriptors.setCloseOnExec(fd, true);
@@ -472,9 +518,25 @@ void ExecActions::commit(const SpawnAttr &attr) {
       if (!named.count(fd))
         descriptors.setCloseOnExec(fd, true);
   }
+}
 
-  if (cwd >= 0 && fchdir(cwd) != 0)
-    fail(errno);
+void ExecActions::commit(const SpawnAttr &attr) {
+  if (committed)
+    return;
+
+  const int back = enterDirectory();
+
+  try {
+    setGroupAndSession(attr);
+    committed = true;
+    applyDescriptors(attr.flags);
+  } catch (...) {
+    if (back >= 0 && fchdir(back) != 0) {
+      // the caller stays in the new directory
+    }
+
+    throw;
+  }
 
   // the program that follows gets the limit of the caller
   raised.reset();

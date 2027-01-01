@@ -110,8 +110,14 @@ private:
   int take(int fd, bool wait);
   // Keeps 'fd' as a descriptor of the loader until the object goes.
   int own(int fd);
+  // 'path' of an action, with "/dev/fd/N" and "/dev/stdin", -out and -err of
+  // the descriptor that the view has there.
+  std::string viewPath(const std::string &path);
   int openFile(const SpawnAction &a);
   void changeDirectory(int dir, const char *path);
+  // For commit().
+  int enterDirectory();
+  void applyDescriptors(uint32_t flags);
 
   Machine &machine;
   Descriptors &descriptors;

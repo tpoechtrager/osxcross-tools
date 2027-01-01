@@ -20,8 +20,8 @@ extern char **environ;
 int posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *, const char *);
 int posix_spawn_file_actions_addfchdir_np(posix_spawn_file_actions_t *, int);
 
-static char top[PATH_MAX], self[PATH_MAX], out[PATH_MAX + 16];
-static const char *files[] = {"kept", "a", "b", "made", "x", "sub/x", "fifo", ".", "sub"};
+static char top[PATH_MAX], self[PATH_MAX], out[PATH_MAX + 16], fifo[PATH_MAX + 16], fifo2[PATH_MAX + 16];
+static const char *files[] = {"kept", "a", "b", "made", "x", "sub/x", "fifo", "fifo2", ".", "sub"};
 
 static void put(const char *path, const char *text, int mode) {
   unlink(path);
@@ -77,6 +77,7 @@ static int locked(void) {
 typedef posix_spawn_file_actions_t Actions;
 #define DUP(from, to) posix_spawn_file_actions_adddup2(a, from, to)
 #define OPEN(fd, path) posix_spawn_file_actions_addopen(a, fd, path, O_RDONLY, 0)
+#define CREATE(fd, path) posix_spawn_file_actions_addopen(a, fd, path, O_WRONLY | O_CREAT, 0644)
 #define CLOSE(fd) posix_spawn_file_actions_addclose(a, fd)
 #define INHERIT(fd) posix_spawn_file_actions_addinherit_np(a, fd)
 #define CHDIR(path) posix_spawn_file_actions_addchdir_np(a, path)
@@ -99,12 +100,13 @@ static void actions(int c, Actions *a) {
   case 13: CLOSE(0); OPEN(0, "a"); DUP(0, 23); break;
   case 14: CHDIR("sub"); break;                              // the program is "./me"
   case 15: FCHDIR(25); break;                                // the same
-  case 16: DUP(20, 24); OPEN(26, "fifo"); break;               // another thread changes 20 meanwhile
+  case 16: // another thread changes 20 while the second open waits
+  case 35: DUP(20, 24); OPEN(26, "fifo"); OPEN(27, "fifo2"); break; // 35: 20 has close-on-exec
   case 17: DUP(20, 24); break;                               // a record lock on "kept"
   case 18: break;                                            // SETPGROUP
   case 19: break;                                            // SETSID
   // calls that fail
-  case 20: OPEN(21, "made-new"); CLOSE(20); CHDIR("sub"); break; // the program is missing
+  case 20: CREATE(21, "made-new"); CLOSE(20); CHDIR("sub"); break; // the program is missing
   case 21: CLOSE(20); CHDIR("sub"); break;                   // not executable
   case 22: CLOSE(20); DUP(20, 24); break;
   case 23: CLOSE(20); DUP(21, 20); CHDIR("sub"); OPEN(24, "no-such-file"); break;
@@ -117,18 +119,38 @@ static void actions(int c, Actions *a) {
   case 30: CLOSE(20); CLOSE(20); break;
   case 31: OPEN(25, "sub"); FCHDIR(25); CLOSE(25); break;
   case 32: CLOSE(20); break;                              // SETSID after SETPGROUP
+  case 33: DUP(20, 24); CLOSE(20); break;                   // a record lock, and the program is missing
+  case 34: DUP(20, 24); CLOSE(20); break;                   // a record lock
+  case 36: DUP(21, 20); CHDIR("/dev/fd/20"); OPEN(24, "x"); break; // 20 and 21 are directories
+  case 37: CLOSE(0); INHERIT(0); break;
+  case 38: CLOSE(0); CLOSE(0); break;
+  // another thread takes the permission to search "sub" away while the second open waits
+  case 39: CLOSE(20); CHDIR("sub"); OPEN(26, fifo); OPEN(27, fifo2); break;
   }
 }
 
+// Acts while the spawn waits in its second open: that of "fifo" for a writer shows that the actions before it are done.
 static void *change(void *arg) {
-  (void)arg;
-  usleep(200000);
-  int fd = open("b", O_RDONLY);
-  dup2(fd, 20);
-  dup2(fd, 22);
+  int c = *(int *)arg, fd;
+  while ((fd = open(fifo, O_WRONLY | O_NONBLOCK)) < 0)
+    usleep(1000);
   close(fd);
-  close(open("fifo", O_WRONLY));
+  if (c == 39)
+    chmod("sub", 0600);
+  else {
+    fd = open("b", O_RDONLY);
+    dup2(fd, 20);
+    dup2(fd, 22);
+    close(fd);
+  }
+  close(open(fifo2, O_WRONLY));
   return 0;
+}
+
+static void put_at(int number, const char *name, int flags) {
+  int fd = open(name, flags);
+  dup2(fd, number);
+  close(fd);
 }
 
 static void attempt(int c, char *result, size_t size) {
@@ -145,6 +167,12 @@ static void attempt(int c, char *result, size_t size) {
       close(fd);
     }
     close(21);
+    if (c == 36) {
+      put_at(20, ".", O_RDONLY);
+      put_at(21, "sub", O_RDONLY);
+    }
+    if (c == 35)
+      fcntl(20, F_SETFD, FD_CLOEXEC);
     if (c == 10 || c == 15) {
       int fd = open("sub", O_RDONLY);
       dup2(fd, 25);
@@ -156,14 +184,14 @@ static void attempt(int c, char *result, size_t size) {
       close(fd);
     }
     fcntl(22, F_SETFD, FD_CLOEXEC);
-    if (c == 17) {
+    if (c == 17 || c == 33 || c == 34) {
       struct flock l = {0};
       l.l_type = F_WRLCK;
       fcntl(20, F_SETLK, &l);
     }
     pthread_t t;
-    if (c == 16)
-      pthread_create(&t, 0, change, 0);
+    if (c == 16 || c == 35 || c == 39)
+      pthread_create(&t, 0, change, &c);
     Actions a;
     posix_spawnattr_t at;
     posix_spawn_file_actions_init(&a);
@@ -181,7 +209,7 @@ static void attempt(int c, char *result, size_t size) {
       setpgid(0, 0);
     posix_spawnattr_setflags(&at, flags);
     actions(c, &a);
-    const char *path = c == 14 || c == 15 ? "./me" : c == 20 ? "./no-such-program" : c == 21 ? "./noexec" : self;
+    const char *path = c == 14 || c == 15 ? "./me" : c == 20 || c == 33 ? "./no-such-program" : c == 21 ? "./noexec" : self;
     char number[16], reportfd[16];
     snprintf(number, sizeof number, "%d", c);
     snprintf(reportfd, sizeof reportfd, "%d", report[1]);
@@ -191,6 +219,8 @@ static void attempt(int c, char *result, size_t size) {
     int rc = posix_spawn(0, path, &a, &at, av, environ);
     state(after, sizeof after);
     int n = snprintf(line, sizeof line, "error %d, %s", rc, strcmp(before, after) ? after : "unchanged");
+    if (c == 33)
+      n += snprintf(line + n, sizeof line - n, locked() ? " locked" : " unlocked");
     write(report[1], line, n);
     _exit(0);
   }
@@ -201,6 +231,11 @@ static void attempt(int c, char *result, size_t size) {
   waitpid(pid, &status, 0);
   if (n > 0) {
     result[n] = 0;
+    return;
+  }
+  if (WIFSIGNALED(status)) {
+    snprintf(result, size, "killed by signal %d", WTERMSIG(status));
+    unlink(out);
     return;
   }
   // it ran: what it says
@@ -218,16 +253,23 @@ static const char *expected[] = {0,
 // What macho-run does where it differs from macOS, which is accepted too, or null. With POSIX_SPAWN_SETEXEC, macOS
 // fails with EBADF for an action on a descriptor with close-on-exec (cases 1 and 8), fails to fchdir to a directory
 // that an action opened (31), and kills the caller when it cannot set the process group or the session (28, 29, 32). It
-// also gives the new program the descriptors as they were at the call, which another thread changes in case 16.
+// also gives the new program the descriptors as they were at the call, which another thread changes in cases 16 and 35
+// (35 fails there for the close-on-exec flag, as case 1). It keeps a record lock of a descriptor that an action closes
+// (34), has no directory at "/dev/fd/N" (36), and does not look at the permission of a directory again after the
+// action that entered it (39).
 static const char *other(int c) {
   switch (c) {
   case 1:
   case 8: return "cwd=top group=old session=old std=111 20=kept 22=a";
-  case 16: return "cwd=top group=old session=old std=111 20=b 22=b 24=kept 26=fifo";
+  case 16:
+  case 35: return "cwd=top group=old session=old std=111 20=b 22=b 24=kept 26=fifo 27=fifo2";
   case 28:
   case 29:
   case 32: return "error 1, unchanged";
   case 31: return "cwd=sub group=old session=old std=111 20=kept";
+  case 34: return "cwd=top group=old session=old std=111 24=kept unlocked";
+  case 36: return "cwd=sub group=old session=old std=111 20=sub 21=sub 24=sub/x";
+  case 39: return "error 13, unchanged";
   }
   return 0;
 }
@@ -237,7 +279,7 @@ int main(int argc, char **argv) {
     char s[600];
     strcpy(top, argv[2]);
     state(s, sizeof s - 32);
-    if (atoi(argv[4]) == 17)
+    if (atoi(argv[4]) == 17 || atoi(argv[4]) == 34)
       strcat(s, locked() ? " locked" : " unlocked");
     int fd = open(argv[3], O_WRONLY | O_CREAT | O_TRUNC, 0644);
     write(fd, s, strlen(s));
@@ -259,15 +301,20 @@ int main(int argc, char **argv) {
   put("sub/noexec", "#!/bin/sh\n", 0644);
   unlink("sub/me");
   symlink(self, "sub/me");
+  snprintf(fifo, sizeof fifo, "%s/fifo", top);
+  snprintf(fifo2, sizeof fifo2, "%s/fifo2", top);
   unlink("fifo");
   mkfifo("fifo", 0644);
+  unlink("fifo2");
+  mkfifo("fifo2", 0644);
 
   int failed = 0;
   int count = (int)(sizeof expected / sizeof expected[0]);
-  for (int c = 1; c < 33; c++) {
+  for (int c = 1; c < 40; c++) {
     char result[1200];
     unlink("made-new");
     attempt(c, result, sizeof result);
+    chmod("sub", 0755);
     if (c == 20) // the file actions have made their file all the same
       strcat(result, access("made-new", F_OK) ? ", no file" : ", file made");
     if (argc > 1 && !strcmp(argv[1], "-record"))
