@@ -198,6 +198,13 @@ def registers_of_threads(s):
 def registers_at_once(s):
     mine = s.ask("g")
     check(s.ask("G" + mine) == "OK" and s.ask("g") == mine, "G")
+    name = next(n for n, _, _ in s.registers if n in ("r15", "esi", "x19", "r6"))
+    before = s.register(name)
+    offset = 2 * sum(size for _, size, _ in s.registers[:s.number(name)])
+    size = s.registers[s.number(name)][1]
+    other = mine[:offset] + (before ^ 0x55).to_bytes(size, "little").hex() + mine[offset + 2 * size:]
+    check(s.ask("G" + other) == "OK" and s.register(name) == before ^ 0x55 and s.ask("g") == other, "G of a changed register")
+    check(s.ask("G" + mine) == "OK" and s.register(name) == before, "G back")
     changed = "%02x" % (int(mine[:2], 16) ^ 0xff) + mine[2:]
     for wrong in (changed[:-2], changed + "00", changed[:2]):
         check(s.ask("G" + wrong) == "E01", "G with %d of %d digits" % (len(wrong), len(mine)))
