@@ -27,8 +27,10 @@ namespace harness {
 // For the NIB of a controller in a compiled storyboard: if both have these
 // outlets in one block at the start of the connections, with the same pairs of
 // source and destination, each once, but in another order, both blocks get one
-// order. The ends are compared as the numbers of their objects. True if the
-// orders differed.
+// order. Every source must be a controller of the NIB, every destination the
+// proxy for the storyboard, and only the list of the connections may refer to
+// an outlet of the block. The ends are compared as the numbers of their
+// objects. True if the orders differed.
 bool tolerateOutletOrder(Tree &reference, Tree &ours);
 
 } // namespace harness

@@ -14,6 +14,8 @@
 #include "harness/outlet-order.h"
 
 #include <algorithm>
+#include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -47,6 +49,59 @@ std::string getLabel(const NibArchive &archive, size_t connection) {
   return bytes ? util::toString(bytes->data) : std::string();
 }
 
+// Whether the object is the proxy that stands for the storyboard.
+bool isStoryboardProxy(const NibArchive &archive, int64_t object) {
+  const int64_t text =
+      object < 0 ? -1 : follow(archive, object, "UIProxiedObjectIdentifier");
+  const NibArchive::Value *bytes =
+      text < 0 ? nullptr : findValue(archive, text, "NS.bytes");
+  return bytes && util::toString(bytes->data) == "UIStoryboardPlaceholder";
+}
+
+// The controller of this NIB, which the "sceneViewController" outlet names,
+// and those that it and its children list as their children.
+std::set<int64_t> findControllers(const NibArchive &archive, int64_t list) {
+  std::set<int64_t> found;
+  std::vector<int64_t> pending;
+  for (const NibArchive::Value &value : archive.objects[list].values)
+    if (value.type == NibArchive::OBJECT &&
+        getLabel(archive, value.integer) == "sceneViewController")
+      pending.push_back(follow(archive, value.integer, "UIDestination"));
+  while (!pending.empty()) {
+    const int64_t at = pending.back();
+    pending.pop_back();
+    if (at < 0 || !found.insert(at).second)
+      continue;
+    for (const char *key :
+         {"UIChildViewControllers", "UIViewControllers"}) {
+      const int64_t children = follow(archive, at, key);
+      if (children >= 0)
+        for (const NibArchive::Value &value : archive.objects[children].values)
+          if (value.type == NibArchive::OBJECT)
+            pending.push_back(value.integer);
+    }
+  }
+  return found;
+}
+
+// Whether each of the objects has one reference, which is then that of the
+// list of the connections.
+bool isListedOnce(const NibArchive &archive,
+                  const std::vector<size_t> &objects) {
+  std::map<int64_t, size_t> references;
+  for (size_t object : objects)
+    references[object] = 0;
+  for (const NibArchive::Object &object : archive.objects)
+    for (const NibArchive::Value &value : object.values) {
+      if (value.type != NibArchive::OBJECT)
+        continue;
+      const auto at = references.find(value.integer);
+      if (at != references.end() && ++at->second > 1)
+        return false;
+    }
+  return true;
+}
+
 // The ends of an outlet.
 typedef std::pair<int64_t, int64_t> Pair;
 
@@ -56,22 +111,22 @@ struct Block {
   std::vector<Pair> pairs;
 };
 
-// False for another NIB than that of a controller, or if the block is not the
-// only place of such connections.
+// False for another NIB than that of a controller, if the block is not the only
+// place of such connections, if one of them does not lead from a controller of
+// the NIB to the storyboard, or if anything else refers to one of them.
 bool readBlock(const NibArchive &archive, Block &block) {
   if (archive.objects.empty())
     return false;
   const int64_t list = follow(archive, 0, "UINibConnectionsKey");
   if (list < 0)
     return false;
-  bool controller = false, inside = true;
+  const std::set<int64_t> controllers = findControllers(archive, list);
+  bool inside = true;
   for (const NibArchive::Value &value : archive.objects[list].values) {
     if (value.type != NibArchive::OBJECT)
       continue;
     const size_t connection = value.integer;
     const std::string label = getLabel(archive, connection);
-    // Only the NIB of a controller has this outlet.
-    controller |= label == "sceneViewController";
     const bool ours =
         label == "storyboard" &&
         archive.classes[archive.objects[connection].classIndex].name ==
@@ -81,11 +136,15 @@ bool readBlock(const NibArchive &archive, Block &block) {
     inside &= ours;
     if (!inside)
       continue;
+    const int64_t source = follow(archive, connection, "UISource"),
+                  destination = follow(archive, connection, "UIDestination");
+    if (!controllers.count(source) || !isStoryboardProxy(archive, destination))
+      return false;
     block.objects.push_back(connection);
-    block.pairs.emplace_back(follow(archive, connection, "UISource"),
-                             follow(archive, connection, "UIDestination"));
+    block.pairs.emplace_back(source, destination);
   }
-  return controller && !block.objects.empty();
+  // Only the NIB of a controller has controllers.
+  return !block.objects.empty() && isListedOnce(archive, block.objects);
 }
 
 // Moves the connections of the block into the order of their pairs.
