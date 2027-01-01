@@ -28,6 +28,8 @@
 namespace native {
 int waitReadable(int fd, int ms); // as poll; MS < 0: no time limit
 bool waitProcess(int pidfd);      // until it has ended; false: it cannot wait
+double nowS();                    // seconds of the steady clock
+const char *sigName(int sig);     // for a message
 
 // The address range of the helper (native-runner/build.sh).
 struct Area {
@@ -579,8 +581,9 @@ private:
   Chan mainChan; // the first thread; with the green threads the only channel
   std::vector<std::unique_ptr<Chan>> workers;
   // the channel that this thread of the loader serves
-  static thread_local Chan *tc;
-  static thread_local std::unique_lock<std::mutex> *tlk; // its hold of the lock
+  // __thread: other files read them without a call (TLS wrapper)
+  static __thread Chan *tc;
+  static __thread std::unique_lock<std::mutex> *tlk; // its hold of the lock
   bool real;
   std::vector<std::string> guestArgv; // the program and its arguments
   // real threads: the lock of the loader state
