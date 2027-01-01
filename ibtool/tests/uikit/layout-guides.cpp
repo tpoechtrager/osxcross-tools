@@ -32,3 +32,14 @@ TEST("only the edges of a layout guide can be constrained") {
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.out, "is not of a supported kind");
 }
+
+// Apple's ibtool writes the same for it with and without the attribute.
+TEST("a storyboard without useTraitCollections gives the same output") {
+  std::string text = harness::readData("ios/layout-guides.storyboard");
+  const std::string part = " useTraitCollections=\"YES\"";
+  const size_t at = text.find(part);
+  REQUIRE(at != std::string::npos);
+  std::string without = text;
+  without.erase(at, part.size());
+  harness::checkSameOutput(text, without);
+}

@@ -13,7 +13,10 @@
 
 #include "harness/nib-query.h"
 
+#include <cstdio>
+
 #include "common/base/util/file.h"
+#include "harness/compare.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -25,6 +28,24 @@ std::string readData(const std::string &name) {
   std::string text;
   REQUIRE(ut::readFile(ut::sourceDir() + "/tests/data/" + name, text));
   return text;
+}
+
+void checkSameOutput(const std::string &first, const std::string &second) {
+  std::string kept[2];
+  for (size_t i = 0; i < 2; ++i) {
+    const Result result = compile(
+        "x.storyboard", i ? second : first,
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    ut::Context context(result.out);
+    REQUIRE(result.status == 0);
+    kept[i] = ut::tmpDir() + "/" + std::to_string(i) + ".storyboardc";
+    REQUIRE(std::rename((ut::tmpDir() + "/out/x.storyboardc").c_str(),
+                        kept[i].c_str()) == 0);
+  }
+  Comparison comparison;
+  compareProducts(kept[0], kept[1], comparison);
+  CHECK(comparison.same());
+  CHECK(comparison.tolerated.empty());
 }
 
 Result compile(const std::string &name, const std::string &document,

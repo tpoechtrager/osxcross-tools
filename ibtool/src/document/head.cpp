@@ -121,9 +121,9 @@ void readIos(Reader &reader, Problems &problems, Head &head) {
   reader.expect("version", "3.0");
   reader.expect("targetRuntime", "iOS.CocoaTouch");
   reader.expect("useAutolayout", "YES");
-  // A XIB from before size classes does not have it; a storyboard without it
-  // was not measured.
-  if (head.storyboard || reader.has("useTraitCollections"))
+  // A document from before size classes does not have it. A storyboard without
+  // size classes compiles to the same with and without it.
+  if (reader.has("useTraitCollections"))
     reader.expect("useTraitCollections", "YES");
   reader.expect("propertyAccessControl", "none");
   head.launchScreen = reader.flag("launchScreen", false);

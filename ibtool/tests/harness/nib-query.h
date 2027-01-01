@@ -32,6 +32,10 @@ std::string readData(const std::string &name);
 Result compile(const std::string &name, const std::string &document,
                const std::vector<std::string> &options);
 
+// Compiles two iOS storyboards for 17.0 and fails unless every product of the
+// one is that of the other.
+void checkSameOutput(const std::string &first, const std::string &second);
+
 // The NIB of the last compile().
 resources::NibArchive readNib(const std::string &name);
 
