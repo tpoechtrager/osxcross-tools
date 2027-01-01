@@ -52,6 +52,15 @@ const document::Node *getGuideView(const document::Node &item);
 const document::Node *findCommonView(const document::Node &first,
                                      const document::Node &second);
 
+// The place of 'item' as seen from 'view' around it. False without the frames.
+bool getPlace(const document::Node &item, const document::Node &view,
+              const nib::Builder &builder, double &x, double &y);
+
+// Sets the length of the line of a constraint between two items of which
+// neither is the view 'holder' that owns it, where it is known.
+void measureLine(Entry &entry, const document::Node &holder,
+                 const nib::Builder &builder);
+
 // Sets the group of 'entry', the other item, its key and its length. The items
 // and the constraint have to be read. False for a constraint without a second
 // item that is not of the view 'holder' alone; nothing is set then.
