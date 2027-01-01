@@ -377,6 +377,27 @@ TEST("a named color with more digits than a float has") {
   CHECK_EQ(red->number, 0.90980392156862744);
 }
 
+// Apple's ibtool takes the values of a system color from its table.
+TEST("components beside the name of a system color change nothing") {
+  const auto compile = [](const std::string &components) {
+    const harness::Result result = harness::compile(
+        "x.xib",
+        makeXib(Proxies + std::string("<view id=\"v\">") +
+                makeRect("0", "0", "10", "10") +
+                "<color key=\"backgroundColor\" systemColor=\"linkColor\"" +
+                components + "/></view>"),
+        {"--module", "App", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 0);
+    util::Bytes data;
+    REQUIRE(util::readFile(ut::tmpDir() + "/out/menu.nib", data));
+    return data;
+  };
+  const util::Bytes plain = compile("");
+  CHECK(compile(" red=\"0.5\" green=\"0\" blue=\"1\" alpha=\"0.5\" "
+                "colorSpace=\"custom\" customColorSpace=\"sRGB\"") == plain);
+  CHECK(compile(" white=\"1\" colorSpace=\"calibratedRGB\"") == plain);
+}
+
 TEST("a frame of zeros and a view at the top without a size are refused") {
   checkRefused(makeXib(Proxies + std::string("<view id=\"root\">") +
                        makeRect("0", "0", "100", "100") + "<subviews>" +

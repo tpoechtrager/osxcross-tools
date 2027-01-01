@@ -409,6 +409,11 @@ const SystemColor *readSystemColor(const nib::Pass &pass,
   }
   if (!system)
     return nullptr;
+  // Apple's ibtool does not look at components that stand beside the name.
+  reader.text("colorSpace", "");
+  reader.text("customColorSpace", "");
+  for (const char *component : {"red", "green", "blue", "white", "alpha"})
+    reader.number(component, 0);
   const bool legacy = std::string(attribute) != "systemColor";
   // Apple's ibtool writes no NIB with these three before iOS 17.0.
   const bool late = legacy && (name == "whiteColor" || name == "blackColor" ||
