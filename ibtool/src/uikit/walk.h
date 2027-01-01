@@ -26,6 +26,10 @@
 
 namespace uikit {
 
+// The name by which the builder of a NIB knows the empty array that the lists
+// of its top object share.
+const char *const EmptyListName = "emptyList";
+
 // What the walk and the constraints need of an element. Every note of a NIB of
 // iOS is one.
 struct Note : nib::Note {

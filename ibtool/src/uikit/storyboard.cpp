@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
+#include "uikit/bar-items.h"
 #include "uikit/storyboard.h"
 
 #include <algorithm>
@@ -140,11 +141,12 @@ void Model::readSegues() {
       const document::Node *controller =
           storyboard.controllers[scene.controller].node;
       collectNodes(*controller, nodes);
-      std::stable_partition(nodes.begin(), nodes.end(),
-                            [controller](const document::Node *node) {
-                              return node->getName() == "connections" &&
-                                     node->getParent() == controller;
-                            });
+      std::stable_sort(nodes.begin(), nodes.end(),
+                       [controller](const document::Node *first,
+                                    const document::Node *second) {
+                         return getTemplateRank(*first, *controller) <
+                                getTemplateRank(*second, *controller);
+                       });
     }
     for (const document::Node *other : scene.others)
       collectNodes(*other, nodes);

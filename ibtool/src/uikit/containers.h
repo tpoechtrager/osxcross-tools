@@ -35,11 +35,6 @@ std::string getTitleName(const document::Node &controller);
 void checkRelationships(const Storyboard &storyboard,
                         document::Problems &problems);
 
-// The fill function of <navigationBar> and <tabBar>. Apple's ibtool takes only
-// the place of the frame of the document.
-void fillBar(document::Reader &reader, resources::Object &object,
-             nib::Builder &builder);
-
 // The fill function of <navigationController> and <tabBarController>.
 void fillContainer(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder);

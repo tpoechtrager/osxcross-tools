@@ -16,6 +16,7 @@
 #include "nib/custom-class.h"
 #include "nib/localized-text.h"
 #include "target/class-names.h"
+#include "uikit/bar-items.h"
 #include "uikit/containers.h"
 #include "uikit/layout.h"
 #include "uikit/segues.h"
@@ -45,13 +46,14 @@ void readLayoutGuides(document::Reader &controller,
                       const document::Head &head,
                       document::Problems &problems) {
   const document::Node *list = controller.child("layoutGuides", "");
-  if (head.safeAreas == (list != nullptr)) {
-    controller.refuseElement("needs layout guides if and only if the "
-                             "document does not use safe areas");
-    return;
-  }
+  // Without safe areas, the view has the guides also if the list is missing.
   if (!list)
     return;
+  if (head.safeAreas) {
+    controller.refuseElement("cannot have layout guides if the document uses "
+                             "safe areas");
+    return;
+  }
   document::Reader all(*list, problems);
   const std::vector<const document::Node *> &guides = list->getChildren();
   const char *const types[] = {"top", "bottom"};
@@ -66,6 +68,26 @@ void readLayoutGuides(document::Reader &controller,
     guide.expect("type", types[i]);
     guide.requireID();
   }
+}
+
+// The bits of the edges of <extendedEdge>. All four are the usual ones.
+void setExtendedLayout(document::Reader &reader, resources::Object &object,
+                       nib::Builder &builder) {
+  if (const document::Node *node =
+          reader.child("extendedEdge", "edgesForExtendedLayout")) {
+    document::Reader edges(*node, builder.getPass().problems);
+    const char *const names[] = {"top", "left", "bottom", "right"};
+    int64_t bits = 0;
+    for (int i = 0; i < 4; ++i)
+      if (edges.flag(names[i], false))
+        bits |= 1 << i;
+    if (bits != 15)
+      object.setInteger("UIKeyEdgesForExtendedLayout", bits);
+  }
+  if (reader.flag("extendedLayoutIncludesOpaqueBars", false))
+    object.setInteger("UIKeyExtendedLayoutIncludesOpaqueBars", 1);
+  if (reader.flag("hidesBottomBarWhenPushed", false))
+    object.setBoolean("UIHidesBottomBarWhenPushed", true);
 }
 
 // The storyboard identifier, and the restoration identifier, which can be the
@@ -148,8 +170,9 @@ void checkController(const document::Node &node, const document::Head &head,
   // The others have their view from UIKit.
   if (node.getName() != "viewController")
     return;
+  // A controller whose code makes the view has none.
   const document::Node *view = reader.child("view", "view");
-  if (!view || view->getID().empty())
+  if (view && view->getID().empty())
     reader.refuseElement("without a view with an id is not supported");
 }
 
@@ -217,6 +240,10 @@ void fillController(document::Reader &reader, resources::Object &object,
   if (resources::Object *templates =
           builder.getNamed(getSegueTemplatesName(reader.getNode())))
     object.setObject("UIStoryboardSegueTemplates", templates);
+  // Of the other controllers, these were not measured.
+  if (reader.getNode().getName() == "viewController")
+    setExtendedLayout(reader, object, builder);
+  readItems(reader, object, builder);
   setIdentifiers(reader, object, graph);
   if (isPlain(reader.getNode(), builder))
     return;

@@ -1,0 +1,305 @@
+== no-layout-guides.storyboardc/Info.plist
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIStoryboardDesignatedEntryPointIdentifier</key>
+	<string>UIViewController-c01-aa-aaa</string>
+	<key>UIStoryboardVersion</key>
+	<integer>1</integer>
+	<key>UIViewControllerIdentifiersToNibNames</key>
+	<dict>
+		<key>UIViewController-c01-aa-aaa</key>
+		<string>UIViewController-c01-aa-aaa</string>
+	</dict>
+</dict>
+</plist>
+== no-layout-guides.storyboardc/UIViewController-c01-aa-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 13
+  UINibConnectionsKey object 14
+  UINibVisibleWindowsKey object 19
+  UINibAccessibilityConfigurationsKey object 19
+  UINibTraitStorageListsKey object 19
+  UINibKeyValuePairsKey object 19
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+8 UIClassSwapper
+  UIExternalObjectsTableForViewLoading object 9
+  UINibName object 10
+  UIClassName object 11
+  UIOriginalClassName object 12
+9 NSDictionary
+  NSInlinedValue true
+10 NSString
+  NS.bytes data "c01-aa-aaa-view-v01-aa-aaa"
+11 NSString
+  NS.bytes data "_TtC3App3Ctl"
+12 NSString
+  NS.bytes data "UIViewController"
+13 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+14 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 17
+15 UIRuntimeOutletConnection
+  UILabel object 16
+  UISource object 8
+  UIDestination object 6
+16 NSString
+  NS.bytes data "storyboard"
+17 UIRuntimeOutletConnection
+  UILabel object 18
+  UISource object 2
+  UIDestination object 8
+18 NSString
+  NS.bytes data "sceneViewController"
+19 NSArray
+  NSInlinedValue true
+== no-layout-guides.storyboardc/c01-aa-aaa-view-v01-aa-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 40
+  UINibConnectionsKey object 41
+  UINibVisibleWindowsKey object 44
+  UINibAccessibilityConfigurationsKey object 44
+  UINibTraitStorageListsKey object 44
+  UINibKeyValuePairsKey object 44
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00x@\x00\x00\x00\x00\x00 Š@"
+  UICenter data "\x07\x00\x00\x00\x00\x00h@\x00\x00\x00\x00\x00 z@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewAutolayoutConstraints object 39
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 31
+8 UIButton
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00\x009@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIButtonStatefulContent object 9
+  UIAdjustsImageWhenHighlighted true
+  UIAdjustsImageWhenDisabled true
+  UIButtonType int8 1
+  UIFont object 15
+  UIButtonConfiguration nil
+9 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 11
+10 NSNumber
+  NS.intval int8 0
+11 UIButtonContent
+  UITitle object 12
+12 NSLocalizableString
+  NS.bytes data "Go"
+  NSKey object 13
+  NSDev object 14
+13 NSString
+  NS.bytes data "btn-aa-001.normalTitle"
+14 NSString
+  NS.bytes data "Go"
+15 UIFont NSFont
+  UIFontName object 16
+  UIFontDescriptor object 17
+  UIFontPointSize double 15
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 16
+  NSSize double 15
+16 NSString
+  NS.bytes data ".SFUI-Regular"
+17 UIFontDescriptor
+  UIFontDescriptorAttributes object 18
+  UIFontDescriptorOptions int64 2147517444
+18 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 22
+19 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+20 NSString
+  NS.bytes data "CTFontRegularUsage"
+21 NSString
+  NS.bytes data "NSFontSizeAttribute"
+22 NSNumber
+  NS.dblval double 15
+23 _UILayoutGuide UIView
+  UIDeepDrawRect true
+  UIOpaque true
+  UIHidden true
+  UIAutoresizeSubviews true
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewAutolayoutConstraints object 24
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  _UILayoutGuideIdentifier object 26
+  _UILayoutGuideConstraintsToRemove object 27
+24 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 25
+25 _UILayoutSupportConstraint NSLayoutConstraint
+  NSFirstItem object 23
+  NSFirstAttributeV2 int8 7
+  NSFirstAttribute int8 7
+  NSShouldBeArchived true
+  NSPriority int16 999
+26 NSString
+  NS.bytes data "_UIViewControllerTop"
+27 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 29
+  UINibEncoderEmptyKey object 30
+28 NSLayoutConstraint
+  NSFirstItem object 23
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+29 NSLayoutConstraint
+  NSFirstItem object 23
+  NSFirstAttributeV2 int8 3
+  NSFirstAttribute int8 3
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSShouldBeArchived true
+30 NSLayoutConstraint
+  NSFirstItem object 23
+  NSFirstAttributeV2 int8 8
+  NSFirstAttribute int8 8
+  NSShouldBeArchived true
+31 _UILayoutGuide UIView
+  UIDeepDrawRect true
+  UIOpaque true
+  UIHidden true
+  UIAutoresizeSubviews true
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewAutolayoutConstraints object 32
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  _UILayoutGuideIdentifier object 34
+  _UILayoutGuideConstraintsToRemove object 35
+32 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 33
+33 _UILayoutSupportConstraint NSLayoutConstraint
+  NSFirstItem object 31
+  NSFirstAttributeV2 int8 7
+  NSFirstAttribute int8 7
+  NSShouldBeArchived true
+  NSPriority int16 999
+34 NSString
+  NS.bytes data "_UIViewControllerBottom"
+35 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 38
+36 NSLayoutConstraint
+  NSFirstItem object 31
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+37 NSLayoutConstraint
+  NSFirstItem object 31
+  NSFirstAttributeV2 int8 8
+  NSFirstAttribute int8 8
+  NSShouldBeArchived true
+38 NSLayoutConstraint
+  NSFirstItem object 6
+  NSFirstAttributeV2 int8 4
+  NSFirstAttribute int8 4
+  NSSecondItem object 31
+  NSSecondAttributeV2 int8 4
+  NSSecondAttribute int8 4
+  NSShouldBeArchived true
+39 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 28
+  UINibEncoderEmptyKey object 29
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 38
+40 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 31
+  UINibEncoderEmptyKey object 8
+41 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 42
+42 UIRuntimeOutletConnection
+  UILabel object 43
+  UISource object 2
+  UIDestination object 6
+43 NSString
+  NS.bytes data "view"
+44 NSArray
+  NSInlinedValue true

@@ -38,9 +38,12 @@ resources::Object *makeImage(document::Reader &reader, const char *attribute,
     if (entry.has("catalog") && entry.text("catalog", "") != "system")
       entry.refuse("catalog");
   }
+  // Everything in the NIB with this name shares one object.
+  resources::Object *&image = builder.getNamed("image " + name);
+  if (image)
+    return image;
   resources::Graph &graph = builder.getGraph();
-  resources::Object *image =
-      graph.make("UIImageNibPlaceholder", "UIImageNibPlaceholder");
+  image = graph.make("UIImageNibPlaceholder", "UIImageNibPlaceholder");
   image->setNumber("UIImageWidth", 1);
   image->setNumber("UIImageHeight", 1);
   image->setObject("UIResourceName", graph.text("NSString", name));

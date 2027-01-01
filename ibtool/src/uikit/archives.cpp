@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
+#include "uikit/bar-items.h"
 #include "uikit/archives.h"
 
 #include <algorithm>
@@ -66,7 +67,9 @@ bool finishArchive(nib::Builder &builder,
       attributes ? makeKeyValuePairs(all, builder) : nullptr;
 
   resources::Object *root = graph.make("NSObject", "NSObject");
-  resources::Object *none = graph.list("NSArray");
+  resources::Object *none = builder.getNamed(EmptyListName);
+  if (!none)
+    none = graph.list("NSArray");
   root->setObject("UINibTopLevelObjectsKey", topLevel);
   root->setObject("UINibObjectsKey", listed);
   root->setObject("UINibConnectionsKey", orNone(lists.connections, none));
@@ -282,6 +285,13 @@ bool makeControllerNib(
                                            : graph.dictionary("NSDictionary");
   }
 
+  // The views in the bars, as those of the NIB of a view.
+  for (const Member &member : archive.members)
+    for (const document::Node *child : member.node->getChildren())
+      if (child->getName() == "navigationItem" ||
+          child->getName() == "toolbarItems")
+        findConstrained(*child, builder);
+
   std::vector<resources::Object *> top, childStoryboards;
   Surroundings surroundings;
   surroundings.controller = archive.principal;
@@ -310,6 +320,8 @@ bool makeControllerNib(
     if (!builder.compile(*archive.members[i].node))
       return false;
 
+  for (const Member &member : archive.members)
+    listItems(*member.node, builder);
   // The templates of the segues, which their controller has.
   for (size_t i = 0; i < archive.members.size(); ++i) {
     const Member &member = archive.members[i];
@@ -329,6 +341,10 @@ bool makeControllerNib(
       surroundings.templates.push_back({segue.first, object, member.node, i});
       surroundings.templatesBySegue[segue.first] = object;
     }
+  }
+  for (size_t i = 0; i < archive.members.size(); ++i) {
+    listToolbarItems(*archive.members[i].node, builder);
+    placeItems(*archive.members[i].node, i, surroundings.itemPlaces);
   }
   addChildren(archive, builder);
   for (size_t i = 0; i < archive.members.size(); ++i)

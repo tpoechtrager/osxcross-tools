@@ -13,6 +13,8 @@
 
 #include "uikit/elements.h"
 
+#include "uikit/bar-items.h"
+#include "uikit/bars.h"
 #include "uikit/buttons.h"
 #include "uikit/cells.h"
 #include "uikit/collection-views.h"
@@ -51,12 +53,13 @@ const nib::Element Elements[] = {
     {"view", "UIView", makeView, fillView,
      View | nib::MayLackID,
      "viewController/view collectionViewCell/contentView "
-     "visualEffectView/contentView",
+     "visualEffectView/contentView navigationItem/titleView "
+     "barButtonItem/customView",
      "subviews"},
     {"containerView", "UIView", makeViewObject, fillContainerView, View,
      nullptr, nullptr},
-    {"imageView", "UIImageView", makeViewObject, fillImageView,
-     View, nullptr, nullptr},
+    {"imageView", "UIImageView", makeViewObject, fillImageView, View,
+     "navigationItem/titleView", nullptr},
     {"tapGestureRecognizer", "UITapGestureRecognizer", makeViewObject,
      fillTapRecognizer, Recognizer, nullptr, nullptr},
     {"pongPressGestureRecognizer", "UILongPressGestureRecognizer",
@@ -75,7 +78,8 @@ const nib::Element Elements[] = {
      View, nullptr, nullptr},
     {"stackView", "UIStackView", makeViewObject, fillStackView,
      View, nullptr, "subviews"},
-    {"button", "UIButton", makeViewObject, fillButton, View, nullptr, nullptr},
+    {"button", "UIButton", makeViewObject, fillButton, View,
+     "barButtonItem/customView", nullptr},
     {"scrollView", "UIScrollView", makeViewObject, fillScrollView, View,
      nullptr, "subviews"},
     {"activityIndicatorView", "UIActivityIndicatorView", makeViewObject,
@@ -129,6 +133,16 @@ const nib::Element Elements[] = {
     {"tabBar", "UITabBar", nib::makePlain, fillBar,
      0, "tabBarController/tabBar",
      nullptr},
+    {"navigationItem", "UINavigationItem", nib::makePlain, fillNavigationItem,
+     0, "viewController/navigationItem navigationController/navigationItem",
+     nullptr},
+    {"barButtonItem", "UIBarButtonItem", nib::makePlain, fillBarButtonItem, 0,
+     "navigationItem/leftBarButtonItem navigationItem/rightBarButtonItem "
+     "navigationItem/backBarButtonItem leftBarButtonItems/ "
+     "rightBarButtonItems/ toolbarItems/",
+     nullptr},
+    {"tabBarItem", "UITabBarItem", nib::makePlain, fillTabBarItem, 0,
+     "viewController/tabBarItem navigationController/tabBarItem", nullptr},
     {"viewControllerPlaceholder", "UIStoryboardViewControllerPlaceholder",
      makeViewObject, fillControllerReference, nib::AsObject, nullptr, nullptr},
 };

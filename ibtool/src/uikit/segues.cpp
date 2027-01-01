@@ -31,6 +31,8 @@ const struct {
     {"showDetail", "UIStoryboardShowSegueTemplate",
      "showDetailViewController:sender:"},
     {"presentation", "UIStoryboardPresentationSegueTemplate", nullptr},
+    {"popoverPresentation", "UIStoryboardPopoverPresentationSegueTemplate",
+     nullptr},
     {"embed", "UIStoryboardEmbedSegueTemplate", nullptr},
     {"unwind", "UIStoryboardUnwindSegueTemplate", nullptr},
 };
@@ -55,8 +57,40 @@ std::string getAttribute(const document::Node &node, const char *name) {
 // Apple's ibtool drops the segues of the recognizers that report more than
 // once: pan, screen edge pan, pinch, rotation and long press.
 bool canTrigger(const std::string &element) {
-  return element == "button" || element == "tapGestureRecognizer" ||
+  return element == "button" || element == "barButtonItem" ||
+         element == "tapGestureRecognizer" ||
          element == "swipeGestureRecognizer";
+}
+
+// Whether the element is in the title view of a navigation item or in the
+// custom view of a button of a bar, or is that view.
+bool isInBar(const document::Node &element) {
+  for (const document::Node *at = &element; at; at = at->getParent())
+    if (at->getKey() == "titleView" || at->getKey() == "customView")
+      return true;
+  return false;
+}
+
+// A popover was only measured at the button that triggers it.
+bool isAnchored(const document::Node &segue) {
+  const document::Node &source = *segue.getParent()->getParent();
+  return source.getName() == "barButtonItem" &&
+         getAttribute(segue, "popoverAnchorBarButtonItem") == source.getID();
+}
+
+// The arrows of a popover, as UIPopoverArrowDirection has them.
+int64_t readArrows(document::Reader &reader, document::Problems &problems) {
+  const document::Node *node =
+      reader.child("popoverArrowDirection", "popoverArrowDirection");
+  if (!node)
+    return 0;
+  document::Reader arrows(*node, problems);
+  const char *const names[] = {"up", "down", "left", "right"};
+  int64_t bits = 0;
+  for (int i = 0; i < 4; ++i)
+    if (arrows.flag(names[i], false))
+      bits |= 1 << i;
+  return bits;
 }
 
 // What an element that has a segue cannot have: it is a second action without
@@ -138,7 +172,14 @@ void checkSegues(const Storyboard &storyboard, document::Problems &problems) {
                                          "not supported.");
       continue;
     }
-    if (!canTrigger(source.getName()))
+    if (getAttribute(*segue.node, "kind") == "popoverPresentation" &&
+        !isAnchored(*segue.node))
+      problems.add(*segue.node, what + " without its bar button as the anchor "
+                                       "is not supported.");
+    else if (isInBar(source))
+      problems.add(*segue.node,
+                   what + " of a view in a bar is not supported.");
+    else if (!canTrigger(source.getName()))
       problems.add(*segue.node,
                    what + " of a <" + source.getName() + "> is not supported.");
     else if (!triggers.insert(&source).second)
@@ -178,8 +219,10 @@ resources::Object *makeSegueTemplate(const document::Node &segue,
   if (reader.has("identifier"))
     object->setObject("UIIdentifier",
                       graph.text("NSString", reader.text("identifier", "")));
-  // Apple's ibtool drops the custom class of an embed segue.
-  if (kind != "embed" &&
+  const bool popover = kind == "popoverPresentation";
+  // Apple's ibtool drops the custom class of an embed segue. That of a popover
+  // was not measured.
+  if (kind != "embed" && !popover &&
       (reader.has("customClass") || reader.has("customModule") ||
        reader.has("customModuleProvider"))) {
     const nib::ClassAttributes attributes = nib::readClass(reader);
@@ -210,6 +253,18 @@ resources::Object *makeSegueTemplate(const document::Node &segue,
         graph.text("NSString", reader.text("destinationCreationSelector", "")));
   if (kind == "embed") {
     object->setObject("UIContainerView", nullptr);
+    return object;
+  }
+  if (popover) {
+    reader.reference("popoverAnchorBarButtonItem");
+    // It changes nothing.
+    if (reader.has("modalPresentationStyle"))
+      reader.expect("modalPresentationStyle", "popover");
+    object->setInteger("UIPermittedArrowDirections",
+                       readArrows(reader, pass.problems));
+    object->setObject("UIPassthroughViews", nullptr);
+    object->setObject("UIAnchorBarButtonItem", nullptr);
+    object->setObject("UIAnchorView", nullptr);
     return object;
   }
   if (action) {

@@ -225,4 +225,9 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/tab-bar.storyboard", "ios/tab-bar-storyboard", true, true},
     {"ios/navigation-bar.storyboard", "ios/navigation-bar-storyboard", true,
      true},
+    {"ios/bar-items.storyboard", "ios/bar-items-storyboard", true, true},
+    {"ios/tab-items.storyboard", "ios/tab-items-storyboard", true, true},
+    {"ios/no-layout-guides.storyboard", "ios/no-layout-guides-storyboard", true,
+     true},
+    {"ios/bar-tint.storyboard", "ios/bar-tint-storyboard", true, true},
 };

@@ -26,7 +26,8 @@
 namespace {
 
 // Compiles the document for each target and compares.
-void compare(const TestDocument &row) {
+void compare(const TestDocument &row,
+             const std::vector<const char *> &later = {}) {
   std::vector<const char *> targets =
       row.ios ? std::vector<const char *>{"12.0", "13.0", "17.0"}
               : std::vector<const char *>{"10.13", "14.0", "15.0"};
@@ -40,6 +41,8 @@ void compare(const TestDocument &row) {
       std::string(row.path) == "windows/prototypestyles.xib" ||
       std::string(row.path) == "windows/outlines.xib")
     targets.erase(targets.begin());
+  if (!later.empty())
+    targets = later;
   const char *const device = row.ios ? "iphone" : "mac";
   for (const char *target : targets) {
     const std::string reference =
@@ -67,6 +70,17 @@ void compare(const TestDocument &row) {
 }
 
 } // unnamed namespace
+
+TEST("documents that need a later iOS give Apple's output") {
+  // The appearance of a tab bar is refused below iOS 13.0, symbols in a bar
+  // below 14.0.
+  compare({"ios/tab-appearance.storyboard", "ios/tab-appearance-storyboard",
+           true, true},
+          {"13.0", "17.0"});
+  compare({"ios/bar-symbols.storyboard", "ios/bar-symbols-storyboard", true,
+           true},
+          {"17.0"});
+}
 
 TEST("the documents of tests/data give Apple's output") {
   for (const TestDocument &document : TestDocuments)

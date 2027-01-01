@@ -57,6 +57,8 @@ struct Surroundings {
     resources::Object *storyboard; // null for a reference
   };
   std::vector<Child> children;
+  // The place by which the connections of a bar button item are ordered.
+  std::map<const document::Node *, int64_t> itemPlaces;
   // The <segue>s of all controllers of the NIB with their templates, in the
   // order of the controllers and of their templates.
   struct Template {

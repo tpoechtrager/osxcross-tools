@@ -1,0 +1,226 @@
+== bar-symbols.storyboardc/Info.plist
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIStoryboardDesignatedEntryPointIdentifier</key>
+	<string>UITabBarController-c01-aa-aaa</string>
+	<key>UIStoryboardVersion</key>
+	<integer>1</integer>
+	<key>UIViewControllerIdentifiersToNibNames</key>
+	<dict>
+		<key>UITabBarController-c01-aa-aaa</key>
+		<string>UITabBarController-c01-aa-aaa</string>
+	</dict>
+</dict>
+</plist>
+== bar-symbols.storyboardc/UITabBarController-c01-aa-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 30
+  UINibConnectionsKey object 31
+  UINibVisibleWindowsKey object 17
+  UINibAccessibilityConfigurationsKey object 17
+  UINibTraitStorageListsKey object 17
+  UINibKeyValuePairsKey object 17
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFilesOwner"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "IBFirstResponder"
+8 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+9 UIClassSwapper
+  UIChildViewControllers object 10
+  UITabBar object 23
+  UICustomizableViewControllers object 27
+  UIViewControllers object 28
+  UIClassName object 29
+  UIOriginalClassName object 29
+10 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+11 UIClassSwapper
+  UITabBarItem object 12
+  UINavigationItem object 15
+  UIExternalObjectsTableForViewLoading object 19
+  UINibName object 20
+  UIParentViewController object 9
+  UIClassName object 21
+  UIOriginalClassName object 22
+12 UITabBarItem
+  UIEnabled true
+  UIImage object 13
+13 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 14
+  UISystemSymbolResourceName object 14
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+14 NSString
+  NS.bytes data "star"
+15 UINavigationItem
+  UIRightBarButtonItem object 16
+  UICenterItemGroups object 17
+  UIRightBarButtonItems object 18
+  UILargeTitleDisplayMode int8 0
+16 UIBarButtonItem
+  UIEnabled true
+  UIStyle int8 1
+  UIImage object 13
+17 NSArray
+  NSInlinedValue true
+18 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 16
+19 NSDictionary
+  NSInlinedValue true
+20 NSString
+  NS.bytes data "c02-aa-aaa-view-v02-aa-aaa"
+21 NSString
+  NS.bytes data "_TtC3App3Ctl"
+22 NSString
+  NS.bytes data "UIViewController"
+23 UITabBar
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00K@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00â@"
+  UIBackgroundColor object 24
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 10
+  UIViewContentHuggingPriority object 25
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIDelegate object 9
+  UIItems object 26
+  UIBarTranslucence int8 1
+24 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0
+  UIGreen float 0
+  UIBlue float 0
+  UIAlpha float 0
+  NSRGB data "0 0 0 0"
+  NSColorSpace int8 2
+25 NSString
+  NS.bytes data "{250, 250}"
+26 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 12
+27 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+28 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+29 NSString
+  NS.bytes data "UITabBarController"
+30 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 16
+31 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 32
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 35
+32 UIRuntimeOutletConnection
+  UILabel object 33
+  UISource object 9
+  UIDestination object 8
+33 NSString
+  NS.bytes data "storyboard"
+34 UIRuntimeOutletConnection
+  UILabel object 33
+  UISource object 11
+  UIDestination object 2
+35 UIRuntimeOutletConnection
+  UILabel object 36
+  UISource object 4
+  UIDestination object 9
+36 NSString
+  NS.bytes data "sceneViewController"
+== bar-symbols.storyboardc/c02-aa-aaa-view-v02-aa-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 7
+  UINibConnectionsKey object 10
+  UINibVisibleWindowsKey object 13
+  UINibAccessibilityConfigurationsKey object 13
+  UINibTraitStorageListsKey object 13
+  UINibKeyValuePairsKey object 13
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+8 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 9
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+9 NSString
+  NS.bytes data ""
+10 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+11 UIRuntimeOutletConnection
+  UILabel object 12
+  UISource object 2
+  UIDestination object 6
+12 NSString
+  NS.bytes data "view"
+13 NSArray
+  NSInlinedValue true

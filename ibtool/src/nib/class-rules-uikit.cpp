@@ -83,8 +83,9 @@ const char *const UIKitClassRules[] = {
     "strokeLocation:i defaultStyle:i defaultStyle_v2:i UIClassName:r "
     "UIOriginalClassName:r",
     "UIBarButtonItem\t-\t-\tUICustomView:r UIEnabled:b UIIsSystemItem:b "
-    "UISystemItem:i UIHidesSharedBG:b UIStyle:i UITitle:r UIImage:r "
-    "UITintColor:r UIClassName:r UIOriginalClassName:r",
+    "UISystemItem:i UIStyle:i UIHidesSharedBG:b UITag:i UITitle:r UIWidth:f "
+    "UIImage:r UILandscapeImagePhone:r UITintColor:r UIClassName:r "
+    "UIOriginalClassName:r",
     "UIBlurEffect\t-\t-\tUIBlurEffectMaterialStyle:i "
     "UIBlurEffectAutomaticStyle:i UIBlurEffectStyle:i UIClassName:r "
     "UIOriginalClassName:r",
@@ -331,8 +332,10 @@ const char *const UIKitClassRules[] = {
     "UILongPressGestureRecognizer.allowableMovement:f UIClassName:r "
     "UIOriginalClassName:r",
     "UINavigationBar\t-\t-\tUIBounds:D UICenter:D UIBackgroundColor:r "
-    "UIDeepDrawRect:b UIOpaque:b UIAutoresizeSubviews:b UIAutoresizingMask:i "
-    "UITintColor:r UIViewContentHuggingPriority:r UIViewLayoutMargins:D "
+    "UIDeepDrawRect:b UIOpaque:b UIHidden:b UITag:i "
+    "UIUserInteractionDisabled:b UIAutoresizeSubviews:b UIAutoresizingMask:i "
+    "UIAlpha:f UIClipsToBounds:b UITintColor:r "
+    "UIViewContentHuggingPriority:r UIViewLayoutMargins:D "
     "UIViewPreservesSuperviewMargins:b "
     "UIViewPreservesSpecificSuperviewMargins:i "
     "UIViewLayoutMarginsAreDirectional:b "
@@ -344,18 +347,19 @@ const char *const UIKitClassRules[] = {
     "UIClassName:r UIOriginalClassName:r",
     "UINavigationController\t-\t-\tUITitle:r UITabBarItem:r "
     "UINavigationItem:r UIStoryboardIdentifier:r UIRestorationIdentifier:r "
-    "UIParentViewController:r UIChildViewControllers:r "
+    "UIParentViewController:r UIToolbarItems:r UIChildViewControllers:r "
     "UIDefinesPresentationContext:b UIPreferredContentSize:D "
-    "UIStoryboardSegueTemplates:r "
-    "UITopLevelObjectsToKeepAliveFromStoryboard:r UIModalPresentationStyle:i "
+    "UIStoryboardSegueTemplates:r UIModalPresentationStyle:i "
+    "UITopLevelObjectsToKeepAliveFromStoryboard:r "
     "UIKeyAutomaticallyAdjustsScrollViewInsets:i UIViewControllers:r "
     "UINavigationBar:r UINavigationBarHidden:b UIToolbar:r UIToolbarShown:b "
     "UIClassName:r UIOriginalClassName:r",
-    "UINavigationItem\t-\t-\tUITitle:r UIAttributedTitle:r "
-    "UILeftBarButtonItem:r UILeftItemsSupplementBackButton:b "
-    "UIRightBarButtonItem:r UILeftBarButtonItems:r UITitleView:r "
-    "UICenterItemGroups:r UIRightBarButtonItems:r UILargeTitleDisplayMode:i "
-    "UINavigationBar:r~ UIClassName:r UIOriginalClassName:r",
+    "UINavigationItem\t-\t-\tUITitle:r UIAttributedTitle:r UIPrompt:r "
+    "UIBackBarButtonItem:r UILeftItemsSupplementBackButton:b "
+    "UILeftBarButtonItem:r UIRightBarButtonItem:r UILeftBarButtonItems:r "
+    "UITitleView:r UICenterItemGroups:r UIRightBarButtonItems:r "
+    "UILargeTitleDisplayMode:i UINavigationBar:r~ UIClassName:r "
+    "UIOriginalClassName:r",
     "UINib\t-\t-\tcaptureEnclosingNIBBundleOnDecode:b archiveData:r "
     "UIClassName:r UIOriginalClassName:r",
     "UINibKeyValuePair\t-\t-\tUIObject:r UIValue:r UIKeyPath:r UIClassName:r "
@@ -604,7 +608,7 @@ const char *const UIKitClassRules[] = {
     "UIViewInsetsLayoutMarginsFromSafeArea:i "
     "UIViewSemanticContentAttribute:i UIViewLargeContentStoredProperties:r "
     "UIDelegate:r UIItems:r UIBarTintColor:r UISelectedImageTintColor:r "
-    "UITabBarItemPositioning:i UIBarTranslucence:i "
+    "UITabBarItemPositioning:i UIBarTranslucence:i UIBarStyle:i "
     "UITabBarStandardAppearance:r UITabBarScrollEdgeAppearance:r "
     "UIClassName:r UIOriginalClassName:r",
     "UITabBarAppearance\t-\t-\tIdiom:i Background.Style:i Stacked:r Inline:r "
@@ -618,9 +622,9 @@ const char *const UIKitClassRules[] = {
     "UIDefinesPresentationContext:b UIModalPresentationStyle:i UITabBar:r "
     "UICustomizableViewControllers:r UIViewControllers:r UIClassName:r "
     "UIOriginalClassName:r",
-    "UITabBarItem\t-\t-\tUIEnabled:b UITitle:r UIBadgeColor:r "
-    "UISpringLoaded:b UIImage:r UISelectedTemplateImage:r UIClassName:r "
-    "UIOriginalClassName:r",
+    "UITabBarItem\t-\t-\tUISystemItem:i UIEnabled:b UITag:i UITitle:r "
+    "UISpringLoaded:b UIBadgeValue:r UIBadgeColor:r UIImage:r "
+    "UISelectedTemplateImage:r UIClassName:r UIOriginalClassName:r",
     "UITabBarItemAppearance\t-\t-\tDefaultStyle:i UIClassName:r "
     "UIOriginalClassName:r",
     "UITableView\t-\t-\tUIBounds:D UICenter:D UISubviews:r "
@@ -840,12 +844,12 @@ const char *const UIKitClassRules[] = {
     "UIViewInsetsLayoutMarginsFromSafeArea:i UIRestorationIdentifier:r "
     "UIViewSemanticContentAttribute:i UIViewLargeContentStoredProperties:r "
     "UIClassName:r UIOriginalClassName:r",
-    "UIViewController\t-\t-\tUITitle:r UIView:r UINavigationItem:r "
-    "UITabBarItem:r UIExternalObjectsTableForViewLoading:r UINibName:r "
+    "UIViewController\t-\t-\tUITitle:r UIView:r UITabBarItem:r "
+    "UINavigationItem:r UIExternalObjectsTableForViewLoading:r UINibName:r "
     "UIStoryboardIdentifier:r UIModalTransitionStyle:i "
     "UIRestorationIdentifier:r UIModalPresentationStyle:i "
-    "UIParentViewController:r UIPreferredContentSize:D "
-    "UIStoryboardSegueTemplates:r UIToolbarItems:r "
+    "UIParentViewController:r UIPreferredContentSize:D UIToolbarItems:r "
+    "UIStoryboardSegueTemplates:r "
     "UITopLevelObjectsToKeepAliveFromStoryboard:r "
     "UIHidesBottomBarWhenPushed:b UIKeyEdgesForExtendedLayout:i "
     "UIKeyExtendedLayoutIncludesOpaqueBars:i "

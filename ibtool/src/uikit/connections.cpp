@@ -181,6 +181,9 @@ ConnectionEntry makeEntry(const Connection &read,
       entry.group = OF_CHILD;
       entry.source = int64_t(i);
     }
+  const auto item = surroundings.itemPlaces.find(&source);
+  if (item != surroundings.itemPlaces.end())
+    entry.source = item->second;
   if (!connections.viewPlaces.empty() && !surroundings.proxies.count(&source)) {
     const auto place = connections.viewPlaces.find(&source);
     if (place != connections.viewPlaces.end())
@@ -520,6 +523,24 @@ makeConnections(const std::vector<Connection> &read,
       // The navigation and tab bar controllers come first.
       entry.events = isContainer(*child.node) ? 0 : 1;
       connections.outlets.push_back(entry);
+    }
+    // A popover gets its button, which the template does not keep itself.
+    for (size_t i = 0; i < surroundings.templates.size(); ++i) {
+      const Surroundings::Template &entry = surroundings.templates[i];
+      const std::string id =
+          getAttribute(*entry.segue, "popoverAnchorBarButtonItem");
+      const document::Node *anchor =
+          id.empty() ? nullptr : pass.document.find(id);
+      resources::Object *item =
+          anchor ? builder.findObject(*anchor) : nullptr;
+      if (!item)
+        continue;
+      const End end = describeEnd(*anchor, surroundings, pass);
+      connections.outlets.push_back(makeOwnOutlet(
+          OTHER, "anchorBarButtonItem", *entry.object,
+          getBuilderClass(*entry.segue, pass),
+          int64_t(entry.place) * TemplatePlaces - int64_t(i), *item,
+          end.builderClass, end.place, graph));
     }
     // Of one class and one controller, the last template has the first outlet.
     for (size_t i = 0; i < surroundings.templates.size(); ++i) {

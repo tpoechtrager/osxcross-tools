@@ -271,11 +271,32 @@ MEASURED = {
         "UICustomPrepareForChildViewControllersSegueName:r "
         "UIModalPresentationStyle:i UIModalTransitionStyle:i",
     # The generated items of the children, and controllers with a title.
-    ("uikit", "UITabBarItem"): "UIEnabled:b UITitle:r UISpringLoaded:b",
-    ("uikit", "UIViewController"): "UITitle:r UITabBarItem:r",
+    ("uikit", "UITabBarItem"):
+        "UISystemItem:i UIEnabled:b UITag:i UITitle:r UISpringLoaded:b "
+        "UIBadgeValue:r UIBadgeColor:r UIImage:r UISelectedTemplateImage:r",
+    ("uikit", "UIBarButtonItem"):
+        "UICustomView:r UIEnabled:b UIIsSystemItem:b UISystemItem:i "
+        "UIStyle:i UIHidesSharedBG:b UITag:i UITitle:r UIWidth:f "
+        "UIImage:r UILandscapeImagePhone:r",
+    ("uikit", "UINavigationItem"):
+        "UITitle:r UIAttributedTitle:r UIPrompt:r UIBackBarButtonItem:r "
+        "UILeftItemsSupplementBackButton:b UILeftBarButtonItem:r "
+        "UIRightBarButtonItem:r UILeftBarButtonItems:r "
+        "UITitleView:r UICenterItemGroups:r UIRightBarButtonItems:r "
+        "UILargeTitleDisplayMode:i UINavigationBar:r",
+    # The order of the keys of a view.
+    ("uikit", "UINavigationBar"):
+        "UIBounds:D UICenter:D UIBackgroundColor:r UIDeepDrawRect:b "
+        "UIOpaque:b UIHidden:b UITag:i UIUserInteractionDisabled:b "
+        "UIAutoresizeSubviews:b UIAutoresizingMask:i UIAlpha:f "
+        "UIClipsToBounds:b UITintColor:r UIViewContentHuggingPriority:r",
+    ("uikit", "UITabBar"): "UIBarTranslucence:i UIBarStyle:i",
+    ("uikit", "UIViewController"):
+        "UITitle:r UITabBarItem:r UINavigationItem:r UIParentViewController:r "
+        "UIToolbarItems:r UIStoryboardSegueTemplates:r",
     ("uikit", "UINavigationController"):
-        "UITitle:r UITabBarItem:r UIParentViewController:r "
-        "UIChildViewControllers:r "
+        "UITitle:r UITabBarItem:r UINavigationItem:r UIParentViewController:r "
+        "UIToolbarItems:r UIChildViewControllers:r UIStoryboardSegueTemplates:r "
         "UITopLevelObjectsToKeepAliveFromStoryboard:r",
     ("uikit", "UITabBarController"):
         "UITitle:r UIChildViewControllers:r "

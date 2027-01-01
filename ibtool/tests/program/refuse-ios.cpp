@@ -1005,10 +1005,6 @@ TEST("views of a controller that were not measured") {
     check(harness::change(text, "</viewController>",
                           std::string(element) + "</viewController>"),
           "of a view controller is not supported");
-  check(harness::change(
-            harness::change(text, "storyboardIdentifier=\"First\"", ""),
-            "initialViewController=\"ctl-aa-aaa\"", ""),
-        "neither the initial one nor has a storyboard identifier");
 }
 
 TEST("segues that are not supported") {
@@ -1071,11 +1067,6 @@ TEST("containers, unwind segues and references that are not supported") {
     CHECK_EQ(result.status, 1);
     CHECK_CONTAINS(result.out, message);
   };
-  // A controller without a view, also one that only a segue leads to.
-  const size_t start = text.find("<view key=\"view\"", text.find("sc3"));
-  const size_t end = text.find("</view>", start) + 7;
-  check(text.substr(start, end - start), "",
-        "<viewController> without a view with an id is not supported");
   // The size of an embedded view changes from run to run with these.
   {
     ut::Context context("two containers of other sizes");
@@ -1162,9 +1153,6 @@ TEST("navigation and tab bar controllers that are not supported") {
   check("<navigationBar key=\"navigationBar\" contentMode=\"scaleToFill\"",
         "<navigationBar key=\"navigationBar\" contentMode=\"center\"",
         "\"center\"");
-  check("<toolbarItems/>",
-        "<toolbarItems><barButtonItem id=\"itm-aa-aaa\"/></toolbarItems>",
-        "is not supported");
   // The items are generated, no others are read.
   check("</tabBar>",
         "</tabBar><tabBarItem key=\"tabBarItem\" id=\"itm-aa-aaa\"/>",

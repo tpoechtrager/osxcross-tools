@@ -104,11 +104,10 @@ void checkScene(const Storyboard &storyboard, const Scene &scene,
   if ((!supported && !reference) || !scene.firstResponder)
     problems.add("Only storyboards whose scenes have a view, navigation or tab "
                  "bar controller and a First Responder are supported.");
-  // Without a reachable controller there is no NIB, which was not built.
+  // A controller that nothing can reach has no NIB, and Apple's ibtool leaves
+  // its scene out.
   else if (!controller->reachable)
-    problems.add("A view controller that is neither the initial one nor has a "
-                 "storyboard identifier nor is the destination of a segue of "
-                 "such a one is not supported.");
+    document::Reader(*scene.node, problems).skip();
 }
 
 bool checkStoryboard(const Storyboard &storyboard,
@@ -344,6 +343,13 @@ bool compile(const document::Document &document, const target::Target &target,
     if (archive.kind == Archive::VIEW)
       for (const document::Node *root : archive.part.roots)
         readFrames(*root, problems, frames);
+  // The views in the bars are in the NIBs of the controllers.
+  for (const Controller &controller : storyboard.controllers)
+    if (controller.reachable)
+      for (const document::Node *child : controller.node->getChildren())
+        if (child->getName() == "navigationItem" ||
+            child->getName() == "toolbarItems")
+          readFrames(*child, problems, frames);
   bool sized = false;
   for (const Archive &archive : storyboard.archives)
     if (archive.kind == Archive::VIEW) {

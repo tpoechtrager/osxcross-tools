@@ -1,0 +1,612 @@
+== bar-tint.storyboardc/Info.plist
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIStoryboardDesignatedEntryPointIdentifier</key>
+	<string>UINavigationController-c01-aa-aaa</string>
+	<key>UIStoryboardVersion</key>
+	<integer>1</integer>
+	<key>UIViewControllerIdentifiersToNibNames</key>
+	<dict>
+		<key>UINavigationController-c01-aa-aaa</key>
+		<string>UINavigationController-c01-aa-aaa</string>
+		<key>UINavigationController-c03-aa-aaa</key>
+		<string>UINavigationController-c03-aa-aaa</string>
+		<key>UINavigationController-c05-aa-aaa</key>
+		<string>UINavigationController-c05-aa-aaa</string>
+	</dict>
+</dict>
+</plist>
+== bar-tint.storyboardc/UINavigationController-c01-aa-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 29
+  UINibConnectionsKey object 30
+  UINibVisibleWindowsKey object 39
+  UINibAccessibilityConfigurationsKey object 39
+  UINibTraitStorageListsKey object 39
+  UINibKeyValuePairsKey object 39
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFilesOwner"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "IBFirstResponder"
+8 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+9 UIClassSwapper
+  UIChildViewControllers object 10
+  UIViewControllers object 23
+  UINavigationBar object 24
+  UIClassName object 28
+  UIOriginalClassName object 28
+10 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+11 UIViewController
+  UINavigationItem object 12
+  UIExternalObjectsTableForViewLoading object 13
+  UINibName object 14
+  UIParentViewController object 9
+  UIStoryboardSegueTemplates object 15
+12 UINavigationItem
+  UILargeTitleDisplayMode int8 0
+  UINavigationBar object 24
+13 NSDictionary
+  NSInlinedValue true
+14 NSString
+  NS.bytes data "c02-aa-aaa-view-v2"
+15 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 20
+16 UIStoryboardShowSegueTemplate
+  UIIdentifier object 17
+  UIDestinationViewControllerIdentifier object 18
+  UIActionName object 19
+17 NSString
+  NS.bytes data "own"
+18 NSString
+  NS.bytes data "UINavigationController-c03-aa-aaa"
+19 NSString
+  NS.bytes data "showViewController:sender:"
+20 UIStoryboardShowSegueTemplate
+  UIIdentifier object 21
+  UIDestinationViewControllerIdentifier object 22
+  UIActionName object 19
+21 NSString
+  NS.bytes data "inherited"
+22 NSString
+  NS.bytes data "UINavigationController-c05-aa-aaa"
+23 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+24 UINavigationBar
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00K@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ÄU@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 2
+  UITintColor object 25
+  UIViewContentHuggingPriority object 26
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewLayoutMarginsAreDirectional true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIIsLocked true
+  UIItems object 27
+  UIDelegate object 9
+  UIBarPosition int8 2
+  UIBarTranslucence int8 1
+25 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.40000000596046448
+  UIRed-Double double 0.40000000000000002
+  UIGreen float 0.5
+  UIBlue float 0.60000002384185791
+  UIBlue-Double double 0.59999999999999998
+  UIAlpha float 1
+  NSRGB data "0.4 0.5 0.6"
+  NSColorSpace int8 2
+26 NSString
+  NS.bytes data "{250, 250}"
+27 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 12
+28 NSString
+  NS.bytes data "UINavigationController"
+29 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 20
+30 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 31
+  UINibEncoderEmptyKey object 33
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 38
+31 UIRuntimeOutletConnection
+  UILabel object 32
+  UISource object 9
+  UIDestination object 8
+32 NSString
+  NS.bytes data "storyboard"
+33 UIRuntimeOutletConnection
+  UILabel object 32
+  UISource object 11
+  UIDestination object 2
+34 UIRuntimeOutletConnection
+  UILabel object 35
+  UISource object 4
+  UIDestination object 9
+35 NSString
+  NS.bytes data "sceneViewController"
+36 UIRuntimeOutletConnection
+  UILabel object 37
+  UISource object 20
+  UIDestination object 11
+37 NSString
+  NS.bytes data "viewController"
+38 UIRuntimeOutletConnection
+  UILabel object 37
+  UISource object 16
+  UIDestination object 11
+39 NSArray
+  NSInlinedValue true
+== bar-tint.storyboardc/UINavigationController-c03-aa-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 20
+  UINibConnectionsKey object 21
+  UINibVisibleWindowsKey object 27
+  UINibAccessibilityConfigurationsKey object 27
+  UINibTraitStorageListsKey object 27
+  UINibKeyValuePairsKey object 27
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFilesOwner"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "IBFirstResponder"
+8 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+9 UINavigationController
+  UIChildViewControllers object 10
+  UIViewControllers object 15
+  UINavigationBar object 16
+10 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+11 UIViewController
+  UINavigationItem object 12
+  UIExternalObjectsTableForViewLoading object 13
+  UINibName object 14
+  UIParentViewController object 9
+12 UINavigationItem
+  UILargeTitleDisplayMode int8 0
+  UINavigationBar object 16
+13 NSDictionary
+  NSInlinedValue true
+14 NSString
+  NS.bytes data "c04-aa-aaa-view-v4"
+15 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+16 UINavigationBar
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00K@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ÄU@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 2
+  UITintColor object 17
+  UIViewContentHuggingPriority object 18
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewLayoutMarginsAreDirectional true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIIsLocked true
+  UIItems object 19
+  UIDelegate object 9
+  UIBarPosition int8 2
+  UIBarTranslucence int8 1
+17 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.10000000149011612
+  UIRed-Double double 0.10000000000000001
+  UIGreen float 0.20000000298023224
+  UIGreen-Double double 0.20000000000000001
+  UIBlue float 0.30000001192092896
+  UIBlue-Double double 0.29999999999999999
+  UIAlpha float 1
+  NSRGB data "0.1 0.2 0.3"
+  NSColorSpace int8 2
+18 NSString
+  NS.bytes data "{250, 250}"
+19 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 12
+20 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 11
+21 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 25
+22 UIRuntimeOutletConnection
+  UILabel object 23
+  UISource object 9
+  UIDestination object 8
+23 NSString
+  NS.bytes data "storyboard"
+24 UIRuntimeOutletConnection
+  UILabel object 23
+  UISource object 11
+  UIDestination object 2
+25 UIRuntimeOutletConnection
+  UILabel object 26
+  UISource object 4
+  UIDestination object 9
+26 NSString
+  NS.bytes data "sceneViewController"
+27 NSArray
+  NSInlinedValue true
+== bar-tint.storyboardc/UINavigationController-c05-aa-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 19
+  UINibConnectionsKey object 20
+  UINibVisibleWindowsKey object 26
+  UINibAccessibilityConfigurationsKey object 26
+  UINibTraitStorageListsKey object 26
+  UINibKeyValuePairsKey object 26
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFilesOwner"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "IBFirstResponder"
+8 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+9 UINavigationController
+  UIChildViewControllers object 10
+  UIViewControllers object 15
+  UINavigationBar object 16
+10 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+11 UIViewController
+  UINavigationItem object 12
+  UIExternalObjectsTableForViewLoading object 13
+  UINibName object 14
+  UIParentViewController object 9
+12 UINavigationItem
+  UILargeTitleDisplayMode int8 0
+  UINavigationBar object 16
+13 NSDictionary
+  NSInlinedValue true
+14 NSString
+  NS.bytes data "c06-aa-aaa-view-v6"
+15 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+16 UINavigationBar
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00K@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ÄU@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 2
+  UIViewContentHuggingPriority object 17
+  UIViewLayoutMargins data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  UIViewLayoutMarginsAreDirectional true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIIsLocked true
+  UIItems object 18
+  UIDelegate object 9
+  UIBarPosition int8 2
+  UIBarTranslucence int8 1
+17 NSString
+  NS.bytes data "{250, 250}"
+18 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 12
+19 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 11
+20 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 24
+21 UIRuntimeOutletConnection
+  UILabel object 22
+  UISource object 9
+  UIDestination object 8
+22 NSString
+  NS.bytes data "storyboard"
+23 UIRuntimeOutletConnection
+  UILabel object 22
+  UISource object 11
+  UIDestination object 2
+24 UIRuntimeOutletConnection
+  UILabel object 25
+  UISource object 4
+  UIDestination object 9
+25 NSString
+  NS.bytes data "sceneViewController"
+26 NSArray
+  NSInlinedValue true
+== bar-tint.storyboardc/c02-aa-aaa-view-v2.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 8
+  UINibConnectionsKey object 11
+  UINibVisibleWindowsKey object 14
+  UINibAccessibilityConfigurationsKey object 14
+  UINibTraitStorageListsKey object 14
+  UINibKeyValuePairsKey object 14
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UITintColor object 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.40000000596046448
+  UIRed-Double double 0.40000000000000002
+  UIGreen float 0.5
+  UIBlue float 0.60000002384185791
+  UIBlue-Double double 0.59999999999999998
+  UIAlpha float 1
+  NSRGB data "0.4 0.5 0.6"
+  NSColorSpace int8 2
+8 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 9
+9 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 10
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+10 NSString
+  NS.bytes data ""
+11 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 12
+12 UIRuntimeOutletConnection
+  UILabel object 13
+  UISource object 2
+  UIDestination object 6
+13 NSString
+  NS.bytes data "view"
+14 NSArray
+  NSInlinedValue true
+== bar-tint.storyboardc/c04-aa-aaa-view-v4.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 8
+  UINibConnectionsKey object 11
+  UINibVisibleWindowsKey object 14
+  UINibAccessibilityConfigurationsKey object 14
+  UINibTraitStorageListsKey object 14
+  UINibKeyValuePairsKey object 14
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UITintColor object 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.40000000596046448
+  UIRed-Double double 0.40000000000000002
+  UIGreen float 0.5
+  UIBlue float 0.60000002384185791
+  UIBlue-Double double 0.59999999999999998
+  UIAlpha float 1
+  NSRGB data "0.4 0.5 0.6"
+  NSColorSpace int8 2
+8 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 9
+9 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 10
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+10 NSString
+  NS.bytes data ""
+11 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 12
+12 UIRuntimeOutletConnection
+  UILabel object 13
+  UISource object 2
+  UIDestination object 6
+13 NSString
+  NS.bytes data "view"
+14 NSArray
+  NSInlinedValue true
+== bar-tint.storyboardc/c06-aa-aaa-view-v6.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 8
+  UINibConnectionsKey object 11
+  UINibVisibleWindowsKey object 14
+  UINibAccessibilityConfigurationsKey object 14
+  UINibTraitStorageListsKey object 14
+  UINibKeyValuePairsKey object 14
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UITintColor object 7
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.40000000596046448
+  UIRed-Double double 0.40000000000000002
+  UIGreen float 0.5
+  UIBlue float 0.60000002384185791
+  UIBlue-Double double 0.59999999999999998
+  UIAlpha float 1
+  NSRGB data "0.4 0.5 0.6"
+  NSColorSpace int8 2
+8 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 9
+9 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 10
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+10 NSString
+  NS.bytes data ""
+11 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 12
+12 UIRuntimeOutletConnection
+  UILabel object 13
+  UISource object 2
+  UIDestination object 6
+13 NSString
+  NS.bytes data "view"
+14 NSArray
+  NSInlinedValue true
