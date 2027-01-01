@@ -16,12 +16,22 @@
 
 // The <connections> of a XIB: outlets, outlet collections and actions.
 
+#include <vector>
+
 #include "nib/builder.h"
+#include "uikit/connection-list.h"
 
 namespace uikit {
 
-// The UINibConnectionsKey of the objects that 'builder' has compiled.
-resources::Object *makeConnections(nib::Builder &builder);
+// The <connections> of the objects that 'builder' has compiled, those of a
+// XIB.
+std::vector<Connection> readXibConnections(nib::Builder &builder);
+
+// The UINibConnectionsKey of these connections, whose ends 'builder' has
+// compiled.
+resources::Object *
+makeConnections(const std::vector<Connection> &connections,
+                nib::Builder &builder);
 
 } // namespace uikit
 

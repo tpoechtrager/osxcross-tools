@@ -351,59 +351,36 @@ void Model::makeArchives() {
   }
 }
 
-// One <connections> list, whose outlets have to have different names.
+// One <connections> list. A segue stands for its template.
 void Model::readList(const document::Node &source,
                      const document::Node &list) {
-  std::set<std::string> outlets, collections;
-  std::set<std::tuple<std::string, std::string, std::string>> actions;
   for (const document::Node *child : list.getChildren()) {
-    const std::string &name = child->getName();
-    const std::string destination = getAttribute(*child, "destination");
-    if (name == "segue") {
-      // Relationship segues make children, a segue of a controller is only a
-      // template, and a preview segue has no destination.
-      const std::string kind = getAttribute(*child, "kind");
-      if (!destination.empty() && kind != "relationship" &&
-          !getControllerClass(source.getName()))
-        connections.push_back(
-            Connection{Connection::SEGUE, child, &source, child});
-      continue;
-    }
-    if (name != "outlet" && name != "action" && name != "outletCollection")
-      continue;
-    const std::string label =
-        getAttribute(*child, name == "action" ? "selector" : "property");
-    const document::Node *target = document.find(destination);
-    if (label.empty() || !target) {
-      problems.add(*child, document::describe(*child) +
-                               " needs a name and a destination.");
-      continue;
-    }
-    Connection::Kind kind = Connection::OUTLET;
-    if (name == "action") {
-      kind = Connection::ACTION;
-      if (!actions
-               .insert(std::make_tuple(label,
-                                       getAttribute(*child, "eventType"),
-                                       destination))
-               .second)
-        problems.add(*child, document::describe(*child) +
-                                 " repeats an action, which is not "
-                                 "supported.");
-    } else if (name == "outletCollection") {
-      kind = Connection::COLLECTION;
-      collections.insert(label);
-    } else if (!outlets.insert(label).second) {
-      problems.add(*child, document::describe(*child) +
-                               " is a second outlet \"" + label +
-                               "\" of one object, which is not supported.");
-    }
-    connections.push_back(Connection{kind, child, &source, target});
+    // Relationship segues make children, a segue of a controller is only a
+    // template, and a preview segue has no destination.
+    if (child->getName() == "segue" &&
+        !getAttribute(*child, "destination").empty() &&
+        getAttribute(*child, "kind") != "relationship" &&
+        !getControllerClass(source.getName()))
+      connections.push_back(
+          Connection{Connection::SEGUE, child, &source, child});
   }
-  for (const std::string &label : collections)
-    if (outlets.count(label))
-      problems.add(list, "An outlet and an outlet collection \"" + label +
-                             "\" of one object are not supported.");
+  const size_t first = connections.size();
+  readConnectionList(source, list, document, problems, connections);
+  for (size_t i = first; i < connections.size(); ++i)
+    if (!connections[i].destination ||
+        getAttribute(*connections[i].node,
+                     connections[i].kind == Connection::ACTION ? "selector"
+                                                               : "property")
+            .empty())
+      problems.add(*connections[i].node,
+                   document::describe(*connections[i].node) +
+                       " needs a name and a destination.");
+  connections.erase(
+      std::remove_if(connections.begin() + first, connections.end(),
+                     [](const Connection &connection) {
+                       return !connection.destination;
+                     }),
+      connections.end());
 }
 
 void Model::readConnections() {

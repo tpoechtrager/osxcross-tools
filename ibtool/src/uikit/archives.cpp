@@ -151,7 +151,7 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
     lists.connections = graph.list("NSArray");
     lists.connections->append(makeOutlet(graph, "view", *owner, *view));
   } else {
-    lists.connections = makeConnections(builder);
+    lists.connections = makeConnections(readXibConnections(builder), builder);
   }
   lists.accessibility = makeAccessibility(builder);
   // Their order is that of the views in a XIB, but not always in the view of a

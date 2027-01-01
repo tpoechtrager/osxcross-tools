@@ -15,10 +15,8 @@
 
 #include <algorithm>
 #include <map>
-#include <set>
 #include <string>
 #include <tuple>
-#include <utility>
 #include <vector>
 
 #include "uikit/walk.h"
@@ -40,7 +38,7 @@ const document::Choice EventTypes[] = {
     {"editingDidEnd", 262144},
     {nullptr, 0}};
 
-struct Connection {
+struct Entry {
   // Outlets by their label, actions by their events and then the label. Of
   // equal ones the classes of the source and then of the destination decide,
   // as Interface Builder names them, and then their places in the document.
@@ -50,7 +48,7 @@ struct Connection {
   size_t source, destination;
   resources::Object *connector;
 
-  bool operator<(const Connection &other) const {
+  bool operator<(const Entry &other) const {
     return std::tie(events, label, sourceClass, destinationClass, source,
                     destination) <
            std::tie(other.events, other.label, other.sourceClass,
@@ -66,7 +64,7 @@ struct Collection {
 
 struct Connections {
   std::vector<Collection> collections;
-  std::vector<Connection> outlets, actions;
+  std::vector<Entry> outlets, actions;
 };
 
 // Custom classes do not count.
@@ -79,107 +77,69 @@ std::string getBuilderClass(const document::Node &node, nib::Builder &builder) {
   return std::string("IB") + (element ? element->className : "");
 }
 
-void readConnections(const document::Node &source, nib::Builder &builder,
-                     Connections &connections) {
+void readConnection(const Connection &read, nib::Builder &builder,
+                    Connections &connections) {
   document::Problems &problems = builder.getPass().problems;
-  const document::Node *list =
-      document::Reader(source, problems).child("connections", "");
-  if (!list)
-    return;
-
+  const document::Node &source = *read.source;
   resources::Graph &graph = builder.getGraph();
-  std::set<std::string> outlets;
-  std::set<std::tuple<std::string, int64_t, size_t>> actions;
-  bool hasPlainAction = false;
-  document::Reader reader(*list, problems);
-  for (const document::Node *child : list->getChildren()) {
-    const bool action = child->getName() == "action";
-    const bool collection = child->getName() == "outletCollection";
-    if (!action && !collection && child->getName() != "outlet")
-      continue;
-    document::Reader entry(*child, problems);
-    if (!entry.requireID())
-      continue;
-    const std::string label =
-        entry.text(action ? "selector" : "property", "");
-    const document::Node *node = entry.reference("destination");
-    resources::Object *destination =
-        node ? builder.findObject(*node) : nullptr;
-    if (label.empty() || !destination ||
-        node->getName() == "viewLayoutGuide") {
-      entry.refuseElement("needs a name and a destination that is a view, a "
-                          "constraint or a proxy");
-      continue;
-    }
-
-    if (collection) {
-      std::string className = entry.text("collectionClass", "");
-      if (!className.empty() && className != "NSMutableArray") {
-        entry.refuse("collectionClass");
-        continue;
-      }
-      // Recognizers are added to those of the view with or without it. With a
-      // class for the collection it was not measured.
-      if (entry.yes("appends") &&
-          (label != "gestureRecognizers" || !className.empty()))
-        entry.refuse("appends");
-      Collection *group = nullptr;
-      for (Collection &other : connections.collections)
-        if (other.source == &source && other.label == label)
-          group = &other;
-      if (!group) {
-        connections.collections.push_back(
-            Collection{&source, label, className, {}});
-        group = &connections.collections.back();
-      } else if (group->className != className) {
-        entry.refuse("collectionClass");
-      }
-      group->members.push_back(destination);
-      continue;
-    }
-
-    Connection connection{0,
-                          label,
-                          getBuilderClass(source, builder),
-                          getBuilderClass(*node, builder),
-                          source.getIndex(),
-                          node->getIndex(),
-                          nullptr};
-    if (action) {
-      // Without the attribute there are no events in the NIB.
-      connection.events = entry.choice("eventType", EventTypes, 0);
-      // Apple's ibtool keeps only the last one without events.
-      if (!connection.events) {
-        if (hasPlainAction)
-          entry.refuseElement("is a second action of one object without an "
-                              "event type, which is not supported");
-        hasPlainAction = true;
-      }
-      if (!actions
-               .insert(std::make_tuple(label, connection.events,
-                                       node->getIndex()))
-               .second)
-        entry.refuseElement("repeats an action, which is not supported");
-    } else if (!outlets.insert(label).second) {
-      entry.refuseElement("is a second outlet \"" + label +
-                          "\" of one object, which is not supported");
-    }
-
-    connection.connector = graph.make(
-        action ? "UIRuntimeEventConnection" : "UIRuntimeOutletConnection",
-        action ? "UIRuntimeEventConnection" : "UIRuntimeOutletConnection");
-    connection.connector->setObject("UILabel", graph.text("NSString", label));
-    connection.connector->setObject("UISource", builder.getObject(source));
-    connection.connector->setObject("UIDestination", destination);
-    if (connection.events)
-      connection.connector->setInteger("UIEventMask", connection.events);
-    (action ? connections.actions : connections.outlets).push_back(connection);
+  const bool action = read.kind == Connection::ACTION;
+  document::Reader entry(*read.node, problems);
+  if (!entry.requireID())
+    return;
+  const std::string label = entry.text(action ? "selector" : "property", "");
+  const document::Node *node = entry.reference("destination");
+  resources::Object *destination = node ? builder.findObject(*node) : nullptr;
+  if (label.empty() || !destination || node->getName() == "viewLayoutGuide") {
+    entry.refuseElement("needs a name and a destination that is a view, a "
+                        "constraint or a proxy");
+    return;
   }
 
-  for (const Collection &group : connections.collections)
-    if (group.source == &source && outlets.count(group.label))
-      reader.refuseElement("has an outlet and an outlet collection \"" +
-                           group.label + "\", which is not supported");
+  if (read.kind == Connection::COLLECTION) {
+    const std::string className = entry.text("collectionClass", "");
+    if (!className.empty() && className != "NSMutableArray") {
+      entry.refuse("collectionClass");
+      return;
+    }
+    // Recognizers are added to those of the view with or without it. With a
+    // class for the collection it was not measured.
+    if (entry.yes("appends") &&
+        (label != "gestureRecognizers" || !className.empty()))
+      entry.refuse("appends");
+    Collection *group = nullptr;
+    for (Collection &other : connections.collections)
+      if (other.source == &source && other.label == label)
+        group = &other;
+    if (!group) {
+      connections.collections.push_back(
+          Collection{&source, label, className, {}});
+      group = &connections.collections.back();
+    } else if (group->className != className) {
+      entry.refuse("collectionClass");
+    }
+    group->members.push_back(destination);
+    return;
+  }
+
+  Entry connection{0,
+                         label,
+                         getBuilderClass(source, builder),
+                         getBuilderClass(*node, builder),
+                         source.getIndex(),
+                         node->getIndex(),
+                         nullptr};
+  // Without the attribute there are no events in the NIB.
+  if (action)
+    connection.events = entry.choice("eventType", EventTypes, 0);
+  connection.connector = graph.make(
+      action ? "UIRuntimeEventConnection" : "UIRuntimeOutletConnection",
+      action ? "UIRuntimeEventConnection" : "UIRuntimeOutletConnection");
+  connection.connector->setObject("UILabel", graph.text("NSString", label));
+  connection.connector->setObject("UISource", builder.getObject(source));
+  connection.connector->setObject("UIDestination", destination);
+  if (connection.events)
+    connection.connector->setInteger("UIEventMask", connection.events);
+  (action ? connections.actions : connections.outlets).push_back(connection);
 }
 
 resources::Object *makeCollection(const Collection &collection,
@@ -208,22 +168,39 @@ resources::Object *makeCollection(const Collection &collection,
 
 } // unnamed namespace
 
-resources::Object *makeConnections(nib::Builder &builder) {
+std::vector<Connection> readXibConnections(nib::Builder &builder) {
+  document::Problems &problems = builder.getPass().problems;
+  std::vector<Connection> connections;
+  for (const document::Node *node : builder.getNodes()) {
+    if (isUnlisted(*node, builder))
+      continue;
+    // Also an empty list counts as read.
+    if (const document::Node *list =
+            document::Reader(*node, problems).child("connections", "")) {
+      document::Reader(*list, problems);
+      readConnectionList(*node, *list, builder.getPass().document, problems,
+                         connections);
+    }
+  }
+  return connections;
+}
+
+resources::Object *
+makeConnections(const std::vector<Connection> &read, nib::Builder &builder) {
   Connections connections;
-  for (const document::Node *node : builder.getNodes())
-    if (!isUnlisted(*node, builder))
-      readConnections(*node, builder, connections);
+  for (const Connection &connection : read)
+    readConnection(connection, builder, connections);
 
   resources::Object *list = builder.getGraph().list("NSArray");
   // Apple's ibtool writes several collections in an order that changes from
   // run to run. These follow the document.
   for (const Collection &collection : connections.collections)
     list->append(makeCollection(collection, builder));
-  for (std::vector<Connection> *kind :
+  for (std::vector<Entry> *kind :
        {&connections.outlets, &connections.actions}) {
     std::stable_sort(kind->begin(), kind->end());
-    for (const Connection &connection : *kind)
-      list->append(connection.connector);
+    for (const Entry &entry : *kind)
+      list->append(entry.connector);
   }
   return list;
 }

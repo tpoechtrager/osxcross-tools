@@ -27,6 +27,7 @@
 #include "document/document.h"
 #include "document/problems.h"
 #include "nib/builder.h"
+#include "uikit/connection-list.h"
 
 namespace uikit {
 
@@ -66,16 +67,6 @@ struct Segue {
   size_t scene;
   const document::Node *destination; // a controller or an exit
   bool relationship;
-};
-
-// An entry of <connections> that a NIB records.
-struct Connection {
-  enum Kind { OUTLET, COLLECTION, ACTION, SEGUE };
-  Kind kind;
-  const document::Node *node; // the <outlet>, <action> or <segue> itself
-  const document::Node *source;
-  // For a segue, the <segue> itself, which stands for its template.
-  const document::Node *destination;
 };
 
 struct TopObject {
