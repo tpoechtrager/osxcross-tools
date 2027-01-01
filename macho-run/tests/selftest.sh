@@ -664,7 +664,8 @@ mach-threads mach-threads 0
 thread-suspend thread-suspend 0 -- --timeout 120"
 # thread_set_state on a thread that waits in a call: which registers the call still writes.
 TABLE="$TABLE
-thread-state-waits thread-state-waits 0"
+thread-state-waits thread-state-waits 0
+raise-yields raise-yields 0 -- --timeout 60"
 # A signal handler for a fault inside an IT block of 32-bit ARM.
 TABLE="$TABLE
 it-block-fault it-block-fault 0"

@@ -211,6 +211,8 @@ bool Signals::deliver(Thread &t, int sig, const Info &i) {
                4);
   }
 
+  m.scheduler().handlerStarted();
+
   Frame f = {at.uc, c.contextSave()};
   t.frames.push_back(f);
 

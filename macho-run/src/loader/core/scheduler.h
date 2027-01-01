@@ -80,8 +80,14 @@ public:
   bool multi() const { return order.size() > 1; } // more than one live thread
 
   void clearFlags() {
-    switchAsked = rearm = deferred = false;
+    switchAsked = rearm = deferred = handlerStarts = false;
   } // before each emu_start
+
+  // The current thread goes on in a signal handler of the program. The slice
+  // may end there, wherever the signal arrived: the handler can be preempted,
+  // and a thread that raises one signal after another would never leave the
+  // CPU.
+  void handlerStarted() { handlerStarts = true; }
 
   // The system call of the current thread would block the others: the run ends,
   // and makeDeferredCall makes the call.
@@ -213,8 +219,9 @@ private:
 
   // --- What the last run asked for ---
 
-  bool switchAsked = false; // a system call asks for a thread switch
-  bool deferred = false;    // deferCall
+  bool switchAsked = false;   // a system call asks for a thread switch
+  bool deferred = false;      // deferCall
+  bool handlerStarts = false; // handlerStarted
   // a system call asks to start the run again (a thread was created)
   bool rearm = false;
   // the part of the C library in which a thread is not preempted; setup writes

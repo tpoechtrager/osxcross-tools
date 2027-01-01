@@ -398,7 +398,7 @@ bool Scheduler::afterRun(uint64_t pc, uint64_t &start, bool &extend) {
     // cannot stop the thread when it leaves the library, and one that makes
     // calls all the time is nearly always seen where a stub returns: a call of
     // the program itself is safe to switch at.
-    if (!switchAsked && inLibc(start) &&
+    if (!switchAsked && !handlerStarts && inLibc(start) &&
         !(m.options().native && m.signals().atUserCall(start))) {
       extend = true;
       return true;

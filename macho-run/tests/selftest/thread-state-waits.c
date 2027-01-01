@@ -9,7 +9,6 @@
 #include <errno.h>
 #include <mach/mach.h>
 #include <pthread.h>
-#include <sched.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -125,13 +124,9 @@ static void handler(int sig) {
 }
 
 // Takes signals one after another, so that a suspension finds it in the handler, its return or the call that sent it.
-// It yields now and then: with the green threads of macho-run, signals alone may not let another thread run.
 static void *raiser(void *arg) {
-  for (int i = 0; !stubbed && !done; i++) {
+  while (!stubbed && !done)
     raise(SIGUSR1);
-    if (i % 16 == 15)
-      sched_yield();
-  }
   return arg;
 }
 
