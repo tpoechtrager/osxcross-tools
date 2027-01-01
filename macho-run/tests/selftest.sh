@@ -665,6 +665,9 @@ thread-state-waits thread-state-waits 0"
 # A signal handler for a fault inside an IT block of 32-bit ARM.
 TABLE="$TABLE
 it-block-fault it-block-fault 0"
+# The direction flag of x86 where a signal handler starts.
+TABLE="$TABLE
+signal-direction-flag signal-direction-flag 0"
 # thread_suspend, signals and fork with threads that read the clock, yield or wake without a pause.
 TABLE="$TABLE
 thread-frequent-calls thread-frequent-calls 0 -- --timeout 120"

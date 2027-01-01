@@ -77,6 +77,8 @@ int x64Register(Reg r) {
     return UC_X86_REG_R8;
   case Reg::ARG5:
     return UC_X86_REG_R9;
+  case Reg::CPSR:
+    return UC_X86_REG_EFLAGS;
   default:
     return -1;
   }
@@ -107,6 +109,8 @@ int i386Register(Reg r) {
     return UC_X86_REG_EDI;
   case Reg::ARG5:
     return UC_X86_REG_EBP;
+  case Reg::CPSR:
+    return UC_X86_REG_EFLAGS;
   default:
     return -1;
   }

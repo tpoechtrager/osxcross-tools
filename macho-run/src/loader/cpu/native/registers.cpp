@@ -238,8 +238,8 @@ int NativeCpu::slotOf(Reg r) const {
     return slots->a[(int)r - (int)Reg::ARG0];
   case Reg::RESULT:
     return slots->ret;
-  case Reg::CPSR: // 32-bit ARM: behind r15
-    return slots->wsize == 4 && !i386 ? 16 : -1;
+  case Reg::CPSR: // rflags, eflags, or the CPSR of 32-bit ARM behind r15
+    return x86 ? 17 : i386 ? 9 : slots->wsize == 4 ? 16 : -1;
   default:
     return -1;
   }

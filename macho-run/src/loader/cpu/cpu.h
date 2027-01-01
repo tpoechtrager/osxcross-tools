@@ -42,7 +42,7 @@ enum class Reg {
   ARG4,
   ARG5,   // arguments
   RESULT, // result
-  CPSR    // ARM32 only
+  CPSR    // the flags register: 32-bit ARM and x86
 };
 
 struct CpuOptions {
