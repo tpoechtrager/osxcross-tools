@@ -43,6 +43,9 @@ struct Surroundings {
   // By the node that the proxy stands for.
   std::map<const document::Node *, Proxy> proxies;
   resources::Object *owner = nullptr;
+  // The data source of static cells, or null. 'owner' has the first outlet of
+  // the list to it.
+  resources::Object *dataSource = nullptr;
   // The NIB of the view of a controller has the outlet "view" from 'owner' to
   // this.
   const document::Node *view = nullptr;

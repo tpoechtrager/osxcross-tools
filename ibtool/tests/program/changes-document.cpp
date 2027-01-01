@@ -63,6 +63,8 @@ const std::vector<Attribute> DocumentAttributes = {
      Removed},
     {"tableView", "key", "x", NoOther},
     {"collectionView", "key", "x", NoOther},
+    {"tableViewSection", "headerTitle", nullptr, "Other"},
+    {"tableViewSection", "footerTitle", nullptr, "Other"},
     {"refreshControl", "key", "x", NoOther},
     {"refreshControl", "enabled", "x", NoOther},
     {"refreshControl", "contentHorizontalAlignment", "x", NoOther},

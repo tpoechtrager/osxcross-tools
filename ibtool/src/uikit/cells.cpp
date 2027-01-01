@@ -164,7 +164,11 @@ void setCellAttributes(document::Reader &reader, resources::Object &cell,
   // None of these changes the NIB.
   reader.flag("shouldIndentWhileEditing", true);
   reader.flag("hidesAccessoryWhenEditing", true);
-  reader.number("rowHeight", 0);
+  // Of a static cell the row has the height, which makeRow() reads.
+  const document::Node *list = reader.getNode().getParent();
+  if (!list || list->getName() != "cells" || !list->getParent() ||
+      list->getParent()->getName() != "tableViewSection")
+    reader.number("rowHeight", 0);
 }
 
 // The labels that the attributes of LabelAttributes name, or null. Apple's

@@ -24,6 +24,7 @@
 #include "uikit/connection-entries.h"
 #include "uikit/containers.h"
 #include "uikit/segues.h"
+#include "uikit/static-cells.h"
 #include "uikit/view-places.h"
 #include "uikit/walk.h"
 
@@ -453,8 +454,11 @@ numberOutside(const Archive &archive, const nib::Pass &pass) {
                               "not supported.");
   std::vector<const document::Node *> order =
       orderOutside(connections, *archive.principal, pass.problems);
-  for (const document::Node *node : orderTemplates(archive, pass.problems))
-    order.push_back(node);
+  if (hasStaticCells(*archive.principal))
+    addStaticTemplates(archive, order, pass.problems);
+  else
+    for (const document::Node *node : orderTemplates(archive, pass.problems))
+      order.push_back(node);
   return order;
 }
 
@@ -567,6 +571,11 @@ makeConnections(const std::vector<Connection> &read,
   sortEntries(connections);
 
   resources::Object *list = graph.list("NSArray");
+  if (surroundings.dataSource)
+    list->append(makeOwnOutlet(OTHER, "staticDataSource", *surroundings.owner,
+                               "", OwnerPlace, *surroundings.dataSource, "",
+                               0, graph)
+                     .connector);
   // Apple's ibtool writes several collections in an order that changes from
   // run to run. These follow the document.
   for (const Collection &collection : connections.collections)

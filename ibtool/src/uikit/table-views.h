@@ -14,7 +14,8 @@
 #ifndef OSXCROSS_IBTOOL_UIKIT_TABLE_VIEWS_H
 #define OSXCROSS_IBTOOL_UIKIT_TABLE_VIEWS_H
 
-// UITableView without prototypes and static cells, which are refused.
+// UITableView. Its prototypes have NIBs of their own (cell-archives.h) and its
+// static cells are in static-cells.h.
 
 #include "nib/builder.h"
 

@@ -60,6 +60,6 @@ TEST("a table view controller has a table view and no layout guides") {
                "<layoutGuides/></tableViewController>", "layoutGuides");
   checkRefused("<tableView key=\"view\"", "<tableView key=\"other\"",
                "without a view with an id");
-  checkRefused("dataMode=\"prototypes\"", "dataMode=\"static\"",
+  checkRefused("dataMode=\"prototypes\"", "dataMode=\"other\"",
                "\"dataMode\"");
 }

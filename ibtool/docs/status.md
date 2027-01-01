@@ -58,7 +58,7 @@ message that names the object and the attribute.
 | Gesture recognizers | ⚠️ | No hover recognizers. Beside a view controller of a storyboard without custom class, runtime attributes and accessibility. |
 | Table view cells | ⚠️ | The default, Value1, Value2 and Subtitle styles with their built-in labels. No built-in image view. |
 | Collection view cells and reusable views | ⚠️ | |
-| Table and collection views | ⚠️ | In a storyboard, as the view of a table or collection view controller or in that of a view controller: prototype cells and header and footer views of collection views, with their connections and segues. No prototypes in a XIB and no static cells. Collection views with a flow layout or a layout of a custom class. |
+| Table and collection views | ⚠️ | In a storyboard, as the view of a table or collection view controller or in that of a view controller: prototype cells and header and footer views of collection views, with their connections and segues. Static cells of a table view controller, in sections with header and footer titles, with one object and one segue outside of the view at most. No prototypes and no static cells in a XIB. Collection views with a flow layout or a layout of a custom class. |
 | Colors | ⚠️ | System colors and custom ones. Device RGB only in XIBs. |
 | Text fields, text views | ⚠️ | Plain text only, in the fonts that labels take. No secure text views. |
 | Visual effect views | ⚠️ | Blur and vibrancy effects. |

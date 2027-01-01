@@ -19,6 +19,7 @@
 #include "uikit/cell-archives.h"
 #include "uikit/colors.h"
 #include "uikit/scroll-views.h"
+#include "uikit/static-cells.h"
 #include "uikit/views.h"
 #include "uikit/walk.h"
 
@@ -114,8 +115,10 @@ void fillTableView(document::Reader &reader, resources::Object &object,
       !setViewValues(reader, object, builder, usual))
     return;
   setScrolling(reader, object, /*writesVerticalIndicator=*/false);
-  // Without cells it changes nothing.
-  if (reader.has("dataMode"))
+  // Without cells "prototypes" changes nothing.
+  if (hasStaticCells(reader.getNode()))
+    compileStaticSections(reader, builder);
+  else if (reader.has("dataMode"))
     reader.expect("dataMode", "prototypes");
 
   object.setInteger("UITableViewStyle", style);

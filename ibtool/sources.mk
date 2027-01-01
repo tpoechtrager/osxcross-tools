@@ -100,6 +100,7 @@ LIB_SRCS = \
   uikit/scroll-views.cpp \
   uikit/size-classes.cpp \
   uikit/stack-views.cpp \
+  uikit/static-cells.cpp \
   uikit/storyboard-info.cpp \
   uikit/storyboard.cpp \
   uikit/symbol-images.cpp \

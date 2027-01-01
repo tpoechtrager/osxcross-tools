@@ -28,6 +28,7 @@
 #include "uikit/proxies.h"
 #include "uikit/scroll-views.h"
 #include "uikit/stack-views.h"
+#include "uikit/static-cells.h"
 #include "uikit/table-views.h"
 #include "uikit/text-fields.h"
 #include "uikit/text-views.h"
@@ -111,7 +112,11 @@ const nib::Element Elements[] = {
     {"constraint", "NSLayoutConstraint", nib::makePlain, nullptr, 0,
      "constraints/", nullptr},
     {"tableViewCell", "UITableViewCell", makeViewObject, fillTableViewCell,
-     nib::AsObject | nib::IsView, nullptr, nullptr},
+     nib::AsObject | nib::IsView, "cells/", nullptr},
+    {"sections", "UITableViewDataSource", nib::makePlain, fillStaticSections,
+     nib::MayLackID, "tableView/", nullptr},
+    {"tableViewSection", "UITableViewSection", nib::makePlain,
+     fillStaticSection, 0, "sections/", nullptr},
     {"tableViewCellContentView", "UITableViewCellContentView", makeViewObject,
      fillContentView, nib::IsView | nib::MayBeEmpty,
      "tableViewCell/contentView", "subviews"},

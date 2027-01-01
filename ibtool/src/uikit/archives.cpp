@@ -31,6 +31,7 @@
 #include "uikit/runtime-attributes.h"
 #include "uikit/segues.h"
 #include "uikit/size-classes.h"
+#include "uikit/static-cells.h"
 #include "uikit/views.h"
 #include "uikit/walk.h"
 
@@ -200,6 +201,9 @@ bool makeObjectNib(const nib::Pass &pass, const nib::Part &part,
   }
   for (const document::Node *root : part.roots)
     leaveOutGuides(*root, builder);
+  surroundings.dataSource = builder.getNamed(StaticDataSourceName);
+  if (surroundings.dataSource)
+    top.push_back(surroundings.dataSource);
 
   if (viewArchive)
     for (const Connection &connection : viewArchive->connections)
