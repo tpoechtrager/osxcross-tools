@@ -69,25 +69,40 @@ bool isText(const Node &node) {
   return true;
 }
 
+bool hasRuntime(const Node &node, const char *name) {
+  const Node *root = &node;
+  while (root->getParent())
+    root = root->getParent();
+  const std::string *runtime = findValue(*root, "targetRuntime");
+  return runtime && *runtime == name;
+}
+
+// An object of a document of iOS of which Apple's ibtool writes the same with
+// and without a canvas location (measured at 12.0, 15.0, 17.0 and 26.0).
+bool isPlacedObject(const Node &node) {
+  static const char *const Names[] = {
+      "collectionView", "imageView", "label",    "scrollView",
+      "stackView",      "tableView", "textView"};
+  for (const char *name : Names)
+    if (node.getName() == name)
+      return hasRuntime(node, "iOS.CocoaTouch");
+  return false;
+}
+
 // Notes of the author, which a document of macOS has as a text with fonts
 // (measured: no change).
 bool isUserComment(const Node &node) {
   if (node.getName() != "attributedString" || node.getKey() != "userComments" ||
       !isText(node))
     return false;
-  const Node *root = &node;
-  while (root->getParent())
-    root = root->getParent();
-  const std::string *runtime = findValue(*root, "targetRuntime");
-  return runtime && *runtime == "MacOSX.Cocoa";
+  return hasRuntime(node, "MacOSX.Cocoa");
 }
 
 bool isDesignElement(const Node &node) {
   if (isUserComment(node))
     return true;
   // The place of an object on the canvas of the editor (sweep: no change).
-  // It was only seen in a scene and in a menu, window or view of the
-  // document itself.
+  // It was only seen in a scene and in an object of the document itself.
   if (node.getName() != "point" || node.getKey() != "canvasLocation" ||
       !node.getChildren().empty())
     return false;
@@ -106,7 +121,8 @@ bool isDesignElement(const Node &node) {
           // The cells of iOS, measured with Xcode 27.3.
           parent->getName() == "tableViewCell" ||
           parent->getName() == "collectionViewCell" ||
-          parent->getName() == "collectionReusableView") &&
+          parent->getName() == "collectionReusableView" ||
+          isPlacedObject(*parent)) &&
          parent->getParent() && parent->getParent()->getName() == "objects";
 }
 
