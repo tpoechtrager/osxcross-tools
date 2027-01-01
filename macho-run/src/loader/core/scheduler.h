@@ -162,6 +162,21 @@ private:
 
   typedef std::unique_ptr<Thread> ThreadP;
 
+  // What the waits of one round of pick() depend on, apart from a timeout.
+  struct Waits {
+    bool signal = false; // a thread waits in mrun_fwait_sig
+    bool shared = false; // on a word that another process can change
+    bool host = false;   // in the host, for a system call without an answer
+  };
+
+  // The threads that wait in block().
+  struct Blocked {
+    size_t count = 0;
+    bool timeout = false; // one of them has a deadline
+    double earliest = 0;  // the first deadline
+    std::string text;     // for the message of a deadlock
+  };
+
   Machine &m;
 
   // --- The threads ---
@@ -213,6 +228,18 @@ private:
   // The next thread to run, round robin, or null when all have ended. Waits and
   // moves the clock until one is ready; throws on a deadlock.
   Thread *pick();
+
+  // Makes the threads ready whose wait has ended at the virtual time T.
+  Waits wakeThreads(double t);
+
+  // The next thread after the current one that can run, or null.
+  Thread *nextReady();
+
+  Blocked blockedThreads() const;
+
+  bool waitOutside(double t, double timer, const Blocked &b, const Waits &w);
+  void advanceClock(double t, double timer, const Blocked &b, const Waits &w,
+                    bool &fired);
 
   // Clears the exclusive monitor of ARM before another thread gets the CPU.
   void clearMonitor();

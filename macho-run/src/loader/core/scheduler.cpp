@@ -112,6 +112,158 @@ uint64_t Scheduler::curPc() {
   return m.cpu().reg(Reg::PC); // ARM32: includes the Thumb bit
 }
 
+Scheduler::Waits Scheduler::wakeThreads(double t) {
+  Waits w;
+  bool interrupted = false;
+
+  for (auto &th : order) {
+    uint32_t word;
+    w.host |= th->state == IN_HOST && !CallWorkers::answered(th->worker);
+
+    if (th->state == BLOCKED && th->shared) {
+      w.shared = true;
+
+      if (m.mem().read(th->key, &word, 4) && word != th->value)
+        th->state = READY; // as after mrun_fwake, HASRET and RET are set
+    }
+
+    if (th->state == BLOCKED && th->hasDeadline && th->deadline <= t) {
+      th->state = READY;
+      th->hasRet = true;
+      th->ret = 1;
+    }
+
+    // One thread at a time: a signal of the process goes to one thread.
+    if (th->state == BLOCKED && th->sigWait) {
+      w.signal = true;
+
+      if (!interrupted && m.signals().takesSignal(th->id)) {
+        interrupted = true;
+        th->state = READY;
+        th->hasRet = true;
+        th->ret = 3;
+      }
+    }
+  }
+
+  return w;
+}
+
+Scheduler::Thread *Scheduler::nextReady() {
+  size_t n = order.size(), i = 0;
+
+  for (; i < n; i++)
+    if (order[i].get() == cur)
+      break;
+
+  for (size_t k = 1; k <= n; k++) {
+    Thread *th = order[(i + k) % n].get();
+
+    if ((th->state == READY ||
+         (th->state == IN_HOST && CallWorkers::answered(th->worker))) &&
+        !th->suspended) {
+      return th;
+    }
+  }
+
+  return nullptr;
+}
+
+Scheduler::Blocked Scheduler::blockedThreads() const {
+  Blocked b;
+
+  for (auto &th : order) {
+    if (th->state != BLOCKED)
+      continue;
+
+    b.text += (b.count++ ? ", " : "") + fmt("thread %llu waits at 0x%llx",
+                                            (unsigned long long)th->id,
+                                            (unsigned long long)th->key);
+    if (th->hasDeadline && (!b.timeout || th->deadline < b.earliest)) {
+      b.timeout = true;
+      b.earliest = th->deadline;
+    }
+  }
+
+  return b;
+}
+
+// Whether something outside the scheduler may still end a wait before the next
+// timeout or the timer; then waits a moment for it.
+bool Scheduler::waitOutside(double t, double timer, const Blocked &b,
+                            const Waits &w) {
+  // It does not jump at all while a child process runs: the program may wait
+  // for it, by polling or for SIGCHLD. The same while a thread waits for a
+  // word in shared memory, which another process may change. A program that
+  // has a parent here or has started a process may poll for one that is not
+  // its child (a lock file of a sibling), so its short waits take their time.
+  // And not while a thread waits in the host.
+  const double next = b.timeout && timer > 0 ? std::min(timer, b.earliest)
+                      : b.timeout            ? b.earliest
+                                             : timer;
+
+  const bool polls =
+      next - t <= 0.101 && m.syscalls().childProcesses().otherProcesses();
+
+  if (w.shared || w.host
+          ? next <= 0 || next > t
+          : next > t &&
+                (polls || m.syscalls().childProcesses().childRunning())) {
+    double left = w.shared ? 0.0005 : 0.05;
+
+    if (next > 0)
+      left = std::min(left, next - t);
+
+    if (w.signal || w.host) {
+      m.signals().waitHost(left, w.signal, [&] {
+        return std::any_of(order.begin(), order.end(), [](const ThreadP &th) {
+          return th->state == IN_HOST && !th->suspended &&
+                 CallWorkers::answered(th->worker);
+        });
+      });
+    } else {
+      std::this_thread::sleep_for(std::chrono::duration<double>(left));
+    }
+
+    return true;
+  }
+
+  return false;
+}
+
+// No wait has ended and nothing outside can end one now: move the virtual clock
+// to the timer or the earliest timeout, or wait for a signal of the host;
+// throws on a deadlock.
+void Scheduler::advanceClock(double t, double timer, const Blocked &b,
+                             const Waits &w, bool &fired) {
+  // for example the SIGCHLD of a child that has just ended
+  if (w.signal && m.signals().hostSignalArrived())
+    return;
+
+  if (timer > 0 && (b.timeout ? timer < b.earliest : !fired)) {
+    if (timer > t)
+      skew += timer - t;
+
+    fired = !b.timeout;
+    m.signals().fireTimer();
+    return;
+  }
+
+  if (!b.timeout && w.signal && m.signals().hostSignalsPossible()) {
+    // a signal from the host can end a wait
+    m.signals().waitHost(0.05, true, [] { return false; });
+    return;
+  }
+
+  if (!b.timeout) {
+    throw Fail(EXIT_DEADLOCK,
+               fmt("deadlock: all %zu threads are blocked (", b.count) +
+                   b.text + ")");
+  }
+
+  skew += b.earliest - t;
+}
+
 // The next thread to run (round robin after the current one), or null when all
 // have ended. When none can run but some wait for a timeout, the virtual clock
 // jumps to the earliest; when none can run at all: deadlock.
@@ -120,74 +272,14 @@ Scheduler::Thread *Scheduler::pick() {
 
   for (;;) {
     double t = now();
-    bool sigWaits = false, interrupted = false, sharedWaits = false,
-         hostWaits = false;
+    const Waits w = wakeThreads(t);
 
-    for (auto &th : order) {
-      uint32_t word;
-      hostWaits |= th->state == IN_HOST && !CallWorkers::answered(th->worker);
+    if (Thread *th = nextReady())
+      return th;
 
-      if (th->state == BLOCKED && th->shared) {
-        sharedWaits = true;
+    const Blocked b = blockedThreads();
 
-        if (m.mem().read(th->key, &word, 4) && word != th->value)
-          th->state = READY; // as after mrun_fwake, HASRET and RET are set
-      }
-
-      if (th->state == BLOCKED && th->hasDeadline && th->deadline <= t) {
-        th->state = READY;
-        th->hasRet = true;
-        th->ret = 1;
-      }
-
-      // One thread at a time: a signal of the process goes to one thread.
-      if (th->state == BLOCKED && th->sigWait) {
-        sigWaits = true;
-
-        if (!interrupted && m.signals().takesSignal(th->id)) {
-          interrupted = true;
-          th->state = READY;
-          th->hasRet = true;
-          th->ret = 3;
-        }
-      }
-    }
-
-    size_t n = order.size(), i = 0;
-
-    for (; i < n; i++)
-      if (order[i].get() == cur)
-        break;
-
-    for (size_t k = 1; k <= n; k++) {
-      Thread *th = order[(i + k) % n].get();
-
-      if ((th->state == READY ||
-           (th->state == IN_HOST && CallWorkers::answered(th->worker))) &&
-          !th->suspended) {
-        return th;
-      }
-    }
-
-    size_t cnt = 0;
-    bool dl = false;
-    double earliest = 0;
-    std::string w;
-
-    for (auto &th : order) {
-      if (th->state != BLOCKED)
-        continue;
-
-      w += (cnt++ ? ", " : "") + fmt("thread %llu waits at 0x%llx",
-                                     (unsigned long long)th->id,
-                                     (unsigned long long)th->key);
-      if (th->hasDeadline && (!dl || th->deadline < earliest)) {
-        dl = true;
-        earliest = th->deadline;
-      }
-    }
-
-    if (!cnt && !hostWaits) {
+    if (!b.count && !w.host) {
       for (auto &th : order) {
         if (th->state != DONE && th->suspended) {
           throw Fail(EXIT_DEADLOCK, fmt("deadlock: thread %llu is suspended "
@@ -203,67 +295,8 @@ Scheduler::Thread *Scheduler::pick() {
     // wait.
     double timer = m.signals().nextTimer();
 
-    // It does not jump at all while a child process runs: the program may wait
-    // for it, by polling or for SIGCHLD. The same while a thread waits for a
-    // word in shared memory, which another process may change. A program that
-    // has a parent here or has started a process may poll for one that is not
-    // its child (a lock file of a sibling), so its short waits take their time.
-    // And not while a thread waits in the host.
-    const double next = dl && timer > 0 ? std::min(timer, earliest)
-                        : dl            ? earliest
-                                        : timer;
-
-    const bool polls =
-        next - t <= 0.101 && m.syscalls().childProcesses().otherProcesses();
-
-    if (sharedWaits || hostWaits
-            ? next <= 0 || next > t
-            : next > t &&
-                  (polls || m.syscalls().childProcesses().childRunning())) {
-      double left = sharedWaits ? 0.0005 : 0.05;
-
-      if (next > 0)
-        left = std::min(left, next - t);
-
-      if (sigWaits || hostWaits) {
-        m.signals().waitHost(left, sigWaits, [&] {
-          return std::any_of(order.begin(), order.end(), [](const ThreadP &th) {
-            return th->state == IN_HOST && !th->suspended &&
-                   CallWorkers::answered(th->worker);
-          });
-        });
-      } else {
-        std::this_thread::sleep_for(std::chrono::duration<double>(left));
-      }
-
-      continue;
-    }
-
-    // for example the SIGCHLD of a child that has just ended
-    if (sigWaits && m.signals().hostSignalArrived())
-      continue;
-
-    if (timer > 0 && (dl ? timer < earliest : !fired)) {
-      if (timer > t)
-        skew += timer - t;
-
-      fired = !dl;
-      m.signals().fireTimer();
-      continue;
-    }
-
-    if (!dl && sigWaits && m.signals().hostSignalsPossible()) {
-      // a signal from the host can end a wait
-      m.signals().waitHost(0.05, true, [] { return false; });
-      continue;
-    }
-
-    if (!dl) {
-      throw Fail(EXIT_DEADLOCK,
-                 fmt("deadlock: all %zu threads are blocked (", cnt) + w + ")");
-    }
-
-    skew += earliest - t;
+    if (!waitOutside(t, timer, b, w))
+      advanceClock(t, timer, b, w, fired);
   }
 }
 
