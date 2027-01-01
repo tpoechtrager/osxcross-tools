@@ -91,21 +91,9 @@ Change both sides together when you change a message or an operation, and rebuil
 ## File calls
 
 With real threads on x86_64, `read`, `pread`, `lseek`, `fstat`, `open` and `close` reach the loader without `SIGSYS` and  
-usually without the socket. The program and the loader use the record of the thread in shared memory  
-([direct-call.h](../../../src/native-runner/direct-call.h)):
-
-1. While the loader polls the socket of a thread, it also sets `LISTENING` in the record.
-2. The stub in the C library jumps to `mrun_direct_call` in the helper. If `LISTENING` is set, the function writes the  
-   registers to the record and clears the word. Otherwise it returns to the `syscall` instruction of the stub.
-3. The loader copies the registers and handles the call like any other.
-4. If only the result register has changed, the loader writes the result to the record.  
-   Otherwise it sends the usual messages through the socket, for example for a signal handler or a new mapping.
-5. If the messages come through the socket, or if the answer takes longer than 1500 polls, the function runs into `ud2`.  
-   The `SIGILL` handler of the helper receives the messages. It sends nothing, so the loader never gets a call twice.
-
-The loader stops listening before it sleeps. It clears `LISTENING` with an atomic exchange, as the program does, and the  
-result tells whether a call has come first. In the same way, the program and the loader decide with an atomic operation  
-on `ANSWER` whether a late answer goes through the socket. Nobody sleeps on these words.
+usually without the socket. While the loader polls, the program writes such a call to the record of its thread in  
+shared memory, and the loader writes the result there. Everything else, such as a signal handler or a new mapping, goes  
+through the socket. [direct-call.h](../../../src/native-runner/direct-call.h) describes the exchange.
 
 With one CPU the loader does not poll, and all calls raise `SIGSYS`.
 

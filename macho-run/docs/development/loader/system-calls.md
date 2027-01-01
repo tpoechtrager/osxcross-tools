@@ -49,12 +49,13 @@ Most calls that belong together share one number, and the first argument selects
 | `files/extended-attributes.cpp` | extended attributes |
 | `memory/` | mappings |
 | `process/` | starting programs, `fork`, `waitpid`, process ids and limits |
-| `../signals/signals.cpp`, `../signals/sigwait.cpp` | signals and timers |
+| `../signals/signal-calls.cpp`, `../signals/timers.cpp` | signals and timers |
 | `network/` | sockets, `poll`, `select`, name lookups, network interfaces |
 | `events/` | `kqueue` and `kevent` |
 | `ipc/` | System V IPC, POSIX semaphores |
 | `system/terminals.cpp`, `../support/terminal-settings.cpp` | terminals and pseudo terminals |
-| `system/clock.cpp`, `system/system-info.cpp`, `system/cpu-info.cpp`, `system/memory-info.cpp`, `system/system-version.cpp` | time, `sysctl`, OS version |
+| `system/clock.cpp`, `system/system-info.cpp`, `system/cpu-info.cpp`, `system/memory-info.cpp`, `system/system-version.cpp`, `system/proc-files.cpp` | time, `sysctl`, OS version |
+| `system/host-math.cpp` | math functions and `gmtime` of the host |
 | `system/dyld.cpp`, `system/mach-session.cpp` | `dlopen`, Mach messages between processes |
 | `extras.cpp` | chooses the function for an operation of `EXTRAS` |
 | `trace.cpp`, `trace-arguments.cpp` | the output of `--trace` |
@@ -96,8 +97,9 @@ for example `FILE_OP`, `NET`, `SYS_INFO` or `EXTRAS`. You then only add an opera
 1. `RENAME_FLAGS = 0x1200` in `guest/call-numbers.h`.
 2. The stub `_mrun_renamex` in all four files, `sys.S`, `sys-arm64.S`, `sys-x86_64.S` and `sys-i386.S`.  
    In `sys.S`, use `SYSL` for numbers that `SYS` cannot encode.
-3. A case in `Syscalls::serveCall` if the call returns one value or a negative error number, else in  
-   `Syscalls::serveOtherCall`. It calls a function in [rename.cpp](../../../src/loader/syscalls/files/rename.cpp).
+3. A case in [syscalls.cpp](../../../src/loader/syscalls/syscalls.cpp), in `Syscalls::serveCall` or  
+   `Syscalls::serveOtherCall` (this one). It calls `FileCalls::renameFlags`, which is declared in  
+   `files/file-calls.h` and implemented in [rename.cpp](../../../src/loader/syscalls/files/rename.cpp).
 4. A row in `Calls` in `trace.cpp` and the output of the arguments in `trace-arguments.cpp`.
 5. The function for the program in [rename-clone.c](../../../src/macho-runtime/libc/file/rename-clone.c).  
    It fills a block with the arguments, calls the stub and sets `errno`.
@@ -106,6 +108,8 @@ for example `FILE_OP`, `NET`, `SYS_INFO` or `EXTRAS`. You then only add an opera
 Depending on the call, there is more to do:
 
 - **It changes mappings:** add it to `parentRuns` in `process/fork.cpp`, so that it also works in the child of `vfork`.
+- **Darwin's kernel would read the arguments from memory itself:** add it to `failsWithEfault` in `syscalls.cpp`,  
+  so that an invalid pointer gives `EFAULT` and not a fault of the program.
 - **It opens a descriptor for the loader:** move it with [`loaderFd`](processes.md#descriptors).
 - **It has more than a few arguments or 64-bit ones:** pass a block of `int64_t`, as in the example.  
   It has the same layout in 32-bit and 64-bit programs.

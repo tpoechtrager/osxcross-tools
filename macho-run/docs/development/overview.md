@@ -54,7 +54,7 @@ A program that makes system calls directly, without the C library, can therefore
 
 ## Terms
 
-- **Program:** the Mach-O program that `macho-run` runs. The source code often calls it the guest.
+- **Program:** the Mach-O program that `macho-run` runs. Some names in the source call it the guest.
 - **Host:** the Linux system.
 - **Image:** a Mach-O file in memory, which is the program or a dylib.
 - **Real threads and green threads:** two ways to run [threads](loader/threads.md).
@@ -83,6 +83,9 @@ The directories of the loader are layers, in the order of the table from `suppor
 A file includes headers of its own directory and of the ones above it.  
 `core`, `signals`, `syscalls` and `debugger` need each other: the order holds for their headers,  
 and their `.cpp` files may include all four. `check_coding_style.sh` checks this.
+
+Each file starts with a comment on what is in it. In most cases, the header of a directory also  
+says which file does what.
 
 Generated files are in `build/` (the result) and `tmp/` (downloads, logs and test output).
 

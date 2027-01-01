@@ -39,7 +39,8 @@ The loader does not notice when all threads wait for each other. Only `--timeout
 
 ## Green threads
 
-[scheduler.cpp](../../../src/loader/core/scheduler.cpp) runs one thread until one of these happens:
+The scheduler ([scheduler.h](../../../src/loader/core/scheduler.h)) runs one thread until one of  
+these happens:
 
 - Its turn is over. Under Unicorn, a turn has 20000 instructions (`--slice`).  
   In native mode, a timer ends it after 1000 microseconds (`--slice-us`).
