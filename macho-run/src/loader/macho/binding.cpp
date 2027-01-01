@@ -124,16 +124,90 @@ enum class BindOpcode : uint8_t {
   THREADED = 0xd0,
 };
 
+// What the opcodes of a bind stream have set so far.
+struct BindState {
+  std::string name;
+  int flags = 0, typ = POINTER_FIXUP;
+  int64_t addend = 0, ordinal = 0;
+  uint64_t segi = 0, a = 0; // the segment and the offset in it
+  // the table of threaded binds
+  bool table = false;
+  uint64_t tableSize = 0, tableUsed = 0;
+};
+
+// BIND_OPCODE_THREADED with the immediate IMM (B: the whole byte): the size of
+// the table, or a chain of slots to apply.
+static void threadedBindOpcode(Image *img, uint8_t b, BindMode mode,
+                               uint64_t &i, BindState &st,
+                               const ThreadFn &thread) {
+  const Bytes &d = img->d;
+  const int imm = b & 0x0f;
+
+  if (!img->arm64e() || mode != BindMode::REGULAR) {
+    throw Fail(EXIT_BAD_IMAGE,
+               img->path +
+                   ": threaded binds outside the binds of an arm64e image");
+  }
+
+  // BIND_SUBOPCODE_THREADED_SET_BIND_ORDINAL_TABLE_SIZE_ULEB
+  if (imm == 0 && !st.table) {
+    st.tableSize = uleb(d, i);
+    st.table = true;
+  } else if (imm == 1 && st.table) { // BIND_SUBOPCODE_THREADED_APPLY
+    thread(st.segi, st.a);
+  } else {
+    throw Fail(EXIT_BAD_IMAGE,
+               fmt("%s: unknown bind opcode 0x%x", img->path.c_str(), b));
+  }
+}
+
+// One of the BIND opcodes: calls FN for each slot that it binds, or for the
+// next entry of the table of threaded binds.
+static void bindOpcode(Image *img, uint8_t b, BindMode mode, uint64_t &i,
+                       BindState &st, const BindFn &fn) {
+  const Bytes &d = img->d;
+  const uint64_t w = img->w;
+  const auto op = static_cast<BindOpcode>(b & 0xf0);
+  const int imm = b & 0x0f;
+  uint64_t times = 1, skip = 0;
+
+  if (st.table) {
+    if (op != BindOpcode::BIND || st.tableUsed++ >= st.tableSize) {
+      throw Fail(EXIT_BAD_IMAGE,
+                 fmt("%s: bind opcode 0x%x does not fit the table of %llu "
+                     "threaded binds",
+                     img->path.c_str(), b, (unsigned long long)st.tableSize));
+    }
+
+    fn(NoSegment, 0, st.name, st.ordinal, st.addend, st.flags, POINTER_FIXUP);
+    return;
+  }
+
+  if (op == BindOpcode::BIND_SKIPPING) {
+    times = uleb(d, i);
+    skip = uleb(d, i);
+  }
+
+  for (uint64_t t = 0; t < times; t++) {
+    if (!(mode == BindMode::WEAK && (st.flags & NON_WEAK_DEFINITION))) {
+      // 8: a definition of the image itself
+      fn(st.segi, st.a, st.name, st.ordinal, st.addend, st.flags, st.typ);
+    }
+
+    st.a += w + skip;
+  }
+
+  if (op == BindOpcode::BIND_ADD_ADDRESS)
+    st.a += uleb(d, i);
+  else if (op == BindOpcode::BIND_ADD_SCALED)
+    st.a += imm * w;
+}
+
 static void walkBinds(Image *img, uint64_t off, uint64_t size, BindMode mode,
                       const BindFn &fn, const ThreadFn &thread) {
   const Bytes &d = img->d;
   uint64_t i = off, end = off + size;
-  uint64_t w = img->w, a = 0, segi = 0;
-  std::string name;
-  int flags = 0, typ = POINTER_FIXUP;
-  int64_t addend = 0, ordinal = 0;
-  bool table = false;
-  uint64_t tableSize = 0, tableUsed = 0;
+  BindState st;
 
   while (i < end) {
     uint8_t b = get<uint8_t>(d, i++);
@@ -146,104 +220,55 @@ static void walkBinds(Image *img, uint64_t off, uint64_t size, BindMode mode,
       if (mode != BindMode::LAZY)
         return;
 
-      addend = 0;
-      typ = POINTER_FIXUP;
+      st.addend = 0;
+      st.typ = POINTER_FIXUP;
       break;
 
     case BindOpcode::SET_ORDINAL:
-      ordinal = imm;
+      st.ordinal = imm;
       break;
 
     case BindOpcode::SET_ORDINAL_ULEB:
-      ordinal = (int64_t)uleb(d, i);
+      st.ordinal = (int64_t)uleb(d, i);
       break;
 
     case BindOpcode::SET_SPECIAL_ORDINAL:
-      ordinal = imm ? (int64_t)(imm | 0xf0) - 256 : 0;
+      st.ordinal = imm ? (int64_t)(imm | 0xf0) - 256 : 0;
       break;
 
     case BindOpcode::SET_SYMBOL:
-      name = cstrAt(d, i);
-      i += name.size() + 1;
-      flags = imm;
+      st.name = cstrAt(d, i);
+      i += st.name.size() + 1;
+      st.flags = imm;
       break;
 
     case BindOpcode::SET_TYPE:
-      typ = imm;
+      st.typ = imm;
       break;
 
     case BindOpcode::SET_ADDEND:
-      addend = sleb(d, i);
+      st.addend = sleb(d, i);
       break;
 
     case BindOpcode::SET_SEGMENT_OFFSET:
-      segi = imm;
-      a = uleb(d, i);
+      st.segi = imm;
+      st.a = uleb(d, i);
       break;
 
     case BindOpcode::ADD_ADDRESS:
-      a += uleb(d, i);
+      st.a += uleb(d, i);
       break;
 
     case BindOpcode::THREADED:
-      if (!img->arm64e() || mode != BindMode::REGULAR) {
-        throw Fail(EXIT_BAD_IMAGE,
-                   img->path +
-                       ": threaded binds outside the binds of an arm64e image");
-      }
-
-      // BIND_SUBOPCODE_THREADED_SET_BIND_ORDINAL_TABLE_SIZE_ULEB
-      if (imm == 0 && !table) {
-        tableSize = uleb(d, i);
-        table = true;
-      } else if (imm == 1 && table) { // BIND_SUBOPCODE_THREADED_APPLY
-        thread(segi, a);
-      } else {
-        throw Fail(EXIT_BAD_IMAGE,
-                   fmt("%s: unknown bind opcode 0x%x", img->path.c_str(), b));
-      }
-
+      threadedBindOpcode(img, b, mode, i, st, thread);
       break;
 
     case BindOpcode::BIND:
     case BindOpcode::BIND_ADD_ADDRESS:
     case BindOpcode::BIND_ADD_SCALED:
-    case BindOpcode::BIND_SKIPPING: {
-      uint64_t times = 1, skip = 0;
-
-      if (table) {
-        if (op != BindOpcode::BIND || tableUsed++ >= tableSize) {
-          throw Fail(EXIT_BAD_IMAGE,
-                     fmt("%s: bind opcode 0x%x does not fit the table of %llu "
-                         "threaded binds",
-                         img->path.c_str(), b, (unsigned long long)tableSize));
-        }
-
-        fn(NoSegment, 0, name, ordinal, addend, flags, POINTER_FIXUP);
-        break;
-      }
-
-      if (op == BindOpcode::BIND_SKIPPING) {
-        times = uleb(d, i);
-        skip = uleb(d, i);
-      }
-
-      for (uint64_t t = 0; t < times; t++) {
-        if (!(mode == BindMode::WEAK && (flags & NON_WEAK_DEFINITION))) {
-          // 8: a definition of the image itself
-          fn(segi, a, name, ordinal, addend, flags, typ);
-        }
-
-        a += w + skip;
-      }
-
-      if (op == BindOpcode::BIND_ADD_ADDRESS)
-        a += uleb(d, i);
-      else if (op == BindOpcode::BIND_ADD_SCALED)
-        a += imm * w;
-
+    case BindOpcode::BIND_SKIPPING:
+      bindOpcode(img, b, mode, i, st, fn);
       break;
-    }
 
     default:
       throw Fail(EXIT_BAD_IMAGE,
