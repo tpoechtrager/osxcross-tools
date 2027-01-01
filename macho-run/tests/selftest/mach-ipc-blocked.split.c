@@ -4,6 +4,8 @@
    messages have reply rights of a process that does not read. Last, two processes send each other many messages
    before either receives one: send-once rights ignore the queue limit, so neither may block. The output is compared
    with what macOS 27 prints (mach-ipc-blocked.expected). */
+#include <errno.h>
+#include <fcntl.h>
 #include <mach/mach.h>
 #include <mach/notify.h>
 #include <pthread.h>
@@ -194,7 +196,10 @@ static void die_with_messages(const char* name) {
     _exit(0);
   }
   close(sent[1]);
-  read(sent[0], &c, 1); /* all messages wait in the port */
+  /* Wait in mach_msg until the child has sent all: under macho-run a send can block until the receiver is in it. */
+  fcntl(sent[0], F_SETFL, O_NONBLOCK);
+  while (read(sent[0], &c, 1) < 0 && errno == EAGAIN)
+    receive(quiet, &m, 10);
   close(sent[0]);
   receive(quiet, &m, 400);
   pthread_create(&t, 0, look, 0);
