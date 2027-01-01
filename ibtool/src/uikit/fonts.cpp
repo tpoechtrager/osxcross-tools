@@ -39,17 +39,23 @@ const Weight Weights[] = {
     {"boldSystem", nullptr, ".SFUI-Bold", "CTFontEmphasizedUsage", 2},
 };
 
-// The sizes are those of the NIB, not the ones on the screen.
+// The sizes of the NIB are not those on the screen. A label counts its
+// smallest size with the latter, those of the usual content size.
 const struct {
   const char *style;
-  int size;
+  int size, shrinkSize;
 } TextStyles[] = {
-    {"UICTFontTextStyleTitle0", 31},   {"UICTFontTextStyleTitle1", 25},
-    {"UICTFontTextStyleTitle2", 19},   {"UICTFontTextStyleTitle3", 17},
-    {"UICTFontTextStyleHeadline", 14}, {"UICTFontTextStyleBody", 14},
-    {"UICTFontTextStyleCallout", 13},  {"UICTFontTextStyleSubhead", 12},
-    {"UICTFontTextStyleFootnote", 12}, {"UICTFontTextStyleCaption1", 11},
-    {"UICTFontTextStyleCaption2", 11},
+    {"UICTFontTextStyleTitle0", 31, 34},
+    {"UICTFontTextStyleTitle1", 25, 28},
+    {"UICTFontTextStyleTitle2", 19, 22},
+    {"UICTFontTextStyleTitle3", 17, 20},
+    {"UICTFontTextStyleHeadline", 14, 17},
+    {"UICTFontTextStyleBody", 14, 17},
+    {"UICTFontTextStyleCallout", 13, 16},
+    {"UICTFontTextStyleSubhead", 12, 15},
+    {"UICTFontTextStyleFootnote", 12, 13},
+    {"UICTFontTextStyleCaption1", 11, 12},
+    {"UICTFontTextStyleCaption2", 11, 11},
 };
 
 resources::Object *makeDescriptor(const Weight &weight, double size,
@@ -120,7 +126,8 @@ Font makeFont(document::Reader &reader, const char *key, int missing,
       if (style == entry.style) {
         const Weight &weight =
             Weights[style == "UICTFontTextStyleHeadline" ? 6 : 0];
-        return Font{getFont(weight, entry.size, entry.style, builder), 0};
+        return Font{getFont(weight, entry.size, entry.style, builder),
+                    static_cast<double>(entry.shrinkSize)};
       }
     font.refuse("style");
     return Font{nullptr, 0};

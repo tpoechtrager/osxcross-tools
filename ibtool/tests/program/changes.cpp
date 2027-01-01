@@ -230,6 +230,11 @@ std::set<std::pair<const xml::Element *, std::string>>
 findIgnored(xml::Element &root) {
   std::set<std::pair<const xml::Element *, std::string>> ignored;
   visit(root, [&](xml::Element &element, const std::string &) {
+    // A label that does not shrink has no use for a smallest size.
+    if (element.name == "label" &&
+        has(element, "adjustsFontSizeToFit", "NO"))
+      for (const char *attribute : {"minimumScaleFactor", "minimumFontSize"})
+        ignored.emplace(&element, attribute);
     // Calibrated white that is not opaque is refused for white.
     if (element.name == "color" &&
         has(element, "colorSpace", "calibratedWhite") &&

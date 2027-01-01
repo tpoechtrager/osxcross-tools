@@ -53,17 +53,22 @@ bool fitsFloat(double value) {
 }
 
 // The smallest size or factor to which the text shrinks. Each gives the
-// other with the size of the font.
+// other with the size of the font. Nothing is written for a text that does not
+// shrink.
 void setMinimum(document::Reader &reader, resources::Object &label,
                 bool shrinks, double fontSize) {
   const bool hasFactor = reader.has("minimumScaleFactor");
   const bool hasSize = reader.has("minimumFontSize");
+  if (!shrinks) {
+    reader.number("minimumScaleFactor", 0);
+    reader.number("minimumFontSize", 0);
+    return;
+  }
   if (!hasFactor && !hasSize)
     return;
   const char *attribute = hasFactor ? "minimumScaleFactor" : "minimumFontSize";
   const double value = reader.number(attribute, 0);
-  // The size that a text style counts with is not that of its font.
-  if (!shrinks || (hasFactor && hasSize) || fontSize == 0 || !(value > 0) ||
+  if ((hasFactor && hasSize) || fontSize == 0 || !(value > 0) ||
       !fitsFloat(value)) {
     reader.refuse(attribute);
     return;
@@ -167,7 +172,7 @@ void fillLabel(document::Reader &reader, resources::Object &object,
   const bool shrinks = reader.flag("adjustsFontSizeToFit", true);
   if (shrinks)
     object.setBoolean("UIAdjustsFontSizeToFit", true);
-  setMinimum(reader, object, shrinks, font.size);
+  setMinimum(reader, object, shrinks, font.shrinkSize);
   if (reader.yes("adjustsFontForContentSizeCategory"))
     object.setBoolean("UIAdjustsFontForContentSizeCategory", true);
   if (reader.yes("adjustsLetterSpacingToFitWidth"))

@@ -131,6 +131,8 @@ const std::vector<TestDocument> TestDocuments = {
      "ios/calibrated-colors-xib", false, true},
     {"ios/converted-colors.xib",
      "ios/converted-colors-xib", false, true},
+    {"ios/shrinking-labels.xib",
+     "ios/shrinking-labels-xib", false, true},
     {"ios/cells-no-safe-areas.xib",
      "ios/cells-no-safe-areas-xib", false, true},
     {"ios/collection-cells.xib",

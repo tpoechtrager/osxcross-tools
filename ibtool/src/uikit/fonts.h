@@ -24,8 +24,9 @@ namespace uikit {
 
 struct Font {
   resources::Object *object; // the UIFont; null if the font is refused
-  // The size in points, 0 for a text style.
-  double size;
+  // The size in points to which a label counts a smallest size or factor,
+  // also for a text style.
+  double shrinkSize;
 };
 
 // The font of the <fontDescription> child of 'reader' with this key, or the
