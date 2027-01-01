@@ -132,16 +132,16 @@ TEST("constraints that differ only in constant or multiplier") {
                "two constraints of one kind");
 }
 
-TEST("constraints whose lines are as long to items in two places") {
+TEST("centers that the frames do not meet, with lines as long") {
   // A spans 10 to 20; both lines from A to B and to C are 30 long.
   const std::string subviews = makeView("A", "0", "10") +
                                makeView("B", "20", "30") +
                                makeView("C", "50", "30");
-  const std::string left =
-      "firstItem=\"A\" firstAttribute=\"left\" secondAttribute=\"left\" ";
+  const std::string center = "firstItem=\"A\" firstAttribute=\"centerX\" "
+                             "secondAttribute=\"centerX\" ";
   const std::string constraints =
-      makeConstraint("a", left + "secondItem=\"B\"") +
-      makeConstraint("b", left + "secondItem=\"C\"");
+      makeConstraint("a", center + "secondItem=\"B\"") +
+      makeConstraint("b", center + "secondItem=\"C\"");
   checkRefused(makeTree(subviews, constraints), "two constraints of one kind");
 }
 

@@ -86,6 +86,7 @@ LIB_SRCS = \
   uikit/connections.cpp \
   uikit/constraint-line.cpp \
   uikit/constraint-order.cpp \
+  uikit/constraint-ties.cpp \
   uikit/constraints.cpp \
   uikit/containers.cpp \
   uikit/controllers.cpp \

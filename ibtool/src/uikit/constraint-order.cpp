@@ -33,11 +33,10 @@ namespace {
 // what the other item is to the one of the group decides first, then the
 // attributes, the priority and the relation.
 enum Kind {
-  DEEPER,    // one level below the view around the item of the group
-  SHALLOWER, // one level above the items in that view
+  DEEPER,    // further below the top of the document than the item of the group
+  SHALLOWER, // as far below it or less, in another view
   VIEW,      // the view that owns the constraint
-  SIBLING,   // in the view around the item of the group, too
-  FAR        // further away, where only the attributes of one item are sure
+  SIBLING    // in the view around the item of the group, too
 };
 
 // The order of the attributes for each kind of the other item. DEEPER and
@@ -95,8 +94,9 @@ Key makeOwnKey(const shared::Constraint &constraint, int relationRank) {
              constraint.priority, relationRank, 0, 0);
 }
 
-// The key within a group.
-Key makeKey(Kind kind, const shared::Constraint &constraint,
+// The key within a group. 'levels' is how much deeper the other item is than
+// the one of the group; of two deeper ones the deeper one comes first.
+Key makeKey(Kind kind, int levels, const shared::Constraint &constraint,
             int relationRank) {
   const shared::Attribute first = constraint.firstAttribute;
   const shared::Attribute second = constraint.secondAttribute;
@@ -133,8 +133,8 @@ Key makeKey(Kind kind, const shared::Constraint &constraint,
       secondRank = second - shared::WIDTH;
     }
   }
-  return Key(kind, rank, secondRank, thirdRank, constraint.priority,
-             relationRank);
+  return Key(kind == DEEPER ? -levels : kind, rank, secondRank, thirdRank,
+             constraint.priority, relationRank);
 }
 
 // The view that 'item' of a constraint is, or whose safe area it is.
@@ -186,8 +186,13 @@ const document::Node *findCommonView(const document::Node &first,
 
 // The place of 'item' as seen from 'view' around it. False without the frames.
 bool getPlace(const document::Node &item, const document::Node &view,
-              const nib::Builder &builder, double &x, double &y) {
+              const nib::Builder &builder, double &x, double &y,
+              Exactness *exact) {
   x = y = 0;
+  Exactness sum = {true, true};
+  if (!exact)
+    exact = &sum;
+  *exact = sum;
   // The top guide is at the origin of the view of the controller and the
   // bottom one at its lower edge, as measured by the order of the groups.
   if (const document::Node *root = getGuideView(item)) {
@@ -196,6 +201,7 @@ bool getPlace(const document::Node &item, const document::Node &view,
     if (root != &view || !type || !frame)
       return false;
     y = *type == "bottom" ? frame->height : 0;
+    exact->y = isExactValue(y);
     return true;
   }
   for (const document::Node *at = getItemView(item); at && at != &view;
@@ -205,6 +211,8 @@ bool getPlace(const document::Node &item, const document::Node &view,
       return false;
     x += frame->x;
     y += frame->y;
+    exact->x = exact->x && isExactValue(frame->x);
+    exact->y = exact->y && isExactValue(frame->y);
   }
   return true;
 }
@@ -257,20 +265,24 @@ const document::Node *getLevelParent(const document::Node &item) {
                                              : getItemParent(item);
 }
 
-// A safe area is one level below its view.
+// How far below the top of the document 'item' is. A safe area is one level
+// below its view.
+int getDepth(const document::Node &item) {
+  int depth = 0;
+  for (const document::Node *at = getLevelParent(item); at;
+       at = getLevelParent(*at))
+    ++depth;
+  return depth;
+}
+
 Kind getKind(const document::Node &group, const document::Node &other,
-             const document::Node &holder) {
+             const document::Node &holder, int &levels) {
+  levels = getDepth(other) - getDepth(group);
   if (&other == &holder)
     return VIEW;
-  const document::Node *around = getLevelParent(group);
-  const document::Node *parent = getLevelParent(other);
-  if (parent == around)
+  if (getLevelParent(other) == getLevelParent(group))
     return SIBLING;
-  if (parent && getLevelParent(*parent) == around)
-    return DEEPER;
-  if (around && parent == getLevelParent(*around))
-    return SHALLOWER;
-  return FAR;
+  return levels > 0 ? DEEPER : SHALLOWER;
 }
 
 } // unnamed namespace
@@ -287,41 +299,15 @@ bool setPlace(Entry &entry, const document::Node &holder, int relationRank,
     return false;
   entry.group = entry.first != &holder ? entry.first : entry.second;
   entry.other = entry.group == entry.first ? entry.second : entry.first;
-  const Kind kind = getKind(*entry.group, *entry.other, holder);
-  entry.far = kind == FAR;
-  // Far items have the order of the attributes of the levels next to them.
-  entry.key = makeKey(entry.far ? DEEPER : kind, entry.constraint,
-                      relationRank);
-  // Not measured for the view that owns the constraint and for far items.
-  if (kind != VIEW && !entry.far)
+  int levels = 0;
+  const Kind kind = getKind(*entry.group, *entry.other, holder, levels);
+  entry.owned = kind == VIEW;
+  entry.key = makeKey(kind, levels, entry.constraint, relationRank);
+  // Not measured for the view that owns the constraint.
+  if (!entry.owned)
     measureLine(entry, holder, builder);
   return true;
 }
-
-namespace {
-
-// Whether the order of two constraints with one key is known.
-bool isOrderKnown(const Entry &a, const Entry &b) {
-  // Two constraints of the same items and values go by the ids.
-  if (a.first == b.first && a.second == b.second && a.symbolic == b.symbolic &&
-      a.constraint.constant == b.constraint.constant &&
-      a.constraint.multiplier == b.constraint.multiplier)
-    return true;
-  if (!a.measured || !b.measured)
-    return false;
-  // The longer one comes first. How Apple rounds is not measured.
-  if (a.length != b.length)
-    return std::fabs(a.length - b.length) >
-           1e-6 * std::max(a.length, b.length);
-  // Of two as long, the ids decide where the other items are in one place.
-  // Elsewhere something else can decide.
-  const nib::Rect &f = a.otherFrame, &g = b.otherFrame;
-  return f.x == g.x && f.y == g.y && f.width == g.width &&
-         f.height == g.height &&
-         a.constraint.multiplier == b.constraint.multiplier;
-}
-
-} // unnamed namespace
 
 void sortEntries(std::vector<Entry> &entries, const nib::Builder &builder) {
   document::Problems &problems = builder.getPass().problems;
@@ -364,24 +350,14 @@ void sortEntries(std::vector<Entry> &entries, const nib::Builder &builder) {
   // The ids keep their order where nothing else decides.
   const auto place = [&](const Entry &entry) {
     return std::make_tuple(rank(entry), entry.key,
-                           entry.measured ? -entry.length : 0.0);
+                           entry.measured ? -entry.length : 0.0,
+                           entry.placed ? -getDistance(entry) : 0.0);
   };
   std::stable_sort(entries.begin(), entries.end(),
                    [&](const Entry &a, const Entry &b) {
                      return place(a) < place(b);
                    });
-  for (size_t i = 1; i < entries.size(); ++i)
-    if (entries[i].group == entries[i - 1].group && entries[i].group &&
-        (entries[i].far || entries[i - 1].far) &&
-        entries[i].other != entries[i - 1].other)
-      problems.add(*entries[i].node,
-                   "The order of constraints to items this far apart is not "
-                   "known.");
-    else if (entries[i].group == entries[i - 1].group &&
-        entries[i].key == entries[i - 1].key &&
-        !isOrderKnown(entries[i - 1], entries[i]))
-      problems.add(*entries[i].node,
-                   "The order of two constraints of one kind is not known.");
+  checkTies(entries, problems);
 }
 
 } // namespace uikit

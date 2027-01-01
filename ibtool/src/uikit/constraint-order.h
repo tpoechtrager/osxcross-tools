@@ -33,15 +33,27 @@ struct Entry {
   const document::Node *group, *other;
   shared::Constraint constraint;
   bool symbolic;
-  bool far;
+  // Whether the other item is the view that owns the constraint.
+  bool owned;
   Key key;
-  // The length that Apple's editor draws for the constraint, which orders
-  // two constraints with one key, and the frame of the other item in the
-  // coordinates of the view that owns the constraint. 'measured' is false
-  // where the length is not known.
+  // The line that Apple's editor draws for the constraint orders two
+  // constraints with one key: its length, and where it starts in the view
+  // that owns the constraint. 'otherFrame' is the other item there.
+  // 'measured' and 'placed' are false where the length or the start is not
+  // known, 'rough' where the length is a sum of fractions that Apple's tool
+  // can round apart from another one that it meets here.
   double length;
+  double lineX, lineY;
   nib::Rect otherFrame;
   bool measured;
+  bool placed;
+  bool rough;
+  // The line goes from anchor to anchor; else it spans both items.
+  bool anchored;
+  // Whether the start is free of rounding, and whether its place across is
+  // computed from the first item alone.
+  bool exactStart;
+  bool startOfFirst;
 };
 
 // The view of the controller of 'item' if that is a
@@ -52,12 +64,28 @@ const document::Node *getGuideView(const document::Node &item);
 const document::Node *findCommonView(const document::Node &first,
                                      const document::Node &second);
 
-// The place of 'item' as seen from 'view' around it. False without the frames.
-bool getPlace(const document::Node &item, const document::Node &view,
-              const nib::Builder &builder, double &x, double &y);
+// Whether sums of a place along both directions have no rounding.
+struct Exactness {
+  bool x, y;
+};
 
-// Sets the length of the line of a constraint between two items of which
-// neither is the view 'holder' that owns it, where it is known.
+// The place of 'item' as seen from 'view' around it. False without the frames.
+// 'exact' gets whether every value that was added up is exact.
+bool getPlace(const document::Node &item, const document::Node &view,
+              const nib::Builder &builder, double &x, double &y,
+              Exactness *exact = nullptr);
+
+// Whether 'value' is a fraction that sums keep as it is.
+bool isExactValue(double value);
+
+// Whether 'attribute' is an edge, not a center, margin, baseline or dimension.
+bool isEdge(shared::Attribute attribute);
+
+// Whether 'attribute' is a place or a size from left to right.
+bool isHorizontal(shared::Attribute attribute);
+
+// Sets the length and the start of the line of a constraint between two items
+// of which neither is the view 'holder' that owns it, where they are known.
 void measureLine(Entry &entry, const document::Node &holder,
                  const nib::Builder &builder);
 
@@ -66,6 +94,13 @@ void measureLine(Entry &entry, const document::Node &holder,
 // item that is not of the view 'holder' alone; nothing is set then.
 bool setPlace(Entry &entry, const document::Node &holder, int relationRank,
               const nib::Builder &builder);
+
+// The square of the distance of the start of the line from the origin.
+double getDistance(const Entry &entry);
+
+// Refuses sorted constraints with one key of which the order is not known.
+void checkTies(const std::vector<Entry> &entries,
+               document::Problems &problems);
 
 // Sorts the constraints of one view as the archive has them, and refuses an
 // order that is not known.
