@@ -1,0 +1,86 @@
+== menu.nib
+0 NSObject
+  IB.objectdata object 1
+  IB.systemFontUpdateVersion int8 1
+1 NSIBObjectData
+  NSRoot object 2
+  NSVisibleWindows object 4
+  NSConnections object 5
+  NSObjectsKeys object 11
+  NSObjectsValues object 15
+  NSOidsKeys object 16
+  NSOidsValues object 17
+  NSAccessibilityConnectors object 22
+  NSAccessibilityOidsKeys object 23
+  NSAccessibilityOidsValues object 23
+2 NSCustomObject
+  NSClassName object 3
+3 NSString
+  NS.bytes data "NSObject"
+4 NSMutableSet
+  NSInlinedValue true
+5 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 6
+6 NSNibOutletConnector
+  NSSource object 2
+  NSDestination object 7
+  NSLabel object 10
+  NSChildControllerCreationSelectorName nil
+7 NSCustomView
+  NSNextResponder nil
+  NSNibTouchBar nil
+  NSvFlags int16 256
+  NSFrameSize object 8
+  NSViewWantsBestResolutionOpenGLSurface true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSClassName object 9
+8 NSString
+  NS.bytes data "{100, 50}"
+9 NSString
+  NS.bytes data "NSView"
+10 NSString
+  NS.bytes data "content"
+11 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 7
+12 NSCustomObject
+  IBClassReference object 13
+  NSClassName object 14
+13 IBClassReference
+  IBClassName object 3
+  IBModuleName nil
+  IBModuleProvider nil
+14 NSString
+  NS.bytes data "NSApplication"
+15 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 2
+16 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 7
+  UINibEncoderEmptyKey object 6
+17 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 21
+18 NSNumber
+  NS.intval int8 1
+19 NSNumber
+  NS.intval int8 2
+20 NSNumber
+  NS.intval int8 3
+21 NSNumber
+  NS.intval int8 4
+22 NSMutableArray
+  NSInlinedValue true
+23 NSArray
+  NSInlinedValue true

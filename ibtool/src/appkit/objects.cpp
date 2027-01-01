@@ -37,8 +37,12 @@ resources::Object *makeCustomObject(nib::Builder &builder,
                                     const char *standIn) {
   resources::Graph &graph = builder.getGraph();
   resources::Object *object = graph.make("NSCustomObject", "NSCustomObject");
-  object->setObject("IBClassReference",
-                    nib::makeClassReference(builder, attributes));
+  // Below macOS 15.0, a plain NSObject has none, such as the File's Owner that
+  // no class was set for. "Application" has one.
+  if (*standIn || attributes.name != "NSObject" || attributes.hasModule ||
+      builder.getViewTarget() >= target::Version(15, 0))
+    object->setObject("IBClassReference",
+                      nib::makeClassReference(builder, attributes));
   const target::CustomClass name = target::getCustomClass(
       attributes.name, attributes.module, attributes.targetProvider,
       builder.getPass().target);

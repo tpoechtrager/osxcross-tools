@@ -86,6 +86,10 @@ TEST("documents that need a later iOS give Apple's output") {
            true, true});
 }
 
+TEST("a File's Owner of the class NSObject gives Apple's output") {
+  compare({"windows/owner.xib", "windows/owner-xib", false, false});
+}
+
 TEST("the documents of tests/data give Apple's output") {
   for (const TestDocument &document : TestDocuments)
     compare(document);

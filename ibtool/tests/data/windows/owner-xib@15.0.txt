@@ -1,0 +1,91 @@
+== menu.nib
+0 NSObject
+  IB.objectdata object 1
+  IB.systemFontUpdateVersion int8 1
+1 NSIBObjectData
+  NSRoot object 2
+  NSVisibleWindows object 5
+  NSConnections object 6
+  NSObjectsKeys object 12
+  NSObjectsValues object 16
+  NSOidsKeys object 17
+  NSOidsValues object 18
+  NSAccessibilityConnectors object 23
+  NSAccessibilityOidsKeys object 24
+  NSAccessibilityOidsValues object 24
+2 NSCustomObject
+  IBClassReference object 3
+  NSClassName object 4
+3 IBClassReference
+  IBClassName object 4
+  IBModuleName nil
+  IBModuleProvider nil
+4 NSString
+  NS.bytes data "NSObject"
+5 NSMutableSet
+  NSInlinedValue true
+6 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 7
+7 NSNibOutletConnector
+  NSSource object 2
+  NSDestination object 8
+  NSLabel object 11
+  NSChildControllerCreationSelectorName nil
+8 NSCustomView
+  NSNextResponder nil
+  NSNibTouchBar nil
+  NSvFlags int16 256
+  NSFrameSize object 9
+  NSViewWantsBestResolutionOpenGLSurface true
+  IBNSSafeAreaLayoutGuide nil
+  IBNSLayoutMarginsGuide nil
+  IBNSClipsToBounds int8 0
+  NSClassName object 10
+9 NSString
+  NS.bytes data "{100, 50}"
+10 NSString
+  NS.bytes data "NSView"
+11 NSString
+  NS.bytes data "content"
+12 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 8
+13 NSCustomObject
+  IBClassReference object 14
+  NSClassName object 15
+14 IBClassReference
+  IBClassName object 4
+  IBModuleName nil
+  IBModuleProvider nil
+15 NSString
+  NS.bytes data "NSApplication"
+16 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 2
+17 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 7
+18 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 22
+19 NSNumber
+  NS.intval int8 1
+20 NSNumber
+  NS.intval int8 2
+21 NSNumber
+  NS.intval int8 3
+22 NSNumber
+  NS.intval int8 4
+23 NSMutableArray
+  NSInlinedValue true
+24 NSArray
+  NSInlinedValue true
