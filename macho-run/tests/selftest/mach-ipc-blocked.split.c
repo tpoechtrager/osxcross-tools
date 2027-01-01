@@ -165,10 +165,11 @@ static void* look(void* arg) {
 static void die_with_messages(const char* name) {
   message m;
   pthread_t t;
-  int i, st;
+  int i, st, sent[2];
   pid_t pid;
+  char c;
 
-  if (bootstrap_check_in(bootstrap_port, name, &dying) != 0)
+  if (bootstrap_check_in(bootstrap_port, name, &dying) != 0 || pipe(sent) != 0)
     return;
   mach_port_set_attributes(SELF, dying, MACH_PORT_LIMITS_INFO, (mach_port_info_t) & (mach_port_limits_t){COUNT},
                            MACH_PORT_LIMITS_INFO_COUNT);
@@ -185,12 +186,16 @@ static void die_with_messages(const char* name) {
       if (mach_msg(&m.h, MACH_SEND_MSG, 28, 0, 0, 0, 0) != 0)
         _exit(1);
     }
+    write(sent[1], "", 1);
     usleep(800000);
     for (i = 0; i < COUNT; i++)
       if (receive(in, &m, 10000) != 0 || m.h.msgh_id != MACH_NOTIFY_SEND_ONCE)
         _exit(2);
     _exit(0);
   }
+  close(sent[1]);
+  read(sent[0], &c, 1); /* all messages wait in the port */
+  close(sent[0]);
   receive(quiet, &m, 400);
   pthread_create(&t, 0, look, 0);
   mach_port_mod_refs(SELF, dying, MACH_PORT_RIGHT_RECEIVE, -1);
