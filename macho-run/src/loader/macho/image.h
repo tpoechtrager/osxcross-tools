@@ -127,6 +127,12 @@ public:
   uint64_t stubs = 0, stubSize = 0; // the area of Memory::patchText, 0: none
 
 private:
+  // The load commands at offset O, for the constructor. addSegment: whether it
+  // is __TEXT. readLinkInfo: false when CMD describes no linking information.
+  bool addSegment(uint64_t o);
+  void addDylib(uint32_t cmd, uint64_t o);
+  bool readLinkInfo(uint32_t cmd, uint64_t o);
+
   bool haveExports = false;
   SymMap exportList;
   std::unordered_set<std::string> weakDefs;

@@ -38,32 +38,7 @@ Image::Image(const std::string &p, Bytes data, bool is64Bit)
 
   while (commands.next(cmd, o)) {
     if (cmd == (wide ? LC_SEGMENT_64 : LC_SEGMENT)) {
-      SegCmd s;
-
-      if (o + 24 > d.size())
-        throw Fail(EXIT_BAD_IMAGE, "truncated Mach-O file");
-
-      s.name = std::string((const char *)d.data() + o + 8,
-                           strnlen((const char *)d.data() + o + 8, 16));
-      if (wide) {
-        s.vmaddr = get<uint64_t>(d, o + 24);
-        s.vmsize = get<uint64_t>(d, o + 32);
-        s.fileoff = get<uint64_t>(d, o + 40);
-        s.filesize = get<uint64_t>(d, o + 48);
-        s.initprot = get<int32_t>(d, o + 60);
-      } else {
-        s.vmaddr = get<uint32_t>(d, o + 24);
-        s.vmsize = get<uint32_t>(d, o + 28);
-        s.fileoff = get<uint32_t>(d, o + 32);
-        s.filesize = get<uint32_t>(d, o + 36);
-        s.initprot = get<uint32_t>(d, o + 44);
-      }
-
-      segs.push_back(s);
-      if (s.name == "__TEXT") {
-        base = s.vmaddr;
-        haveBase = true;
-      }
+      haveBase |= addSegment(o);
     } else if (cmd == LC_MAIN) {
       entryoff = get<uint64_t>(d, o + 8);
       hasEntryoff = true;
@@ -76,54 +51,106 @@ Image::Image(const std::string &p, Bytes data, bool is64Bit)
         // rip
         threadEntry = get<uint64_t>(d, o + 16 + 8 * 16);
       }
-    } else if (cmd == LC_DYLD_INFO || cmd == LC_DYLD_INFO_ONLY) {
-      for (int k = 0; k < 10; k++)
-        info[k] = get<uint32_t>(d, o + 8 + 4 * k);
-
-      hasInfo = true;
-      trie[0] = info[8];
-      trie[1] = info[9];
-    } else if (cmd == LC_DYLD_EXPORTS_TRIE) {
-      trie[0] = get<uint32_t>(d, o + 8);
-      trie[1] = get<uint32_t>(d, o + 12);
-    } else if (cmd == LC_DYLD_CHAINED_FIXUPS) {
-      chained[0] = get<uint32_t>(d, o + 8);
-      chained[1] = get<uint32_t>(d, o + 12);
-      hasChained = true;
-    } else if (cmd == LC_SYMTAB) {
-      for (int k = 0; k < 4; k++)
-        symtab[k] = get<uint32_t>(d, o + 8 + 4 * k);
-
-      hasSymtab = true;
-    } else if (cmd == LC_DYSYMTAB) {
-      for (int k = 0; k < 18; k++)
-        dysymtab[k] = get<uint32_t>(d, o + 8 + 4 * k);
-
-      hasDysymtab = true;
     } else if (cmd == LC_LOAD_DYLIB || cmd == LC_LOAD_WEAK_DYLIB ||
                cmd == LC_REEXPORT_DYLIB || cmd == LC_LOAD_UPWARD_DYLIB ||
                cmd == LC_ID_DYLIB) {
-      uint32_t nameoff = get<uint32_t>(d, o + 8);
-      std::string name = cstrAt(d, o + nameoff);
-
-      if (cmd == LC_ID_DYLIB) {
-        install = name;
-      } else {
-        deps.push_back(Dep{name, cmd == LC_LOAD_DYLIB        ? DEP_LOAD
-                                 : cmd == LC_LOAD_WEAK_DYLIB ? DEP_WEAK
-                                 : cmd == LC_REEXPORT_DYLIB  ? DEP_REEXPORT
-                                                             : DEP_UPWARD});
-      }
+      addDylib(cmd, o);
     } else if (cmd == LC_RPATH) {
       rpaths.push_back(cstrAt(d, o + get<uint32_t>(d, o + 8)));
-    } else if (isDylibHarmlessCmd(cmd) || cmd == LC_LOAD_DYLINKER) {
-    } else {
+    } else if (!readLinkInfo(cmd, o) && !isDylibHarmlessCmd(cmd) &&
+               cmd != LC_LOAD_DYLINKER) {
       throw unsupportedCmd(path, cmd);
     }
   }
 
   if (!haveBase)
     throw Fail(EXIT_BAD_IMAGE, path + ": no __TEXT segment");
+}
+
+bool Image::addSegment(uint64_t o) {
+  SegCmd s;
+
+  if (o + 24 > d.size())
+    throw Fail(EXIT_BAD_IMAGE, "truncated Mach-O file");
+
+  s.name = std::string((const char *)d.data() + o + 8,
+                       strnlen((const char *)d.data() + o + 8, 16));
+  if (wide) {
+    s.vmaddr = get<uint64_t>(d, o + 24);
+    s.vmsize = get<uint64_t>(d, o + 32);
+    s.fileoff = get<uint64_t>(d, o + 40);
+    s.filesize = get<uint64_t>(d, o + 48);
+    s.initprot = get<int32_t>(d, o + 60);
+  } else {
+    s.vmaddr = get<uint32_t>(d, o + 24);
+    s.vmsize = get<uint32_t>(d, o + 28);
+    s.fileoff = get<uint32_t>(d, o + 32);
+    s.filesize = get<uint32_t>(d, o + 36);
+    s.initprot = get<uint32_t>(d, o + 44);
+  }
+
+  segs.push_back(s);
+
+  if (s.name != "__TEXT")
+    return false;
+
+  base = s.vmaddr;
+  return true;
+}
+
+void Image::addDylib(uint32_t cmd, uint64_t o) {
+  uint32_t nameoff = get<uint32_t>(d, o + 8);
+  std::string name = cstrAt(d, o + nameoff);
+
+  if (cmd == LC_ID_DYLIB) {
+    install = name;
+  } else {
+    deps.push_back(Dep{name, cmd == LC_LOAD_DYLIB        ? DEP_LOAD
+                             : cmd == LC_LOAD_WEAK_DYLIB ? DEP_WEAK
+                             : cmd == LC_REEXPORT_DYLIB  ? DEP_REEXPORT
+                                                         : DEP_UPWARD});
+  }
+}
+
+bool Image::readLinkInfo(uint32_t cmd, uint64_t o) {
+  switch (cmd) {
+  case LC_DYLD_INFO:
+  case LC_DYLD_INFO_ONLY:
+    for (int k = 0; k < 10; k++)
+      info[k] = get<uint32_t>(d, o + 8 + 4 * k);
+
+    hasInfo = true;
+    trie[0] = info[8];
+    trie[1] = info[9];
+    return true;
+
+  case LC_DYLD_EXPORTS_TRIE:
+    trie[0] = get<uint32_t>(d, o + 8);
+    trie[1] = get<uint32_t>(d, o + 12);
+    return true;
+
+  case LC_DYLD_CHAINED_FIXUPS:
+    chained[0] = get<uint32_t>(d, o + 8);
+    chained[1] = get<uint32_t>(d, o + 12);
+    hasChained = true;
+    return true;
+
+  case LC_SYMTAB:
+    for (int k = 0; k < 4; k++)
+      symtab[k] = get<uint32_t>(d, o + 8 + 4 * k);
+
+    hasSymtab = true;
+    return true;
+
+  case LC_DYSYMTAB:
+    for (int k = 0; k < 18; k++)
+      dysymtab[k] = get<uint32_t>(d, o + 8 + 4 * k);
+
+    hasDysymtab = true;
+    return true;
+  }
+
+  return false;
 }
 
 // One node of the export trie at NODE, NAME matched up to POS. The edges of a
