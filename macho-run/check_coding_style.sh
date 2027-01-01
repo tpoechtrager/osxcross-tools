@@ -60,7 +60,6 @@ src/loader/core/program.cpp prepareProgram
 src/loader/cpu/dynarmic/threads.cpp localCall
 src/loader/cpu/native/fork.cpp copyMemory
 src/loader/cpu/native/fork.cpp copyProcess
-src/loader/cpu/native/channel.cpp sendBlock
 src/loader/driver/options.cpp parseOptions
 src/loader/guest/darwin-errors.h fileError
 END

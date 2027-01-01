@@ -30,6 +30,60 @@ static void cpuRelax() {
 #endif
 }
 
+// How many descriptors one message of CHUNK operations may carry.
+static size_t descriptorsPerMessage(size_t chunk) {
+  // The helper has the hard limit of the loader and cannot go on without a
+  // descriptor of the message.
+  rlimit limit;
+  return getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_max < 4 * chunk
+             ? 8
+             : chunk;
+}
+
+// Sends MSG with FDS. False: the helper has ended.
+static bool sendWithFds(int sock, std::vector<uint8_t> &msg,
+                        const std::vector<int> &fds) {
+  iovec iov = {msg.data(), msg.size()};
+  msghdr mh;
+  memset(&mh, 0, sizeof mh);
+  mh.msg_iov = &iov;
+  mh.msg_iovlen = 1;
+  std::vector<char> ctl;
+
+  if (!fds.empty()) {
+    ctl.assign(CMSG_SPACE(fds.size() * sizeof(int)), 0);
+    mh.msg_control = ctl.data();
+    mh.msg_controllen = ctl.size();
+    cmsghdr *c = CMSG_FIRSTHDR(&mh);
+    c->cmsg_level = SOL_SOCKET;
+    c->cmsg_type = SCM_RIGHTS;
+    c->cmsg_len = CMSG_LEN(fds.size() * sizeof(int));
+    memcpy(CMSG_DATA(c), fds.data(), fds.size() * sizeof(int));
+  }
+
+  ssize_t r = sendmsg(sock, &mh, MSG_NOSIGNAL);
+
+  if (r < 0 && errno == ETOOMANYREFS) {
+    // The descriptors in flight of all processes of the user count against
+    // the descriptor limit of the sender. The program may have lowered its
+    // limit, and others receive theirs soon.
+    LoaderFdLimit raised;
+    const double until = nowS() + 10;
+
+    while ((r = sendmsg(sock, &mh, MSG_NOSIGNAL)) < 0 &&
+           errno == ETOOMANYREFS && nowS() < until) {
+      usleep(1000);
+    }
+
+    if (r < 0 && errno == ETOOMANYREFS) {
+      throw Fail(EXIT_INTERNAL, "cannot pass a descriptor to the helper: too "
+                                "many in flight for ulimit -n");
+    }
+  }
+
+  return r >= 0;
+}
+
 void NativeCpu::sendBlock(Chan &ch, bool go) {
   if (!go && ops.empty())
     return;
@@ -47,13 +101,7 @@ void NativeCpu::sendBlock(Chan &ch, bool go) {
 
   size_t i = 0;
   const size_t chunk = 128;
-  // The helper has the hard limit of the loader and cannot go on without a
-  // descriptor of the message.
-  rlimit limit;
-  const size_t fdMax =
-      getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_max < 4 * chunk
-          ? 8
-          : chunk;
+  const size_t fdMax = descriptorsPerMessage(chunk);
   auto withFd = [](const Op &o) {
     return o.kind == MappingOp::MAP_SHARED_PAGES ||
            o.kind == MappingOp::MAP_PRIVATE_PAGES ||
@@ -89,49 +137,13 @@ void NativeCpu::sendBlock(Chan &ch, bool go) {
         fds.push_back(o.fd);
     }
 
-    iovec iov = {msg.data(), msg.size()};
-    msghdr mh;
-    memset(&mh, 0, sizeof mh);
-    mh.msg_iov = &iov;
-    mh.msg_iovlen = 1;
-    std::vector<char> ctl;
-
-    if (!fds.empty()) {
-      ctl.assign(CMSG_SPACE(fds.size() * sizeof(int)), 0);
-      mh.msg_control = ctl.data();
-      mh.msg_controllen = ctl.size();
-      cmsghdr *c = CMSG_FIRSTHDR(&mh);
-      c->cmsg_level = SOL_SOCKET;
-      c->cmsg_type = SCM_RIGHTS;
-      c->cmsg_len = CMSG_LEN(fds.size() * sizeof(int));
-      memcpy(CMSG_DATA(c), fds.data(), fds.size() * sizeof(int));
-    }
-
-    ssize_t r = sendmsg(ch.sock, &mh, MSG_NOSIGNAL);
-
-    if (r < 0 && errno == ETOOMANYREFS) {
-      // The descriptors in flight of all processes of the user count against
-      // the descriptor limit of the sender. The program may have lowered its
-      // limit, and others receive theirs soon.
-      LoaderFdLimit raised;
-      const double until = nowS() + 10;
-
-      while ((r = sendmsg(ch.sock, &mh, MSG_NOSIGNAL)) < 0 &&
-             errno == ETOOMANYREFS && nowS() < until) {
-        usleep(1000);
-      }
-
-      if (r < 0 && errno == ETOOMANYREFS) {
-        throw Fail(EXIT_INTERNAL, "cannot pass a descriptor to the helper: too "
-                                  "many in flight for ulimit -n");
-      }
-    }
+    const bool sent = sendWithFds(ch.sock, msg, fds);
 
     for (size_t j = 0; j < k; j++)
       if (pending[i + j].owned)
         close(pending[i + j].fd);
 
-    if (r < 0) { // the helper died: the next receive reports how
+    if (!sent) { // the helper died: the next receive reports how
       for (size_t j = k; i + j < pending.size(); j++)
         if (pending[i + j].owned)
           close(pending[i + j].fd);
