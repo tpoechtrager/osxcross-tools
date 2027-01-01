@@ -305,7 +305,8 @@ void DynarmicCpu::threadEnded(Thread &t) {
 void DynarmicCpu::dropEnded() {
   workers.erase(std::remove_if(workers.begin(), workers.end(),
                                [](const std::unique_ptr<Thread> &w) {
-                                 return w->served && !w->waits && !w->inspected;
+                                 return w->served && !w->stopWaiters &&
+                                        !w->inspected;
                                }),
                 workers.end());
 }
@@ -460,14 +461,14 @@ void DynarmicCpu::setStopped(Thread &t) {
 // when it handles a call, or when it waits in localCall, after which it looks
 // at Thread::stopped. False: the thread has ended.
 bool DynarmicCpu::waitStopped(Thread &t) {
-  t.waits++;
+  t.stopWaiters++;
 
   while (!ended && !t.done && t.isHeld() && t.running && !t.waiting) {
     t.jit().HaltExecution(Interruption);
     t.stateCv.wait_for(*currentLock, std::chrono::milliseconds(1));
   }
 
-  t.waits--;
+  t.stopWaiters--;
   return !t.done;
 }
 

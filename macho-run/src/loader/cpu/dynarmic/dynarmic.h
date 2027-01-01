@@ -259,7 +259,7 @@ private:
     int suspended = 0;
     int inspected = 0;    // calls that hold the thread for a moment
     bool running = false; // it does not handle a call
-    int waits = 0;        // threads in waitStopped for this one
+    int stopWaiters = 0;  // threads in waitStopped for this one
     bool done = false;    // the guest thread has ended
     bool served = false;  // and so has the host thread
     // registers of thread_set_state that it takes when it goes on
