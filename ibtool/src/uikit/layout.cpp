@@ -25,8 +25,8 @@ struct Size {
   double width, height;
 };
 
-// The sizes of the screens in portrait, as Xcode 27.3 has them. They are not
-// all those of the hardware.
+// The sizes of the screens in portrait, as Xcode 27.3 has them; landscape
+// swaps them. They are not all those of the hardware.
 const struct {
   const char *id;
   Size size;
@@ -51,7 +51,12 @@ Size getViewSize(const Size &own, const document::Document &document,
     return Size{600, 600};
   }
   document::Reader device(*node, problems);
-  device.expect("orientation", "portrait");
+  const document::Choice orientations[] = {
+      {"portrait", 0}, {"landscape", 1}, {nullptr, 0}};
+  const bool landscape = device.choice("orientation", orientations, 0) == 1;
+  // The layout of an iPad in the editor.
+  if (device.has("layout"))
+    device.expect("layout", "fullscreen");
   const document::Choice appearances[] = {
       {"light", 0}, {"dark", 1}, {nullptr, 0}};
   // The appearance in the editor.
@@ -60,7 +65,8 @@ Size getViewSize(const Size &own, const document::Document &document,
   const std::string id = device.text("id", "");
   for (const auto &known : Devices)
     if (id == known.id)
-      return known.size;
+      return landscape ? Size{known.size.height, known.size.width}
+                       : known.size;
   device.refuse("id");
   return own;
 }

@@ -197,6 +197,8 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/table-tint.storyboard", "ios/table-tint-storyboard", true, true},
     {"ios/table-containers.storyboard", "ios/table-containers-storyboard", true,
      true},
+    {"ios/device-landscape.storyboard",
+     "ios/device-landscape-storyboard", true, true},
     {"ios/layout-guides.storyboard",
      "ios/layout-guides-storyboard", true, true},
     {"ios/static-cells.storyboard", "ios/static-cells-storyboard", true, true},
