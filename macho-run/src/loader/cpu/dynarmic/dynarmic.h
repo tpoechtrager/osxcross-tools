@@ -37,12 +37,12 @@ namespace dynarmic {
 namespace A64 = Dynarmic::A64;
 using Dynarmic::HaltReason;
 
-// The guest addresses 0 to 2^46 are one reservation of the host without access.
-// An access of translated code is one host instruction on base + address. Where
-// the host page does not allow it, dynarmic catches the SIGSEGV and calls the
-// memory callback, which finds out whether the guest may do the access. It also
-// calls it for addresses above 2^46, so only atomics (see DynarmicCpu::start)
-// can reach the memory of the loader.
+// The addresses 0 to 2^46 of the program are one reservation of the host
+// without access. An access of translated code is one host instruction on base
+// + address. Where the host page does not allow it, dynarmic catches the
+// SIGSEGV and calls the memory callback, which finds out whether the program
+// may do the access. It also calls it for addresses above 2^46, so only atomics
+// (see DynarmicCpu::start) can reach the memory of the loader.
 const int ArenaBits = 46;
 const uint64_t ArenaSize = 1ull << ArenaBits, PageSize = 4096;
 static_assert(ArenaSize == DynarmicMemoryEnd,
@@ -244,7 +244,7 @@ public:
 
 private:
   // ---- types ----
-  // Why the code of a guest thread stopped.
+  // Why the code of a thread of the program stopped.
   enum class Stop {
     NONE,
     CALL,
@@ -257,12 +257,12 @@ private:
     EXITED
   };
 
-  // A thread of the guest, and its host thread.
+  // A thread of the program, and its host thread.
   struct Thread {
     explicit Thread(DynarmicCpu &cpu, uint64_t id) : cpu(cpu), id(id) {}
 
     DynarmicCpu &cpu;
-    uint64_t id; // the number of the guest thread
+    uint64_t id; // the number of the thread of the program
     uint64_t tpidr = 0, tpidrro = 0;
 
     // Made when it is first needed: enablePtrauth changes the configuration
@@ -306,7 +306,7 @@ private:
     int inspected = 0;    // calls that hold the thread for a moment
     bool running = false; // it does not handle a call
     int stopWaiters = 0;  // threads in waitStopped for this one
-    bool done = false;    // the guest thread has ended
+    bool done = false;    // the thread of the program has ended
     bool served = false;  // and so has the host thread
     // registers of thread_set_state that it takes when it goes on
     std::vector<uint64_t> newState;
@@ -371,8 +371,8 @@ private:
   bool forced(uint64_t addr, void *buf, size_t n, bool write) const;
   template <class F> bool copy(uint64_t addr, size_t n, bool write, F fn);
 
-  // Never executable: the host runs only the translation. A page that the guest
-  // may only execute is not readable, as with Unicorn.
+  // Never executable: the host runs only the translation. A page that the
+  // program may only execute is not readable, as with Unicorn.
   static int hostProt(int prot) {
     return (prot & (MEM_R | MEM_W) ? PROT_READ : 0) |
            (prot & MEM_W ? PROT_WRITE : 0);
@@ -550,7 +550,7 @@ private:
 
   // Real threads:
   // __thread: other files read them without a call (TLS wrapper)
-  // the guest thread of this host thread
+  // the thread of the program of this host thread
   static __thread Thread *currentThread;
   static __thread std::unique_lock<std::mutex>
       *currentLock; // its hold of the lock

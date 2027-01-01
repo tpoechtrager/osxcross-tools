@@ -22,7 +22,7 @@
 using namespace signums;
 
 namespace {
-// Darwin's layouts (64-bit / 32-bit guests).
+// Darwin's layouts (64-bit / 32-bit programs).
 struct Layout {
   uint64_t infoSize, infoAddr, infoValue;
   uint64_t ucSize, ucStack, ucLink, ucMcsize, ucMcontext;

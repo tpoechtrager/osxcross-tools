@@ -203,7 +203,8 @@ void Machine::exitWith(const std::function<int()> &program) {
   if (faultSig && args.guestChild)
     sigs->endByFault(faultSig);
 
-  // Each run owns a process. Let the OS reclaim guest mappings on success.
-  // After fork(), running host exit handlers here would run them twice.
+  // Each run owns a process. Let the OS reclaim the mappings of the program on
+  // success. After fork(), running host exit handlers here would run them
+  // twice.
   _exit(code);
 }

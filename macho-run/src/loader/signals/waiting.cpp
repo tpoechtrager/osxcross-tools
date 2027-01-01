@@ -34,7 +34,7 @@ using hostsignals::signalInCall;
 
 namespace {
 // The host signal that interrupts a loader thread in a blocking host call. The
-// guest never sees it.
+// program never sees it.
 int interruptSignal() {
 #ifdef SIGRTMIN
   return SIGRTMIN + 3;
@@ -322,7 +322,7 @@ void Signals::sysSigsuspend(Thread &t, uint32_t mask) {
 
 // sigwait(set): the number of a pending signal of SET, which is then no longer
 // pending; 0: none yet, ask again. As sysSigsuspend, the loader waits a while
-// itself when no other thread of the guest can send one.
+// itself when no other thread of the program can send one.
 void Signals::sysSigwait(Thread &t, uint32_t set) {
   set &= ~Unblockable;
 

@@ -132,7 +132,7 @@ const CallInfo *findCall(uint64_t num) {
   return nullptr;
 }
 
-// Darwin errno values (the guest sees these, not the Linux ones).
+// Darwin errno values (the program sees these, not the Linux ones).
 const char *errnoName(int64_t e) {
   static const char *const Names[] = {
       nullptr,      "EPERM",  "ENOENT",  "ESRCH",   "EINTR",  "EIO",

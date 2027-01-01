@@ -11,9 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// Real threads: every guest thread is a host thread with a Jit of its own. It
-// runs translated code until the program makes a system call, faults or is
-// interrupted, and does the work of the loader itself, with the lock of the
+// Real threads: every thread of the program is a host thread with a Jit of its
+// own. It runs translated code until the program makes a system call, faults or
+// is interrupted, and does the work of the loader itself, with the lock of the
 // loader. The rules are those of the native mode (cpu/native/threads.cpp).
 #include "dynarmic.h"
 #include "guest/darwin-errors.h"
@@ -164,8 +164,8 @@ bool DynarmicCpu::leaveAlone(Thread &t) {
          pc != t.waitReturnPc;
 }
 
-// Runs the guest thread T until it or the program ends. Called and left with
-// the lock.
+// Runs the thread of the program T until it or the program ends. Called and
+// left with the lock.
 void DynarmicCpu::serve(Thread &t, std::unique_lock<std::mutex> &l) {
   currentThread = &t;
   currentLock = &l;
@@ -280,7 +280,7 @@ void DynarmicCpu::wakeAll() {
 }
 
 // mrun_texit(tid): the word at TID becomes 0, and the threads that wait for it
-// wake up. The guest gives the number of the thread and its stack to a new
+// wake up. The program gives the number of the thread and its stack to a new
 // thread from then on, so the loader has to forget the thread first.
 void DynarmicCpu::threadEnded(Thread &t) {
   const uint64_t tid =

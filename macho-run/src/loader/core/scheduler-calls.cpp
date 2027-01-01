@@ -180,7 +180,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
     break;
 
   // mrun_fwait_sig(address, value, microseconds or -1): as mrun_fwait; 3: a
-  // signal of the guest ended the wait (or came before it)
+  // signal of the program ended the wait (or came before it)
   case guest::Call::THREAD_WAIT_SIGNAL:
     waitOnWordOrSignal(r0, r1);
     break;

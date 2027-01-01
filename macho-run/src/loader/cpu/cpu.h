@@ -14,9 +14,9 @@
 #ifndef OSXCROSS_MACHO_RUN_CPU_CPU_H
 #define OSXCROSS_MACHO_RUN_CPU_CPU_H
 
-// The CPU runner interface. The backends share register roles and guest memory
-// operations. The memory half is in cpu/memory.h, what a runner reports back in
-// cpu/cpu-handler.h.
+// The CPU runner interface. The backends share register roles and operations on
+// the memory of the program. The memory half is in cpu/memory.h, what a runner
+// reports back in cpu/cpu-handler.h.
 
 #include <functional>
 #include <memory>
@@ -98,8 +98,8 @@ public:
   // kick() from now on.
   virtual void allowKicks() {}
 
-  // The same for the guest thread ID only, where the runner can tell its
-  // threads apart (real threads).
+  // The same for the thread ID of the program only, where the runner can tell
+  // its threads apart (real threads).
   virtual void kickThread(uint64_t id) {
     (void)id;
     kick();
@@ -140,18 +140,18 @@ public:
 
   // --- Real threads and the process that runs the program ---
 
-  // Real threads (the native runner without --green-threads): every guest
-  // thread runs on a host thread. The loader then does not schedule; runThreads
-  // serves the threads until the program ends, which ends this process
-  // (CpuHandler::endProcess).
+  // Real threads (the native runner without --green-threads): every thread of
+  // the program runs on a host thread. The loader then does not schedule;
+  // runThreads serves the threads until the program ends, which ends this
+  // process (CpuHandler::endProcess).
   virtual bool realThreads() const { return false; }
 
   // Whether other threads of the program run while the current one is in the
   // loader.
   virtual bool threadsRun() const { return false; }
 
-  // The host process that runs the guest code when it is not the loader itself
-  // (the helper of --native), or 0.
+  // The host process that runs the code of the program when it is not the
+  // loader itself (the helper of --native), or 0.
   virtual int hostPid() const { return 0; }
 
   enum ThreadsResult { PROGRAM_EXIT, ALL_THREADS_ENDED, TIME_LIMIT };

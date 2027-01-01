@@ -31,8 +31,8 @@ struct ArchInfo {
   bool a64;  // AArch64 code (arm64, arm64_32)
   bool x86;
   bool reg64;    // 64 bit registers
-  int ws;        // size of a pointer, vm_address_t and size_t of the guest
-  uint64_t page; // page size of the guest for mmap, vm_allocate
+  int ws;        // size of a pointer, vm_address_t and size_t of the program
+  uint64_t page; // page size of the program for mmap, vm_allocate
   uint64_t mask; // results go to a register of this width
 };
 

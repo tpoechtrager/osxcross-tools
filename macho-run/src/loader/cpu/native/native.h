@@ -345,7 +345,7 @@ private:
   struct Channel {
     int sock = -1;
     std::vector<uint64_t> regs;
-    uint64_t id = 1; // the number of the guest thread
+    uint64_t id = 1; // the number of the thread of the program
     // the call that the loader works on came without the socket
     bool direct = false;
     std::vector<uint64_t> asked; // its registers
@@ -770,7 +770,8 @@ private:
   // have 8
   int programWordSize;
 
-  // The threads that have not ended, by the number of the guest thread.
+  // The threads that have not ended, by the number of the thread of the
+  // program.
   std::map<uint64_t, Channel *> channels;
 
   uint8_t *shared = nullptr; // SHARED_COUNT records of SHARED_SIZE bytes

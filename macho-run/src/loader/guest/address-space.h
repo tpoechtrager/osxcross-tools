@@ -25,14 +25,14 @@ inline uint64_t roundup(uint64_t x, uint64_t page = 0x1000) {
   return (x + page - 1) & ~(page - 1);
 }
 
-// Address space of the guest.
+// Address space of the program.
 const uint64_t PageSize = 0x1000;
 // arm64 page size of Darwin: mmap, vm_allocate, getpagesize
 const uint64_t PageSize64 = 0x4000;
 const uint64_t StackTop = MRUN_STACK_TOP;
 extern uint64_t stackSize; // default 8 MB (Darwin), --stack-mb changes it
-// mmap of every guest below 4 GB. 64-bit guests use it only for what must lie
-// below 4 GB (the stacks of the threads, see mrun_map_low); their other
+// mmap of every program below 4 GB. 64-bit programs use it only for what must
+// lie below 4 GB (the stacks of the threads, see mrun_map_low); their other
 // mappings come from Heap64Base to Heap64Limit.
 const uint64_t HeapBase = 0x20000000;
 const uint64_t HeapLimit = 0x60000000;

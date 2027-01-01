@@ -128,7 +128,7 @@ void UnicornCpu::disarmTimer(Timer *t) {
     std::lock_guard<std::mutex> lk(t->mu);
     t->armed = false;
   } else {
-    // a guest fork() in the run: the thread is the parent's, the child
+    // a fork() of the program in the run: the thread is the parent's, the child
     // starts its own
     timerState = nullptr;
   }

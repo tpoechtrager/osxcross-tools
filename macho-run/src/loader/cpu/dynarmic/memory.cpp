@@ -348,8 +348,8 @@ bool DynarmicCpu::forced(uint64_t addr, void *buf, size_t n, bool write) const {
                               : pread(memFd, buf, n, at)) == (ssize_t)n;
 }
 
-// The loader ignores the protection of the guest. FN(host address, bytes done,
-// bytes) copies a part.
+// The loader ignores the protection of the program. FN(host address, bytes
+// done, bytes) copies a part.
 template <class F>
 bool DynarmicCpu::copy(uint64_t addr, size_t n, bool write, F fn) {
   if (!allowed(addr, n, 0))

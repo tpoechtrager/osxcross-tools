@@ -50,7 +50,7 @@ static void onWatchdog(int) {
   _exit(EXIT_TIMEOUT);
 }
 
-// The timer does not survive a fork: a forked guest process arms it again.
+// The timer does not survive a fork: a forked process arms it again.
 void Machine::armWatchdog() {
   if (info.watchdogAt <= 0)
     return;
@@ -144,7 +144,7 @@ int Machine::execute(uint64_t entry) {
                     nowS() - t0, where().c_str()));
   };
 
-  // every guest thread runs on a host thread: nothing to schedule
+  // every thread of the program runs on a host thread: nothing to schedule
   if (backend->realThreads()) {
     uint64_t left = 0;
 
@@ -216,7 +216,7 @@ int Machine::execute(uint64_t entry) {
         continue;
       }
 
-      if (sigs->fault(f)) { // a handler of the guest takes it
+      if (sigs->fault(f)) { // a handler of the program takes it
         start = reg(Reg::PC);
         continue;
       }

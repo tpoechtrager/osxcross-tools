@@ -199,7 +199,7 @@ void AddressSpace::sync(uint64_t start, uint64_t end, bool async) {
     uint8_t *p = a < e ? m.hostPtr(a, e - a, false) : nullptr;
 
     // the host wants the start of one of its pages, which can be larger than
-    // the guest's
+    // the program's
     if (p) {
       const uintptr_t head = (uintptr_t)p % (uintptr_t)sysconf(_SC_PAGESIZE);
       msync(p - head, e - a + head, async ? MS_ASYNC : MS_SYNC);

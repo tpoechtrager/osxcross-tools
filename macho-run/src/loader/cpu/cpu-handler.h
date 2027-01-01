@@ -50,7 +50,7 @@ public:
   virtual void syscallInsn() { throw Fail(EXIT_INTERNAL, "syscallInsn"); }
 
   // Real threads: a fault of the current thread. True when a signal handler of
-  // the guest takes it.
+  // the program takes it.
   virtual bool trapFault(const Fault &f) {
     (void)f;
     return false;
@@ -62,7 +62,8 @@ public:
 
 #if HAVE_DYNARMIC
   // Real threads: the current thread cannot go on because of F. A signal
-  // handler of the guest takes it, or it throws Fail with the message about it.
+  // handler of the program takes it, or it throws Fail with the message about
+  // it.
   virtual void threadFault(const Fault &f) = 0;
 #endif
 
@@ -77,11 +78,11 @@ public:
 
   virtual void loadRanges(const std::vector<uint64_t> &words) { (void)words; }
 
-  // Real threads: guest thread ID has ended, and no new thread has its number
+  // Real threads: thread ID has ended, and no new thread has its number
   // yet.
   virtual void threadGone(uint64_t id) = 0;
 
-  // Real threads: the signal mask of the current guest thread.
+  // Real threads: the signal mask of the current thread of the program.
   virtual uint32_t signalMask() { return 0; }
 
   // Real threads: the program has ended, and this process ends on the current

@@ -14,14 +14,14 @@
 #ifndef OSXCROSS_MACHO_RUN_CORE_SCHEDULER_H
 #define OSXCROSS_MACHO_RUN_CORE_SCHEDULER_H
 
-// The thread scheduler. All guest threads take turns on the one emulated CPU: a
-// thread runs for a slice of instructions (Options::slice) or until it blocks,
-// yields or ends. A thread is not preempted inside the part of the C library
-// that is not reentrant (section __mrunlibc). When every thread waits, the
-// virtual clock jumps to the earliest timeout, but not past the timer of
-// setitimer, not while a child process runs and not while a thread waits for a
-// word in shared memory or in the host (CallWorkers); when none has a timeout
-// the program is deadlocked (exit 122). The scheduler only uses the
+// The thread scheduler. All threads of the program take turns on the one
+// emulated CPU: a thread runs for a slice of instructions (Options::slice) or
+// until it blocks, yields or ends. A thread is not preempted inside the part of
+// the C library that is not reentrant (section __mrunlibc). When every thread
+// waits, the virtual clock jumps to the earliest timeout, but not past the
+// timer of setitimer, not while a child process runs and not while a thread
+// waits for a word in shared memory or in the host (CallWorkers); when none has
+// a timeout the program is deadlocked (exit 122). The scheduler only uses the
 // architecture neutral interface of Cpu (register roles, contextSave and the
 // like).
 
@@ -164,7 +164,7 @@ private:
     // result of its blocking call (0 woken, 1 timeout, 3 a signal), set when it
     // continues
     int64_t ret = 0;
-    // a signal of the guest ends the wait (mrun_fwait_sig)
+    // a signal of the program ends the wait (mrun_fwait_sig)
     bool sigWait = false;
 
     explicit Thread(uint64_t id) : id(id) {}

@@ -122,7 +122,7 @@ bool UnicornCpu::mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd,
 
 bool UnicornCpu::mapDescriptor(uint64_t addr, uint64_t size, int fd,
                                uint64_t off, int hostProt, int flags, Range r) {
-  // The host maps from the host page that holds OFF; the guest gets the
+  // The host maps from the host page that holds OFF; the program gets the
   // pointer inside of it.
   const uint64_t hp = hostPage(), delta = off % hp;
 
@@ -187,7 +187,7 @@ bool UnicornCpu::mapShm(uint64_t addr, uint64_t size, int prot, int shmid,
     return false;
 
   // Attached writable when permitted, even for a read-only attachment: the
-  // guest's protection is Unicorn's.
+  // program's protection is Unicorn's.
 #ifdef SHM_REMAP
   int flags = SHM_REMAP;
 #else

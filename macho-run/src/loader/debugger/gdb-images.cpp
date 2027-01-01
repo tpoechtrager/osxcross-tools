@@ -68,7 +68,8 @@ std::string GdbStub::librariesXml() {
 
 // The image list of LLDB's macOS dynamic loader
 // (jGetLoadedDynamicLibrariesInfos, as debugserver answers it): the mach header
-// and the segments, read from guest memory as the image was mapped.
+// and the segments, read from the memory of the program as the image was
+// mapped.
 std::string GdbStub::imagesJson(const std::vector<uint64_t> &only) {
   std::string j = "{\"images\":[";
   bool first = true;

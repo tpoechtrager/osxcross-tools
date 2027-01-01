@@ -321,7 +321,7 @@ int64_t MemoryCalls::serve(uint64_t num, uint64_t arg0, uint64_t arg1,
                            uint64_t arg2) {
   switch (num) {
   case guest::Call::MMAP: // the older runtimes: anonymous, -1 for an error
-  // the same below 4 GB (64-bit guests: thread stacks)
+  // the same below 4 GB (64-bit programs: thread stacks)
   case guest::Call::MMAP_LOW: {
     const int64_t a = space.map(arg0, arg1, (int)arg2,
                                 (int)(machine.reg(Reg::ARG3) | DARWIN_MAP_ANON),

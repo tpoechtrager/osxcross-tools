@@ -62,9 +62,9 @@ public:
   static bool isCall(uint64_t num);
   void syscall(uint64_t num);
 
-  // A fault of the CPU in the current thread: true when a handler of the guest
-  // takes it (the registers are those of the handler now), false when the
-  // caller ends the program as before.
+  // A fault of the CPU in the current thread: true when a handler of the
+  // program takes it (the registers are those of the handler now), false when
+  // the caller ends the program as before.
   bool fault(const Fault &f);
 
   // A fault noticed inside a hook of the CPU, where the registers cannot
@@ -103,16 +103,16 @@ public:
   // when the program ignores it.
   void watchSignal(int sig);
 
-  // Blocking calls that a signal of the guest interrupts. A loader thread waits
-  // in such a host call between hostCallBegin and hostCallEnd; the timer thread
-  // then interrupts it with a host signal of its own whenever it interrupts the
-  // CPU. After the host call failed with EINTR, interruptCall says whether the
-  // calling guest thread has a signal to take: then it returns the guest call's
-  // result (-EINTR, or -MRUN_NET_RETRY to repeat the call after the handler
-  // when the call is RESTARTABLE and the handler has SA_RESTART, as Darwin
-  // restarts it) and the signal is delivered before the call returns. 0: the
-  // host call is to be repeated.
-  // hostCallBegin and hostCallEnd do not need the lock of the loader.
+  // Blocking calls that a signal of the program interrupts. A loader thread
+  // waits in such a host call between hostCallBegin and hostCallEnd; the timer
+  // thread then interrupts it with a host signal of its own whenever it
+  // interrupts the CPU. After the host call failed with EINTR, interruptCall
+  // says whether the calling thread of the program has a signal to take: then
+  // it returns the call's result (-EINTR, or -MRUN_NET_RETRY to repeat the call
+  // after the handler when the call is RESTARTABLE and the handler has
+  // SA_RESTART, as Darwin restarts it) and the signal is delivered before the
+  // call returns. 0: the host call is to be repeated. hostCallBegin and
+  // hostCallEnd do not need the lock of the loader.
   void hostCallBegin();
   void hostCallEnd();
   // Of the calling thread: a host signal arrived during the last host call.
@@ -147,7 +147,7 @@ public:
   // closed.
   bool descriptorClosed() const;
   // While ON, the timer thread interrupts the host calls every two
-  // milliseconds, without a signal of the guest.
+  // milliseconds, without a signal of the program.
   void interruptWaits(bool on);
 
   // For the scheduler: whether thread ID has a signal that ends an
@@ -181,17 +181,17 @@ public:
   void wakeWaitHost(const std::function<void()> &change);
   // The mask of the current thread.
   uint32_t mask() { return cur().mask; }
-  // The calling thread of the loader starts to work for the current guest
-  // thread (CallWorkers).
+  // The calling thread of the loader starts to work for the current thread of
+  // the program (CallWorkers).
   void workerBegins() { masksChanged(); }
 
   // abort() without a handler of SIGABRT, or after it returned: the program
   // ends by SIGABRT.
   void abortProgram();
 
-  // The guest asked for SA_NOCLDWAIT (or SIG_IGN) for SIGCHLD. With --native
-  // the host never gets that flag: the loader reaps its helper itself, so
-  // wait4 emulates it for the children of the program.
+  // The program asked for SA_NOCLDWAIT (or SIG_IGN) for SIGCHLD. With --native
+  // the host never gets that flag: the loader reaps its helper itself, so wait4
+  // emulates it for the children of the program.
   bool noChildWait() const { return chldFlags & 32; }
   // Whether the loader inherited an ignored SIGABRT. It has no handler of its
   // own for it, so nothing else needs a sigaction of SIGABRT: glibc 2.41 and

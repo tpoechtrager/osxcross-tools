@@ -472,7 +472,7 @@ void NativeCpu::runThreads(uint64_t start, uint64_t timeoutUs) {
   abort(); // the primary thread does not return from finish
 }
 
-// The guest thread of the primary thread has ended: wait for the others.
+// The primary thread of the program has ended: wait for the others.
 void NativeCpu::awaitEnd(std::unique_lock<std::mutex> &l) {
   while (!ended && liveThreads > 0) {
     if (limit) {

@@ -13,7 +13,7 @@
 
 // POSIX named semaphores (sem_open and the rest): Call::SEM_OPEN and Call::SEM.
 //
-// A guest semaphore is a named semaphore of the host, so that other guest
+// A semaphore of the program is a named semaphore of the host, so that other
 // processes (and their loaders) share it. The host name is "/macho-run-sem."
 // and the Darwin name in hex (a macOS host: a hash of it): Darwin's names are
 // plain strings ("a", "/a" and "/a/b" are three different semaphores) that host
@@ -21,7 +21,7 @@
 //
 // The loader waits in slices, so that the program can still end (--timeout);
 // the runtime then calls again (-SEM_RETRY, the value of -MRUN_NET_RETRY). A
-// signal of the guest ends a wait with EINTR.
+// signal of the program ends a wait with EINTR.
 #include "core/machine.h"
 #include "guest/darwin-errors.h"
 #include "guest/darwin-flags.h"
@@ -68,8 +68,8 @@ int semError(int e) {
 
 std::string hostName(const std::string &name) {
 #ifdef __APPLE__
-  // A name of the host has at most 31 characters: a hash (FNV-1a) of the
-  // guest's name stands for it.
+  // A name of the host has at most 31 characters: a hash (FNV-1a) of the name
+  // that the program gives stands for it.
   uint64_t hash = 0xcbf29ce484222325ull;
 
   for (unsigned char c : name)
@@ -226,7 +226,8 @@ int timedWait(sem_t *s, const timespec &end) {
 #endif
 }
 
-// The guest's name, or false when it is too long (ENAMETOOLONG) or unreadable.
+// The name that the program gives, or false when it is too long (ENAMETOOLONG)
+// or unreadable.
 bool guestName(Memory &m, uint64_t addr, std::string &name, int &error) {
   name.clear();
 

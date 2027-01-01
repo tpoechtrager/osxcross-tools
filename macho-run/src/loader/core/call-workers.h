@@ -40,11 +40,11 @@ public:
   // Whether the calling thread of the loader is a worker.
   static bool onWorker();
 
-  // Makes the system call of the current guest thread, up to its first wait.
-  // Returns null when the call is done.
+  // Makes the system call of the current thread of the program, up to its first
+  // wait. Returns null when the call is done.
   Worker *start();
-  // The guest thread of W is the current one again, and the host has answered:
-  // goes on with the call. True: it is done.
+  // The thread of the program that W stands for is the current one again, and
+  // the host has answered: goes on with the call. True: it is done.
   bool resume(Worker *w);
   // Whether the wait of W in the host is over.
   static bool answered(const Worker *w);

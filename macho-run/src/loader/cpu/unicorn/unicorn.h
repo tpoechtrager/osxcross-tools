@@ -140,8 +140,8 @@ private:
   // but when there are too many, old regions go, and onInvalid brings them back
   // when the program touches them.
   //
-  // The guest works with 4 KB pages, the host may have larger ones: P need not
-  // be host page aligned, and several ranges can share a host page.
+  // The program works with 4 KB pages, the host may have larger ones: P need
+  // not be host page aligned, and several ranges can share a host page.
   struct Range {
     uint64_t end;
     int prot;
@@ -194,8 +194,8 @@ private:
   // The time limit of a run: one thread for all runs that sleeps until the
   // deadline of the current one (Unicorn's own timer would start a thread for
   // every run, and runs of a few hundred instructions are common with threads).
-  // The thread is detached, and a guest fork() leaves it, with its mutex, to
-  // the parent: the child leaks the Timer and starts another one. The
+  // The thread is detached, and a fork() of the program leaves it, with its
+  // mutex, to the parent: the child leaks the Timer and starts another one. The
   // destructor tells the thread to end.
   struct Timer {
     std::mutex mu;

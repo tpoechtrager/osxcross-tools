@@ -135,7 +135,7 @@ public:
   int exitStatus = -1; // set by exit/abort
 
   // The trace log (--trace), or null: stderr or the file of --trace=FILE. The
-  // loader opens the file itself; the guest never sees its descriptor.
+  // loader opens the file itself; the program never sees its descriptor.
   FILE *traceOut = nullptr;
   void openTrace();
 

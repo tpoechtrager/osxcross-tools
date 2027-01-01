@@ -115,7 +115,7 @@ enum Call : uint64_t {
   // thread
   THREAD_POINTER = 0x1070,
   KQUEUE = 0x1150, // kqueue and kevent (syscalls/events/)
-  // mrun_fwait_sig: as FutexWait, and 3 when a signal of the guest ended the
+  // mrun_fwait_sig: as FutexWait, and 3 when a signal of the program ended the
   // wait
   THREAD_WAIT_SIGNAL = 0x1100,
   // the mappings for mach_vm_region and the address limits of task_info
