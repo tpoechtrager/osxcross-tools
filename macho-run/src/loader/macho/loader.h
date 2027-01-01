@@ -282,7 +282,6 @@ private:
   Image *fromHandle(uint64_t handle);
   bool searchFrom(const std::vector<Image *> &order, const std::string &name,
                   uint64_t &addr);
-  std::string notFound(const std::string &name, Image *img);
   // The symbol of D at or below ADDR, for dladdr.
   bool symbolNear(const Bytes &d, uint64_t slide, uint64_t addr,
                   uint64_t &symAddr, uint64_t &nameAddr);
