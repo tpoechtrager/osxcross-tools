@@ -32,6 +32,10 @@ namespace {
 
 const char *const DefaultTraitsName = "traits";
 
+// A view that a constraint names is visited again with each visit of the
+// element with the constraint, which can multiply from level to level.
+const size_t MaxVisits = 1000000;
+
 resources::Object *makeTraits(const Traits &traits, nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   // The records for the default traits of a NIB share theirs.
@@ -87,6 +91,7 @@ public:
   Storages(nib::Builder &builder, const document::Node &root,
            resources::Object &top)
       : builder(builder), root(root), top(top),
+        referrers(findReferrers({&top}, builder)),
         list(builder.getGraph().list("NSArray")) {}
 
   // The element and all below it, in the order of the NIB's storages: its
@@ -107,6 +112,10 @@ private:
   void addProperty(resources::Object &object, const std::string &path,
                    const std::vector<std::pair<Traits, resources::Object *>>
                        &records);
+  // The constants of the constraints of 'node'. Apple's ibtool writes the
+  // storages of a view right after those of a constraint if the walk of
+  // UINibObjectsKey got to the view through that constraint, each time it
+  // writes the constants of that one. The view has them at its usual place too.
   void addConstants(const document::Node &node);
   void addMask(const document::Node &node);
   bool takesAlong(const document::Node &node);
@@ -133,9 +142,12 @@ private:
   nib::Builder &builder;
   const document::Node &root;
   resources::Object &top;
+  const std::map<const resources::Object *, const resources::Object *>
+      referrers;
   resources::Object *list;
   std::vector<resources::Object *> descendants;
   std::set<const resources::Object *> described;
+  size_t visits = 0; // of add()
 };
 
 bool sets(const document::Node &variation, const Property &property) {
@@ -283,25 +295,49 @@ void Storages::addConstants(const document::Node &node) {
   const Note *note = static_cast<const Note *>(builder.findNote(node));
   if (!note)
     return;
-  std::vector<std::pair<const document::Node *, const Note *>> all;
+  struct Entry {
+    const document::Node *constraint;
+    const Note *variations; // null without
+    std::vector<const document::Node *> views;
+  };
+  std::vector<Entry> all;
   for (const auto &constraint : note->constraints) {
     const Note *own =
         static_cast<const Note *>(builder.findNote(*constraint.first));
-    if (!own || own->variations.empty())
-      continue;
+    if (own && own->variations.empty())
+      own = nullptr;
     // The default record of a symbolic constant was not measured in every
     // form.
-    if (document::findValue(*constraint.first, "symbolic"))
+    if (own && document::findValue(*constraint.first, "symbolic")) {
       document::Reader(*constraint.first, builder.getPass().problems)
           .refuseElement("with variations of a symbolic constant is not "
                          "supported");
-    else
-      all.emplace_back(constraint.first, own);
+      own = nullptr;
+    }
+    Entry entry = {constraint.first, own, {}};
+    for (const char *item : {"firstItem", "secondItem"}) {
+      const std::string *id =
+          document::findValue(*constraint.first, item);
+      const document::Node *view =
+          id ? builder.getPass().document.find(*id) : nullptr;
+      if (!view)
+        continue;
+      view = &getConstrainedView(*view);
+      const auto referrer = referrers.find(builder.findObject(*view));
+      if (referrer != referrers.end() && referrer->second == constraint.second)
+        entry.views.push_back(view);
+    }
+    all.push_back(std::move(entry));
   }
   for (const bool again : {false, true})
-    for (const auto &entry : all)
-      if (!again || !isUninstalled(*entry.first, builder))
-        addProperties(*entry.first, entry.second->variations);
+    for (const Entry &entry : all) {
+      if (again && isUninstalled(*entry.constraint, builder))
+        continue;
+      if (entry.variations)
+        addProperties(*entry.constraint, entry.variations->variations);
+      for (const document::Node *view : entry.views)
+        add(*view);
+    }
 }
 
 void index(const document::Node &node, const document::Document &document,
@@ -438,6 +474,11 @@ void Storages::addMask(const document::Node &node) {
 void Storages::add(const document::Node &node) {
   if (node.getName() == "constraint")
     return;
+  if (++visits > MaxVisits) {
+    builder.getPass().problems.add(
+        node, "Constraints to views this deep are not supported.");
+    return;
+  }
   const Note *note = static_cast<const Note *>(builder.findNote(node));
   if (note && !note->variations.empty()) {
     const bool compiled = builder.findObject(node) != nullptr;

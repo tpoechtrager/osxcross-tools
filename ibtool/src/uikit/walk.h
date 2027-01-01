@@ -17,6 +17,7 @@
 // The objects that UINibObjectsKey lists: all that a walk, breadth first,
 // reaches from the top-level ones.
 
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -66,6 +67,12 @@ Note &getNote(const document::Node &node, nib::Builder &builder);
 // Whether 'node' is a view that is not in that list and in no other one either,
 // such as the content view of a collection view cell that has no id.
 bool isUnlisted(const document::Node &node, const nib::Builder &builder);
+
+// For each object of that list, the object through which the walk got to it
+// first; null for 'topLevel'.
+std::map<const resources::Object *, const resources::Object *>
+findReferrers(const std::vector<resources::Object *> &topLevel,
+              const nib::Builder &builder);
 
 // The list for 'topLevel'.
 std::vector<resources::Object *>

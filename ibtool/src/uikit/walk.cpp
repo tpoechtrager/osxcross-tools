@@ -15,7 +15,6 @@
 
 #include <map>
 #include <memory>
-#include <set>
 
 namespace uikit {
 
@@ -30,35 +29,58 @@ bool isUnlisted(const document::Node &node, const nib::Builder &builder) {
   return note && static_cast<const Note *>(note)->unlisted;
 }
 
+namespace {
+
+// The list for 'topLevel', and in 'referrers' for each of its objects the one
+// that the walk got to it through.
 std::vector<resources::Object *>
-listObjects(const std::vector<resources::Object *> &topLevel,
-            const nib::Builder &builder) {
+walk(const std::vector<resources::Object *> &topLevel,
+     const nib::Builder &builder,
+     std::map<const resources::Object *, const resources::Object *>
+         &referrers) {
   std::map<const resources::Object *, const Note *> notes;
   for (const document::Node *node : builder.getNodes())
     if (const nib::Note *note = builder.findNote(*node))
       notes[builder.findObject(*node)] = static_cast<const Note *>(note);
 
   std::vector<resources::Object *> queue;
-  std::set<const resources::Object *> seen;
-  const auto add = [&](resources::Object *object) {
+  const auto add = [&](resources::Object *object,
+                       const resources::Object *referrer) {
     const auto at = notes.find(object);
     if (at != notes.end() && at->second->listedAs)
       object = at->second->listedAs;
     const auto found = notes.find(object);
     if (found != notes.end() && found->second->unlisted)
       return;
-    if (seen.insert(object).second)
+    if (referrers.emplace(object, referrer).second)
       queue.push_back(object);
   };
   for (resources::Object *object : topLevel)
-    add(object);
+    add(object, nullptr);
   for (size_t i = 0; i < queue.size(); ++i) {
     const auto at = notes.find(queue[i]);
     if (at != notes.end())
       for (resources::Object *reference : at->second->references)
-        add(reference);
+        add(reference, queue[i]);
   }
   return queue;
+}
+
+} // unnamed namespace
+
+std::map<const resources::Object *, const resources::Object *>
+findReferrers(const std::vector<resources::Object *> &topLevel,
+              const nib::Builder &builder) {
+  std::map<const resources::Object *, const resources::Object *> referrers;
+  walk(topLevel, builder, referrers);
+  return referrers;
+}
+
+std::vector<resources::Object *>
+listObjects(const std::vector<resources::Object *> &topLevel,
+            const nib::Builder &builder) {
+  std::map<const resources::Object *, const resources::Object *> referrers;
+  return walk(topLevel, builder, referrers);
 }
 
 } // namespace uikit
