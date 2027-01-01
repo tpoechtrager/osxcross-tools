@@ -42,11 +42,13 @@ enum Kind {
 // The order of the attributes for each kind of the other item. DEEPER and
 // SHALLOWER have the same.
 const shared::Attribute SiblingOrder[] = {
+    shared::CENTER_X_WITHIN_MARGINS,
     shared::CENTER_X,        shared::RIGHT_MARGIN,
     shared::LEFT_MARGIN,     shared::RIGHT,
     shared::LEFT,            shared::TRAILING_MARGIN,
     shared::LEADING_MARGIN,  shared::TRAILING,
-    shared::LEADING,         shared::CENTER_Y,
+    shared::LEADING,         shared::CENTER_Y_WITHIN_MARGINS,
+    shared::CENTER_Y,
     shared::TOP_MARGIN,      shared::BOTTOM_MARGIN,
     shared::BOTTOM,          shared::TOP,
     shared::FIRST_BASELINE,  shared::BASELINE,
@@ -64,11 +66,13 @@ const shared::Attribute ViewOrder[] = {
     shared::BASELINE,        shared::HEIGHT};
 
 const shared::Attribute OtherOrder[] = {
+    shared::CENTER_X_WITHIN_MARGINS,
     shared::CENTER_X,        shared::RIGHT_MARGIN,
     shared::LEFT_MARGIN,     shared::RIGHT,
     shared::LEFT,            shared::TRAILING_MARGIN,
     shared::LEADING_MARGIN,  shared::TRAILING,
     shared::LEADING,         shared::WIDTH,
+    shared::CENTER_Y_WITHIN_MARGINS,
     shared::CENTER_Y,        shared::TOP_MARGIN,
     shared::BOTTOM_MARGIN,   shared::BOTTOM,
     shared::TOP,             shared::FIRST_BASELINE,
@@ -97,9 +101,17 @@ Key makeKey(Kind kind, const shared::Constraint &constraint,
   const shared::Attribute second = constraint.secondAttribute;
   int rank, secondRank = 0, thirdRank = 0;
   if (kind == VIEW) {
-    const bool center = second == shared::CENTER_X ||
-                        second == shared::CENTER_Y;
-    rank = getRank(ViewOrder, center ? second : first);
+    // The centers within margins have the places of the centers.
+    const auto getPlain = [](shared::Attribute attribute) {
+      if (attribute == shared::CENTER_X_WITHIN_MARGINS)
+        return shared::CENTER_X;
+      if (attribute == shared::CENTER_Y_WITHIN_MARGINS)
+        return shared::CENTER_Y;
+      return attribute;
+    };
+    const bool center = getPlain(second) == shared::CENTER_X ||
+                        getPlain(second) == shared::CENTER_Y;
+    rank = getRank(ViewOrder, getPlain(center ? second : first));
     secondRank = getRank(SiblingOrder, first);
     thirdRank = getRank(SiblingOrder, second);
   } else {
@@ -270,6 +282,7 @@ bool isHorizontal(shared::Attribute attribute) {
   case shared::RIGHT_MARGIN:
   case shared::LEADING_MARGIN:
   case shared::TRAILING_MARGIN:
+  case shared::CENTER_X_WITHIN_MARGINS:
     return true;
   default:
     return false;
@@ -359,8 +372,14 @@ void measure(Entry &entry, const document::Node &holder,
   const shared::Attribute second = entry.constraint.secondAttribute;
   nib::Rect a;
   nib::Rect &b = entry.otherFrame;
-  // Neither item is the holder here, so the group is the first one.
-  if (entry.symbolic || !getItemFrame(*entry.first, holder, builder, a) ||
+  // Neither item is the holder here, so the group is the first one. The line
+  // of a center within margins is not measured.
+  const auto isWithin = [](shared::Attribute attribute) {
+    return attribute == shared::CENTER_X_WITHIN_MARGINS ||
+           attribute == shared::CENTER_Y_WITHIN_MARGINS;
+  };
+  if (entry.symbolic || isWithin(first) || isWithin(second) ||
+      !getItemFrame(*entry.first, holder, builder, a) ||
       !getItemFrame(*entry.second, holder, builder, b))
     return;
   const bool dimension =

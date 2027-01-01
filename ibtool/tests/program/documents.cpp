@@ -176,6 +176,8 @@ const std::vector<TestDocument> TestDocuments = {
      "ios/constraints-xib", false, true},
     {"ios/constraint-anchors.xib",
      "ios/constraint-anchors-xib", false, true},
+    {"ios/constraint-kinds.xib",
+     "ios/constraint-kinds-xib", false, true},
     {"ios/constraint-lengths.xib",
      "ios/constraint-lengths-xib", false, true},
     {"ios/size-classes.xib",

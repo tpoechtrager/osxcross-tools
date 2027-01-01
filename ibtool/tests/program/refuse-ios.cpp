@@ -176,6 +176,29 @@ TEST("constraints whose anchors are next to a whole point") {
   checkRefused(makeTree(subviews, constraints), "two constraints of one kind");
 }
 
+TEST("symbolic constraints with other numbers go by the ids") {
+  // Apple's ibtool writes them by the ids, whatever their numbers (measured).
+  const std::string subviews =
+      makeView("A", "0", "0") + makeView("B", "20", "30");
+  const std::string line = "firstItem=\"A\" firstAttribute=\"leading\" "
+                           "secondItem=\"B\" secondAttribute=\"trailing\" "
+                           "symbolic=\"YES\" constant=";
+  const char *const numbers[][2] = {{"8", "8"}, {"8", "20"}, {"20", "8"}};
+  util::Bytes expected;
+  for (const auto &pair : numbers) {
+    const std::string document = makeTree(
+        subviews, makeConstraint("a", line + "\"" + pair[0] + "\"") +
+                      makeConstraint("b", line + "\"" + pair[1] + "\""));
+    ut::Context context(document);
+    REQUIRE(compileXib(document).status == 0);
+    util::Bytes nib;
+    REQUIRE(util::readFile(ut::tmpDir() + "/out/menu.nib", nib));
+    if (expected.empty())
+      expected = nib;
+    CHECK(nib == expected);
+  }
+}
+
 TEST("attributes that do not go together") {
   for (const char *attributes :
        {"firstAttribute=\"top\" constant=\"10\"",

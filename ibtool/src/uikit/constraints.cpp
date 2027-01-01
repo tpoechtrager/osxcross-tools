@@ -45,6 +45,8 @@ const document::Choice Attributes[] = {
     {"bottomMargin", shared::BOTTOM_MARGIN},
     {"leadingMargin", shared::LEADING_MARGIN},
     {"trailingMargin", shared::TRAILING_MARGIN},
+    {"centerXWithinMargins", shared::CENTER_X_WITHIN_MARGINS},
+    {"centerYWithinMargins", shared::CENTER_Y_WITHIN_MARGINS},
     {nullptr, 0}};
 
 // The margin that the constant of the legacy form counts in.
@@ -69,6 +71,12 @@ bool getMargin(const document::Node &item, shared::Attribute attribute,
     break;
   case shared::TOP_MARGIN:
     margin = note.top;
+    break;
+  case shared::CENTER_X_WITHIN_MARGINS:
+    margin = (note.left - note.right) / 2;
+    break;
+  case shared::CENTER_Y_WITHIN_MARGINS:
+    margin = (note.top - note.bottom) / 2;
     break;
   default:
     margin = -note.bottom;
@@ -130,8 +138,7 @@ bool readEntry(const document::Node &node, const document::Node &holder,
       (entry.second && !isItem(*entry.second, builder)) ||
       (entry.second == nullptr) !=
           (constraint.secondAttribute == shared::NONE) ||
-      (entry.symbolic && (reader.has("constant") ||
-                          isDimension(constraint.firstAttribute))) ||
+      (entry.symbolic && isDimension(constraint.firstAttribute)) ||
       // Only a dimension is without a second item, and none is equated with a
       // position.
       (entry.second ? isDimension(constraint.firstAttribute) !=
@@ -141,6 +148,9 @@ bool readEntry(const document::Node &node, const document::Node &holder,
     reader.refuseElement("is not of a supported kind");
     return false;
   }
+  // The number of a symbolic constraint is checked, and changes nothing.
+  if (entry.symbolic)
+    constraint.constant = 0;
   if (findCommonView(*entry.first,
                      entry.second ? *entry.second : *entry.first) != &holder) {
     reader.refuseElement("belongs to another view than the one of its items");
@@ -175,8 +185,8 @@ resources::Object *makeConstraint(Entry &entry, nib::Builder &builder) {
                               "supported.");
     return nullptr;
   }
-  const double constant = entry.symbolic ? 0 : constraint.constant;
-  const double legacyConstant = constant + secondMargin - firstMargin;
+  const double legacyConstant =
+      constraint.constant + secondMargin - firstMargin;
   if (!std::isfinite(legacyConstant)) {
     problems.add(*entry.node, "A constraint with a constant this large is "
                               "not supported.");
@@ -195,6 +205,10 @@ resources::Object *makeConstraint(Entry &entry, nib::Builder &builder) {
   // The margins have attributes of their own, and the older ones name the
   // edge and count the margin in the constant.
   const auto getEdge = [](shared::Attribute attribute) {
+    if (attribute == shared::CENTER_X_WITHIN_MARGINS)
+      return shared::CENTER_X;
+    if (attribute == shared::CENTER_Y_WITHIN_MARGINS)
+      return shared::CENTER_Y;
     return attribute < shared::LEFT_MARGIN
                ? attribute
                : static_cast<shared::Attribute>(

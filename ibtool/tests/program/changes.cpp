@@ -303,7 +303,8 @@ bool hasToFit(const std::string &document, const xml::Element &element,
 // collection view cell, all of what that view drops, the size of such a cell in
 // the layout of the editor or of a designable view, what only the editor
 // shows (the name of a designable view and whether a simulated bar is
-// translucent), and the origin of a plain view in a content view.
+// translucent), the origin of a plain view in a content view and, on iOS, the
+// constant of a symbolic constraint.
 std::map<std::pair<const xml::Element *, std::string>, std::string>
 findUnused(xml::Element &root) {
   std::map<std::pair<const xml::Element *, std::string>, std::string> unused;
@@ -321,6 +322,11 @@ findUnused(xml::Element &root) {
           element.name.compare(0, 9, "simulated") == 0)
         unused[{&element, attribute.first}] =
             attribute.second == "NO" ? "YES" : "NO";
+    // The constant of a symbolic constraint of iOS changes nothing.
+    if (isIos(root) && element.name == "constraint" &&
+        has(element, "symbolic", "YES"))
+      unused[{&element, "constant"}] =
+          has(element, "constant", "33") ? "34" : "33";
     if (element.name == "designable")
       unused[{&element, "name"}] = "Other";
     if (element.name == "designable")
