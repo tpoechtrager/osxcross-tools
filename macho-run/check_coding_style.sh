@@ -45,8 +45,6 @@ report() {
 # The .cpp files of more than 600 lines.
 longFiles() {
   cat <<'END'
-src/loader/cpu/dynarmic/dynarmic.cpp
-src/loader/cpu/dynarmic/threads.cpp
 src/loader/support/terminal-settings.cpp
 END
 }
@@ -57,7 +55,7 @@ longFunctions() {
 src/loader/core/execute.cpp execute
 src/loader/core/old-runtime-fixup.cpp installProcessStubs
 src/loader/core/program.cpp prepareProgram
-src/loader/cpu/dynarmic/threads.cpp localCall
+src/loader/cpu/dynarmic/local-calls.cpp localCall
 src/loader/driver/options.cpp parseOptions
 src/loader/guest/darwin-errors.h fileError
 END

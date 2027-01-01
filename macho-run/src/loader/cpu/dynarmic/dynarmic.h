@@ -60,6 +60,13 @@ const HaltReason CodeFull = HaltReason::UserDefined8; // it is nearly full
 
 enum Access { READ = 1, WRITE = 2, FETCH = 3 }; // Fault::access
 
+const HaltReason Interruption = HaltReason::UserDefined2;
+
+// The signal of the host that ends a wait in mrun_fwait_sig, and its mask in
+// this thread.
+int wakeSignal();
+void blockWakeSignal(bool on);
+
 // With real threads every guest thread is a host thread with a Jit of its own,
 // and all of them share the translations. The state of the loader is protected
 // by one lock, which a thread holds while it handles a system call and releases
@@ -332,9 +339,10 @@ private:
   std::atomic<bool> kicked{false};
 
   // Real threads:
+  // __thread: other files read them without a call (TLS wrapper)
   // the guest thread of this host thread
-  static thread_local Thread *tc;
-  static thread_local std::unique_lock<std::mutex> *tlk; // its hold of the lock
+  static __thread Thread *tc;
+  static __thread std::unique_lock<std::mutex> *tlk; // its hold of the lock
   // the first thread; with green threads the only one
   Thread mainThread{*this, 1};
   std::vector<std::unique_ptr<Thread>> workers;
@@ -481,5 +489,7 @@ private:
 };
 
 } // namespace dynarmic
+
+#include "access.h"
 
 #endif // OSXCROSS_MACHO_RUN_CPU_DYNARMIC_DYNARMIC_H
