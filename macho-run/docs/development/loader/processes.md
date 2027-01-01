@@ -57,7 +57,8 @@ Under Unicorn, `fork` copies the loader, which contains the whole program.
 
 In native mode, the program lives in the native helper, so two processes have to be copied.  
 Its memory is also shared between the loader and the helper, and `fork` does not copy shared memory.  
-[fork.cpp](../../../src/loader/cpu/native/fork.cpp) therefore does the following:
+[fork.cpp](../../../src/loader/cpu/native/fork.cpp) therefore does the following (the copies of the  
+memory are in [fork-memory.cpp](../../../src/loader/cpu/native/fork-memory.cpp)):
 
 1. Stop all other threads of the program.
 2. Copy the memory that the program has written to new memfds.
