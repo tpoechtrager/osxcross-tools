@@ -171,7 +171,7 @@ void helper_main(void) {
     for (long i = 0; i < k; i++)
       for (int b = 0; b < 8; b++)
         cpus += set[i] >> b & 1;
-/* see spinTries in loader/cpu/native/native.cpp */
+/* see spinTries in loader/cpu/native/channel.cpp */
 #if defined(__x86_64__) || defined(__i386__)
     spin_tries = cpus > 1 ? 200 : 0;
 #endif

@@ -236,7 +236,7 @@ int64_t MemoryCalls::discard(uint64_t addr, uint64_t len) {
 
 // sys_icache_invalidate(addr, len): code that the program wrote. With
 // --native the helper has flushed the instruction cache (flush_code in
-// native-runner/helper.c).
+// native-runner/traps.c).
 int64_t MemoryCalls::flushCode(uint64_t addr, uint64_t len) {
   Memory &m = machine.mem();
   m.codeChanged(addr, len);

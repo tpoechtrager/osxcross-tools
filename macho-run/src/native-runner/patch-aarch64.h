@@ -16,7 +16,7 @@
 
 /* Replaces instructions that the CPU lacks in the text of the program, so that
  * only the first executions of each raise SIGILL. Used by the signal handlers
- * of helper.c.
+ * of the helper.
  *
  * An instruction that has one with the same operands in ARMv8.0 becomes that
  * one. LSE and RCpc2 become a branch to a stub that does the work. Stubs lie in
@@ -48,8 +48,8 @@ struct patch_counters {
 };
 
 /* Held for each change of the mappings of the program and for a fork
- * (helper.c), and by the functions below that do not say otherwise. SIGALRM
- * must be blocked. */
+ * (messages.c, threads.c), and by the functions below that do not say
+ * otherwise. SIGALRM must be blocked. */
 void patch_lock(void);
 void patch_unlock(void);
 /* in the child of a fork, whose copy of the lock is taken */
@@ -109,7 +109,7 @@ uint32_t patch_direct(uint32_t insn);
 int patch_has_stub(uint32_t insn);
 
 /* A stub. The first word raises SIGILL and leads to the emulation of the
- * instruction, see on_fault() in helper.c. On a chip with different cores some
+ * instruction, see on_fault() in faults.c. On a chip with different cores some
  * may have the instruction: they execute it and take the branch behind it. */
 #define STUB_CODE 16
 struct patch_stub {

@@ -463,7 +463,7 @@ static volatile struct {
   int code;
 } fault;
 
-/* As helper.c: a fault of an access of the emulation returns MRUN_FAULT. Another one is of an instruction of the
+/* As faults.c: a fault of an access of the emulation returns MRUN_FAULT. Another one is of an instruction of the
  * CPU. */
 static void on_fault(int sig, siginfo_t* info, void* context) {
   mcontext_t* m = &((ucontext_t*)context)->uc_mcontext;

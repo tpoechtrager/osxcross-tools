@@ -207,39 +207,66 @@ extern int spin_tries;
  * and restores it from there. */
 void ctx_save(void *uc, u64 slot);
 void ctx_restore(void *uc, u64 slot);
+/* Takes the start state of the program (slot 0) from uc. */
 void ctx_start(void *uc);
+/* Takes away a SIGALRM that is pending. */
 void drop_alarm(void);
+/* Stops the timer of the time slice. */
 void timer_disarm(void);
 
 /* messages.c */
+/* Writes the n bytes at p to the channel of t; ends the helper if it cannot. */
 void send_all(struct helper_thread *t, const void *p, uptr n);
+/* Applies one message of the loader. Returns 1 when the program is to go on
+ * with the registers of the message, 0 when another message follows. */
 int receive_message(struct helper_thread *t);
 
 /* threads.c */
+/* Starts a thread of the program; 1 when it cannot. */
 int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 record_number);
+/* Makes the child of a fork, in which only the thread t runs, ready for the
+ * channel sock and the lifeline life. */
 void fork_child(struct helper_thread *t, int sock, int life);
+/* Does a call of the runtime in the helper: 1 done, 2 done and the loader wants
+ * the thread stopped, 0 not one of these. */
 int local_call(struct helper_thread *t, reg_t *r);
 #if defined(__x86_64__) || defined(__i386__)
+/* mrun_set_tp: sets %gs of the thread. */
 void set_tp(reg_t *r, void *uc);
 #endif
+/* For a SIGALRM in a function of mrun_direct whose call is done: makes uc the
+ * state after its return. Returns 1 when the program can stop. */
 int leave_direct(void *uc);
 #if defined(__x86_64__)
+/* Finishes the call of mrun_direct_call that the loader has; 1 if the signal is
+ * that of one. */
 int finish_direct(struct helper_thread *t, int sig, void *uc);
 #endif
 
 /* traps.c */
+/* Returns to the program with the registers of the report, and starts a time
+ * slice if one is due. */
 void resume(struct helper_thread *t, void *uc);
+/* Tells the loader that the program is interrupted (TrapKind), and does what it
+ * answers. */
 void interrupted(struct helper_thread *t, void *uc, void *info, u64 kind);
+/* The handler of SIGSYS: a system call of the program. */
 void on_sigsys(int sig, void *info, void *uc);
+/* Whether the thread was interrupted in the code of the helper. */
 int in_helper(void *uc);
+/* Moves uc out of a stub of patch-aarch64 (arm64). */
 void leave_stub(void *uc);
+/* The handler of SIGALRM. */
 void on_alarm(int sig, void *info, void *uc);
 
 /* faults.c */
+/* The handler of the faults of the program. */
 void on_fault(int sig, void *info, void *uc);
+/* The operations ADDR32 and PTRAUTH_OFF. */
 void addr32_install(void);
 void ptrauth_off(void);
 #if defined(__aarch64__)
+/* The handler of SIGILL: emulates or replaces the instruction. */
 void on_undefined_insn(int sig, void *info, void *uc);
 #endif
 

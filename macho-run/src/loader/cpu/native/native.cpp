@@ -13,7 +13,7 @@
 
 // The native runner: the program runs on the CPU of the host in a helper
 // process
-// (native-runner/helper.c). This process keeps the memory of the program (one
+// (src/native-runner/). This process keeps the memory of the program (one
 // memfd per mapping, mapped here and, through SCM_RIGHTS, into the helper) and
 // answers the system calls that the helper traps with seccomp. The registers
 // are the slots of the register block of the system call that is running.

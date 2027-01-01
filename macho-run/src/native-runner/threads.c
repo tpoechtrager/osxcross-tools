@@ -37,7 +37,9 @@ static int own_life = -1;
 
 static void ctx_jump_child(void *arg);
 
-/* A new thread of the program: its state (registers, channel) is in T. */
+/* Starts a thread of the program with the channel sock, at pc with the stack sp
+ * and the arguments a0 and a1; record_number is that of its record in the
+ * shared table. Returns 1 when the thread cannot be started. */
 int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 record_number) {
   struct helper_thread *c = 0;
 
@@ -158,7 +160,7 @@ _Static_assert(DIRECT_MOVED + sizeof(u32) <= SHARED_SIZE - 2 * sizeof(u32),
 
 /* mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 value
  * differs. Not the private futex of the process: the kernel wakes the tid
- * word of a thread that ends with a shared one, and the guest memory is a
+ * word of a thread that ends with a shared one, and the program's memory is a
  * shared mapping. mrun_fwait_sig: the SIGALRM of the loader ends the
  * wait (on_alarm ignores it here), and the call goes to the loader, which
  * says whether the program has a signal to take (3) or the wait goes on (4).
@@ -218,7 +220,7 @@ static void direct_function(reg_t *r) {
 }
 #endif
 
-/* mrun_texit(tid): the thread ends. The guest does not use its stack any more
+/* mrun_texit(tid): the thread ends. The program does not use its stack any more
  * (the handler runs on the signal stack), so the word *tid can be cleared and
  * its waiters woken now. */
 __attribute__((noreturn)) static void end_thread(struct helper_thread *t,
@@ -271,7 +273,7 @@ int local_call(struct helper_thread *t, reg_t *r) {
 
   /* mrun_clock(kind): nanoseconds of the Linux clock KIND (0 to 3, as the
    * loader). Low word in the result register, the high word of a 32-bit ARM
-   * guest in the second argument register. */
+   * program in the second argument register. */
   if (num == CALL_CLOCK) {
     uptr ts[2];
     u64 ns = 0;
