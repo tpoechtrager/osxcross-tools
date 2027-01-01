@@ -64,6 +64,9 @@ enum a64_kind {
   A64_PACGA
 };
 
+/* The kind of INSN, from a table of masks and values. The helper emulates and
+ * replaces instructions by it; the loader takes the feature names for
+ * MACHO_RUN_INSN_COUNTS. */
 static inline enum a64_kind a64_decode(uint32_t insn) {
   static const struct {
     uint32_t mask, value;

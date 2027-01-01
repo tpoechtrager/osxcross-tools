@@ -11,7 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-/* See emulate-aarch64.h. */
+/* The instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM and LOR, the atomic
+ * accesses that are not aligned, and emulate_insn(), which hands the others to
+ * the other emulate-*.c files. See emulate-aarch64.h. */
 #include "emulate-aarch64.h"
 
 /* An operand: register 31 is the zero register. */
@@ -45,6 +47,7 @@ static int64_t sign_extend(uint64_t value, unsigned size) {
   return (int64_t)(value << unused) >> unused;
 }
 
+/* These three take the access_* function for 1 << SIZE bytes. */
 static enum access_result load(uint64_t address, unsigned size,
                                uint64_t *value) {
   switch (size) {
@@ -345,6 +348,7 @@ static uint64_t compute(unsigned op, unsigned size, uint64_t old,
   }
 }
 
+/* The value of 1 << SIZE bytes from byte AT of the 16 bytes in PAIR. */
 static uint64_t extract(const uint64_t *pair, unsigned at, unsigned size) {
   unsigned __int128 all = (unsigned __int128)pair[1] << 64 | pair[0];
 

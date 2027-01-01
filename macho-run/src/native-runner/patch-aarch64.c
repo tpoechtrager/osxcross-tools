@@ -11,7 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-/* See patch-aarch64.h. */
+/* The areas and the ranges of text that may be changed, the code of the stubs,
+ * the replacement of an instruction and the way out of a stub. See
+ * patch-aarch64.h. */
 #include "patch-aarch64.h"
 
 #define PROT_RX 5
@@ -164,6 +166,7 @@ void patch_forget(uint64_t start, uint64_t size, int remapped) {
 
 /* The code of a stub. */
 
+/* the instructions of a stub that is being built */
 struct code {
   uint32_t *words;
   unsigned count;
@@ -455,6 +458,7 @@ static struct patch_stub *stub_at(uint64_t address) {
   return (struct patch_stub *)address;
 }
 
+/* The address of the instruction that S stands for. */
 static uint64_t site_of(const struct patch_stub *s) {
   return branch_target(s->next, (uint64_t)&s->next) - 4;
 }
@@ -515,7 +519,8 @@ static uint64_t zero_extend(uint64_t value, unsigned size) {
   return value << unused >> unused;
 }
 
-/* INDEX is that of the next instruction in the code. */
+/* patch_leave() for the stub of an LSE instruction. INDEX is that of the next
+ * instruction in the code. */
 static enum patch_left leave_lse(const struct patch_stub *s, unsigned index,
                                  uint64_t *x, uint64_t *pstate, int fault) {
   const uint8_t *r = s->scratch;
