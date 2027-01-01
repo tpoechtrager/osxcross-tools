@@ -156,54 +156,102 @@ _Static_assert(DIRECT_MOVED + sizeof(u32) <= SHARED_SIZE - 2 * sizeof(u32),
                "PROGRAM_PID is behind it");
 #endif
 
+/* mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 value
+ * differs. Not the private futex of the process: the kernel wakes the tid
+ * word of a thread that ends with a shared one, and the guest memory is a
+ * shared mapping. mrun_fwait_sig: the SIGALRM of the loader ends the
+ * wait (on_alarm ignores it here), and the call goes to the loader, which
+ * says whether the program has a signal to take (3) or the wait goes on (4).
+ */
+static int futex_wait_call(struct helper_thread *t, reg_t *r, u64 num) {
+  static const u64 alrm = 1ull << (SIGALRM - 1);
+  u64 us = r[S_A0 + 2] & word_mask;
+  long k;
+  int stop;
+
+  wait_begin(t->record, r);
+  if (num == CALL_THREAD_WAIT_SIGNAL) {
+    /* Most waits for a mutex end within microseconds: they do without the two
+     * calls for the signal mask. */
+    const u64 first = us < 100 ? us : 100;
+
+    k = futex_wait(r, first);
+    if (k == -110) {
+      u64 pending = 0;
+
+      sc(NR_sigpending, (long)&pending, 8, 0, 0, 0, 0);
+      sc(NR_sigprocmask, 1 /* SIG_UNBLOCK */, (long)&alrm, 0, 8, 0, 0);
+      if (pending & alrm)
+        k = -4;
+      else if (us > first)
+        k = futex_wait(r, us == word_mask ? us : us - first);
+      sc(NR_sigprocmask, 0 /* SIG_BLOCK */, (long)&alrm, 0, 8, 0, 0);
+    }
+  } else {
+    k = futex_wait(r, us);
+  }
+
+  stop = wait_end(t->record);
+  if (num == CALL_THREAD_WAIT_SIGNAL && k == -4)
+    return 0;
+  /* ETIMEDOUT, EAGAIN; a signal or a bad address ends the wait */
+  r[S_RET] = k == -110 ? 1 : k == -11 ? 2 : 0;
+  return stop ? 2 : 1;
+}
+
+#if defined(__x86_64__)
+/* mrun_direct(function), see mrun-interface.h: the address of the function, or
+ * 0 for a number that the helper does not know. */
+static void direct_function(reg_t *r) {
+  static void *const functions[] = {
+      [MRUN_DIRECT_CLOCK] = mrun_direct_clock,
+      [MRUN_DIRECT_WAKE] = mrun_direct_wake,
+      [MRUN_DIRECT_YIELD] = mrun_direct_yield,
+      [MRUN_DIRECT_PID] = (void *)&PROGRAM_PID,
+      [MRUN_DIRECT_CALL] = mrun_direct_call,
+      [MRUN_DIRECT_BARRIER] = mrun_direct_barrier,
+  };
+
+  r[S_RET] = r[S_A0] < sizeof functions / sizeof *functions
+                 ? (reg_t)(uptr)functions[r[S_A0]]
+                 : 0;
+}
+#endif
+
+/* mrun_texit(tid): the thread ends. The guest does not use its stack any more
+ * (the handler runs on the signal stack), so the word *tid can be cleared and
+ * its waiters woken now. */
+__attribute__((noreturn)) static void end_thread(struct helper_thread *t,
+                                                 reg_t *r) {
+  u64 tid = r[S_A0] & word_mask;
+
+  if (tid) {
+    __atomic_store_n((volatile u32 *)tid, 0, __ATOMIC_RELEASE);
+    sc(NR_futex, (long)tid, 1, 0x7fffffff, 0, 0, 0);
+  }
+
+  t->report.kind = TRAP_THREAD_EXIT;
+  for (int i = 0; i < REGS; i++)
+    t->report.regs[i] = r[i];
+  send_all(t, &t->report, sizeof t->report);
+  int sock = t->sock;
+
+  /* first: another thread may fork now, and the child closes what it finds
+   * here */
+  t->sock = -1;
+  sc(NR_close, sock, 0, 0, 0, 0, 0);
+  for (;;)
+    sc(NR_exit, 0, 0, 0, 0, 0, 0);
+}
+
 /* Real threads: the calls of the runtime that the helper does itself. Returns 1
  * when REGS holds the result, 2 when the loader also wants the thread stopped,
  * 0 when the call is one for the loader. */
 int local_call(struct helper_thread *t, reg_t *r) {
   u64 num = r[S_NUM] & word_mask;
 
-  /* mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 value
-   * differs. Not the private futex of the process: the kernel wakes the tid
-   * word of a thread that ends with a shared one, and the guest memory is a
-   * shared mapping. mrun_fwait_sig: the SIGALRM of the loader ends the
-   * wait (on_alarm ignores it here), and the call goes to the loader, which
-   * says whether the program has a signal to take (3) or the wait goes on (4).
-   */
-  if (num == CALL_THREAD_WAIT || num == CALL_THREAD_WAIT_SIGNAL) {
-    static const u64 alrm = 1ull << (SIGALRM - 1);
-    u64 us = r[S_A0 + 2] & word_mask;
-    long k;
-    int stop;
-
-    wait_begin(t->record, r);
-    if (num == CALL_THREAD_WAIT_SIGNAL) {
-      /* Most waits for a mutex end within microseconds: they do without the two
-       * calls for the signal mask. */
-      const u64 first = us < 100 ? us : 100;
-
-      k = futex_wait(r, first);
-      if (k == -110) {
-        u64 pending = 0;
-
-        sc(NR_sigpending, (long)&pending, 8, 0, 0, 0, 0);
-        sc(NR_sigprocmask, 1 /* SIG_UNBLOCK */, (long)&alrm, 0, 8, 0, 0);
-        if (pending & alrm)
-          k = -4;
-        else if (us > first)
-          k = futex_wait(r, us == word_mask ? us : us - first);
-        sc(NR_sigprocmask, 0 /* SIG_BLOCK */, (long)&alrm, 0, 8, 0, 0);
-      }
-    } else {
-      k = futex_wait(r, us);
-    }
-
-    stop = wait_end(t->record);
-    if (num == CALL_THREAD_WAIT_SIGNAL && k == -4)
-      return 0;
-    /* ETIMEDOUT, EAGAIN; a signal or a bad address ends the wait */
-    r[S_RET] = k == -110 ? 1 : k == -11 ? 2 : 0;
-    return stop ? 2 : 1;
-  }
+  if (num == CALL_THREAD_WAIT || num == CALL_THREAD_WAIT_SIGNAL)
+    return futex_wait_call(t, r, num);
 
   if (num ==
       CALL_THREAD_WAKE) { /* mrun_fwake(address, n or -1): the number woken */
@@ -238,47 +286,14 @@ int local_call(struct helper_thread *t, reg_t *r) {
   }
 
 #if defined(__x86_64__)
-  if (num == CALL_DIRECT) { /* mrun_direct(function), see mrun-interface.h */
-    static void *const functions[] = {
-        [MRUN_DIRECT_CLOCK] = mrun_direct_clock,
-        [MRUN_DIRECT_WAKE] = mrun_direct_wake,
-        [MRUN_DIRECT_YIELD] = mrun_direct_yield,
-        [MRUN_DIRECT_PID] = (void *)&PROGRAM_PID,
-        [MRUN_DIRECT_CALL] = mrun_direct_call,
-        [MRUN_DIRECT_BARRIER] = mrun_direct_barrier,
-    };
-
-    r[S_RET] = r[S_A0] < sizeof functions / sizeof *functions
-                   ? (reg_t)(uptr)functions[r[S_A0]]
-                   : 0;
+  if (num == CALL_DIRECT) { /* mrun_direct(function) */
+    direct_function(r);
     return 1;
   }
 #endif
 
-  /* mrun_texit(tid): the thread ends. The guest does not use its stack any more
-   * (the handler runs on the signal stack), so the word *tid can be cleared and
-   * its waiters woken now. */
-  if (num == CALL_THREAD_EXIT) {
-    u64 tid = r[S_A0] & word_mask;
-
-    if (tid) {
-      __atomic_store_n((volatile u32 *)tid, 0, __ATOMIC_RELEASE);
-      sc(NR_futex, (long)tid, 1, 0x7fffffff, 0, 0, 0);
-    }
-
-    t->report.kind = TRAP_THREAD_EXIT;
-    for (int i = 0; i < REGS; i++)
-      t->report.regs[i] = r[i];
-    send_all(t, &t->report, sizeof t->report);
-    int sock = t->sock;
-
-    /* first: another thread may fork now, and the child closes what it finds
-     * here */
-    t->sock = -1;
-    sc(NR_close, sock, 0, 0, 0, 0, 0);
-    for (;;)
-      sc(NR_exit, 0, 0, 0, 0, 0, 0);
-  }
+  if (num == CALL_THREAD_EXIT)
+    end_thread(t, r);
 
   return 0;
 }
