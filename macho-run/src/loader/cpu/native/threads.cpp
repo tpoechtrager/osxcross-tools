@@ -208,11 +208,12 @@ bool NativeCpu::waitStopped(Channel &ch) {
 // Deletes the channels of the threads that have ended and that no other thread
 // uses any more.
 void NativeCpu::dropEnded() {
-  workers.erase(std::remove_if(workers.begin(), workers.end(),
-                               [](const std::unique_ptr<Channel> &w) {
-                                 return w->served && !w->waits && !w->inspected;
-                               }),
-                workers.end());
+  threadChannels.erase(
+      std::remove_if(threadChannels.begin(), threadChannels.end(),
+                     [](const std::unique_ptr<Channel> &w) {
+                       return w->served && !w->waits && !w->inspected;
+                     }),
+      threadChannels.end());
 }
 
 // The current thread has stopped (the loader has its message): keep it while it
@@ -576,7 +577,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
   ops.push_back({SPAWN, pc, sp, 0, sv[1], true, nullptr, false});
   ops.push_back(
       {SPAWN_ARGS, a0, a1, (uint64_t)raw->record, -1, false, nullptr, false});
-  workers.push_back(std::move(ch));
+  threadChannels.push_back(std::move(ch));
   live++;
   return 0;
 }

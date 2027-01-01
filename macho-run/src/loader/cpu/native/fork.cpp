@@ -296,7 +296,7 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
 
   // The other threads' channels are never deleted: they waited on their
   // condition variables, and destroying one with a waiter blocks.
-  for (auto &w : workers) {
+  for (auto &w : threadChannels) {
     if (w.get() != &ch) {
       if (w->sock >= 0)
         close(w->sock);
@@ -305,8 +305,9 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
     }
   }
 
-  workers.erase(std::remove(workers.begin(), workers.end(), nullptr),
-                workers.end());
+  threadChannels.erase(
+      std::remove(threadChannels.begin(), threadChannels.end(), nullptr),
+      threadChannels.end());
 
   if (&ch != &mainChannel && mainChannel.sock >= 0) {
     close(mainChannel.sock);

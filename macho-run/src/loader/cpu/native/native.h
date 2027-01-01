@@ -612,7 +612,7 @@ private:
 
   Channel
       mainChannel; // the first thread; with the green threads the only channel
-  std::vector<std::unique_ptr<Channel>> workers;
+  std::vector<std::unique_ptr<Channel>> threadChannels;
   // the channel that this thread of the loader serves
   // __thread: other files read them without a call (TLS wrapper)
   static __thread Channel *tc;
