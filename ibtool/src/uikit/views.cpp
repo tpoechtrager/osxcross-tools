@@ -205,7 +205,10 @@ void setFlags(document::Reader &reader, resources::Object &view,
 
 void setColors(document::Reader &reader, resources::Object &view,
                nib::Builder &builder, const Usual &usual) {
-  if (const document::Node *node = reader.child("color", "tintColor")) {
+  const document::Node *node = reader.child("color", "tintColor");
+  if (!node)
+    node = getRootTint(reader.getNode(), builder.getPass());
+  if (node) {
     resources::Object *color = makeForegroundColor(*node, builder);
     bool known = false;
     for (const resources::KeyRule &rule : view.getRule()->keys)
@@ -220,7 +223,7 @@ void setColors(document::Reader &reader, resources::Object &view,
       document::Reader(*node, builder.getPass().problems)
           .refuseElement("is not supported for this view");
   }
-  const document::Node *node = reader.child("color", "backgroundColor");
+  node = reader.child("color", "backgroundColor");
   if (!node) {
     if (resources::Object *color =
             makeDefaultBackground(usual.background, builder))

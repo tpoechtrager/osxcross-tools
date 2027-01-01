@@ -574,4 +574,17 @@ resources::Object *makeForegroundColor(const document::Node &node,
   return color.object;
 }
 
+const document::Node *getRootTint(const document::Node &view,
+                                  const nib::Pass &pass) {
+  const document::Node *parent = view.getParent();
+  if (!pass.head.storyboard || !parent ||
+      parent->getName() != "viewController" || view.getKey() != "view")
+    return nullptr;
+  for (const document::Node *child : view.getChildren())
+    if (child->getName() == "color" && child->getKey() == "tintColor")
+      return nullptr;
+  document::Reader root(pass.document.getRoot(), pass.problems);
+  return root.child("color", "tintColor");
+}
+
 } // namespace uikit

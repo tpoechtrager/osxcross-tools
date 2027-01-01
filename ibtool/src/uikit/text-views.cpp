@@ -144,12 +144,13 @@ const document::Node *getSuperview(const document::Node &node) {
   return list && list->getName() == "subviews" ? list->getParent() : nullptr;
 }
 
-const document::Node *findTintColor(const document::Node &view) {
+const document::Node *findTintColor(const document::Node &view,
+                                  const nib::Pass &pass) {
   for (const document::Node *child : view.getChildren())
-    if (child->getName() == "color" && child->getKey() == "tintColor" &&
-        !isInheritedTint(*child))
-      return child;
-  return nullptr;
+    if (child->getName() == "color" && child->getKey() == "tintColor")
+      return isInheritedTint(*child) ? nullptr : child;
+  const document::Node *node = getRootTint(view, pass);
+  return node && !isInheritedTint(*node) ? node : nullptr;
 }
 
 // What a link in the text looks like when it is pressed. Its color is the tint
@@ -166,7 +167,7 @@ void setHighlight(document::Reader &reader, resources::Object &view,
     if (isEffectContent(*superview))
       color = getEffectTint(*superview, builder);
     if (!color)
-      node = findTintColor(*superview);
+      node = findTintColor(*superview, builder.getPass());
   }
   if (node)
     color = makeForegroundColor(*node, builder);

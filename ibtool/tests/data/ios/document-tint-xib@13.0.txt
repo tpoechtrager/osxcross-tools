@@ -1,0 +1,158 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 32
+  UINibConnectionsKey object 33
+  UINibVisibleWindowsKey object 33
+  UINibAccessibilityConfigurationsKey object 33
+  UINibTraitStorageListsKey object 33
+  UINibKeyValuePairsKey object 33
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+8 UITextView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00i@\x00\x00\x00\x00\x00\x00I@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00ÄF@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIMultipleTouchEnabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIScrollViewIndicatorInsetAdjustmentBehavior int8 1
+  UIBouncesZoom true
+  UIScrollViewContentInsetAdjustmentBehavior int8 0
+  UIText object 9
+  UIAttributedText object 12
+  UIFont object 15
+  UITextAlignment int8 0
+  UIEditable false
+  UIDataDetectorTypes int8 2
+  UIAutocapitalizationType int8 0
+  UITextHighlightAttributes object 25
+  UITextAllowsNumberPadPopover true
+9 NSLocalizableString
+  NS.bytes data "a http://x.org"
+  NSKey object 10
+  NSDev object 11
+10 NSString
+  NS.bytes data "txt-aa-aaa.text"
+11 NSString
+  NS.bytes data "a http://x.org"
+12 NSAttributedString
+  NSString object 11
+  NSAttributes object 13
+13 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 24
+14 NSString
+  NS.bytes data "NSFont"
+15 UIFont NSFont
+  UIFontName object 16
+  UIFontDescriptor object 17
+  UIFontPointSize double 17
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 16
+  NSSize double 17
+16 NSString
+  NS.bytes data ".SFUI-Regular"
+17 UIFontDescriptor
+  UIFontDescriptorAttributes object 18
+  UIFontDescriptorOptions int64 2147517444
+18 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 19
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 22
+19 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+20 NSString
+  NS.bytes data "CTFontRegularUsage"
+21 NSString
+  NS.bytes data "NSFontSizeAttribute"
+22 NSNumber
+  NS.dblval double 17
+23 NSString
+  NS.bytes data "NSParagraphStyle"
+24 NSMutableParagraphStyle
+  NSTabStops nil
+25 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 29
+  UINibEncoderEmptyKey object 30
+26 NSString
+  NS.bytes data "NSColor"
+27 UIColor NSColor
+  UISystemColorName object 28
+  UIColorComponentCount int8 4
+  UIRed float 0
+  UIGreen float 0.53333336114883423
+  UIGreen-Double double 0.53333333329999999
+  UIBlue float 1
+  UIAlpha float 1
+  NSRGB data "0 0.533 1"
+  NSColorSpace int8 2
+28 NSString
+  NS.bytes data "systemBlueColor"
+29 NSString
+  NS.bytes data "NSTextHighlightOutlineColor"
+30 UIColor NSColor
+  UISystemColorName object 31
+  UIColorComponentCount int8 4
+  UIRed float 0.47058823704719543
+  UIRed-Double double 0.47058823529999999
+  UIGreen float 0.47058823704719543
+  UIGreen-Double double 0.47058823529999999
+  UIBlue float 0.50196081399917603
+  UIBlue-Double double 0.50196078430000002
+  UIAlpha float 0.15999999642372131
+  UIAlpha-Double double 0.16
+  NSRGB data "0.471 0.471 0.502 0.16"
+  NSColorSpace int8 2
+31 NSString
+  NS.bytes data "secondarySystemFillColor"
+32 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+33 NSArray
+  NSInlinedValue true

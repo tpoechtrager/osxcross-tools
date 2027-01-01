@@ -23,6 +23,7 @@
 #include "nib/class-rules.h"
 #include "uikit/archives.h"
 #include "uikit/cells.h"
+#include "uikit/colors.h"
 #include "uikit/connections.h"
 #include "uikit/controllers.h"
 #include "uikit/elements.h"
@@ -228,6 +229,17 @@ void checkLaunchObjects(const std::vector<const document::Node *> &objects,
   }
 }
 
+// The tintColor of the document has to be a color that is supported. Only the
+// view of a controller gets it (colors.h).
+void readDocumentTint(const nib::Pass &pass) {
+  document::Reader root(pass.document.getRoot(), pass.problems);
+  if (const document::Node *node = root.child("color", "tintColor")) {
+    const nib::Part none;
+    nib::Builder builder(pass, none);
+    makeColor(*node, builder);
+  }
+}
+
 // The <objects> of a XIB.
 bool readXib(const document::Document &document, document::Problems &problems,
              std::vector<const document::Node *> &objects) {
@@ -310,6 +322,7 @@ bool compile(const document::Document &document, const target::Target &target,
     const nib::Pass pass = {
         document, head,         target,   rules, resources::NIB_UIKIT,
         Elements, ElementCount, problems, frames};
+    readDocumentTint(pass);
     util::Bytes data;
     if (!makeXibNib(pass, objects, data))
       return false;
@@ -336,6 +349,7 @@ bool compile(const document::Document &document, const target::Target &target,
   const nib::Pass pass = {
       document, head,         target,   rules, resources::NIB_UIKIT,
       Elements, ElementCount, problems, frames};
+  readDocumentTint(pass);
   // The outside objects get their numbers before any NIB is made, since a NIB
   // can have another one inside.
   std::vector<std::vector<const document::Node *>> outside(

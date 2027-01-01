@@ -245,6 +245,22 @@ std::set<const xml::Element *> findTableScrollers(xml::Element &root) {
   return scrollers;
 }
 
+// Whether the tint color of the document changes nothing: in a XIB, and where
+// the view of the controller has one of its own, even an inherited one.
+bool ignoresDocumentTint(xml::Element &root) {
+  bool ignores =
+      has(root, "type", "com.apple.InterfaceBuilder3.CocoaTouch.XIB");
+  visit(root, [&](xml::Element &element, const std::string &) {
+    if (element.name == "viewController")
+      for (const xml::Element &view : element.children)
+        if (view.name == "view" && hasKey(view, "view"))
+          for (const xml::Element &child : view.children)
+            ignores = ignores ||
+                      (child.name == "color" && hasKey(child, "tintColor"));
+  });
+  return ignores;
+}
+
 // Attributes whose other values have no effect in a document with tables, so
 // that only "x" is tried, which is refused: those of the views in prototypes
 // that only layout by constraints reads, and the row height of a table with a
@@ -263,6 +279,12 @@ findIgnored(xml::Element &root) {
         has(element, "colorSpace", "calibratedWhite") &&
         has(element, "white", "1"))
       ignored.emplace(&element, "alpha");
+    // Measured.
+    if (element.name == "document" && ignoresDocumentTint(root))
+      for (xml::Element &child : element.children)
+        if (child.name == "color" && has(child, "key", "tintColor"))
+          for (const char *attribute : {"red", "green", "blue", "alpha"})
+            ignored.emplace(&child, attribute);
     for (const auto &attribute : element.attributes)
       if (attribute.first == "rowSizeStyle")
         ignored.emplace(&element, "rowHeight");
@@ -1101,6 +1123,28 @@ TEST("views that do not fill their split view are refused") {
           attribute.second = value;
         }
       }
+  }
+}
+
+// Apple's tool gives the same output whatever the color is.
+TEST("the tint color of a document that no view takes changes nothing") {
+  for (const char *path : {"ios/document-tint.xib",
+                           "ios/controller-tint-inherited.storyboard"}) {
+    ut::Context context(path);
+    xml::Element root = load(path);
+    const std::vector<std::string> original = compileAll(root);
+    int count = 0;
+    for (xml::Element &child : root.children)
+      if (child.name == "color")
+        for (auto &attribute : child.attributes)
+          if (attribute.first == "red" || attribute.first == "green") {
+            const std::string value = attribute.second;
+            attribute.second = "0.9";
+            CHECK(compileAll(root) == original);
+            attribute.second = value;
+            ++count;
+          }
+    CHECK_EQ(count, 2);
   }
 }
 
