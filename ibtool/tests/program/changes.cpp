@@ -289,11 +289,15 @@ const xml::Element *findPlainView(const xml::Element &element) {
 // Whether another value makes a view or columns not fit, which is refused:
 // the border and the scrollers of a scroll view with a plain view of just its
 // size, the columns of tableresize.xib and tablefractions.xib that follow
-// their table, the frames of constraintlines.xib, whose views have to stay
-// in line, and the sizes of the views in the stack views of stacked.xib and
-// areas.xib, which have to be those of their constraints.
+// their table, the resizing of the view in controller-unresized.storyboard,
+// whose size is not that of the screen, the frames of constraintlines.xib,
+// whose views have to stay in line, and the sizes of the views in the stack
+// views of stacked.xib and areas.xib, which have to be those of their
+// constraints.
 bool hasToFit(const std::string &document, const xml::Element &element,
               const std::string &attribute) {
+  if (document == "ios/controller-unresized.storyboard")
+    return attribute == "autoresizesSubviews";
   // The frames of the custom views, not those of the window.
   if (document == "windows/constraintlines.xib")
     return element.name == "rect" && has(element, "key", "frame") &&
