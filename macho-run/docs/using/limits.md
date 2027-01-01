@@ -38,6 +38,10 @@
 - **`i386`, `armv6` and `armv7` programs without PIE** are loaded at a fixed low address.  
   If `vm.mmap_min_addr` is higher than this address, `macho-run` uses Unicorn instead.
 
+- **Unaligned exclusive accesses** (`arm64`): where the CPU faults on them, the helper emulates them.  
+  It does not see a `clrex` or an aligned exclusive load in between, so the next unaligned `stxr`  
+  to the same address can still succeed if the value there is unchanged.
+
 ## Unicorn
 
 - **`x86_64h`** programs do not run, because Unicorn lacks AVX.
