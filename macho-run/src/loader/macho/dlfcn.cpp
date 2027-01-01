@@ -112,6 +112,76 @@ DynLoader::initOrderOf(Image *root, const std::unordered_set<Image *> &only) {
   return out;
 }
 
+// Unmaps what a dlopen has loaded since MARK.
+void DynLoader::discardSince(const LoadMark &mark) {
+  for (size_t i = mark.images; i < images.size(); i++) {
+    Image *k = images[i];
+
+    for (auto &s : k->segs)
+      if (s.vmsize && s.name != "__PAGEZERO")
+        mem.unmap(s.vmaddr + k->slide, roundup(s.vmsize, page));
+
+    if (k->stubs)
+      mem.unmap(k->stubs, k->stubSize);
+
+    k->loaded = false;
+
+    for (auto it = byPath.begin(); it != byPath.end();)
+      it = it->second == k ? byPath.erase(it) : std::next(it);
+  }
+
+  for (size_t i = mark.owned; i < owned.size(); i++)
+    owned[i]->dropFile();
+
+  images.resize(mark.images);
+  nextBase = mark.nextBase;
+  freeRanges = mark.freeRanges;
+}
+
+// Fixes up the images from index FIRST on and gives their memory the final
+// protection.
+void DynLoader::finishImages(size_t first) {
+  for (size_t i = first; i < images.size(); i++)
+    fix(images[i]);
+
+  for (size_t i = first; i < images.size(); i++) {
+    for (auto &s : images[i]->segs) {
+      if (s.vmsize && s.name != "__PAGEZERO" &&
+          !mem.protect(s.vmaddr + images[i]->slide, roundup(s.vmsize, page),
+                       segmentProtection(s.initprot))) {
+        throw Fail(EXIT_INTERNAL, "internal error: mem_protect");
+      }
+    }
+
+    patchImage(mem, images[i]->d, images[i]->slide, images[i]->stubs,
+               images[i]->stubSize);
+    codeLoaded(mem, images[i]->d, images[i]->slide);
+  }
+}
+
+// Enters the images from index FIRST on, which a dlopen with MODE has loaded,
+// into the tables of the runtime.
+void DynLoader::publishImages(size_t first, uint64_t mode) {
+  for (size_t i = first; i < images.size(); i++) {
+    Image *k = images[i];
+    size_t s = 0;
+
+    while (s < slots.size() && (slots[s] || (int)s == standinSlot))
+      s++;
+
+    if (s == slots.size())
+      slots.push_back(nullptr);
+
+    slots[s] = k;
+    k->slot = (int)s;
+    writeSlot(s);
+    writeTls(k);
+
+    if (mode & RTLD_LOCAL && !(mode & RTLD_GLOBAL))
+      k->global = false;
+  }
+}
+
 uint64_t DynLoader::dlopen(const std::string &path, uint64_t mode,
                            uint64_t caller,
                            std::vector<std::array<uint64_t, 5>> &inits,
@@ -123,36 +193,9 @@ uint64_t DynLoader::dlopen(const std::string &path, uint64_t mode,
   if (!from)
     from = images[0];
 
-  const size_t before = images.size(), ownedBefore = owned.size();
-  const uint64_t savedNext = nextBase;
-  const auto savedFree = freeRanges;
+  const LoadMark mark = {images.size(), owned.size(), nextBase, freeRanges};
+  const size_t before = mark.images;
   Image *img = nullptr;
-
-  // Unmaps what this call loaded.
-  auto discard = [&] {
-    for (size_t i = before; i < images.size(); i++) {
-      Image *k = images[i];
-
-      for (auto &s : k->segs)
-        if (s.vmsize && s.name != "__PAGEZERO")
-          mem.unmap(s.vmaddr + k->slide, roundup(s.vmsize, page));
-
-      if (k->stubs)
-        mem.unmap(k->stubs, k->stubSize);
-
-      k->loaded = false;
-
-      for (auto it = byPath.begin(); it != byPath.end();)
-        it = it->second == k ? byPath.erase(it) : std::next(it);
-    }
-
-    for (size_t i = ownedBefore; i < owned.size(); i++)
-      owned[i]->dropFile();
-
-    images.resize(before);
-    nextBase = savedNext;
-    freeRanges = savedFree;
-  };
 
   try {
     bool found;
@@ -178,34 +221,18 @@ uint64_t DynLoader::dlopen(const std::string &path, uint64_t mode,
 
     if (images.size() > before) {
       loadDeps(img);
-
-      for (size_t i = before; i < images.size(); i++)
-        fix(images[i]);
-
-      for (size_t i = before; i < images.size(); i++) {
-        for (auto &s : images[i]->segs) {
-          if (s.vmsize && s.name != "__PAGEZERO" &&
-              !mem.protect(s.vmaddr + images[i]->slide, roundup(s.vmsize, page),
-                           segmentProtection(s.initprot))) {
-            throw Fail(EXIT_INTERNAL, "internal error: mem_protect");
-          }
-        }
-
-        patchImage(mem, images[i]->d, images[i]->slide, images[i]->stubs,
-                   images[i]->stubSize);
-        codeLoaded(mem, images[i]->d, images[i]->slide);
-      }
+      finishImages(before);
     }
   } catch (Fail &f) {
     openingBundle = false;
 
-    discard();
+    discardSince(mark);
     err = what + f.what();
     return 0;
   }
 
   if (preflight) {
-    discard();
+    discardSince(mark);
     return 1;
   }
 
@@ -213,24 +240,7 @@ uint64_t DynLoader::dlopen(const std::string &path, uint64_t mode,
   // mrun_tls_info, initializers.
   std::unordered_set<Image *> fresh(images.begin() + before, images.end());
 
-  for (size_t i = before; i < images.size(); i++) {
-    Image *k = images[i];
-    size_t s = 0;
-
-    while (s < slots.size() && (slots[s] || (int)s == standinSlot))
-      s++;
-
-    if (s == slots.size())
-      slots.push_back(nullptr);
-
-    slots[s] = k;
-    k->slot = (int)s;
-    writeSlot(s);
-    writeTls(k);
-
-    if (mode & RTLD_LOCAL && !(mode & RTLD_GLOBAL))
-      k->global = false;
-  }
+  publishImages(before, mode);
 
   for (Image *k : initOrderOf(img, fresh))
     inits.push_back(initEntry(k));

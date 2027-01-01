@@ -68,7 +68,6 @@ src/loader/cpu/unicorn/unicorn.cpp run
 src/loader/cpu/unicorn/unicorn.cpp ucReg
 src/loader/driver/options.cpp parseOptions
 src/loader/guest/darwin-errors.h fileError
-src/loader/macho/dlfcn.cpp dlopen
 src/loader/macho/image.cpp Image
 END
 }

@@ -198,6 +198,15 @@ private:
   uint64_t rd(Image *img, uint64_t addr, int n);
   void wr(Image *img, uint64_t addr, uint64_t v, int n);
   uint64_t segAddr(Image *img, uint64_t segi, uint64_t off, int size);
+  // what dlopen has to undo when it fails
+  struct LoadMark {
+    size_t images, owned;
+    uint64_t nextBase;
+    std::vector<std::pair<uint64_t, uint64_t>> freeRanges;
+  };
+  void discardSince(const LoadMark &mark);
+  void finishImages(size_t first);
+  void publishImages(size_t first, uint64_t mode);
   std::vector<Image *> initOrder();
   std::vector<Image *> initOrderOf(Image *root,
                                    const std::unordered_set<Image *> &only);
