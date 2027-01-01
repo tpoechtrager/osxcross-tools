@@ -38,7 +38,7 @@ bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
     return mapInit(addr, size, prot, d.data() + off, filesize);
 
   if (guestWrites || !fp || size % PageSize || addr % PageSize ||
-      (d.fileOff() + off) % PageSize) {
+      (d.fileOff() + off) % PageSize || !fileOffsetFits(d.fileOff() + off)) {
     return Memory::mapFile(addr, size, prot, d, off, filesize, guestWrites);
   }
 
@@ -98,6 +98,12 @@ bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes &d,
   return true;
 }
 
+// A 32-bit helper (arm, i386) calls mmap2, which takes the page number in 32
+// bits.
+bool NativeCpu::fileOffsetFits(uint64_t off) const {
+  return slots->wsize == 8 || off / PageSize <= 0xffffffffull;
+}
+
 bool NativeCpu::mapHostFile(uint64_t addr, uint64_t size, int prot, int fd,
                             uint64_t off, bool writable) {
   return mapBacked(addr, size, prot, fd, off, 0, writable, false);
@@ -107,7 +113,7 @@ bool NativeCpu::mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd,
                                uint64_t off) {
   Region r;
 
-  if (off % PageSize || !vacant(addr, size) ||
+  if (off % PageSize || !fileOffsetFits(off) || !vacant(addr, size) ||
       !allocate(addr, size, r.mem, r.off))
     return false;
 

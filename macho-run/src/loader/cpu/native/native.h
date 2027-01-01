@@ -124,6 +124,7 @@ public:
   bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid,
               uint64_t shmbytes, bool readOnly) override;
 
+  bool fileOffsetFits(uint64_t off) const override;
   bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off,
                    bool writable) override;
 

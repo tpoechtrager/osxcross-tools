@@ -103,6 +103,9 @@ public:
     return false;
   }
 
+  // Whether mapHostFile and mapPrivateFile can take a file from OFF on.
+  virtual bool fileOffsetFits(uint64_t) const { return true; }
+
   // The same for MAP_PRIVATE: writes of the program do not reach the file. The
   // pages that it has not written show later changes of the file.
   virtual bool mapPrivateFile(uint64_t, uint64_t, int, int, uint64_t) {

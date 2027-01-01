@@ -147,6 +147,10 @@ int64_t AddressSpace::map(uint64_t addr, uint64_t len, int prot, int flags,
             checkMappedFile(fd, shared && (prot & MEM_W), st, mode)) {
       return -error;
     }
+
+    // a mapping that only reaches past that is one call, which is fine
+    if (!m.fileOffsetFits(off))
+      return -darwin::VALUE_TOO_LARGE;
   }
 
   // Choose the address: MAP_FIXED takes the given one.

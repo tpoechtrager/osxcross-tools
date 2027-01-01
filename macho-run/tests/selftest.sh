@@ -668,6 +668,9 @@ it-block-fault it-block-fault 0"
 # The direction flag of x86 where a signal handler starts.
 TABLE="$TABLE
 signal-direction-flag signal-direction-flag 0"
+# File offsets that do not fit into a 32-bit page number.
+TABLE="$TABLE
+mmap-far-offset mmap-far-offset 0"
 # thread_suspend, signals and fork with threads that read the clock, yield or wake without a pause.
 TABLE="$TABLE
 thread-frequent-calls thread-frequent-calls 0 -- --timeout 120"
