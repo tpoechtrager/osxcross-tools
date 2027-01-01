@@ -16,7 +16,8 @@
 #                  libLTO.so of this machine, see docs/using/xcode-tools.md. Not part of "make"
 #   make check     tests/command-line.sh (--version and files that are no Mach-O binary), self tests: arm64, arm64e,
 #                  armv7, x86_64 and i386 in Unicorn (skipped without an SDK), the tests of split-libc.py,
-#                  symbol-variants.py, fetch.sh and the emulated arm64 instructions (tests/native-emulate), on Linux
+#                  symbol-variants.py, fetch.sh, the emulated arm64 instructions (tests/native-emulate), the
+#                  messages to the native helper (tests/native-messages), on Linux
 #                  tests/mode.sh (choice of the mode), tests/interface.sh, tests/runtime-choice.sh and
 #                  tests/lto-bridge/run.sh, then
 #                  native: x86_64 and i386 on an x86_64 Linux host (there also tests/large-files.sh, a 32-bit loader),
@@ -81,6 +82,7 @@ check: loader
 	python3 tests/symbol-variants-test.py
 	python3 tests/symbol-variants-test.py
 	tests/native-emulate/run.sh
+	tests/native-messages/run.sh
 ifeq ($(HOST_ARCH)-$(HOST_OS),x86_64-Linux)
 	MACHO_RUN_NATIVE=1 MACHO_RUN_ARCH=x86_64 tests/selftest.sh
 	MACHO_RUN_NATIVE=1 MACHO_RUN_ARCH=i386 tests/selftest.sh

@@ -14,6 +14,7 @@
 // The messages between the loader and the helper, and the direct system calls.
 
 #ifdef __linux__
+#include "message-split.h"
 #include "native.h"
 #include "support/own-descriptors.h"
 #include <cstring>
@@ -102,20 +103,9 @@ void NativeCpu::sendBlock(Channel &ch, bool go) {
   size_t i = 0;
   const size_t chunk = MAX_OPS;
   const size_t fdMax = descriptorsPerMessage(chunk);
-  auto withFd = [](const Op &o) {
-    return o.kind == MappingOp::MAP_SHARED_PAGES ||
-           o.kind == MappingOp::MAP_PRIVATE_PAGES ||
-           o.kind == MappingOp::SPAWN || o.kind == MappingOp::REAL_THREADS ||
-           o.kind == MappingOp::FORK_LIFE || o.kind == MappingOp::FORK ||
-           o.kind == MappingOp::INSN_COUNTS;
-  };
   const size_t rb = (size_t)slots->nregs * slots->wsize;
   do {
-    size_t k = 0;
-
-    for (size_t n = 0; k < chunk && i + k < pending.size(); k++)
-      if (withFd(pending[i + k]) && ++n > fdMax)
-        break;
+    const size_t k = operationsOfMessage(pending, i, chunk, fdMax);
 
     bool last = i + k >= pending.size();
     std::vector<uint8_t> msg(24 + rb + k * 32);
@@ -133,7 +123,7 @@ void NativeCpu::sendBlock(Channel &ch, bool go) {
       uint64_t w[4] = {o.kind, o.addr, o.size, o.prot};
       memcpy(&msg[24 + rb + j * 32], w, 32);
 
-      if (withFd(o))
+      if (takesDescriptor(o.kind))
         fds.push_back(o.fd);
     }
 

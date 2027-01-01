@@ -200,6 +200,7 @@ as `NAME=value` with a literal value. A URL that the script cannot check makes i
 | `runtime-choice.sh` | messages about a missing runtime |
 | `lto-bridge/run.sh` | [the bridge to the libLTO of the host](lto-bridge.md), without Apple's tools |
 | `native-emulate/run.sh` | emulated arm64 instructions |
+| `native-messages/run.sh` | messages to the native helper |
 | `arm64e/run.sh` | pointer authentication |
 | `binfmt-magic.sh`, `binfmt-run.sh` | [binfmt_misc](loader/binfmt-misc.md#tests) entries |
 | `split-libc-test.py`, `symbol-variants-test.py` | build tools of the runtime |
