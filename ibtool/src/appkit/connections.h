@@ -38,7 +38,8 @@ IDOrder getIDOrder(const std::string &id);
 // Reads the <connections> of all objects of the NIB. The connectors are in the
 // order of the archive: outlets, then actions, each by the id of the source
 // and outlets then by name. 'firstResponder' is the node that stands for it,
-// or null. The bindings come after all others; 'bindings' gets their number.
+// or null. The double actions and the bindings come after all others and are
+// numbered after the accessibility connectors; 'bindings' gets their number.
 std::vector<resources::Object *>
 makeConnectors(nib::Builder &builder, const document::Node *firstResponder,
                size_t &bindings);

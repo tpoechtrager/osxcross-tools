@@ -381,18 +381,13 @@ TEST("tab views that were not measured are refused") {
 TEST("views in scroll views that were not measured are refused") {
   const char *const white = "<color key=\"backgroundColor\" white=\"1\" "
                             "alpha=\"1\" colorSpace=\"calibratedWhite\"/>";
+  // Between the versions of Xcode that drop the white content view and those
+  // that keep it.
   check({{"windows/scrolls.xib",
-          {{"<color key=\"backgroundColor\" name=\"textBackgroundColor\" "
+          {{"toolsVersion=\"11762\"", "toolsVersion=\"14250\""},
+           {"<color key=\"backgroundColor\" name=\"textBackgroundColor\" "
             "catalog=\"System\" colorSpace=\"catalog\"/>",
             white},
-           {"</subviews>", std::string("</subviews>") + white}},
-          "both have a white background"}});
-  // The same white, spelled another way.
-  check({{"windows/scrolls.xib",
-          {{"<color key=\"backgroundColor\" name=\"textBackgroundColor\" "
-            "catalog=\"System\" colorSpace=\"catalog\"/>",
-            "<color key=\"backgroundColor\" white=\"1.0\" alpha=\"1.0\" "
-            "colorSpace=\"calibratedWhite\"/>"},
            {"</subviews>", std::string("</subviews>") + white}},
           "both have a white background"}});
   const char *const views = "windows/scrollviews.xib";

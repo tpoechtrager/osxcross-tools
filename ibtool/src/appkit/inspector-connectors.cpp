@@ -159,7 +159,8 @@ makeAccessibilityConnectors(nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
 
   for (const document::Node *node : builder.getNodes()) {
-    if (!isMeasured(*node))
+    if (!isMeasured(*node) && node->getName() != "tableView" &&
+        node->getName() != "outlineView")
       continue;
     const document::Node *element =
         findChild(*node, "accessibility", builder);

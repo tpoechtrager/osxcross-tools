@@ -25,6 +25,8 @@ const std::vector<Attribute> AnyViewAttributes = {
 };
 
 const std::vector<Attribute> ControlAttributes = {
+    {"action", "trigger", "x", NoOther},
+    {"menuItem", "catalog", "x", NoOther},
     {"attributedString", "key", "x", NoOther},
     {"fragment", "content", nullptr, "other"},
     {"paragraphStyle", "key", "x", NoOther},

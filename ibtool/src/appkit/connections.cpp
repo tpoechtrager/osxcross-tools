@@ -26,8 +26,9 @@ namespace appkit {
 
 namespace {
 
-// The kinds of connections, in the order of the archive. HELP is a tool tip.
-enum Kind { ATTRIBUTE, OUTLET, ACTION, HELP };
+// The kinds of connections, in the order of the archive. HELP is a tool tip,
+// DOUBLE_ACTION that of a table.
+enum Kind { ATTRIBUTE, OUTLET, ACTION, HELP, DOUBLE_ACTION };
 
 struct Connection {
   Kind kind;
@@ -80,12 +81,22 @@ resources::Object *makeAction(document::Reader &reader,
                          "the document");
     return nullptr;
   }
-  resources::Object *connector =
-      graph.make("NSNibControlConnector", "NSNibControlConnector");
+  // The trigger of a table's second action; measured for tables and outline
+  // views of XIBs.
+  const std::string trigger = reader.text("trigger", "");
+  if (!trigger.empty() &&
+      (trigger != "doubleAction" || builder.getPass().head.storyboard ||
+       (source.getName() != "tableView" && source.getName() != "outlineView")))
+    reader.refuse("trigger");
+  const char *const type = trigger.empty() ? "NSNibControlConnector"
+                                           : "NSNibAuxiliaryActionConnector";
+  resources::Object *connector = graph.make(type, type);
   connector->setObject("NSSource", builder.getObject(source));
   if (destination)
     connector->setObject("NSDestination", destination);
   connector->setObject("NSLabel", graph.text("NSString", selector));
+  if (!trigger.empty())
+    connector->setObject("NSTrigger", graph.text("NSString", trigger));
   return connector;
 }
 
@@ -138,7 +149,7 @@ void readConnections(const document::Node &source,
 
   // Apple's tool keeps only the last action of an object and the last outlet
   // of a property.
-  bool hasAction = false;
+  bool hasAction = false, hasDoubleAction = false;
   std::set<std::string> properties;
   document::Reader reader(*list, problems);
   std::vector<const document::Node *> bindings;
@@ -154,19 +165,23 @@ void readConnections(const document::Node &source,
     // Apple's ibtool drops one without an id.
     if (!entry.requireID())
       continue;
-    Connection connection{action ? ACTION : OUTLET, "",
-                          getIDOrder(source.getID()), "", nullptr};
+    const bool twice = action && document::findValue(*child, "trigger");
+    Connection connection{twice    ? DOUBLE_ACTION
+                          : action ? ACTION
+                                   : OUTLET,
+                          "", getIDOrder(source.getID()), "", nullptr};
     connection.connector =
         action ? makeAction(entry, source, firstResponder, builder)
                : makeOutlet(entry, source, connection.label, builder);
     if (!connection.connector)
       continue;
-    if (action ? hasAction : !properties.insert(connection.label).second)
+    bool &had = twice ? hasDoubleAction : hasAction;
+    if (action ? had : !properties.insert(connection.label).second)
       entry.refuseElement("is a second " +
                           (action ? std::string("action")
                                   : "outlet \"" + connection.label + "\"") +
                           " of one object, which is not supported");
-    hasAction = hasAction || action;
+    had = had || action;
     connections.push_back(connection);
   }
   if (bindings.empty())
@@ -216,8 +231,11 @@ makeConnectors(nib::Builder &builder, const document::Node *firstResponder,
   std::stable_sort(connections.begin(), connections.end());
 
   std::vector<resources::Object *> connectors;
-  for (const Connection &connection : connections)
+  size_t doubleActions = 0; // the last of the sorted connections
+  for (const Connection &connection : connections) {
     connectors.push_back(connection.connector);
+    doubleActions += connection.kind == DOUBLE_ACTION;
+  }
   // Bindings come last, by their objects in the opposite order of the others.
   std::stable_sort(bound.begin(), bound.end(),
                    [](const BoundObject &a, const BoundObject &b) {
@@ -227,7 +245,7 @@ makeConnectors(nib::Builder &builder, const document::Node *firstResponder,
   for (const BoundObject &object : bound)
     connectors.insert(connectors.end(), object.connectors.begin(),
                       object.connectors.end());
-  bindings = connectors.size() - others;
+  bindings = connectors.size() - others + doubleActions;
   return connectors;
 }
 

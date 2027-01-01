@@ -374,12 +374,20 @@ void fillClipView(document::Reader &reader, resources::Object &object,
     return;
   }
   const document::Node &inside = *subviews->getChildren()[0];
-  // Apple's ibtool then writes another color for the content view.
+  // Where the white of a text view becomes textBackgroundColor (see
+  // text-views.cpp), Apple's ibtool also drops a white content view: it gets
+  // the color of one without and draws no background (measured 2027-01-01).
+  // Later versions of Xcode keep both.
+  const document::Head &head = builder.getPass().head;
+  bool dropped = false;
   if (text && hasWhiteBackground(reader.getNode(), builder) &&
       hasWhiteBackground(inside, builder)) {
-    reader.refuseElement("and a text view that both have a white background "
-                         "are not supported");
-    return;
+    dropped = head.hasToolsVersion && !head.isNewerThan(14200);
+    if (!dropped && (!head.hasToolsVersion || head.toolsVersion < 14269)) {
+      reader.refuseElement("and a text view that both have a white background "
+                           "are not supported with this version of Xcode");
+      return;
+    }
   }
   const nib::Rect *frame = builder.findFrame(reader.getNode());
   // The scroll view has placed a table. A text view gets the size of the
@@ -400,7 +408,8 @@ void fillClipView(document::Reader &reader, resources::Object &object,
   } else {
     resources::Object *color = readColor(reader, "backgroundColor", builder);
     object.setObject("NSBGColor",
-                     color ? color
+                     color && !dropped
+                         ? color
                            : makeSystemColor(reader, "controlBackgroundColor",
                                              builder));
   }
@@ -422,7 +431,8 @@ void fillClipView(document::Reader &reader, resources::Object &object,
   }
   object.setBoolean("NSAutomaticallyAdjustsContentInsets", true);
   Flags flags(0);
-  flags.set(DrawsBackground, reader.flag("drawsBackground", true));
+  const bool draws = reader.flag("drawsBackground", true);
+  flags.set(DrawsBackground, draws && !dropped);
   flags.set(CopiesNoContent, !reader.flag("copiesOnScroll", true));
   if (!flags.empty())
     object.setInteger("NScvFlags", flags.value());

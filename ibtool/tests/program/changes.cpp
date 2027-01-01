@@ -382,6 +382,11 @@ bool hasToFit(const std::string &document, const xml::Element &element,
             (has(element, "key", "NSFont") ||
              has(element, "key", "NSOriginalFont"))) ||
            element.name == "paragraphStyle";
+  // Apple's ibtool writes a font of its own for a header, and only some are
+  // accepted there.
+  if (document == "windows/details.xib")
+    return element.name == "font" &&
+           has(element, "metaFont", "controlContent");
   // indicators.xib already has both styles and all sizes, and only small and
   // mini ones may spin without a layer.
   if (document == "windows/indicators.xib")

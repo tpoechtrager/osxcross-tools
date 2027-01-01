@@ -191,9 +191,14 @@ void fillMenuItem(document::Reader &reader, resources::Object &object,
     object.setInteger("NSState", state);
   if (hidden)
     object.setBoolean("NSIsHidden", true);
-  if (reader.has("image"))
-    object.setObject("NSImage",
-                     makeImage(reader, reader.text("image", ""), builder));
+  if (reader.has("image")) {
+    // A symbol of the system, as on a button.
+    const bool symbol = reader.has("catalog");
+    if (symbol)
+      reader.expect("catalog", "system");
+    object.setObject("NSImage", makeImage(reader, reader.text("image", ""),
+                                          builder, symbol));
+  }
   object.setObject("NSOnImage",
                    getStateImage(builder, "NSMenuCheckmark", "{18, 16}"));
   object.setObject("NSMixedImage",

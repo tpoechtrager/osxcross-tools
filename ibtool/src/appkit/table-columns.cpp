@@ -52,8 +52,11 @@ void skipHeaderFont(document::Reader &cell, nib::Builder &builder) {
   if (const document::Node *node = cell.child("font", "font")) {
     document::Reader font(*node, builder.getPass().problems);
     const std::string name = font.text("metaFont", "");
-    if (name != "smallSystem" && name != "system")
+    if (name != "smallSystem" && name != "system" && name != "controlContent")
       font.refuse("metaFont");
+    // Measured with this size only.
+    if (name == "controlContent")
+      font.expect("size", "11");
   }
 }
 

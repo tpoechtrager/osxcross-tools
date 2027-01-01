@@ -519,3 +519,10 @@ TEST("a regular spinning indicator without a layer is refused") {
                       "controlSize=\"mini\"", "controlSize=\"regular\""),
                "spins without wantsLayer");
 }
+
+// Apple's ibtool has an auxiliary connector for it, measured on tables only.
+TEST("a double action of another view than a table is refused") {
+  checkRefused(change(readData("windows/first.xib"), "<action ",
+                      "<action trigger=\"doubleAction\" "),
+               "trigger");
+}
