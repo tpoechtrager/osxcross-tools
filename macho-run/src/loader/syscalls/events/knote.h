@@ -115,6 +115,10 @@ struct Kqueues::Knote {
   // in the EdgeSet; without it, every look counts as an edge
   bool watched = false;
   int64_t lastData = -1; // EV_CLEAR: the data of the last look
+  // a stream socket, whose end is final: with EV_CLEAR it is reported once,
+  // until EV_ADD or EV_ENABLE; endHow has the POLLHUP and POLLERR of then
+  bool stream = false, ended = false;
+  short endHow = 0;
   // the host gives an edge for free space only if there was none (Linux: pipes,
   // TCP)
   bool noSpaceEdge = false;
@@ -122,6 +126,12 @@ struct Kqueues::Knote {
   bool sent = false;
   bool settling = false;      // the data can change without an edge
   timespec modified = {0, 0}; // a file: the last change that was seen
+
+  // Darwin reports what is still there again after EV_ADD and EV_ENABLE.
+  void reportAgain() {
+    fresh = true;
+    ended = false;
+  }
 
   bool clear() const { return kev.flags & events::DARWIN_EV_CLEAR; }
 

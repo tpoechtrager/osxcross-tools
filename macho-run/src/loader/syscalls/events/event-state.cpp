@@ -240,10 +240,24 @@ bool Kqueues::readyTransfer(Knote &k, short revents, KEvent &e) {
     const bool other = k.kind == Kind::PIPE
                            ? data != k.lastData
                            : k.noSpaceEdge && data > k.lastData;
+    const bool more = data > k.lastData;
     k.lastData = data;
 
     if (!edge && !other)
       return false;
+
+    // Linux can report the end of a connection with a second edge. Darwin
+    // reports it again only for a further change: an error, or the end of the
+    // other direction.
+    if (eof && k.stream) {
+      const short how = revents & (POLLHUP | POLLERR);
+
+      if (k.ended && !more && !(how & ~k.endHow))
+        return false;
+
+      k.ended = true;
+      k.endHow = how;
+    }
   }
 
   // fflags stays 0: SO_ERROR would clear the error of the socket on the host

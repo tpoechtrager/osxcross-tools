@@ -184,6 +184,13 @@ int Kqueues::attachTransfer(Queue &q, Knote &k, const struct stat &st) {
   }
 #endif
 
+  int type = 0;
+  socklen_t typeLen = sizeof type;
+  k.stream =
+      k.kind == Kind::SOCKET &&
+      getsockopt((int)k.kev.ident, SOL_SOCKET, SO_TYPE, &type, &typeLen) == 0 &&
+      type == SOCK_STREAM;
+
   if (k.kind == Kind::FILE)
     k.watched = true; // ready() compares the size and time
   else
@@ -352,7 +359,7 @@ int Kqueues::apply(Queue &q, const KEvent &ch) {
   k->kev.udata = ch.udata;
 
   if (ch.flags & (DARWIN_EV_ADD | DARWIN_EV_ENABLE))
-    k->fresh = true; // Darwin reports data that is still there again
+    k->reportAgain();
 
   if (ch.flags & DARWIN_EV_ADD) {
     k->kev.ext[0] = ch.ext[0];

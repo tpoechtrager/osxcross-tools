@@ -707,6 +707,9 @@ huge-sizes huge-sizes 0"
 # The two forms of the errors of __ulock_wait and __ulock_wake.
 TABLE="$TABLE
 ulock-errno ulock-errno 0"
+# EV_CLEAR: the end of a TCP connection is one event.
+TABLE="$TABLE
+kqueue-eof-once kqueue-eof-once 0 -- --timeout 120"
 # A signal that a thread which blocks it takes from the host first.
 TABLE="$TABLE
 signal-masked-collect signal-masked-collect 0 -- --timeout 60"
