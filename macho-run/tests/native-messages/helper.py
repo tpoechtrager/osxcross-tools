@@ -123,6 +123,22 @@ check("FORK before the end", 121, [{"ops": [(FORK_LIFE,), (FORK,), (CONFIRM,)], 
 check("record number", 121, [{"ops": [(REAL_THREADS, 100000 << 8 | WSIZE), (CONFIRM,)], "fds": [table]}])
 check("unknown operation", 121, [{"ops": [(99,), (CONFIRM,)]}], running=True)
 check("context never saved", 125, [{"ops": [(CTX_RESTORE, 100), (CONFIRM,)]}], running=True)
+def open_descriptors(operations, fds):
+    """How many descriptors the helper holds after the message."""
+    h = Helper()
+    h.send(operations, fds)
+    assert h.receive() == TRAP_APPLIED
+    count = len(os.listdir("/proc/%d/fd" % h.process.pid))
+    h.end()
+    return count
+
+
+# the first of two FORK_LIFE descriptors is closed, which no FORK has taken
+one = open_descriptors([(FORK_LIFE,), (CONFIRM,)], [fd])
+two = open_descriptors([(FORK_LIFE,), (FORK_LIFE,), (CONFIRM,)], [fd, fd])
+if one != two:
+    failed = 1
+    print("%s second FORK_LIFE: %d descriptors open (expected %d)" % (arch, two, one))
 # a sent signal that the helper handles, while it waits for a message
 check("signal while waiting", None, [confirm], running=True, sig=signal.SIGTRAP)
 sys.exit(failed)

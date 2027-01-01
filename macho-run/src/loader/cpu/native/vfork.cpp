@@ -112,15 +112,22 @@ static bool receiveWithFd(int sock, void *msg, size_t n, int &fd) {
   while ((r = recvmsg(sock, &mh, MSG_CMSG_CLOEXEC)) < 0 && errno == EINTR) {
   }
 
-  if (r != (ssize_t)n)
-    return false;
+  cmsghdr *c = r < 0 ? nullptr : CMSG_FIRSTHDR(&mh);
 
-  cmsghdr *c = CMSG_FIRSTHDR(&mh);
-
-  if (c && c->cmsg_type == SCM_RIGHTS) {
+  if (c && c->cmsg_type == SCM_RIGHTS)
     memcpy(&fd, CMSG_DATA(c), sizeof fd);
-    fd = loaderFd(fd);
+
+  // a message of another length is none, and neither is its descriptor
+  if (r != (ssize_t)n || mh.msg_flags & MSG_TRUNC) {
+    if (fd >= 0)
+      close(fd);
+
+    fd = -1;
+    return false;
   }
+
+  if (fd >= 0)
+    fd = loaderFd(fd);
 
   return true;
 }

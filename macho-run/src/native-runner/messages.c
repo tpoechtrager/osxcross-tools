@@ -76,7 +76,11 @@ static void start_real_threads(struct helper_thread *t, const u64 *op,
 }
 
 /* FORK_LIFE: keep the descriptor for the child that the next FORK starts. */
-static void keep_fork_life(const int **fd) { fork_life = *(*fd)++; }
+static void keep_fork_life(const int **fd) {
+  if (fork_life >= 0) /* one that no FORK has taken */
+    sc(NR_close, fork_life, 0, 0, 0, 0, 0);
+  fork_life = *(*fd)++;
+}
 
 /* FORK. Returns 1 in the child, where the message of the parent is not to be
  * applied further, 0 in this process. */
