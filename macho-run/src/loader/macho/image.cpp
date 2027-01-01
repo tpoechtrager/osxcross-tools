@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The load commands of an image that dyld would load, and its exports from the
+// export trie or the symbol table. See macho/image.h.
 #include "image.h"
 
 Image::Image(const std::string &p, Bytes data, bool is64Bit)

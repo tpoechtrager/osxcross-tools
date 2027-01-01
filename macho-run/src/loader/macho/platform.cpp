@@ -21,6 +21,7 @@
 
 std::string systemDir64(const Bytes &d, const std::string &arch,
                         std::string *missing) {
+  // PLATFORM_* of <mach-o/loader.h> and the suffix of its runtime directory
   static const std::unordered_map<uint32_t, const char *> Plat = {
       {1, "macos"},       {3, "tvos"},    {4, "watchos"},
       {6, "macabi"},      {7, "ios-sim"}, {8, "tvos-sim"},

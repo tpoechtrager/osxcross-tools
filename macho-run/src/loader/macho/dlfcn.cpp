@@ -443,7 +443,8 @@ void DynLoader::unloadPending() {
 }
 
 // The symbol of the image D (slid by SLIDE) nearest at or below ADDR: its
-// address and the guest address of its name, 0 when __LINKEDIT is not mapped.
+// address and the address of its name in the program, 0 when __LINKEDIT is not
+// mapped.
 bool DynLoader::symbolNear(const Bytes &d, uint64_t slide, uint64_t addr,
                            uint64_t &symAddr, uint64_t &nameAddr) {
   bool w64 = get<uint32_t>(d, 0) == MhMagic64;

@@ -22,21 +22,27 @@
 #include <unordered_set>
 #include "macho/format.h"
 
+// LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB and
+// LC_LOAD_UPWARD_DYLIB.
 enum DepKind { DEP_LOAD, DEP_WEAK, DEP_REEXPORT, DEP_UPWARD };
 
+// A segment command as it is mapped (SegInfo of macho/format.h has the
+// sections).
 struct SegCmd {
   std::string name;
   uint64_t vmaddr, vmsize, fileoff, filesize;
   int initprot;
 };
 
+// A dylib that an image links, by its install name.
 struct Dep {
   std::string name;
   DepKind kind;
 };
 
 // A Mach-O image that dyld would load: the program or a dylib. The load
-// commands are parsed here; the image is mapped and fixed up by DynLoader.
+// commands are parsed here; the image is mapped and fixed up by DynLoader,
+// which also owns it. No lock, like DynLoader.
 class Image {
 public:
   Image(const std::string &path, Bytes d, bool wide);
@@ -94,8 +100,10 @@ public:
   std::vector<Image *> depImages;
   std::vector<std::string> rpaths;
   bool hasInfo = false, hasChained = false;
-  uint32_t info[10] = {0}; // LC_DYLD_INFO
-  uint32_t chained[2] = {0};
+  // LC_DYLD_INFO: offset and size of the rebase, bind, weak bind, lazy bind and
+  // export data
+  uint32_t info[10] = {0};
+  uint32_t chained[2] = {0}; // LC_DYLD_CHAINED_FIXUPS: offset, size
   // export trie (LC_DYLD_INFO or LC_DYLD_EXPORTS_TRIE): offset, size
   uint32_t trie[2] = {0};
   bool hasEntryoff = false;

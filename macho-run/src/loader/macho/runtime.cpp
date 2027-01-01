@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// DynLoader: the tables of the C library image that describe the images, their
+// initializers and their thread-local variables. See macho/loader.h.
 #include "support/path.h"
 #include "support/color.h"
 #include "macho/loader.h"
@@ -18,8 +20,8 @@
 #include <cstdlib>
 #include <functional>
 
-static const size_t ImageName =
-    200; // bytes of a name in mrun_images (macho-runtime/dyld/dyld-images.c)
+// Bytes of a name in mrun_images (macho-runtime/dyld/dyld-images.c).
+static const size_t ImageName = 200;
 // The tables of the C library image (macho-runtime/dyld/dyld-images.c,
 // macho-runtime/crt/mod-init.c, macho-runtime/tls/tlv.c) hold 256 entries
 // (mrun_images 256 plus an empty one). The loader itself has no limit; entries
@@ -36,10 +38,10 @@ static void initRanges(Image *img, uint64_t r[5]) {
       if (s.type == S_MOD_INIT_FUNC_POINTERS) {
         r[0] = s.addr + img->slide;
         r[1] = s.size / img->w;
-      } else if (s.type == 0x16) {
+      } else if (s.type == 0x16) { // S_INIT_FUNC_OFFSETS
         r[2] = s.addr + img->slide;
         r[3] = s.size / 4;
-      } // S_INIT_FUNC_OFFSETS
+      }
   }
 
   r[4] = img->base + img->slide;
@@ -51,8 +53,7 @@ static void packWords(Bytes &b, const uint64_t *v, int n, int w) {
 }
 
 // Tell the runtime (mrun_images, macho-runtime/dyld/dyld-images.c) about image
-// D as entry K: mach header, end, __eh_frame,
-// __unwind_info, slide and name.
+// D as entry K: mach header, end, __eh_frame, __unwind_info, slide and name.
 static void writeImage(Memory &mem, const SymMap &lsyms, int k, const Bytes &d,
                        const std::string &path, uint64_t slide) {
   int w = get<uint32_t>(d, 0) == MhMagic ? 4 : 8;
@@ -251,7 +252,7 @@ std::array<uint64_t, 5> DynLoader::initEntry(Image *img) {
   return {{r[0], r[1], r[2], r[3], r[4]}};
 }
 
-// The guest address of the name in entry SLOT of mrun_images, or 0.
+// The address in the program of the name in entry SLOT of mrun_images, or 0.
 uint64_t DynLoader::slotName(int slot) {
   auto it = lsyms.find("_mrun_images");
 

@@ -14,6 +14,10 @@
 #ifndef OSXCROSS_MACHO_RUN_MACHO_LOADER_H
 #define OSXCROSS_MACHO_RUN_MACHO_LOADER_H
 
+// DynLoader, which does the work of dyld for a dyld-linked program, and the
+// tables of the C library that describe the images. See
+// docs/development/loader/images.md.
+
 #include "image.h"
 #include <array>
 #include <set>
@@ -26,6 +30,7 @@ enum SpecialOrdinal : int64_t {
   WEAK_LOOKUP = -3
 };
 
+// The type of a bind or rebase: BIND_TYPE_POINTER and REBASE_TYPE_POINTER.
 enum FixupType { POINTER_FIXUP = 1 };
 
 // The C library image in the list of dependencies of an image: a sentinel,
@@ -75,8 +80,8 @@ public:
   void setFallbackDir(const std::string &dir) { rtFallbackDir = dir; }
 
   // Write the tables of the runtime (macho-runtime/crt/mod-init.c,
-  // macho-runtime/dyld/dyld-images.c, macho-runtime/tls/tlv.c) into guest
-  // memory. LD is the image of the C library, LSYMS its symbols.
+  // macho-runtime/dyld/dyld-images.c, macho-runtime/tls/tlv.c) into the memory
+  // of the program. LD is the image of the C library, LSYMS its symbols.
   void publish(const Bytes &ld, const SymMap &lsyms);
 
   // The dyld functions of the running program (dlopen and friends,
@@ -101,9 +106,9 @@ public:
                std::string &err);
   void unloadPending();
   // dladdr: the image and the nearest symbol at or below ADDR: out = file name
-  // (guest address of the name in mrun_images), mach header, symbol name (guest
-  // address, without the underscore) and symbol address. False when no image
-  // holds ADDR.
+  // (address of the name in mrun_images), mach header, symbol name (its address
+  // in the program, without the underscore) and symbol address. False when no
+  // image holds ADDR.
   bool dladdr(uint64_t addr, uint64_t out[4]);
 
   // The program and the dylibs, in load order, also those that dlclose has

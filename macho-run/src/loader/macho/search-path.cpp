@@ -137,7 +137,7 @@ std::vector<std::string> DynLoader::candidates(const std::string &name,
     if (std::find(out.begin(), out.end(), c) == out.end())
       out.push_back(c);
 
-    // /usr/lib of the guest is the runtime directory.
+    // /usr/lib of the program is the runtime directory.
     if (dd == "/usr/lib" &&
         std::find(out.begin(), out.end(), joinPath(rtDir, baseName(name))) ==
             out.end()) {

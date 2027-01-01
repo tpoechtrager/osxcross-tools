@@ -57,7 +57,7 @@ void DynLoader::fix(Image *img) {
     signFunctionTables(mem, img->d, img->slide);
 }
 
-// N bytes at ADDR (a pointer into the memory of the guest when there is one).
+// Reads through a pointer into the memory of the program when there is one.
 uint64_t DynLoader::rd(Image *, uint64_t addr, int n) {
   if (uint8_t *p = mem.hostPtr(addr, n, false)) {
     uint64_t v = 0;
@@ -211,6 +211,8 @@ static void bindOpcode(Image *img, uint8_t b, BindMode mode, uint64_t &i,
     st.a += imm * w;
 }
 
+// Runs the opcode stream of SIZE bytes at file offset OFF: FN for each bind,
+// THREAD for each chain of threaded binds.
 static void walkBinds(Image *img, uint64_t off, uint64_t size, BindMode mode,
                       const BindFn &fn, const ThreadFn &thread) {
   const Bytes &d = img->d;

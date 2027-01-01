@@ -45,6 +45,8 @@ constexpr uint32_t MhTwolevel = 0x80;
 constexpr uint32_t RelocScattered = 0x80000000;
 constexpr int NWeakRef = 0x40;
 
+// A section header. reserved1: the first entry of the section in the indirect
+// symbol table; reserved2: the size of a stub.
 struct ClassicSection {
   uint64_t addr, size;
   uint32_t flags, reserved1, reserved2;

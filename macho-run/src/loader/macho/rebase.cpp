@@ -11,6 +11,7 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The rebase opcodes of LC_DYLD_INFO. See binding.cpp.
 #include "loader.h"
 
 enum class RebaseOpcode : uint8_t {

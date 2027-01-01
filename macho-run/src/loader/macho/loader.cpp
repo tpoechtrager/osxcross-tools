@@ -11,6 +11,9 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// DynLoader: the program as a whole. It loads the program and its dylibs, binds
+// them, reads their interposing tuples and maps the page that stands for dyld.
+// See macho/loader.h.
 #include "macho/load.h"
 #include "support/path.h"
 #include "macho/loader.h"
@@ -266,7 +269,7 @@ void DynLoader::mapDyldHeader() {
   // cpusubtype without the capability bits
   pushWord(b, get<uint32_t>(m, 8) & 0xffffff, 4);
   pushWord(b, 7, 4); // MH_DYLINKER
-  pushWord(b, 2, 4);
+  pushWord(b, 2, 4); // ncmds, sizeofcmds, flags
   pushWord(b, seg.size() + id.size(), 4);
   pushWord(b, 0, 4);
 
