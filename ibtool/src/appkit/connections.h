@@ -24,6 +24,12 @@
 
 namespace appkit {
 
+// The connector of an outlet.
+resources::Object *makeOutletConnector(resources::Graph &graph,
+                                       resources::Object *source,
+                                       resources::Object *destination,
+                                       const std::string &label);
+
 // The order of connectors by the ids of their objects: ids that are numbers
 // come first, by their value; the others by bytes.
 typedef std::pair<bool, std::pair<int64_t, std::string>> IDOrder;

@@ -182,7 +182,7 @@ resources::Object *Builder::compile(const document::Node &node) {
 std::vector<const document::Node *> Builder::getNodes() const {
   std::vector<const document::Node *> nodes;
   for (const auto &entry : entries)
-    if (entry.second.object)
+    if (entry.second.object && entry.second.node)
       nodes.push_back(entry.second.node);
   return nodes;
 }

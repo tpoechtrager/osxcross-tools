@@ -16,6 +16,7 @@
 // change the output. A new attribute in a document needs an entry in one of
 // changes-*.cpp.
 
+#include <cctype>
 #include <functional>
 #include <map>
 #include <set>
@@ -85,6 +86,35 @@ std::vector<target::Version> getDeployments(bool ios) {
   return {target::Version(14, 0), target::Version(15, 0)};
 }
 
+bool isUUID(const std::string &text, size_t begin) {
+  if (text.size() - begin < 36)
+    return false;
+  for (size_t i = 0; i < 36; ++i) {
+    const char c = text[begin + i];
+    if (i == 8 || i == 13 || i == 18 || i == 23 ? c != '-'
+                                                : !std::isxdigit(
+                                                      (unsigned char)c))
+      return false;
+  }
+  return true;
+}
+
+// The UUIDs of a macOS storyboard come from the text of the document, so that
+// every change gives others: number them instead.
+void numberUUIDs(std::string &output) {
+  std::map<std::string, size_t> numbers;
+  for (size_t i = 0; i + 36 <= output.size(); ++i) {
+    if (!isUUID(output, i))
+      continue;
+    const size_t number =
+        numbers.emplace(output.substr(i, 36), numbers.size()).first->second;
+    std::string name = "UUID" + std::to_string(number);
+    name.resize(36, '.');
+    output.replace(i, 36, name);
+    i += 35;
+  }
+}
+
 // The names and contents of the files that the document gives for one system,
 // "" if it is refused.
 std::string compile(const xml::Element &root, target::Version deployment) {
@@ -109,6 +139,7 @@ std::string compile(const xml::Element &root, target::Version deployment) {
   std::string output = plist::writeXML(result.info);
   for (const nib::Nib &nib : result.nibs)
     output += "\n" + nib.name + "\n" + util::toString(nib.data);
+  numberUUIDs(output);
   return output;
 }
 
@@ -322,6 +353,10 @@ bool hasToFit(const std::string &document, const xml::Element &element,
               const std::string &attribute) {
   if (document == "ios/controller-unresized.storyboard")
     return attribute == "autoresizesSubviews";
+  // A window controller has only the outlet of its window.
+  if (element.name == "outlet" && attribute == "property" &&
+      has(element, "property", "window"))
+    return true;
   // The frames of the custom views, not those of the window.
   if (document == "windows/constraintlines.xib")
     return element.name == "rect" && has(element, "key", "frame") &&
@@ -1876,4 +1911,36 @@ TEST("the attributes that controllers share, on each controller") {
   }
   // Every element that getControllerClass() knows.
   CHECK_EQ(controllers.size(), 10u);
+}
+
+// Apple's ibtool takes random ones at each run.
+TEST("the UUIDs of a storyboard depend on the whole document") {
+  const std::string text = harness::readData("windows/controllers.storyboard");
+  std::string changed = text;
+  const size_t title = changed.find("title=\"Restore\"");
+  REQUIRE(title != std::string::npos);
+  changed.replace(title, 15, "title=\"Revert!\"");
+  std::vector<std::set<std::string>> found;
+  for (const std::string &input : {text, text, changed}) {
+    document::Problems problems;
+    document::Document document;
+    REQUIRE(document.parse(util::toBytes(input), problems));
+    target::Target target;
+    target.platform = target::MACOS;
+    target.deployment = target.runtime = target::Version(14, 0);
+    nib::Result result;
+    REQUIRE(appkit::compile(document, target, result, problems));
+    std::set<std::string> uuids;
+    for (const nib::Nib &nib : result.nibs) {
+      const std::string data = util::toString(nib.data);
+      for (size_t i = 0; i + 36 <= data.size(); ++i)
+        if (isUUID(data, i))
+          uuids.insert(data.substr(i, 36));
+    }
+    found.push_back(uuids);
+  }
+  REQUIRE(!found[0].empty());
+  CHECK(found[1] == found[0]);
+  for (const std::string &uuid : found[2])
+    CHECK(!found[0].count(uuid));
 }

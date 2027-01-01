@@ -329,7 +329,8 @@ void fillWindow(document::Reader &reader, resources::Object &object,
 
   const document::Node *view = reader.child("view", "contentView");
   if (!view) {
-    object.setObject("NSWindowView", nullptr);
+    // That of a window controller is made for it.
+    object.setObject("NSWindowView", builder.getNamed(ContentViewName));
   } else {
     builder.setParent(*view, &object);
     object.setObject("NSWindowView", builder.compile(*view));
@@ -370,8 +371,12 @@ void fillWindow(document::Reader &reader, resources::Object &object,
                      text(reader.text("frameAutosaveName", "")));
   object.setBoolean("NSWindowIsRestorable",
                     reader.flag("restorable", true));
-  object.setObject("NSMinFullScreenContentSize", text("{0, 0}"));
-  object.setObject("NSMaxFullScreenContentSize", text("{0, 0}"));
+  // A storyboard has them only from macOS 15.0 on.
+  if (!builder.getPass().head.storyboard ||
+      builder.getPass().target.deployment >= target::Version(15, 0)) {
+    object.setObject("NSMinFullScreenContentSize", text("{0, 0}"));
+    object.setObject("NSMaxFullScreenContentSize", text("{0, 0}"));
+  }
   const document::Choice tabbing[] = {
       {"preferred", 1}, {"disallowed", 2}, {nullptr, 0}};
   if (reader.has("tabbingMode"))

@@ -26,6 +26,8 @@ LIB_SRCS = \
   appkit/scene.cpp \
   appkit/spanning-buttons.cpp \
   appkit/stack-views.cpp \
+  appkit/storyboard.cpp \
+  appkit/storyboard-views.cpp \
   appkit/scroll-views.cpp \
   appkit/sized-scroll-views.cpp \
   appkit/split-views.cpp \

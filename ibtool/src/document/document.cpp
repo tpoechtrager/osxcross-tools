@@ -99,6 +99,10 @@ std::string getDeclaredEncoding(const std::string &text) {
 bool Document::parse(const util::Bytes &data, Problems &problems) {
   nodes.clear();
   ids.clear();
+  hash = {{0xcbf29ce484222325u, 0x84222325cbf29ce4u}};
+  for (uint64_t &word : hash)
+    for (const unsigned char byte : data)
+      word = (word ^ byte) * 0x100000001b3u;
   named.clear();
 
   std::string text;

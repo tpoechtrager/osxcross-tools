@@ -96,6 +96,13 @@ bool isKeptRect(const nib::Rect &rect);
 std::string formatSize(double width, double height);
 std::string formatRect(const nib::Rect &rect);
 
+// The name by which the builder of a NIB knows the view of a window that the
+// document has none for.
+const char *const ContentViewName = "contentView";
+
+// Whether a <textField> is a label: neither editable nor with a border.
+bool isLabel(const document::Node &field);
+
 } // namespace appkit
 
 #endif // OSXCROSS_IBTOOL_APPKIT_VIEWS_H

@@ -22,6 +22,7 @@
 #include "appkit/views.h"
 #include "appkit/object-data.h"
 #include "appkit/scene.h"
+#include "appkit/storyboard.h"
 #include "document/head.h"
 #include "document/reader.h"
 #include "nib/class-rules.h"
@@ -36,7 +37,6 @@ struct Contents {
 
   nib::Part part;
   const document::Node *firstResponder;
-  Scene scene; // of a storyboard
 };
 
 void readXib(const document::Document &document, document::Problems &problems,
@@ -69,22 +69,6 @@ void readXib(const document::Document &document, document::Problems &problems,
                  "and the Application.");
 }
 
-// The frames of the views at 'node' and below.
-void readFrames(const document::Node &node, nib::Frames &frames,
-                document::Problems &problems) {
-  const nib::Element *element =
-      nib::findElement(Elements, ElementCount, node.getName());
-  if (element && (element->roles & nib::IsView)) {
-    frames.read(node, element->roles & nib::MayBeEmpty, problems);
-    const nib::Rect *frame = frames.find(node);
-    if (frame && !isKeptRect(*frame))
-      document::Reader(node, problems)
-          .refuseElement("with so large a frame is not supported");
-  }
-  for (const document::Node *child : node.getChildren())
-    readFrames(*child, frames, problems);
-}
-
 // The objects with a node in the order of the archive: the ones of 'node' and
 // below, those of one parent from the last to the first if 'reverse'.
 void addTree(const document::Node &node, bool reverse, nib::Builder &builder,
@@ -97,28 +81,9 @@ void addTree(const document::Node &node, bool reverse, nib::Builder &builder,
             builder, nodes);
 }
 
-// The objects of 'node' and below in the order of the document. The
-// constraints of a view come after everything inside of it, in their own
-// order.
-void addXibTree(const document::Node &node, const ViewConstraints &constraints,
-                nib::Builder &builder, ObjectData &data) {
-  if (node.getName() != "constraint" && builder.findObject(node)) {
-    if (node.getID() == "-2" && node.getName() == "customObject")
-      data.owner = builder.findObject(node);
-    else
-      addObject(node, builder, data);
-  }
-  for (const document::Node *child : node.getChildren())
-    addXibTree(*child, constraints, builder, data);
-  const auto own = constraints.find(node.getIndex());
-  if (own != constraints.end())
-    for (const document::Node *constraint : own->second)
-      addObject(*constraint, builder, data);
-}
-
 // The objects of the application's scene: those of the scene, a stand-in for
 // the application and the main menu.
-void collectScene(const Contents &contents, nib::Builder &builder,
+void collectScene(const Scene &scene, nib::Builder &builder,
                   ObjectData &data) {
   data.owner = makeStandIn(builder, "NSObject");
   // From macOS 15.0 on, the items of the main menu are in reverse order.
@@ -126,8 +91,8 @@ void collectScene(const Contents &contents, nib::Builder &builder,
       builder.getPass().target.deployment >= target::Version(15, 0);
 
   std::vector<const document::Node *> nodes, mainMenu;
-  for (const document::Node *object : contents.scene.objects) {
-    if (object != contents.scene.application) {
+  for (const document::Node *object : scene.objects) {
+    if (object != scene.application) {
       // The menus of the scene are the other way round than the main menu,
       // at every level.
       addTree(*object, !reverse, builder, nodes);
@@ -149,6 +114,59 @@ void collectScene(const Contents &contents, nib::Builder &builder,
 
 } // unnamed namespace
 
+// The frames of the views at 'node' and below.
+void readFrames(const document::Node &node, nib::Frames &frames,
+                document::Problems &problems) {
+  const nib::Element *element =
+      nib::findElement(Elements, ElementCount, node.getName());
+  if (element && (element->roles & nib::IsView)) {
+    frames.read(node, element->roles & nib::MayBeEmpty, problems);
+    const nib::Rect *frame = frames.find(node);
+    if (frame && !isKeptRect(*frame))
+      document::Reader(node, problems)
+          .refuseElement("with so large a frame is not supported");
+  }
+  for (const document::Node *child : node.getChildren())
+    readFrames(*child, frames, problems);
+}
+
+// The objects of 'node' and below in the order of the document. The
+// constraints of a view come after everything inside of it, in their own
+// order.
+void addXibTree(const document::Node &node, const ViewConstraints &constraints,
+                nib::Builder &builder, ObjectData &data) {
+  if (node.getName() != "constraint" && builder.findObject(node)) {
+    if (node.getID() == "-2" && node.getName() == "customObject")
+      data.owner = builder.findObject(node);
+    else
+      addObject(node, builder, data);
+  }
+  for (const document::Node *child : node.getChildren())
+    addXibTree(*child, constraints, builder, data);
+  const auto own = constraints.find(node.getIndex());
+  if (own != constraints.end())
+    for (const document::Node *constraint : own->second)
+      addObject(*constraint, builder, data);
+}
+
+bool compileMainMenu(const nib::Pass &pass, const Scene &scene,
+                     util::Bytes &bytes) {
+  nib::Part part;
+  part.roots = scene.objects;
+  nib::Builder builder(pass, part);
+  Constraints constraints;
+  readConstraints(part.roots, builder, constraints);
+  for (const document::Node *root : part.roots)
+    builder.compile(*root);
+  ViewConstraints archived;
+  makeConstraints(constraints, builder, archived);
+  return writeNib(builder, scene.firstResponder,
+                  [&](ObjectData &data) {
+                    collectScene(scene, builder, data);
+                  },
+                  bytes);
+}
+
 bool compile(const document::Document &document, const target::Target &target,
              nib::Result &result, document::Problems &problems) {
   result = nib::Result();
@@ -169,23 +187,18 @@ bool compile(const document::Document &document, const target::Target &target,
   }
 
   Contents contents;
-  if (head.storyboard) {
-    if (!readScene(document, problems, contents.scene))
-      return false;
-    contents.part.roots = contents.scene.objects;
-    contents.firstResponder = contents.scene.firstResponder;
-  } else {
-    readXib(document, problems, contents);
-  }
-
   nib::Frames frames;
-  for (const document::Node *root : contents.part.roots)
-    readFrames(*root, frames, problems);
   const nib::Pass pass = {document,     head,
                           target,       rules,
                           resources::NIB_APPKIT,
                           Elements,     ElementCount,
                           problems,     frames};
+  if (head.storyboard)
+    return compileStoryboard(pass, frames, result);
+  readXib(document, problems, contents);
+
+  for (const document::Node *root : contents.part.roots)
+    readFrames(*root, frames, problems);
   nib::Builder builder(pass, contents.part);
   Constraints constraints;
   readConstraints(contents.part.roots, builder, constraints);
@@ -194,22 +207,14 @@ bool compile(const document::Document &document, const target::Target &target,
   ViewConstraints archived;
   makeConstraints(constraints, builder, archived);
 
-  const auto objects = [&](ObjectData &data) {
-    if (head.storyboard)
-      collectScene(contents, builder, data);
-    else
-      addXibTree(document.getRoot(), archived, builder, data);
-  };
   util::Bytes bytes;
-  if (!writeNib(builder, contents.firstResponder, objects, bytes))
+  if (!writeNib(builder, contents.firstResponder,
+                [&](ObjectData &data) {
+                  addXibTree(document.getRoot(), archived, builder, data);
+                },
+                bytes))
     return false;
-
-  if (head.storyboard) {
-    result.nibs.push_back(nib::Nib{MainMenuName, std::move(bytes)});
-    result.info = makeStoryboardInfo();
-  } else {
-    result.nibs.push_back(nib::Nib{std::string(), std::move(bytes)});
-  }
+  result.nibs.push_back(nib::Nib{std::string(), std::move(bytes)});
   return true;
 }
 

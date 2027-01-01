@@ -14,13 +14,10 @@
 #include "appkit/scene.h"
 
 #include "document/reader.h"
-#include "storyboard/scene.h"
 
 namespace appkit {
 
-namespace {
-
-// The First Responder is not archived; connections to it have no target.
+// Connections to it have no target.
 void readFirstResponder(const document::Node &node,
                         document::Problems &problems) {
   document::Reader reader(node, problems);
@@ -29,6 +26,8 @@ void readFirstResponder(const document::Node &node,
   if (reader.text("sceneMemberID", "") != "firstResponder")
     reader.refuse("sceneMemberID");
 }
+
+namespace {
 
 bool isFirstResponder(const document::Node &node,
                       document::Problems &problems) {
@@ -63,35 +62,15 @@ void readObjects(const std::vector<const document::Node *> &objects,
 
 } // unnamed namespace
 
-bool readScene(const document::Document &document,
-               document::Problems &problems, Scene &scene) {
-  std::vector<storyboard::Scene> scenes;
-  if (!storyboard::readScenes(document, problems, scenes))
-    return false;
-  if (scenes.size() > 1) {
-    problems.add(*scenes[1].node, "Only storyboards with one scene, that of "
-                                  "the application, are supported.");
-    return false;
-  }
-  if (!scenes.empty())
-    readObjects(scenes[0].objects, problems, scene);
-
+bool readScene(const storyboard::Scene &from, document::Problems &problems,
+               Scene &scene) {
+  readObjects(from.objects, problems, scene);
   if (!scene.application || !scene.firstResponder) {
     problems.add("Only storyboards whose scene has an application and a "
                  "First Responder are supported.");
     return false;
   }
   return true;
-}
-
-plist::Value makeStoryboardInfo() {
-  plist::Value nibs = plist::makeDict();
-  nibs.set(MainMenuName, plist::makeString(MainMenuName));
-  plist::Value info = plist::makeDict();
-  info.set("NSStoryboardMainMenu", plist::makeString(MainMenuName));
-  info.set("NSViewControllerIdentifiersToNibNames", nibs);
-  info.set("NSStoryboardVersion", plist::makeInteger(1));
-  return info;
 }
 
 } // namespace appkit

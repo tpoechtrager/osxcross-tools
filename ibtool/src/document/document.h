@@ -18,7 +18,9 @@
 // elements and attributes were read is recorded, so that the ones that nobody
 // read are reported (see reader.h).
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -79,6 +81,8 @@ public:
   const std::vector<const Node *> &findNamed(const Node &list,
                                              const std::string &element,
                                              const std::string &name) const;
+  // Two FNV-1a hashes of the text of the document.
+  const std::array<uint64_t, 2> &getHash() const { return hash; }
   // Forgets what was read.
   void beginPass();
   // Reports every element, attribute and text that was not read since
@@ -88,6 +92,7 @@ public:
 private:
   std::vector<std::unique_ptr<Node>> nodes; // in the order of the document
   std::map<std::string, const Node *> ids;
+  std::array<uint64_t, 2> hash{};
   mutable std::map<const Node *,
                    std::map<std::pair<std::string, std::string>,
                             std::vector<const Node *>>>

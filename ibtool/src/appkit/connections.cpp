@@ -55,13 +55,8 @@ resources::Object *makeOutlet(document::Reader &reader,
                          "object of the document");
     return nullptr;
   }
-  resources::Object *connector =
-      graph.make("NSNibOutletConnector", "NSNibOutletConnector");
-  connector->setObject("NSSource", builder.getObject(source));
-  connector->setObject("NSDestination", destination);
-  connector->setObject("NSLabel", graph.text("NSString", label));
-  connector->setObject("NSChildControllerCreationSelectorName", nullptr);
-  return connector;
+  return makeOutletConnector(graph, builder.getObject(source), destination,
+                             label);
 }
 
 resources::Object *makeAction(document::Reader &reader,
@@ -182,6 +177,19 @@ void readConnections(const document::Node &source,
 }
 
 } // unnamed namespace
+
+resources::Object *makeOutletConnector(resources::Graph &graph,
+                                       resources::Object *source,
+                                       resources::Object *destination,
+                                       const std::string &label) {
+  resources::Object *connector =
+      graph.make("NSNibOutletConnector", "NSNibOutletConnector");
+  connector->setObject("NSSource", source);
+  connector->setObject("NSDestination", destination);
+  connector->setObject("NSLabel", graph.text("NSString", label));
+  connector->setObject("NSChildControllerCreationSelectorName", nullptr);
+  return connector;
+}
 
 IDOrder getIDOrder(const std::string &id) {
   int64_t number = 0;

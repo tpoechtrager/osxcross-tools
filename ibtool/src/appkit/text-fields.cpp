@@ -25,6 +25,18 @@
 
 namespace appkit {
 
+// Whether a text field is one that shows text only, without a border and not
+// to be edited. The cell reads the attributes.
+bool isLabel(const document::Node &field) {
+  const document::Node *cell =
+      document::findChild(field, "textFieldCell", "cell");
+  if (!cell)
+    return true;
+  const std::string *editable = document::findValue(*cell, "editable");
+  return !(editable && *editable == "YES") &&
+         !document::findValue(*cell, "borderStyle");
+}
+
 namespace {
 
 // Bits of NSCellFlags.
@@ -278,18 +290,6 @@ const char *getCellElement(Field field) {
                                      : "textFieldCell";
 }
 
-// Whether a text field is one that shows text only, without a border and not
-// to be edited. The cell reads the attributes.
-bool isLabel(const document::Node &field) {
-  const document::Node *cell =
-      document::findChild(field, "textFieldCell", "cell");
-  if (!cell)
-    return true;
-  const std::string *editable = document::findValue(*cell, "editable");
-  return !(editable && *editable == "YES") &&
-         !document::findValue(*cell, "borderStyle");
-}
-
 void fillField(document::Reader &reader, resources::Object &object, Field field,
                nib::Builder &builder) {
   const char *const element = getCellElement(field);
@@ -327,13 +327,14 @@ void fillField(document::Reader &reader, resources::Object &object, Field field,
   }
   // Apple's ibtool writes other fields than labels in yet another way in the
   // NIB of a prototype view; below macOS 15.0, labels have these keys there.
-  if (builder.isPrototype()) {
-    if (field != Field::TEXT || !isLabel(reader.getNode()))
-      reader.refuseElement("in a prototype view is only supported as a label");
-    if (builder.getPass().target.deployment < target::Version(15, 0)) {
-      object.setInteger("NSTextFieldLineBreakStrategyVersion", 2);
-      object.setInteger("NSLineBreakStrategy", 65535);
-    }
+  if (builder.isPrototype() &&
+      (field != Field::TEXT || !isLabel(reader.getNode())))
+    reader.refuseElement("in a prototype view is only supported as a label");
+  // Storyboards have only labels otherwise (checkViews()).
+  if ((builder.isPrototype() || builder.getPass().head.storyboard) &&
+      builder.getPass().target.deployment < target::Version(15, 0)) {
+    object.setInteger("NSTextFieldLineBreakStrategyVersion", 2);
+    object.setInteger("NSLineBreakStrategy", 65535);
   }
   object.setBoolean("NSAllowsWritingTools",
                     field == Field::TEXT || field == Field::COMBO_BOX);

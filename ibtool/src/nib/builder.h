@@ -133,6 +133,13 @@ public:
   resources::Object *getObject(const document::Node &node);
   // The object that the node already has, or null. Makes none.
   resources::Object *findObject(const document::Node &node) const;
+  // An object that stands at a node which is no element of this NIB, such as
+  // a controller outside of it. Its <connections> are read if 'connected'.
+  void setStandIn(const document::Node &node, resources::Object *object,
+                  bool connected) {
+    entries[node.getIndex()] =
+        Entry{connected ? &node : nullptr, nullptr, object, true};
+  }
   // The object of a node that is compiled as part of another one. It is not
   // an object of the document.
   void setPart(const document::Node &node, resources::Object *object) {

@@ -126,11 +126,14 @@ const nib::Element Elements[] = {
     {"userDefaultsController", "NSUserDefaultsController",
      createUserDefaultsController, nullptr, nib::AsObject, nullptr, nullptr},
     {"view", "NSView", nib::makeSwappable, fillView, Container | Constrained,
-     "window/contentView box/contentView tabViewItem/view", "subviews"},
+     "window/contentView box/contentView tabViewItem/view "
+     "viewController/view",
+     "subviews"},
     {"visualEffectView", "NSVisualEffectView", nib::makeSwappable,
      fillVisualEffectView, Subview | Constrained, nullptr, "subviews"},
     {"window", "NSWindowTemplate", createWindow, fillWindow,
-     nib::AsObject | nib::HasAccessControl, nullptr, nullptr},
+     nib::AsObject | nib::HasAccessControl, "windowController/window",
+     nullptr},
 };
 
 const size_t ElementCount = sizeof(Elements) / sizeof(*Elements);

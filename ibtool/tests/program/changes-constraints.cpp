@@ -30,6 +30,7 @@ const std::vector<Attribute> ConstraintAttributes = {
     {"constraint", "placeholder", "x", Removed},
     {"customView", "translatesAutoresizingMaskIntoConstraints", "x",
      Removed},
+    {"button", "translatesAutoresizingMaskIntoConstraints", "x", NoOther},
     {"textField", "translatesAutoresizingMaskIntoConstraints", "x",
      Removed},
     {"secureTextField", "translatesAutoresizingMaskIntoConstraints", "x",

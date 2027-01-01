@@ -14,14 +14,14 @@
 #ifndef OSXCROSS_IBTOOL_APPKIT_SCENE_H
 #define OSXCROSS_IBTOOL_APPKIT_SCENE_H
 
-// The scene of a macOS storyboard with the main menu, which is all that can
-// be compiled: an application, custom objects, menus and the First Responder.
+// The scenes of a macOS storyboard: the one of the application, with custom
+// objects, menus and the First Responder.
 
 #include <vector>
 
-#include "common/base/plist/plist.h"
 #include "document/document.h"
 #include "document/problems.h"
+#include "storyboard/scene.h"
 
 namespace appkit {
 
@@ -38,11 +38,13 @@ struct Scene {
   const document::Node *firstResponder;
 };
 
-bool readScene(const document::Document &document,
-               document::Problems &problems, Scene &scene);
+// The First Responder of a scene, which is not archived.
+void readFirstResponder(const document::Node &node,
+                        document::Problems &problems);
 
-// The Info.plist of a storyboard with only the main menu.
-plist::Value makeStoryboardInfo();
+// Of the scene with the application.
+bool readScene(const storyboard::Scene &from, document::Problems &problems,
+               Scene &scene);
 
 } // namespace appkit
 
