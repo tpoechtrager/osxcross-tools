@@ -205,4 +205,6 @@ const std::vector<TestDocument> TestDocuments = {
      true, true},
     {"ios/flow-spacing.storyboard", "ios/flow-spacing-storyboard", true,
      true},
+    {"ios/inset-grouped.storyboard", "ios/inset-grouped-storyboard", true,
+     true},
 };

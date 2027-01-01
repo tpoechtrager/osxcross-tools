@@ -310,17 +310,20 @@ bool isGroupedGray(const Components &color) {
 
 // The background that Apple's ibtool 27.3 writes for this one at 12.0 to 26.0.
 // 'name' is the system name of the color, if it has one.
-void replaceBackground(Background background, Components &color,
-                       std::string &name) {
+void replaceBackground(Background background, bool storyboard,
+                       Components &color, std::string &name) {
   const bool white = name == "whiteColor";
   switch (background) {
   case Background::PLAIN_TABLE:
     if (white || name == "systemBackgroundColor")
       name = "tableBackgroundColor";
     break;
+  case Background::INSET_GROUPED_TABLE:
   case Background::GROUPED_TABLE:
-    // A system color with these values keeps its name.
-    if (name.empty() && isGroupedGray(color)) {
+    // In XIBs the inset style keeps the color. A system color with these
+    // values keeps its name.
+    if ((storyboard || background == Background::GROUPED_TABLE) &&
+        name.empty() && isGroupedGray(color)) {
       name = "systemGroupedBackgroundColor";
       color = getComponents(
           *findSystemColor("groupTableViewBackgroundColor"));
@@ -332,7 +335,6 @@ void replaceBackground(Background background, Components &color,
       name = "systemBackgroundColor";
     break;
   case Background::VIEW:
-  case Background::INSET_GROUPED_TABLE:
     break;
   }
 }
@@ -553,7 +555,8 @@ Color makeColor(const document::Node &node, nib::Builder &builder,
   std::string systemName =
       system ? system->name : (grayName ? grayName : "");
   if (result.kind != Color::NAMED)
-    replaceBackground(background, components, systemName);
+    replaceBackground(background, pass.head.storyboard, components,
+                      systemName);
 
   result.object = makeUIColor(
       components, systemName,
