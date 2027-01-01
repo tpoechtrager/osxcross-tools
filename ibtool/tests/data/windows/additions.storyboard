@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+<dependencies>
+<deployment identifier="macosx"/>
+<plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="23504"/>
+</dependencies>
+<scenes>
+<scene sceneID="x0-sce">
+<objects>
+<viewController id="x0-vc" sceneMemberID="viewController" storyboardIdentifier="tabs">
+<view key="view" id="x0-vie-1">
+<rect key="frame" x="0.0" y="0.0" width="300" height="300"/>
+<subviews>
+<progressIndicator maxValue="100" bezeled="NO" indeterminate="YES" controlSize="small" style="spinning" id="pr-0">
+<rect key="frame" x="10" y="10" width="100" height="20"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+</progressIndicator>
+<progressIndicator maxValue="100" bezeled="NO" indeterminate="YES" controlSize="mini" style="spinning" id="pr-1">
+<rect key="frame" x="11" y="40" width="100" height="20"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+</progressIndicator>
+<progressIndicator maxValue="100" bezeled="NO" indeterminate="YES" controlSize="small" style="spinning" hidden="YES" displayedWhenStopped="NO" id="pr-2">
+<rect key="frame" x="12" y="70" width="100" height="20"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+</progressIndicator>
+<progressIndicator maxValue="100" indeterminate="NO" style="bar" id="pr-3">
+<rect key="frame" x="13" y="100" width="100" height="20"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+</progressIndicator>
+<progressIndicator maxValue="100" wantsLayer="YES" indeterminate="NO" controlSize="small" style="bar" id="pr-4">
+<rect key="frame" x="14" y="130" width="100" height="20"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+</progressIndicator>
+<popUpButton verticalHuggingPriority="750" id="pb-5">
+<rect key="frame" x="20" y="200" width="100" height="25"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+<popUpButtonCell key="cell" type="push" title="One" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="mi-5" id="pc-5">
+<behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+<font key="font" metaFont="message"/>
+<menu key="menu" id="me-5">
+<items>
+<menuItem title="One" state="on" id="mi-5"/>
+</items>
+</menu>
+</popUpButtonCell>
+<color key="contentTintColor" name="systemRedColor" catalog="System" colorSpace="catalog"/>
+</popUpButton>
+<popUpButton verticalHuggingPriority="750" id="pb-6">
+<rect key="frame" x="20" y="200" width="100" height="25"/>
+<autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+<popUpButtonCell key="cell" type="push" title="One" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" imageScaling="proportionallyDown" inset="2" selectedItem="mi-7" id="pc-7">
+<behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+<font key="font" metaFont="message"/>
+<menu key="menu" id="me-7">
+<items>
+<menuItem title="One" state="on" id="mi-7"/>
+<menuItem title="Bin" image="trash" catalog="system" id="mi-6"/>
+</items>
+</menu>
+</popUpButtonCell>
+</popUpButton>
+</subviews>
+</view>
+</viewController>
+<customObject id="x0-res" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+</objects>
+</scene>        <scene sceneID="sce-1">
+            <objects>
+                <application id="app-1" sceneMemberID="viewController">
+                    <menu key="mainMenu" title="Main Menu" systemMenu="main" id="men-1">
+                        <items>
+                            <menuItem title="App" id="itm-1">
+                                <menu key="submenu" title="App" systemMenu="apple" id="men-2">
+                                    <items>
+                                        <menuItem title="First" image="trash" catalog="system" id="itm-2">
+                                            <connections>
+                                                <action selector="first:" target="rsp-1" id="con-1"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Second" id="itm-3">
+                                            <connections>
+                                                <action selector="second:" target="del-1" id="con-2"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Help" id="itm-4">
+                                <menu key="submenu" title="Help" systemMenu="help" id="men-3"/>
+                            </menuItem>
+                        </items>
+                    </menu>
+                    <connections>
+                        <outlet property="delegate" destination="del-1" id="con-3"/>
+                    </connections>
+                </application>
+                <customObject id="del-1" customClass="Delegate">
+                    <connections>
+                        <outlet property="statusMenu" destination="men-4" id="con-4"/>
+                    </connections>
+                </customObject>
+                <customObject id="rsp-1" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>
+                <menu id="men-4">
+                    <items>
+                        <menuItem title="One" id="itm-5"/>
+                        <menuItem title="Two" id="itm-6"/>
+                    </items>
+                </menu>
+            </objects>
+            <point key="canvasLocation" x="1" y="2"/>
+        </scene>
+</scenes>
+<resources>
+<image name="trash" catalog="system" width="13" height="16"/>
+</resources>
+</document>

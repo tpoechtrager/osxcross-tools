@@ -168,7 +168,10 @@ const double LineHeight = 14;
 // The space at both ends of a line, NSTextContainer's lineFragmentPadding.
 const double LinePadding = 5;
 
-// No character of the class is wider in Helvetica of size 12.
+// No character of the class is wider in Helvetica of size 12. The widest of
+// each class, of all accepted characters, by CTFontGetAdvancesForGlyphs() on
+// macOS 26, in em: space 0.278, "@" 1.015, "M" and "m" 0.833, capitals and "w"
+// 0.778, "&" 0.667, the others 0.584.
 double widthBound(unsigned char c) {
   double em = 0.6;
   if (c == ' ')
@@ -177,7 +180,7 @@ double widthBound(unsigned char c) {
     em = 1.02;
   else if (c == 'M' || c == 'm')
     em = 0.84;
-  else if ((c >= 'A' && c <= 'Z') || c == 'w')
+  else if ((c >= 'A' && c <= 'Z') || c == 'w' || c == '&')
     em = 0.79;
   return em * 12;
 }
@@ -263,23 +266,25 @@ StoredText fillTextStorage(document::Reader &textView,
   return stored;
 }
 
-// Lines are counted as if they only broke at spaces and inside of words that
-// are longer than a line, and as if the characters were as wide as their
-// bounds: neither gives fewer lines than the text has.
+// Lines are counted as if they only broke at spaces and as if the characters
+// were as wide as their bounds: neither gives fewer lines than the text has.
+// A text with a word that may be longer than a line does not surely fit, as
+// it also breaks after characters such as "-", "/" and "?" in it, which leaves
+// lines shorter (measured with macOS 26).
 bool surelyFits(const StoredText &stored, double width, double height) {
   const double room = width - 2 * LinePadding;
-  if (!stored.helvetica || room < 12 * 2)
+  if (!stored.helvetica)
     return false;
   size_t lines = 1;
   double used = 0, word = 0;
+  bool longWord = false;
   const auto place = [&] {
     if (used > 0 && used + word > room) {
       ++lines;
       used = 0;
     }
     used += word;
-    for (; used > room; used -= room - 12)
-      ++lines;
+    longWord = longWord || word > room;
     word = 0;
   };
   for (const char c : stored.text) {
@@ -298,7 +303,7 @@ bool surelyFits(const StoredText &stored, double width, double height) {
     }
   }
   place();
-  return lines * LineHeight <= height;
+  return !longWord && lines * LineHeight <= height;
 }
 
 } // namespace appkit

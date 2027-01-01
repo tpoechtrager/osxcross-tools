@@ -80,5 +80,20 @@ TEST("number formatters that were not measured are refused") {
       {"title=\"7\" ", "", "without a title"},
       // Beyond the maximum.
       {"title=\"7\"", "title=\"60\"", "title"},
+      // Counts that no pattern can be made of.
+      {"maximumIntegerDigits=\"42\"", "maximumIntegerDigits=\"-1\"",
+       "maximumIntegerDigits"},
+      {"maximumIntegerDigits=\"42\"", "maximumIntegerDigits=\"0\"",
+       "maximumIntegerDigits"},
+      {"minimumIntegerDigits=\"0\" maximumIntegerDigits=\"42\"",
+       "minimumIntegerDigits=\"99999999999\"", "minimumIntegerDigits"},
+      // Limits without a value.
+      {"<real key=\"maximum\" value=\"59\"/>",
+       "<integer key=\"maximum\"/>", "a limit without a value"},
+      {"<real key=\"minimum\" value=\"0.0\"/>", "<real key=\"minimum\"/>",
+       "a limit without a value"},
+      // Words that are numbers, also with spaces around them.
+      {"title=\"Text Cell\"", "title=\" NaN \"", "title"},
+      {"title=\"Text Cell\"", "title=\"Infinity \"", "title"},
   });
 }

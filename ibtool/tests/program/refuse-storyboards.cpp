@@ -119,6 +119,23 @@ TEST("a button as wide as the view of a view controller is refused") {
   CHECK_CONTAINS(result.out, "tie the width of");
 }
 
+// Measured with macOS 26: a 0 that is left out comes back as a negative
+// minimum in a storyboard.
+TEST("a negative minimum of a progress indicator is its value") {
+  const std::string document = harness::change(
+      harness::readData("windows/additions.storyboard"), "id=\"pr-3\"",
+      "minValue=\"-10\" id=\"pr-3\"");
+  std::string text;
+  CHECK_EQ(harness::compile("x.storyboard", document,
+                            {"--target-device", "mac",
+                             "--minimum-deployment-target", "14.0"})
+               .status,
+           0);
+  REQUIRE(harness::writeProductsText(ut::tmpDir() + "/out", text,
+                                     /*reference=*/false));
+  CHECK_CONTAINS(text, "NSProgressIndicatorDoubleValue double -10");
+}
+
 TEST("a first item that is the view is the same as none") {
   const std::string text =
       harness::readData("windows/view-classes.storyboard");

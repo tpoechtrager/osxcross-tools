@@ -33,6 +33,9 @@ struct Case {
 
 TEST("attributed texts that were not measured are refused") {
   const std::string document = readData("windows/attributedtext.xib");
+  std::string words;
+  for (int i = 0; i < 110; ++i)
+    words += "&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp; ";
   const Case cases[] = {
       // A character that Helvetica may not have.
       {"A first line", "A first \xf0\x9f\x98\x80", "characters"},
@@ -50,6 +53,14 @@ TEST("attributed texts that were not measured are refused") {
       // More lines than the view surely holds, which makes it higher.
       {"A first line\n",
        "A first line\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+       "may not fit"},
+      // "&" is wider than most characters, so these take more lines.
+      {"A first line\n", words.c_str(), "may not fit"},
+      // A word that may be longer than a line, which can also break after a
+      // character in it.
+      {"A first line\n",
+       "a-first-line-a-first-line-a-first-line-a-first-line-a-first-line-a-"
+       "first-line-a-first-line-a-first-line-a-first-line-a-first-line\n",
        "may not fit"},
   };
   for (const Case &test : cases) {

@@ -63,7 +63,7 @@ resources::Object *makeOutlet(document::Reader &reader,
 resources::Object *makeAction(document::Reader &reader,
                               const document::Node &source,
                               const document::Node *firstResponder,
-                              nib::Builder &builder) {
+                              bool &doubled, nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   const nib::Element *element = nib::findElement(
       builder.getPass().elements, builder.getPass().elementCount,
@@ -83,19 +83,20 @@ resources::Object *makeAction(document::Reader &reader,
   }
   // The trigger of a table's second action; measured for tables and outline
   // views of XIBs.
+  doubled = reader.has("trigger");
   const std::string trigger = reader.text("trigger", "");
-  if (!trigger.empty() &&
+  if (doubled &&
       (trigger != "doubleAction" || builder.getPass().head.storyboard ||
        (source.getName() != "tableView" && source.getName() != "outlineView")))
     reader.refuse("trigger");
-  const char *const type = trigger.empty() ? "NSNibControlConnector"
-                                           : "NSNibAuxiliaryActionConnector";
+  const char *const type = doubled ? "NSNibAuxiliaryActionConnector"
+                                   : "NSNibControlConnector";
   resources::Object *connector = graph.make(type, type);
   connector->setObject("NSSource", builder.getObject(source));
   if (destination)
     connector->setObject("NSDestination", destination);
   connector->setObject("NSLabel", graph.text("NSString", selector));
-  if (!trigger.empty())
+  if (doubled)
     connector->setObject("NSTrigger", graph.text("NSString", trigger));
   return connector;
 }
@@ -165,16 +166,16 @@ void readConnections(const document::Node &source,
     // Apple's ibtool drops one without an id.
     if (!entry.requireID())
       continue;
-    const bool twice = action && document::findValue(*child, "trigger");
-    Connection connection{twice    ? DOUBLE_ACTION
-                          : action ? ACTION
-                                   : OUTLET,
-                          "", getIDOrder(source.getID()), "", nullptr};
+    bool twice = false;
+    Connection connection{action ? ACTION : OUTLET, "",
+                          getIDOrder(source.getID()), "", nullptr};
     connection.connector =
-        action ? makeAction(entry, source, firstResponder, builder)
+        action ? makeAction(entry, source, firstResponder, twice, builder)
                : makeOutlet(entry, source, connection.label, builder);
     if (!connection.connector)
       continue;
+    if (twice)
+      connection.kind = DOUBLE_ACTION;
     bool &had = twice ? hasDoubleAction : hasAction;
     if (action ? had : !properties.insert(connection.label).second)
       entry.refuseElement("is a second " +

@@ -20,6 +20,8 @@ const std::vector<TestDocument> TestDocuments = {
      "menus/main-storyboard", true, false},
     {"menus/submenus.storyboard",
      "menus/submenus-storyboard", true, false},
+    {"windows/additions.storyboard",
+     "windows/additions-storyboard", true, false},
     {"windows/template.storyboard",
      "windows/template-storyboard", true, false},
     {"windows/controllers.storyboard",

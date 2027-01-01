@@ -45,6 +45,11 @@ resources::Object *readNumber(document::Reader &reader, const char *key,
                               nib::Builder &builder) {
   document::Problems &problems = builder.getPass().problems;
   resources::Graph &graph = builder.getGraph();
+  // Without a value it would be a limit of zero that the title is not
+  // checked against.
+  const document::Node *limit = findNumber(reader.getNode(), key);
+  if (limit && !document::findValue(*limit, "value"))
+    reader.refuseElement("with a limit without a value is not supported");
   if (const document::Node *node = reader.child("integer", key)) {
     document::Reader number(*node, problems);
     return graph.integer(number.integer("value", 0));
@@ -73,7 +78,7 @@ struct Title : nib::Note {
 // it is lenient.
 bool isWords(const std::string &title) {
   bool letters = false;
-  std::string lower;
+  std::string lower; // without the spaces around it
   for (const char c : title) {
     const char small = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
     lower += small;
@@ -81,6 +86,10 @@ bool isWords(const std::string &title) {
       letters = true;
     else if (small != ' ')
       return false;
+  }
+  if (letters) {
+    lower.erase(0, lower.find_first_not_of(' '));
+    lower.erase(lower.find_last_not_of(' ') + 1);
   }
   return letters && lower != "nan" && lower != "inf" && lower != "infinity";
 }
@@ -163,13 +172,18 @@ void fillNumberFormatter(document::Reader &reader, resources::Object &object,
     reader.refuse("groupingSize");
   const bool grouped = grouping && groupingSize;
   const int64_t minimumDigits = reader.integer("minimumIntegerDigits", 1);
-  if (minimumDigits != 0 && minimumDigits != 1)
-    reader.refuse("minimumIntegerDigits");
   const int64_t maximumDigits =
       reader.integer("maximumIntegerDigits", NoDigitLimit);
+  // The pattern of integerPattern() is only made of the counts that are left.
+  if (minimumDigits != 0 && minimumDigits != 1) {
+    reader.refuse("minimumIntegerDigits");
+    return;
+  }
   if (maximumDigits != 2 && maximumDigits != 3 && maximumDigits != 5 &&
-      maximumDigits != 42 && maximumDigits != NoDigitLimit)
+      maximumDigits != 42 && maximumDigits != NoDigitLimit) {
     reader.refuse("maximumIntegerDigits");
+    return;
+  }
   const int64_t minimumFraction = reader.integer("minimumFractionDigits", 0);
   const int64_t maximumFraction = reader.integer("maximumFractionDigits", 0);
   // With grouping, what Apple's ibtool writes for two fixed digits depends on

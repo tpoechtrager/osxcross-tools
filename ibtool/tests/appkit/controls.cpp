@@ -560,3 +560,9 @@ TEST("a double action of another view than a table is refused") {
                       "<action trigger=\"doubleAction\" "),
                "trigger");
 }
+
+TEST("an action with an empty trigger is refused") {
+  checkRefused(change(readData("windows/first.xib"), "<action ",
+                      "<action trigger=\"\" "),
+               "trigger");
+}

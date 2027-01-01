@@ -70,7 +70,11 @@ void fillProgressIndicator(document::Reader &reader, resources::Object &object,
   const double value = reader.number("doubleValue", 0);
   if (value < -100 || value > 100000)
     reader.refuse("doubleValue");
-  const double bounded = std::max(minimum, std::min(value, maximum));
+  double bounded = std::max(minimum, std::min(value, maximum));
+  // In a storyboard a 0 that is left out comes back as a negative minimum
+  // (measured at 10.13, 14.0 and 15.0).
+  if (builder.getPass().head.storyboard && !bounded && minimum < 0)
+    bounded = minimum;
   if (bounded) {
     object.setNumber("NSProgressIndicatorDoubleValue", bounded);
     // Below macOS 10.15 it is also set when the NIB is loaded.
