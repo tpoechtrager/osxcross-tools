@@ -375,6 +375,12 @@ bool Signals::fault(const Fault &f) {
   i.addr = f.addr;
   i.fault = true;
   i.access = f.access;
+
+  // Darwin on arm64 reports a fetch from memory without execute permission as
+  // SIGBUS with si_code 1 (BUS_ADRALN).
+  if (m.arch().a64 && f.access == 3 && f.sig == D_BUS)
+    i.code = 1;
+
   return deliver(t, f.sig, i);
 }
 

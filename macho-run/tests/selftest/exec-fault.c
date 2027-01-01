@@ -1,4 +1,5 @@
-// A jump into memory without execute permission: on arm64 the handler finds an instruction abort in __esr, as on macOS,
+// A jump into memory without execute permission: on arm64 the handler finds an instruction abort in __esr and SIGBUS with
+// si_code 1, as on macOS,
 // also for a private mapping of a large file, which the loader copies only where it is written. Other architectures
 // report no such difference.
 #include <fcntl.h>
@@ -14,12 +15,13 @@
 #ifdef __aarch64__
 static sigjmp_buf env;
 static unsigned class;
-static int writes, at_target;
+static int writes, at_target, code;
 static char *target;
 
 static void on_fault(int sig, siginfo_t *info, void *context) {
   ucontext_t *uc = context;
   class = uc->uc_mcontext->__es.__esr >> 26;
+  code = info->si_code;
   writes = !!(uc->uc_mcontext->__es.__esr & 0x40);
   at_target = (char *)info->si_addr == target && (char *)uc->uc_mcontext->__es.__far == target;
   siglongjmp(env, sig);
@@ -31,12 +33,15 @@ static void jump(const char *what, char *p) {
   target = p;
   class = 0;
 
-  if (!sigsetjmp(env, 1)) {
+  const int sig = sigsetjmp(env, 1);
+
+  if (!sig) {
     ((void (*)(void))p)();
     fprintf(stderr, "exec-fault: %s: returned\n", what);
     fails++;
-  } else if (class != 0x20 || writes || !at_target) {
-    fprintf(stderr, "exec-fault: %s: class %#x, write %d, address %d\n", what, class, writes, at_target);
+  } else if (class != 0x20 || writes || !at_target || sig != SIGBUS || code != 1) {
+    fprintf(stderr, "exec-fault: %s: class %#x, write %d, address %d, signal %d, si_code %d\n", what, class, writes,
+            at_target, sig, code);
     fails++;
   }
 }
