@@ -100,6 +100,7 @@ LIB_SRCS = \
   uikit/prototypes.cpp \
   uikit/proxies.cpp \
   uikit/runtime-attributes.cpp \
+  uikit/safe-areas.cpp \
   uikit/scroll-views.cpp \
   uikit/size-classes.cpp \
   uikit/stack-views.cpp \
