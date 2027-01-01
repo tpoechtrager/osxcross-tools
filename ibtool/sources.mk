@@ -94,6 +94,7 @@ LIB_SRCS = \
   uikit/labels.cpp \
   uikit/layout.cpp \
   uikit/members.cpp \
+  uikit/other-controllers.cpp \
   uikit/prototypes.cpp \
   uikit/proxies.cpp \
   uikit/runtime-attributes.cpp \

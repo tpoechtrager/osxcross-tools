@@ -308,8 +308,11 @@ void fillController(document::Reader &reader, resources::Object &object,
   if (isPlain(reader.getNode(), builder))
     return;
 
+  // A hosting controller is written as a plain view controller.
+  const std::string &element = reader.getNode().getName();
   resources::Object *original = graph.text(
-      "NSString", getControllerClass(reader.getNode().getName()));
+      "NSString", element == "hostingController" ? "UIViewController"
+                                                 : getControllerClass(element));
   resources::Object *className = original;
   if (reader.has("customClass") || reader.has("customModule") ||
       reader.has("customModuleProvider")) {

@@ -300,6 +300,18 @@ MEASURED = {
         "UIAutoresizeSubviews:b UIAutoresizingMask:i UIAlpha:f "
         "UIClipsToBounds:b UITintColor:r UIViewContentHuggingPriority:r",
     ("uikit", "UITabBar"): "UIBarTranslucence:i UIBarStyle:i",
+    # The keys of a view controller come before those of the player and the
+    # page controller.
+    ("uikit", "AVPlayerViewController"):
+        "UITitle:r UITabBarItem:r UINavigationItem:r UIStoryboardIdentifier:r "
+        "UIRestorationIdentifier:r UIParentViewController:r "
+        "UIStoryboardSegueTemplates:r "
+        "UIKeyAutomaticallyAdjustsScrollViewInsets:i AVShowsPlaybackControls:b",
+    ("uikit", "UIPageViewController"):
+        "UITitle:r UITabBarItem:r UINavigationItem:r UIStoryboardIdentifier:r "
+        "UIRestorationIdentifier:r UIParentViewController:r "
+        "UIStoryboardSegueTemplates:r UIAutoresizesArchivedViewToFullSize:b "
+        "UIKeyAutomaticallyAdjustsScrollViewInsets:i",
     ("uikit", "UIViewController"):
         "UITitle:r UITabBarItem:r UINavigationItem:r UIParentViewController:r "
         "UIToolbarItems:r UIStoryboardSegueTemplates:r",

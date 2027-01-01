@@ -12,7 +12,10 @@ extern const char *const UIKitClassRules[];
 extern const size_t UIKitClassRuleCount;
 
 const char *const UIKitClassRules[] = {
-    "AVPlayerViewController\t-\t-\tAVShowsPlaybackControls:b "
+    "AVPlayerViewController\t-\t-\tUITitle:r UITabBarItem:r "
+    "UINavigationItem:r UIStoryboardIdentifier:r UIRestorationIdentifier:r "
+    "UIParentViewController:r UIStoryboardSegueTemplates:r "
+    "UIKeyAutomaticallyAdjustsScrollViewInsets:i AVShowsPlaybackControls:b "
     "AVVideoLayerGravity:r UIClassName:r UIOriginalClassName:r",
     "NSAttributedString\t-\t-\tNSString:r NSAttributes:r NSAttributeInfo:r "
     "UIClassName:r UIOriginalClassName:r",
@@ -367,8 +370,11 @@ const char *const UIKitClassRules[] = {
     "UIClassName:r UIOriginalClassName:r",
     "UINibKeyValuePair\t-\t-\tUIObject:r UIValue:r UIKeyPath:r UIClassName:r "
     "UIOriginalClassName:r",
-    "UIPageViewController\t-\t-\tUIStoryboardIdentifier:r "
-    "UIAutoresizesArchivedViewToFullSize:b UITransitionStyle:i "
+    "UIPageViewController\t-\t-\tUITitle:r UITabBarItem:r UINavigationItem:r "
+    "UIStoryboardIdentifier:r UIRestorationIdentifier:r "
+    "UIParentViewController:r UIStoryboardSegueTemplates:r "
+    "UIAutoresizesArchivedViewToFullSize:b "
+    "UIKeyAutomaticallyAdjustsScrollViewInsets:i UITransitionStyle:i "
     "UINavigationOrientation:i UISpineLocation:i UIPageSpacing:i "
     "UIClassName:r UIOriginalClassName:r",
     "UIPanGestureRecognizer\t-\t-\tUIGestureRecognizer.disabled:b "

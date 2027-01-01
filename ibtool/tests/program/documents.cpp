@@ -259,4 +259,6 @@ const std::vector<TestDocument> TestDocuments = {
      true, true},
     {"ios/controller-styles.storyboard", "ios/controller-styles-storyboard",
      true, true},
+    {"ios/other-controllers.storyboard", "ios/other-controllers-storyboard",
+     true, true},
 };

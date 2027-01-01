@@ -31,6 +31,7 @@
 #include "uikit/elements.h"
 #include "uikit/gestures.h"
 #include "uikit/layout.h"
+#include "uikit/other-controllers.h"
 #include "uikit/segues.h"
 #include "uikit/storyboard.h"
 
@@ -69,7 +70,8 @@ void checkOther(const document::Node &node, document::Problems &problems) {
         .refuseElement("is not supported in this scene");
 }
 
-// A scene can have a view controller, its view, the First Responder, an exit
+// A scene can have a view controller, its view, a controller whose view UIKit
+// makes, the First Responder, an exit
 // and gesture recognizers, or a reference to a controller of another
 // storyboard and the First Responder.
 void checkScene(const Storyboard &storyboard, const Scene &scene,
@@ -81,7 +83,8 @@ void checkScene(const Storyboard &storyboard, const Scene &scene,
       controller ? controller->node->getName() : std::string();
   const bool reference = kind == "viewControllerPlaceholder";
   const bool supported =
-      hasViewElement(kind) || (controller && isContainer(*controller->node));
+      hasViewElement(kind) || isOtherController(kind) ||
+      (controller && isContainer(*controller->node));
   if (supported)
     checkController(*controller->node, head, problems);
   else if (controller && !reference)
@@ -103,12 +106,24 @@ void checkScene(const Storyboard &storyboard, const Scene &scene,
       checkOther(*other, problems);
   if ((!supported && !reference) || !scene.firstResponder)
     problems.add("Only storyboards whose scenes have a view, table view, "
-                 "collection view, navigation or tab bar controller and a "
-                 "First Responder are supported.");
+                 "collection view, page, hosting, player, navigation or tab "
+                 "bar controller and a First Responder are supported.");
   // A controller that nothing can reach has no NIB, and Apple's ibtool leaves
   // its scene out.
   else if (!controller->reachable)
     document::Reader(*scene.node, problems).skip();
+}
+
+// Which segue gave a controller its simulated bars, for the editor.
+void readTieBreakers(document::Reader &root, document::Problems &problems) {
+  const document::Node *list =
+      root.child("inferredMetricsTieBreakers", "");
+  if (!list)
+    return;
+  document::Reader all(*list, problems);
+  for (const document::Node *node : list->getChildren())
+    if (node->getName() == "segue")
+      document::Reader(*node, problems).reference("reference");
 }
 
 bool checkStoryboard(const Storyboard &storyboard,
@@ -121,8 +136,9 @@ bool checkStoryboard(const Storyboard &storyboard,
   if (storyboard.scenes.empty())
     problems.add("Storyboards without a scene are not supported.");
   // The model has already read what it says.
-  document::Reader(document.getRoot(), problems)
-      .reference("initialViewController");
+  document::Reader root(document.getRoot(), problems);
+  root.reference("initialViewController");
+  readTieBreakers(root, problems);
   return problems.empty();
 }
 

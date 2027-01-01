@@ -917,6 +917,26 @@ void checkChangedValues(size_t part) {
 
 } // unnamed namespace
 
+// Which segue it names changes nothing.
+TEST("the reference of a tie breaking segue changes nothing") {
+  xml::Element root = load("ios/other-controllers.storyboard");
+  const std::vector<std::string> original = compileAll(root);
+  REQUIRE(isAccepted(original));
+  size_t found = 0;
+  visit(root, [&](xml::Element &element, const std::string &) {
+    for (auto &attribute : element.attributes) {
+      if (element.name != "segue" || attribute.first != "reference")
+        continue;
+      const std::string value = attribute.second;
+      attribute.second = "s2";
+      CHECK(compileAll(root) == original);
+      attribute.second = value;
+      ++found;
+    }
+  });
+  CHECK_EQ(found, 1u);
+}
+
 // attributes-splits.xib is too large to change every part of it; its split
 // views write the key of the clipping themselves.
 TEST("the clipping of split views and their panes changes the output") {

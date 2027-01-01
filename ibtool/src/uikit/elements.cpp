@@ -25,6 +25,7 @@
 #include "uikit/guides.h"
 #include "uikit/image-views.h"
 #include "uikit/labels.h"
+#include "uikit/other-controllers.h"
 #include "uikit/proxies.h"
 #include "uikit/scroll-views.h"
 #include "uikit/stack-views.h"
@@ -133,6 +134,13 @@ const nib::Element Elements[] = {
      fillContainer, nib::AsObject, nullptr, nullptr},
     {"tabBarController", "UITabBarController", makeController, fillContainer,
      nib::AsObject, nullptr, nullptr},
+    // A hosting controller is written as a plain view controller.
+    {"hostingController", "UIViewController", makeController, fillController,
+     nib::AsObject, nullptr, nullptr},
+    {"avPlayerViewController", "AVPlayerViewController", makeController,
+     fillPlayerController, nib::AsObject, nullptr, nullptr},
+    {"pageViewController", "UIPageViewController", makeController,
+     fillPageController, nib::AsObject, nullptr, nullptr},
     {"navigationBar", "UINavigationBar", nib::makePlain, fillBar, 0,
      "navigationController/navigationBar", nullptr},
     {"tabBar", "UITabBar", nib::makePlain, fillBar,
@@ -142,7 +150,8 @@ const nib::Element Elements[] = {
      0,
      "viewController/navigationItem navigationController/navigationItem "
      "tableViewController/navigationItem "
-     "collectionViewController/navigationItem",
+     "collectionViewController/navigationItem "
+     "hostingController/navigationItem pageViewController/navigationItem",
      nullptr},
     {"barButtonItem", "UIBarButtonItem", nib::makePlain, fillBarButtonItem, 0,
      "navigationItem/leftBarButtonItem navigationItem/rightBarButtonItem "
@@ -151,7 +160,8 @@ const nib::Element Elements[] = {
      nullptr},
     {"tabBarItem", "UITabBarItem", nib::makePlain, fillTabBarItem, 0,
      "viewController/tabBarItem navigationController/tabBarItem "
-     "tableViewController/tabBarItem collectionViewController/tabBarItem",
+     "tableViewController/tabBarItem collectionViewController/tabBarItem "
+     "hostingController/tabBarItem pageViewController/tabBarItem",
      nullptr},
     {"tableViewController", "UITableViewController", makeController,
      fillController, nib::AsObject, nullptr, nullptr},

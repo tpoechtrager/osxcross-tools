@@ -385,8 +385,13 @@ void Model::makeControllerArchive(size_t index) {
                       const std::pair<std::string, const document::Node *> &b) {
                      return a.first < b.first;
                    });
+  // The proxies are sorted among them as IBProxyObject.
+  size_t first = 0;
   for (const auto &object : objects)
-    archive.topLevel.push_back({TopObject::OBJECT, object.second});
+    archive.topLevel.insert(object.first < "IBProxyObject"
+                                ? archive.topLevel.begin() + first++
+                                : archive.topLevel.end(),
+                            {TopObject::OBJECT, object.second});
   addArchive(std::move(archive));
 }
 

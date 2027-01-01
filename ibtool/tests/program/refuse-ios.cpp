@@ -1068,6 +1068,27 @@ TEST("presentation styles that are not supported") {
         "modalPresentationStyle=\"custom\"", "\"custom\"");
 }
 
+TEST("page and player controllers that are not supported") {
+  const auto check = [](const std::string &from, const std::string &to,
+                        const char *message) {
+    ut::Context context(to);
+    const harness::Result result = harness::compile(
+        "x.storyboard",
+        harness::change(harness::readData("ios/other-controllers.storyboard"),
+                        from, to),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, message);
+  };
+  // Apple's ibtool takes the mid location without one, and fails.
+  check("spineLocation=\"min\"", "", "without a spine location");
+  check("spineLocation=\"min\"", "spineLocation=\"mid\"", "\"mid\"");
+  check("pageSpacing=\"10\"", "pageSpacing=\"2.5\"", "\"2.5\"");
+  check("pageSpacing=\"10\"", "doubleSided=\"YES\"", "doubleSided");
+  check("showsPlaybackControls=\"NO\"", "requiresLinearPlayback=\"YES\"",
+        "requiresLinearPlayback");
+}
+
 TEST("a container in a XIB") {
   checkRefused(makeXib(Proxies + std::string("<containerView id=\"c\">") +
                        makeRect("0", "0", "10", "10") + "</containerView>"),
