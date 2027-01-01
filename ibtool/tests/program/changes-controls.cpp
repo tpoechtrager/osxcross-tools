@@ -25,6 +25,23 @@ const std::vector<Attribute> AnyViewAttributes = {
 };
 
 const std::vector<Attribute> ControlAttributes = {
+    {"numberFormatter", "key", "x", NoOther},
+    {"numberFormatter", "formatterBehavior", "x", NoOther},
+    {"numberFormatter", "numberStyle", "x", NoOther},
+    {"numberFormatter", "usesGroupingSeparator", "x", NoOther},
+    {"numberFormatter", "groupingSize", "7", NoOther},
+    {"numberFormatter", "minimumIntegerDigits", "7", NoOther},
+    {"numberFormatter", "maximumIntegerDigits", "7", NoOther},
+    {"numberFormatter", "minimumFractionDigits", "7", NoOther},
+    {"numberFormatter", "maximumFractionDigits", "7", NoOther},
+    {"numberFormatter", "allowsFloats", "x", Removed},
+    {"numberFormatter", "lenient", "x", NoOther},
+    {"numberFormatter", "localizesFormat", "x", NoOther},
+    {"numberFormatter", "decimalSeparator", "x", NoOther},
+    {"numberFormatter", "groupingSeparator", "x", NoOther},
+    {"numberFormatter", "positiveFormat", "x", NoOther},
+    {"integer", "key", "x", NoOther},
+    {"real", "key", "x", NoOther},
     {"userDefinedRuntimeAttribute", "type", "x", NoOther},
     {"userDefinedRuntimeAttribute", "keyPath", "", "another"},
     {"userDefinedRuntimeAttribute", "value", "", "NO"},

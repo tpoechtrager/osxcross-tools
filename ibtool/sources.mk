@@ -10,6 +10,7 @@ LIB_SRCS = \
   appkit/constraint-order.cpp \
   appkit/constraints.cpp \
   appkit/connections.cpp \
+  appkit/formatters.cpp \
   appkit/inspector-connectors.cpp \
   appkit/controls.cpp \
   appkit/elements.cpp \

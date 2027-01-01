@@ -374,6 +374,9 @@ bool hasToFit(const std::string &document, const xml::Element &element,
       document == "windows/tablefractions.xib")
     return element.name == "tableColumnResizingMask" &&
            attribute == "resizeWithTable";
+  // The title of a field with a formatter has to be a number that it writes.
+  if (document == "windows/formatters.xib")
+    return element.name == "textFieldCell" && attribute == "title";
   if (element.name != "scrollView" ||
       (attribute != "borderType" && attribute != "hasHorizontalScroller" &&
        attribute != "hasVerticalScroller"))

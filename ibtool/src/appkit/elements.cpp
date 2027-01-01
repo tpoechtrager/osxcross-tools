@@ -12,6 +12,8 @@
  ***********************************************************************/
 
 #include "appkit/elements.h"
+
+#include "appkit/formatters.h"
 #include "appkit/reusable-views.h"
 
 #include "nib/custom-class.h"
@@ -112,6 +114,8 @@ const nib::Element Elements[] = {
      Control | Constrained, nullptr, nullptr},
     {"textFieldCell", "NSTextFieldCell", nib::makeSwappable, fillTextFieldCell,
      nib::SendsActions, "textField/cell tableColumn/dataCell", nullptr},
+    {"numberFormatter", "NSNumberFormatter", nib::makePlain,
+     fillNumberFormatter, 0, "textFieldCell/formatter", nullptr},
     {"tableColumn", "NSTableColumn", nib::makePlain, fillTableColumn, 0,
      "tableView/tableColumns outlineView/tableColumns", nullptr},
     {"tableHeaderView", "NSTableHeaderView", nib::makeSwappable,

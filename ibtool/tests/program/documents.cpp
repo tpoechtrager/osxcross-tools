@@ -26,6 +26,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/controllers-storyboard", true, false},
     {"windows/controller-bindings.storyboard",
      "windows/controller-bindings-storyboard", true, false},
+    {"windows/formatters.xib",
+     "windows/formatters-xib", false, false},
     {"windows/first.xib",
      "windows/first-xib", false, false},
     {"windows/images.xib",

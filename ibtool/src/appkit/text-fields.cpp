@@ -21,6 +21,7 @@
 #include "appkit/colors.h"
 #include "appkit/controls.h"
 #include "appkit/fonts.h"
+#include "appkit/formatters.h"
 #include "nib/localized-text.h"
 
 namespace appkit {
@@ -55,6 +56,8 @@ const uint32_t RichText = 0x40000000; // attributes can be edited
 const int64_t DisabledButton = 0x20000000;
 const int64_t DetachedButtonFlags2 = 0x2000000;
 const uint32_t ActsOnEndEditing = 0x400000;
+// The formatter does not take the title.
+const uint32_t RefusedTitle = 0x80000000;
 
 // Up to this version of Xcode, an editable text field with a background that
 // says "textColor" has the color of the text of controls.
@@ -389,6 +392,21 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
   look.emptySubviews = field == Field::COMBO_BOX
                            ? reader.flag("buttonBordered", true)
                            : border == Bezeled;
+  const document::Node *formatter =
+      field == Field::TEXT ? reader.child("numberFormatter", "formatter")
+                           : nullptr;
+  // The title of a token field is its tokens, which are not supported.
+  const std::string title =
+      field == Field::TOKEN ? "" : reader.string("title", "");
+  FormattedTitle formatted = {false, false, 0};
+  if (formatter) {
+    // What Apple's ibtool writes for one there is not known.
+    if (builder.isEmbedded())
+      reader.refuseElement("with a formatter in a storyboard or prototype "
+                           "view is not supported");
+    formatted = readFormattedTitle(reader, *formatter, title, builder);
+    flags2.set(RefusedTitle, formatted.text);
+  }
   flags2.set(SingleLine, values.singleLine);
   flags2.set(NoUndo, !reader.flag("allowsUndo", true));
   flags2.set(ActsOnEndEditing,
@@ -408,11 +426,16 @@ void fillFieldCell(document::Reader &reader, resources::Object &object,
   object.setInteger("NSCellFlags2", flags2.value());
   setLargeSize(object, values);
 
-  // The title of a token field is its tokens, which are not supported.
-  if (field != Field::TOKEN)
+  if (formatter) {
+    builder.setParent(*formatter, &object);
+    object.setObject("NSFormatter", builder.compile(*formatter));
+  }
+  if (formatted.number)
     object.setObject("NSContents",
-                     nib::makeLocalizedText(builder, node, "title",
-                                            reader.string("title", "")));
+                     builder.getGraph().integer(formatted.value));
+  else if (field != Field::TOKEN && (!formatter || formatted.text))
+    object.setObject("NSContents",
+                     nib::makeLocalizedText(builder, node, "title", title));
   int lineHeight = 0;
   resources::Object *const font = readFont(reader, 0, builder, &lineHeight);
   object.setObject("NSSupport", font);
