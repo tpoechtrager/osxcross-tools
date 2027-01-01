@@ -244,6 +244,21 @@ def signal_return(s):
     check(s.read_int("_handled") == 1, "the handler ran once")
 
 
+# A single step over the sigreturn that unblocks a pending signal goes into its handler.
+def signal_in_return(s):
+    s.run_to("own_handler", "C00")
+    start, end = s.symbols["_raise_own"], s.symbols["_raise_own_end"]
+    for _ in range(3000):
+        reply = s.resume("s")
+        check(reply.startswith("T05"), "a step out of the handler: " + reply)
+        if start <= s.register("pc") < end:
+            break
+    else:
+        raise Failed("the steps do not arrive behind the signal")
+    check(s.read_int("_owned") == 2, "the pending signal of the handler: %d" % s.read_int("_owned"))
+    s.run_to("returned", "vCont;C00")
+
+
 def it_block(s):
     if "_it_stored" not in s.symbols:
         return
@@ -273,7 +288,7 @@ def main():
         s.run_to("started")
         # In the order of the program; a part that fails does not stop the others.
         for part in (registers_of_threads, registers_at_once, memory, watchpoints,
-                     hardware_breakpoint_and_steps, signal_return, it_block, bad_resume, interrupt):
+                     hardware_breakpoint_and_steps, signal_return, signal_in_return, it_block, bad_resume, interrupt):
             try:
                 part(s)
             except Failed as e:

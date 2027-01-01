@@ -451,10 +451,10 @@ void Signals::checkOthers() {
 }
 
 void Signals::completeReturn() {
-  Thread &t = cur();
-
-  if (t.returnUc)
-    sigreturn(t);
+  // The sigreturn, and the delivery of what it unblocks: the debugger then
+  // stops at the start of that handler.
+  if (cur().returnUc)
+    runLoopPoint(true);
 }
 
 bool Signals::runLoopPoint(bool beforeSwitch) {

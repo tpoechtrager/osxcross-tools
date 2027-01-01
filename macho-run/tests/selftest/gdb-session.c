@@ -6,7 +6,7 @@
 #include <unistd.h>
 
 char text[] = "abcdefghijklmno";
-volatile int watched, handled, go, result;
+volatile int watched, handled, owned, go, result;
 static int fds[2];
 
 #define PLACE __attribute__((noinline))
@@ -32,6 +32,17 @@ PLACE void raise_signal(void) {
   raise(SIGUSR1);
   result++;
   __asm__ volatile(".globl _raise_signal_end\n_raise_signal_end:");
+  returned();
+}
+
+// The signal that it raises itself is blocked until it returns.
+PLACE void own_handler(int sig) {
+  if (++owned == 1)
+    raise(SIGUSR2);
+}
+PLACE void raise_own(void) {
+  raise(SIGUSR2);
+  __asm__ volatile("nop\n.globl _raise_own_end\n_raise_own_end:");
   returned();
 }
 
@@ -64,12 +75,13 @@ static void *worker(void *arg) {
 }
 
 int main(void) {
-  alarm(60);
+  alarm(600); // above the limit of the session
   pthread_t t;
   if (pipe(fds) || pthread_create(&t, 0, worker, 0))
     return 2;
   usleep(10000); // the worker waits in read
   signal(SIGUSR1, handler);
+  signal(SIGUSR2, own_handler);
   started();
   store();
   load(); // one for a read, one for an access watchpoint
@@ -77,6 +89,7 @@ int main(void) {
   watched_done();
   stepped();
   raise_signal();
+  raise_own();
   it_block();
   while (!go)
     ;
