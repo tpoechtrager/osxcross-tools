@@ -764,6 +764,7 @@ fork-shared-memory fork-shared-memory 0 -- --timeout 60
 fork-copy fork-copy 0 -- --timeout 60
 fork-many fork-many 0 -- --timeout 120
 fork-signals fork-signals 0 -- --timeout 120
+wait-signals wait-signals 0 -- --timeout 60
 fork-threads fork-threads 0 -- --timeout 120
 exec-format exec-format 0 -- --timeout 60
 sigq sigq 0 -- --timeout 60

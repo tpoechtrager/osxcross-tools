@@ -132,6 +132,19 @@ int64_t ProcessCalls::waitInHost(int pid, int options, bool peek, pid_t helper,
   const bool counted = any && !looks;
   int64_t interrupted = 0;
 
+  // A child that the call can report at once: a signal does not end the call
+  // then, as on Darwin, where wait4 only sleeps when there is none. Its handler
+  // runs before the call returns. A program whose signals arrive faster than it
+  // takes them would otherwise never get its child.
+  if (!(options & WNOHANG)) {
+    w.got = hostWait(options | WNOHANG);
+
+    if (w.got > 0) {
+      machine.signals().interruptCall(true);
+      return 0;
+    }
+  }
+
   if (counted)
     children.beginWait();
 
