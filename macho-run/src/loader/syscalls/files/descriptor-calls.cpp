@@ -122,7 +122,7 @@ int DescriptorCalls::openHost(int dirfd, const char *path, uint64_t flags,
     if (fd < 0)
       return fd;
   } else {
-    fd = openFile(dirfd, path, cut ? hf & ~O_TRUNC : hf, mode);
+    fd = openFile(dirfd, path, cut ? hf & ~O_TRUNC : hf, mode, locks);
 
     if (fd < 0)
       return fd;
@@ -141,9 +141,21 @@ int DescriptorCalls::openHost(int dirfd, const char *path, uint64_t flags,
 }
 
 int DescriptorCalls::openFile(int dirfd, const char *path, int hf,
-                              uint64_t mode) {
+                              uint64_t mode, bool locks) {
+  // With a lock to take, the loader keeps its own lock from the open until the
+  // number is reserved (lockOpened): dup2() of another thread onto the number
+  // would put its file there, which would then be locked and cut. Such an open
+  // must not wait, so it is non-blocking.
+  const bool noWait = locks && !(hf & O_NONBLOCK);
   auto openIt = [&] {
-    return openat(dirfd, path, hf | O_CLOEXEC, (mode_t)(mode & 07777));
+    const int opened =
+        openat(dirfd, path, hf | O_CLOEXEC | (noWait ? O_NONBLOCK : 0),
+               (mode_t)(mode & 07777));
+
+    if (opened >= 0 && noWait)
+      fcntl(opened, F_SETFL, fcntl(opened, F_GETFL) & ~O_NONBLOCK);
+
+    return opened;
   };
   struct stat st;
   int fd;
@@ -156,17 +168,17 @@ int DescriptorCalls::openFile(int dirfd, const char *path, int hf,
   auto look = [&] {
     fifo = !(hf & O_NONBLOCK) && fstatat(dirfd, path, &st, 0) == 0 &&
            S_ISFIFO(st.st_mode);
-    return fifo || changes ? -1 : openIt();
+    return fifo || changes || locks ? -1 : openIt();
   };
 
-  fd = changes ? look() : unlocked(machine, look);
+  fd = changes || locks ? look() : unlocked(machine, look);
 
   // The open of a FIFO waits for the other end, which may be another thread
   // of the program.
   if (fifo) {
     if (int64_t g = blockingCall(machine, true, fd, openIt))
       return (int)g;
-  } else if (changes) {
+  } else if (changes || locks) {
     // Private mappings of this file keep their contents, as on macOS
     // (beforeWriting, beforeCut).
     if (calls.space.hasPrivateMaps() && fstatat(dirfd, path, &st, 0) == 0) {
@@ -176,7 +188,7 @@ int DescriptorCalls::openFile(int dirfd, const char *path, int hf,
         calls.space.beforeCut(st, 0);
     }
 
-    fd = unlocked(machine, openIt);
+    fd = locks ? openIt() : unlocked(machine, openIt);
 
     if (hf & O_TRUNC)
       machine.mem().filesCut();

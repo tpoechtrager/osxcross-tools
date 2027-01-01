@@ -90,8 +90,19 @@ static void *opener(void *arg) {
   return arg;
 }
 
+static int keep, wanted;
+static volatile int done;
+
+static void *replacer(void *arg) {
+  while (!done) {
+    dup2(keep, wanted);
+    close(wanted);
+  }
+  return arg;
+}
+
 int main(void) {
-  alarm(20);
+  alarm(60);
   int stop, status;
   pid_t holder;
 
@@ -170,6 +181,24 @@ int main(void) {
     close(next);
     CHECK(waitpid(holder, &status, 0) == holder);
   }
+
+  // dup2 of another thread onto the number that the open is getting: the file
+  // of that thread is not cut
+  fill(F);
+  fill(O);
+  keep = open(O, O_RDWR);
+  wanted = dup(keep);
+  close(wanted);
+  CHECK(pthread_create(&t, 0, replacer, 0) == 0);
+  for (int i = 0; i < 20000 && size(O) == 10; i++) {
+    int fd = open(F, O_RDWR | O_TRUNC | O_EXLOCK);
+    if (fd >= 0)
+      close(fd);
+  }
+  done = 1;
+  CHECK(pthread_join(t, 0) == 0);
+  CHECK(size(O) == 10);
+  close(keep);
 
   // a private mapping keeps the contents
   fill(F);

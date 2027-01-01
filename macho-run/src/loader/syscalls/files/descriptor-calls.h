@@ -84,7 +84,8 @@ private:
   // The open in the host, without the lock flags of Darwin. 'hostFlags' are
   // those of the host. Returns a descriptor with FD_CLOEXEC, not yet in the
   // table, or a negative number as openHost() does.
-  int openFile(int dirfd, const char *path, int hostFlags, uint64_t mode);
+  int openFile(int dirfd, const char *path, int hostFlags, uint64_t mode,
+               bool locks);
 
   // Takes the flock of O_SHLOCK or O_EXLOCK on the descriptor that was just
   // opened. With 'cut', then empties the file (O_TRUNC, which the open has not
