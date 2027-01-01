@@ -212,7 +212,7 @@ void NativeCpu::noteChanges(const std::vector<Op> &done) {
 
 // The calling thread of the parent, until the child has closed its end of the
 // socket: by exec, or when it ended.
-void NativeCpu::serveVfork(Chan &ch, Vfork &v) {
+void NativeCpu::serveVfork(Channel &ch, Vfork &v) {
   close(v.childSock);
   v.childSock = -1;
   vforks.push_back(&v);
@@ -255,7 +255,7 @@ void NativeCpu::wakeVforks() {
 // threads of the parent can use the memory as soon as the child has its answer,
 // and their accesses do not wait for the helper. False: the helper has ended,
 // or the time is over.
-bool NativeCpu::applyOps(Chan &ch, const Vfork &v) {
+bool NativeCpu::applyOps(Channel &ch, const Vfork &v) {
   // Without real threads the helper applies them before any other thread runs.
   if (!real || (ops.empty() && v.changes.empty())) {
     sendBlock(ch, false);
@@ -272,7 +272,7 @@ bool NativeCpu::applyOps(Chan &ch, const Vfork &v) {
   return ok;
 }
 
-bool NativeCpu::answer(Chan &ch, Vfork &v, const Request &q, int fd) {
+bool NativeCpu::answer(Channel &ch, Vfork &v, const Request &q, int fd) {
   Reply last = {};
   int ranges = -1;
   last.last = true;

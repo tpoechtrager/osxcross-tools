@@ -52,7 +52,7 @@ double nowS() {
   return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
-__thread NativeCpu::Chan *NativeCpu::tc = nullptr;
+__thread NativeCpu::Channel *NativeCpu::tc = nullptr;
 
 __thread std::unique_lock<std::mutex> *NativeCpu::tlk = nullptr;
 
@@ -192,7 +192,7 @@ uint32_t NativeCpu::signalNumber() const {
 }
 
 void NativeCpu::holdSignal(uint64_t id, uint32_t number) {
-  if (Chan *ch = real ? findThread(id) : nullptr)
+  if (Channel *ch = real ? findThread(id) : nullptr)
     __atomic_store_n(&record(*ch)->held, number, __ATOMIC_SEQ_CST);
 }
 

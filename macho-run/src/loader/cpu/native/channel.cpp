@@ -84,7 +84,7 @@ static bool sendWithFds(int sock, std::vector<uint8_t> &msg,
   return r >= 0;
 }
 
-void NativeCpu::sendBlock(Chan &ch, bool go) {
+void NativeCpu::sendBlock(Channel &ch, bool go) {
   if (!go && ops.empty())
     return;
 
@@ -193,7 +193,7 @@ void NativeCpu::takeLock(std::unique_lock<std::mutex> &l) {
 // Continues the program after a trap and gives up the lock. An answer without
 // operations needs no order among the threads, so it is sent without the lock:
 // the system call that wakes the program takes most of the time.
-void NativeCpu::answer(Chan &ch, std::unique_lock<std::mutex> &l) {
+void NativeCpu::answer(Channel &ch, std::unique_lock<std::mutex> &l) {
   if (!ops.empty()) {
     sendBlock(ch);
     l.unlock();
@@ -207,7 +207,7 @@ void NativeCpu::answer(Chan &ch, std::unique_lock<std::mutex> &l) {
     sendRegs(ch);
 }
 
-void NativeCpu::sendRegs(Chan &ch) {
+void NativeCpu::sendRegs(Channel &ch) {
   const uint64_t hdr[3] = {0, 1, 0};
   std::vector<uint8_t> msg(sizeof hdr + (size_t)slots->nregs * slots->wsize);
   memcpy(msg.data(), hdr, sizeof hdr);
@@ -218,7 +218,7 @@ void NativeCpu::sendRegs(Chan &ch) {
 
 // The program can change its record at any time: only this copy of the
 // registers counts.
-void NativeCpu::takeDirect(Chan &ch) {
+void NativeCpu::takeDirect(Channel &ch) {
   const DirectAsk *a = directAsk(ch);
   static_assert(
       offsetof(DirectAsk, regs) == DIRECT_ASK - DIRECT_LISTENING &&
@@ -231,7 +231,7 @@ void NativeCpu::takeDirect(Chan &ch) {
   ch.direct = true;
 }
 
-bool NativeCpu::answerDirect(Chan &ch, bool last) {
+bool NativeCpu::answerDirect(Channel &ch, bool last) {
   DirectAnswer *a = directAnswer(ch);
   ch.direct = false;
 
@@ -258,7 +258,7 @@ bool NativeCpu::answerDirect(Chan &ch, bool last) {
   return false;
 }
 
-NativeCpu::RecvResult NativeCpu::recvBlock(Chan &ch, double deadline,
+NativeCpu::RecvResult NativeCpu::recvBlock(Channel &ch, double deadline,
                                            uint64_t &kind, bool direct) {
   const size_t rb = (size_t)slots->nregs * slots->wsize;
   uint32_t *listening =

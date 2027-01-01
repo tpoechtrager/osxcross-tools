@@ -98,7 +98,7 @@ void NativeCpu::changeState(std::vector<uint64_t> &regs,
 
 // The fault of a TRAP_FAULT message as Darwin reports it: SEGV_ACCERR (a
 // protected page) is SIGBUS there.
-Fault NativeCpu::faultOf(const Chan &c) {
+Fault NativeCpu::faultOf(const Channel &c) {
   int sig = (int)c.fault[0], code = (int)c.fault[1];
   Fault f = {EXIT_INTERNAL,
              std::string("program terminated by ") + sigName(sig)};

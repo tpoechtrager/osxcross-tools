@@ -438,7 +438,7 @@ private:
 
   // The channel of a thread of the program: the socket to its thread of the
   // helper and its registers.
-  struct Chan {
+  struct Channel {
     int sock = -1;
     std::vector<uint64_t> regs;
     uint64_t id = 1; // the number of the guest thread
@@ -474,7 +474,7 @@ private:
   };
 
   // The threads that have not ended, by the number of the guest thread.
-  std::map<uint64_t, Chan *> chans;
+  std::map<uint64_t, Channel *> chans;
   uint8_t *shared = nullptr; // SHARED_COUNT records of SHARED_SIZE bytes
   std::vector<int> freeRecords;
   // records that were given out at least once; 0 is that of the first thread
@@ -494,25 +494,25 @@ private:
     return reinterpret_cast<Shared *>(shared + (size_t)number * SHARED_SIZE);
   }
 
-  DirectAsk *directAsk(const Chan &c) const {
+  DirectAsk *directAsk(const Channel &c) const {
     return reinterpret_cast<DirectAsk *>(
         reinterpret_cast<uint8_t *>(record(c)) + DIRECT_LISTENING);
   }
 
-  DirectAnswer *directAnswer(const Chan &c) const {
+  DirectAnswer *directAnswer(const Channel &c) const {
     return reinterpret_cast<DirectAnswer *>(
         reinterpret_cast<uint8_t *>(record(c)) + DIRECT_ANSWER);
   }
 
-  Shared *record(const Chan &c) const { return record(c.record); }
+  Shared *record(const Channel &c) const { return record(c.record); }
 
-  Chan *findThread(uint64_t id);
-  void setStop(Chan &c);
-  bool waitStopped(Chan &c);
+  Channel *findThread(uint64_t id);
+  void setStop(Channel &c);
+  bool waitStopped(Channel &c);
   void dropEnded();
   void takeLock(std::unique_lock<std::mutex> &l);
-  void park(Chan &c, std::unique_lock<std::mutex> &l);
-  void threadEnded(Chan &c);
+  void park(Channel &c, std::unique_lock<std::mutex> &l);
+  void threadEnded(Channel &c);
   void wakeAll();
 
   // For kick and kickThread, which run without the lock of the loader: the
@@ -527,10 +527,10 @@ private:
   uint64_t libStart = 0, libSize = 0;
   // the thread of this process that watches the time limit and the end of the
   // last thread
-  Chan *primary = &mainChan;
+  Channel *primary = &mainChan;
   double limit = 0; // the time limit, 0: none
 
-  double limitOf(const Chan &c) const { return &c == primary ? limit : 0; }
+  double limitOf(const Channel &c) const { return &c == primary ? limit : 0; }
 
   // fork.cpp and fork-memory.cpp
   // A memfd that takes a part of the memory for the child, and the ranges to
@@ -565,13 +565,13 @@ private:
   struct Vfork;
   struct ForkEnds;
   int openForkEnds(ForkEnds &p);
-  int forkHelper(Chan &ch, ForkEnds &p);
-  void enterChild(Chan &ch, const ForkEnds &p, Vfork *share, ForkMemory &memory,
-                  const std::vector<uint64_t> &ranges);
+  int forkHelper(Channel &ch, ForkEnds &p);
+  void enterChild(Channel &ch, const ForkEnds &p, Vfork *share,
+                  ForkMemory &memory, const std::vector<uint64_t> &ranges);
   pid_t copyProcess(const std::function<pid_t()> &hostFork, Vfork *share);
-  bool holdOthers(std::vector<Chan *> &held);
-  void releaseOthers(std::vector<Chan *> &held);
-  void becomeChild(Chan &ch, int table);
+  bool holdOthers(std::vector<Channel *> &held);
+  void releaseOthers(std::vector<Channel *> &held);
+  void becomeChild(Channel &ch, int table);
   void takeCopies(ForkMemory &f);
   bool helperRuns() const;
   void closeLife();
@@ -599,8 +599,8 @@ private:
   struct Reply;
   void noteChanges(const std::vector<Op> &done);
   void wakeVforks();
-  void serveVfork(Chan &ch, Vfork &v);
-  bool answer(Chan &ch, Vfork &v, const Request &q, int fd);
+  void serveVfork(Channel &ch, Vfork &v);
+  bool answer(Channel &ch, Vfork &v, const Request &q, int fd);
   void joinParent(Vfork &v);
   void leaveParent();
   bool askParent(Request &q, int fd, Reply &r, int *state);
@@ -610,11 +610,11 @@ private:
   void takeChange(Op o);
   void dropLocal(uint64_t a, uint64_t e);
 
-  Chan mainChan; // the first thread; with the green threads the only channel
-  std::vector<std::unique_ptr<Chan>> workers;
+  Channel mainChan; // the first thread; with the green threads the only channel
+  std::vector<std::unique_ptr<Channel>> workers;
   // the channel that this thread of the loader serves
   // __thread: other files read them without a call (TLS wrapper)
-  static __thread Chan *tc;
+  static __thread Channel *tc;
   static __thread std::unique_lock<std::mutex> *tlk; // its hold of the lock
   bool real;
   std::vector<std::string> guestArgv; // the program and its arguments
@@ -637,7 +637,7 @@ private:
   std::exception_ptr error; // what ended the program
   uint64_t opSeq = 0;       // numbers of the messages with operations
 
-  Chan &channel() { return tc ? *tc : mainChan; }
+  Channel &channel() { return tc ? *tc : mainChan; }
 
   std::map<uint64_t, Region> regions;
   std::vector<Op> ops;
@@ -706,7 +706,7 @@ private:
 
   // The program can go on after this fault: the loader has made the page
   // writable, or has covered the rest of the last page of a file.
-  bool fixFault(Chan &c);
+  bool fixFault(Channel &c);
 
   void launch();
   [[noreturn]] void execHelper(const std::string &path, int sock);
@@ -716,10 +716,10 @@ private:
   // The pending mapping changes, then the registers: the helper continues the
   // program unless GO is false.
   bool helperHasRoom() const;
-  void sendBlock(Chan &c, bool go = true);
-  void answer(Chan &c, std::unique_lock<std::mutex> &l);
-  void sendRegs(Chan &c); // the lock is not held
-  bool applyOps(Chan &ch, const Vfork &v);
+  void sendBlock(Channel &c, bool go = true);
+  void answer(Channel &c, std::unique_lock<std::mutex> &l);
+  void sendRegs(Channel &c); // the lock is not held
+  bool applyOps(Channel &ch, const Vfork &v);
 
   std::vector<uint64_t> stateOf(const std::vector<uint64_t> &regs) const;
   void changeState(std::vector<uint64_t> &regs,
@@ -731,14 +731,14 @@ private:
 
   // KIND is how the program stopped. HELPER_ENDED: the helper ended (see
   // helperFailure). DIRECT: also take a call that comes without the socket.
-  RecvResult recvBlock(Chan &c, double deadline, uint64_t &kind,
+  RecvResult recvBlock(Channel &c, double deadline, uint64_t &kind,
                        bool direct = false);
-  void takeDirect(Chan &c);
+  void takeDirect(Channel &c);
   // Ends the exchange of a direct call without the socket if only its result is
   // new. LAST: no operations or messages follow. The lock need not be held.
-  bool answerDirect(Chan &c, bool last);
+  bool answerDirect(Channel &c, bool last);
 
-  Fault faultOf(const Chan &c);
+  Fault faultOf(const Channel &c);
   Fail helperFailure();
   [[noreturn]] void helperEnded();
   // WAIT=false: the loader is about to exit and does not need the status. The
@@ -748,11 +748,11 @@ private:
 
   // Real threads: serve the channel of a thread until the thread or the program
   // ends. L holds the lock except while the loader waits for the helper.
-  void serve(Chan &c, std::unique_lock<std::mutex> &l);
+  void serve(Channel &c, std::unique_lock<std::mutex> &l);
   void awaitEnd(std::unique_lock<std::mutex> &l);
   void endProgram(std::exception_ptr e);
   int threadsResult() const;
-  void finish(Chan &c, std::unique_lock<std::mutex> &l);
+  void finish(Channel &c, std::unique_lock<std::mutex> &l);
 };
 } // namespace native
 

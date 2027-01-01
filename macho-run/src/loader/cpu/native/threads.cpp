@@ -151,12 +151,12 @@ void NativeCpu::wakeAll() {
     kv.second->cv.notify_all();
 }
 
-NativeCpu::Chan *NativeCpu::findThread(uint64_t id) {
+NativeCpu::Channel *NativeCpu::findThread(uint64_t id) {
   auto it = chans.find(id);
   return it == chans.end() ? nullptr : it->second;
 }
 
-void NativeCpu::threadEnded(Chan &ch) {
+void NativeCpu::threadEnded(Channel &ch) {
   live--;
   ch.done = true;
   ch.running = false;
@@ -176,7 +176,7 @@ void NativeCpu::threadEnded(Chan &ch) {
 
 // The thread asks the loader after a futex wait when it is held or has
 // registers of thread_set_state to take.
-void NativeCpu::setStop(Chan &ch) {
+void NativeCpu::setStop(Channel &ch) {
   __atomic_store_n(&record(ch)->stop,
                    ch.held() || !ch.newState.empty() ? 1u : 0u,
                    __ATOMIC_SEQ_CST);
@@ -187,7 +187,7 @@ void NativeCpu::setStop(Chan &ch) {
 // helper, after which it sees Shared::stop. Elsewhere SIGALRM stops it; the
 // helper drops a signal that comes while it returns to the program, so the
 // signal is repeated. False: the thread has ended.
-bool NativeCpu::waitStopped(Chan &ch) {
+bool NativeCpu::waitStopped(Channel &ch) {
   Shared *s = record(ch);
   ch.waits++;
 
@@ -209,7 +209,7 @@ bool NativeCpu::waitStopped(Chan &ch) {
 // uses any more.
 void NativeCpu::dropEnded() {
   workers.erase(std::remove_if(workers.begin(), workers.end(),
-                               [](const std::unique_ptr<Chan> &w) {
+                               [](const std::unique_ptr<Channel> &w) {
                                  return w->served && !w->waits && !w->inspected;
                                }),
                 workers.end());
@@ -217,7 +217,7 @@ void NativeCpu::dropEnded() {
 
 // The current thread has stopped (the loader has its message): keep it while it
 // is held, then give it the registers of thread_set_state.
-void NativeCpu::park(Chan &ch, std::unique_lock<std::mutex> &l) {
+void NativeCpu::park(Channel &ch, std::unique_lock<std::mutex> &l) {
   const double deadline = limitOf(ch);
 
   if (ch.held()) {
@@ -250,7 +250,7 @@ void NativeCpu::park(Chan &ch, std::unique_lock<std::mutex> &l) {
 }
 
 int NativeCpu::suspendThread(uint64_t id) {
-  Chan *ch = findThread(id);
+  Channel *ch = findThread(id);
 
   if (!ch)
     return darwin::MACH_INVALID_ARGUMENT;
@@ -265,7 +265,7 @@ int NativeCpu::suspendThread(uint64_t id) {
 }
 
 int NativeCpu::resumeThread(uint64_t id) {
-  Chan *ch = findThread(id);
+  Channel *ch = findThread(id);
 
   if (!ch)
     return darwin::MACH_INVALID_ARGUMENT;
@@ -281,7 +281,7 @@ int NativeCpu::resumeThread(uint64_t id) {
 
 int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
                             bool write) {
-  Chan *ch = findThread(id);
+  Channel *ch = findThread(id);
 
   if (!ch)
     return darwin::MACH_INVALID_ARGUMENT;
@@ -328,7 +328,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
   return alive ? darwin::MACH_SUCCESS : darwin::MACH_TERMINATED;
 }
 
-void NativeCpu::serve(Chan &ch, std::unique_lock<std::mutex> &l) {
+void NativeCpu::serve(Channel &ch, std::unique_lock<std::mutex> &l) {
   struct Reset { // L is gone when the function returns
     ~Reset() { tlk = nullptr; }
   } reset;
@@ -502,7 +502,7 @@ int NativeCpu::threadsResult() const {
 // After serve(). The thread that ended the program ends the process as well. It
 // keeps the lock until then, so no other thread of the loader goes on, and it
 // waits for none of them: they may be in host calls that never return.
-void NativeCpu::finish(Chan &ch, std::unique_lock<std::mutex> &l) {
+void NativeCpu::finish(Channel &ch, std::unique_lock<std::mutex> &l) {
   if (!ended) {
     if (&ch != primary)
       return; // only this thread has ended
@@ -539,11 +539,11 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
 
   sv[0] = loaderFd(sv[0]);
   sv[1] = loaderFd(sv[1]);
-  std::unique_ptr<Chan> ch(new Chan);
+  std::unique_ptr<Channel> ch(new Channel);
   ch->sock = sv[0];
   ch->id = id;
   ch->regs.assign(slots->nregs, 0);
-  Chan *raw = ch.get();
+  Channel *raw = ch.get();
 
   // The thread of the loader serves the channel; it ends with the thread or the
   // program. The lock is held: the thread has not looked at anything yet.

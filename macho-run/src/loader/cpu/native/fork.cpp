@@ -87,12 +87,12 @@ bool waitProcess(int pidfd) {
 // meanwhile. They are in the loader or wait in the helper then, and none
 // changes the memory. They stay so until releaseOthers. False: the program
 // ends.
-bool NativeCpu::holdOthers(std::vector<Chan *> &held) {
+bool NativeCpu::holdOthers(std::vector<Channel *> &held) {
   for (bool again = true; again && !ended;) {
     again = false;
 
     for (auto &kv : chans) {
-      Chan *ch = kv.second;
+      Channel *ch = kv.second;
 
       if (ch == tc || std::find(held.begin(), held.end(), ch) != held.end())
         continue;
@@ -110,8 +110,8 @@ bool NativeCpu::holdOthers(std::vector<Chan *> &held) {
   return !ended;
 }
 
-void NativeCpu::releaseOthers(std::vector<Chan *> &held) {
-  for (Chan *ch : held) {
+void NativeCpu::releaseOthers(std::vector<Channel *> &held) {
+  for (Channel *ch : held) {
     ch->inspected--;
 
     // the record of a thread that has ended may have a new owner
@@ -150,7 +150,7 @@ int NativeCpu::openForkEnds(ForkEnds &p) {
 
 // The helper of CH forks itself and takes the descriptors for the new one.
 // Returns an errno.
-int NativeCpu::forkHelper(Chan &ch, ForkEnds &p) {
+int NativeCpu::forkHelper(Channel &ch, ForkEnds &p) {
   std::vector<uint64_t> regs = ch.regs;
   uint64_t kind = 0;
   int error = 0;
@@ -173,7 +173,7 @@ int NativeCpu::forkHelper(Chan &ch, ForkEnds &p) {
 
 // The child of copyProcess takes over: its memory, the channel to its helper
 // and its lifeline.
-void NativeCpu::enterChild(Chan &ch, const ForkEnds &p, Vfork *share,
+void NativeCpu::enterChild(Channel &ch, const ForkEnds &p, Vfork *share,
                            ForkMemory &memory,
                            const std::vector<uint64_t> &ranges) {
   becomeChild(ch, p.table);
@@ -210,8 +210,8 @@ void NativeCpu::enterChild(Chan &ch, const ForkEnds &p, Vfork *share,
 // need not stop.
 pid_t NativeCpu::copyProcess(const std::function<pid_t()> &hostFork,
                              Vfork *share) {
-  Chan &ch = channel();
-  std::vector<Chan *> held;
+  Channel &ch = channel();
+  std::vector<Channel *> held;
   ForkMemory memory;
   std::vector<uint64_t> ranges;
   ForkEnds ends;
@@ -286,7 +286,7 @@ pid_t NativeCpu::copyProcess(const std::function<pid_t()> &hostFork,
 
 // The rest of the state in the child: only the thread of CH exists, in this
 // process and in the helper.
-void NativeCpu::becomeChild(Chan &ch, int table) {
+void NativeCpu::becomeChild(Channel &ch, int table) {
   lostUserUs = lostSystemUs = 0;
 
   for (Vfork *v : vforks) // of other threads of the parent
