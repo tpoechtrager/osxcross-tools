@@ -39,6 +39,20 @@ bool isWhiteSpace(const std::string &text) {
   return text.find_first_not_of(" \t\r\n") == std::string::npos;
 }
 
+// Apple's tool ignores text in the items of a menu of macOS, such as a "+"
+// that stayed behind a merge: measured with signs, words, entities and CDATA
+// before, between and after the items. It does so elsewhere too, but only this
+// list is accepted.
+bool isIgnoredText(const xml::Element &root, const std::string &element,
+                   const std::string &parent) {
+  if (element != "items" || parent != "menu")
+    return false;
+  for (const auto &attribute : root.attributes)
+    if (attribute.first == "targetRuntime")
+      return attribute.second == "MacOSX.Cocoa";
+  return false;
+}
+
 // The data with each CR LF and CR as LF, as XML reads it. False for a
 // control character that XML does not allow.
 bool normalize(const util::Bytes &data, std::string &out) {
@@ -162,7 +176,8 @@ bool Document::parse(const util::Bytes &data, Problems &problems) {
     }
     if (controls)
       problems.add(node, "<" + node.name + "> has a control character.");
-    if (!hasText(node.name) && !isWhiteSpace(node.text))
+    if (!hasText(node.name) && !isWhiteSpace(node.text) &&
+        !isIgnoredText(root, node.name, parent ? parent->name : std::string()))
       problems.add(node, "<" + node.name + "> cannot have text.");
     if (!node.id.empty() && !ids.emplace(node.id, &node).second)
       problems.add(node, "The id \"" + node.id + "\" is used twice.");

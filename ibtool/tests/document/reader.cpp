@@ -44,6 +44,25 @@ TEST("documents that cannot be read") {
   CHECK(parse("<a>\r\n <string>a\r\nb</string></a>").empty());
 }
 
+TEST("stray text is only accepted in the items of a menu of macOS") {
+  const std::string mac = "<document targetRuntime=\"MacOSX.Cocoa\">";
+  const std::string ios = "<document targetRuntime=\"iOS.CocoaTouch\">";
+  CHECK(parse(mac + "<menu><items>+<menuItem/>a &amp; b</items></menu>"
+                    "</document>")
+            .empty());
+  const std::string documents[] = {
+      ios + "<menu><items>+<menuItem/></items></menu></document>",
+      mac + "<menu>+<items/></menu></document>",
+      mac + "<menu><items><menuItem>+</menuItem></items></menu></document>",
+      mac + "<toolbar><items>+</items></toolbar></document>",
+      mac + "<subviews>+</subviews></document>",
+  };
+  for (const std::string &text : documents) {
+    ut::Context context(text);
+    CHECK(!parse(text).empty());
+  }
+}
+
 TEST("what nobody read is reported") {
   document::Problems problems;
   document::Document document;
