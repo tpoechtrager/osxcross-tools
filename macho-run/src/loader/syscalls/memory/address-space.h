@@ -213,8 +213,9 @@ private:
   int sharing = 0;
   // while there are any: vm_allocate starts at this page
   uint64_t vmFloor = 0;
-  // see useChildFile
-  int childFile = NoChildFile;
+  // See useChildFile. Of the thread of the loader that runs the call of the
+  // child: it can give up the lock of the loader, and other threads map then.
+  static thread_local int childFile;
 
   // Sets up lowMap and highMap once.
   void initMaps();

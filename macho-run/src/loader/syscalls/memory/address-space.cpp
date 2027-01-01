@@ -53,6 +53,8 @@ void cutRanges(std::map<uint64_t, T> &map, uint64_t a, uint64_t e) {
 }
 } // namespace
 
+thread_local int AddressSpace::childFile = AddressSpace::NoChildFile;
+
 bool AddressSpace::fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly) {
   auto it = fileMaps.upper_bound(a);
 

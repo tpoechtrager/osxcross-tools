@@ -689,6 +689,9 @@ fork-chain fork-chain 0"
 # Private file mappings of a process that the child of a vfork forks.
 TABLE="$TABLE
 vfork-fork-maps vfork-fork-maps 0"
+# mmap of a vfork child beside one of its parent.
+TABLE="$TABLE
+vfork-mmap-files vfork-mmap-files 0"
 # A signal that a thread which blocks it takes from the host first.
 TABLE="$TABLE
 signal-masked-collect signal-masked-collect 0 -- --timeout 60"
