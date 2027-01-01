@@ -191,7 +191,7 @@ void NativeCpu::setStop(Channel &ch) {
 // signal is repeated. False: the thread has ended.
 bool NativeCpu::waitStopped(Channel &ch) {
   Shared *s = record(ch);
-  ch.waits++;
+  ch.stopWaiters++;
 
   while (!ended && !ch.done && ch.held() && ch.running &&
          !__atomic_load_n(&s->waiting, __ATOMIC_SEQ_CST)) {
@@ -203,7 +203,7 @@ bool NativeCpu::waitStopped(Channel &ch) {
     ch.stateCv.wait_for(*currentLock, std::chrono::milliseconds(1));
   }
 
-  ch.waits--;
+  ch.stopWaiters--;
   return !ch.done;
 }
 
@@ -213,7 +213,7 @@ void NativeCpu::dropEnded() {
   threadChannels.erase(
       std::remove_if(threadChannels.begin(), threadChannels.end(),
                      [](const std::unique_ptr<Channel> &w) {
-                       return w->served && !w->waits && !w->inspected;
+                       return w->served && !w->stopWaiters && !w->inspected;
                      }),
       threadChannels.end());
 }

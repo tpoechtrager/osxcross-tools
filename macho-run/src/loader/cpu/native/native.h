@@ -461,8 +461,8 @@ private:
     int inspected = 0;
     // the loader has answered the thread: it runs, or waits in the helper
     bool running = false;
-    int waits = 0;     // threads in waitStopped for this one
-    bool done = false; // the thread has ended
+    int stopWaiters = 0; // threads in waitStopped for this one
+    bool done = false;   // the thread has ended
     // and so has the thread of the loader that served it
     bool served = false;
     // registers of thread_set_state that the thread takes when it goes on
