@@ -50,8 +50,6 @@ src/loader/cpu/dynarmic/threads.cpp
 src/loader/cpu/native/memory.cpp
 src/loader/cpu/native/native.cpp
 src/loader/cpu/unicorn/unicorn.cpp
-src/loader/macho/binding.cpp
-src/loader/macho/loader.cpp
 src/loader/support/terminal-settings.cpp
 END
 }
@@ -70,7 +68,7 @@ src/loader/cpu/unicorn/unicorn.cpp run
 src/loader/cpu/unicorn/unicorn.cpp ucReg
 src/loader/driver/options.cpp parseOptions
 src/loader/guest/darwin-errors.h fileError
-src/loader/macho/binding.cpp chainedFixups
+src/loader/macho/chained-fixups.cpp chainedFixups
 src/loader/macho/binding.cpp walkBinds
 src/loader/macho/dlfcn.cpp dlopen
 src/loader/macho/image.cpp Image
