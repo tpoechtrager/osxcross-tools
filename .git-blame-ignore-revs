@@ -90,3 +90,9 @@ b70276f08d0ce84bf95b55e64e5bbe74c28f33cc
 
 # [macho-run] Refactor: Split scheduler.cpp into files by topic
 c66dac5b3a47477ced14d2db059e6d4b4c544e63
+
+# [macho-run] Refactor: Split macho.cpp and macho.h by topic
+8e333ca2b5d2646af35227c5c40ee115d7ff15af
+
+# [macho-run] Refactor: Split binding.cpp and loader.cpp by topic
+7f352cf331544dee385526bb1d7637f134db02ae
