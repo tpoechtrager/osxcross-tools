@@ -175,7 +175,7 @@ void NativeCpu::launch() {
 
   setHelper(child);
   close(sv[1]);
-  mainChan.sock = sv[0];
+  mainChannel.sock = sv[0];
 }
 
 // The failure for a helper that the signal SIG has ended.

@@ -21,7 +21,7 @@
 
 namespace native {
 uint64_t NativeCpu::regVal(int slot) const {
-  return slot >= 0 ? (tc ? tc->regs[slot] : mainChan.regs[slot]) : 0;
+  return slot >= 0 ? (tc ? tc->regs[slot] : mainChannel.regs[slot]) : 0;
 }
 
 uint64_t NativeCpu::reg(Reg r) {

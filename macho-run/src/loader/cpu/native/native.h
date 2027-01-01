@@ -474,7 +474,7 @@ private:
   };
 
   // The threads that have not ended, by the number of the guest thread.
-  std::map<uint64_t, Channel *> chans;
+  std::map<uint64_t, Channel *> channels;
   uint8_t *shared = nullptr; // SHARED_COUNT records of SHARED_SIZE bytes
   std::vector<int> freeRecords;
   // records that were given out at least once; 0 is that of the first thread
@@ -527,7 +527,7 @@ private:
   uint64_t libStart = 0, libSize = 0;
   // the thread of this process that watches the time limit and the end of the
   // last thread
-  Channel *primary = &mainChan;
+  Channel *primary = &mainChannel;
   double limit = 0; // the time limit, 0: none
 
   double limitOf(const Channel &c) const { return &c == primary ? limit : 0; }
@@ -610,7 +610,8 @@ private:
   void takeChange(Op o);
   void dropLocal(uint64_t a, uint64_t e);
 
-  Channel mainChan; // the first thread; with the green threads the only channel
+  Channel
+      mainChannel; // the first thread; with the green threads the only channel
   std::vector<std::unique_ptr<Channel>> workers;
   // the channel that this thread of the loader serves
   // __thread: other files read them without a call (TLS wrapper)
@@ -637,7 +638,7 @@ private:
   std::exception_ptr error; // what ended the program
   uint64_t opSeq = 0;       // numbers of the messages with operations
 
-  Channel &channel() { return tc ? *tc : mainChan; }
+  Channel &channel() { return tc ? *tc : mainChannel; }
 
   std::map<uint64_t, Region> regions;
   std::vector<Op> ops;

@@ -83,8 +83,8 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string> &argv,
     area = Area64;
   }
 
-  mainChan.regs.assign(slots->nregs, 0);
-  chans[mainChan.id] = &mainChan;
+  mainChannel.regs.assign(slots->nregs, 0);
+  channels[mainChannel.id] = &mainChannel;
   wmask = slots->wsize == 8 ? ~0ull : 0xffffffffull;
   guestWord = arch == ARCH_ARM64_32 ? 4 : slots->wsize;
 
@@ -108,8 +108,8 @@ const Slots *NativeCpu::a64Slots() { return &SlotsA64; }
 NativeCpu::~NativeCpu() {
   killHelper();
 
-  if (mainChan.sock >= 0)
-    close(mainChan.sock);
+  if (mainChannel.sock >= 0)
+    close(mainChannel.sock);
 
   for (auto &e : ops)
     if (e.owned)
@@ -211,16 +211,16 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeoutUs,
     ops.push_back({SET_SLICE, count, 0, 0, -1, false, nullptr, false});
   }
 
-  mainChan.regs[slots->pc] = start & wmask;
+  mainChannel.regs[slots->pc] = start & wmask;
   pushName();
 
   try {
-    sendBlock(mainChan);
+    sendBlock(mainChannel);
 
     for (;;) {
       uint64_t kind;
 
-      RecvResult rr = recvBlock(mainChan, deadline, kind);
+      RecvResult rr = recvBlock(mainChannel, deadline, kind);
 
       if (rr == HELPER_ENDED)
         helperEnded();
@@ -233,13 +233,13 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeoutUs,
       if (kind == TRAP_SLICE_END)
         return true; // the scheduler decides which thread goes on
 
-      if (kind == TRAP_FAULT && fixFault(mainChan)) {
-        sendBlock(mainChan);
+      if (kind == TRAP_FAULT && fixFault(mainChannel)) {
+        sendBlock(mainChannel);
         continue;
       }
 
       if (kind == TRAP_FAULT) {
-        fault = faultOf(mainChan);
+        fault = faultOf(mainChannel);
         return false; // the helper waits for the registers of a signal handler
       }
 
@@ -250,7 +250,7 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeoutUs,
         return true;
       }
 
-      sendBlock(mainChan);
+      sendBlock(mainChannel);
     }
   } catch (...) {
     killHelper(false);

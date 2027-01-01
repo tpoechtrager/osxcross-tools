@@ -147,13 +147,13 @@ void NativeCpu::wakeAll() {
   goneCv.notify_all();
   wakeVforks();
 
-  for (auto &kv : chans)
+  for (auto &kv : channels)
     kv.second->cv.notify_all();
 }
 
 NativeCpu::Channel *NativeCpu::findThread(uint64_t id) {
-  auto it = chans.find(id);
-  return it == chans.end() ? nullptr : it->second;
+  auto it = channels.find(id);
+  return it == channels.end() ? nullptr : it->second;
 }
 
 void NativeCpu::threadEnded(Channel &ch) {
@@ -164,7 +164,7 @@ void NativeCpu::threadEnded(Channel &ch) {
   // The runtime gives the number to a new thread as soon as the tid word is
   // clear, which can be earlier.
   if (findThread(ch.id) == &ch) {
-    chans.erase(ch.id);
+    channels.erase(ch.id);
     setRecord(ch.id, -1);
     handler->threadGone(ch.id);
   }
@@ -434,12 +434,12 @@ void NativeCpu::runThreads(uint64_t start, uint64_t timeoutUs) {
   limit = timeoutUs ? nowS() + timeoutUs * 1e-6 : 0;
   std::unique_lock<std::mutex> l(lock);
   started = true;
-  mainChan.started = true; // an end of the channel is the end of the helper
+  mainChannel.started = true; // an end of the channel is the end of the helper
 
   if (pid == -1)
     launch();
 
-  mainChan.regs[slots->pc] = start & wmask;
+  mainChannel.regs[slots->pc] = start & wmask;
   pushName();
 
   const size_t sharedBytes = (size_t)SHARED_COUNT * SHARED_SIZE;
@@ -457,15 +457,15 @@ void NativeCpu::runThreads(uint64_t start, uint64_t timeoutUs) {
     throw Fail(EXIT_INTERNAL, "cannot create the memory for the threads");
 
   shared = static_cast<uint8_t *>(p);
-  setRecord(mainChan.id, mainChan.record);
+  setRecord(mainChannel.id, mainChannel.record);
   *lastSignal() = 1;
   setProgramPid();
-  record(mainChan)->mask = handler->signalMask();
+  record(mainChannel)->mask = handler->signalMask();
   ops.push_back({REAL_THREADS, (uint64_t)guestWord, libStart, libSize, fd, true,
                  nullptr, false});
-  sendBlock(mainChan);
-  serve(mainChan, l);
-  finish(mainChan, l);
+  sendBlock(mainChannel);
+  serve(mainChannel, l);
+  finish(mainChannel, l);
   abort(); // the primary thread does not return from finish
 }
 
@@ -572,7 +572,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
   record(*ch)->mask = record(channel())->mask;
   setRecord(id, ch->record);
   ch->running = true; // it runs when the helper has the request
-  chans[id] = raw;
+  channels[id] = raw;
   ops.push_back({SPAWN, pc, sp, 0, sv[1], true, nullptr, false});
   ops.push_back(
       {SPAWN_ARGS, a0, a1, (uint64_t)raw->record, -1, false, nullptr, false});

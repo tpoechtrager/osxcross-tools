@@ -91,7 +91,7 @@ bool NativeCpu::holdOthers(std::vector<Channel *> &held) {
   for (bool again = true; again && !ended;) {
     again = false;
 
-    for (auto &kv : chans) {
+    for (auto &kv : channels) {
       Channel *ch = kv.second;
 
       if (ch == tc || std::find(held.begin(), held.end(), ch) != held.end())
@@ -308,14 +308,14 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
   workers.erase(std::remove(workers.begin(), workers.end(), nullptr),
                 workers.end());
 
-  if (&ch != &mainChan && mainChan.sock >= 0) {
-    close(mainChan.sock);
-    mainChan.sock = -1;
+  if (&ch != &mainChannel && mainChannel.sock >= 0) {
+    close(mainChannel.sock);
+    mainChannel.sock = -1;
   }
 
   if (real) {
-    chans.clear();
-    chans[ch.id] = &ch;
+    channels.clear();
+    channels[ch.id] = &ch;
     records.clear();
     freeRecords.clear();
     usedRecords = ch.record + 1;
