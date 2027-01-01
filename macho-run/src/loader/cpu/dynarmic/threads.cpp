@@ -14,7 +14,7 @@
 // Real threads: every guest thread is a host thread with a Jit of its own. It
 // runs translated code until the program makes a system call, faults or is
 // interrupted, and does the work of the loader itself, with the lock of the
-// loader. The rules are those of the native mode (cpu/native/native.cpp).
+// loader. The rules are those of the native mode (cpu/native/threads.cpp).
 #include "dynarmic.h"
 #include "guest/call-numbers.h"
 #include "guest/darwin-errors.h"

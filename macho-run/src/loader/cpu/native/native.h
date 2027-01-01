@@ -144,10 +144,37 @@ enum {
   SHARED_SIZE = 512
 }; // NSHARED and SHARED_SIZE of the helper
 
-// With real threads every guest thread has a thread of the helper, a channel to
-// it (a socket) and a thread of the loader that serves the channel. The loader
-// state is protected by one lock, which a thread holds while it handles a call
-// and releases while it waits for the helper or in a call that blocks.
+// The native runner: the CPU of a program that runs on the host CPU in the
+// helper process. With real threads every thread of the program has a thread of
+// the helper, a channel to it (a socket) and a thread of the loader that serves
+// the channel. With green threads one thread does all of it and takes no lock.
+//
+// Locks of the real threads:
+//
+// - lock, the lock of the loader: the state of this class and of the loader
+//   behind CpuHandler. A thread of the loader holds it while it handles a call
+//   and releases it while it waits for the helper, in a host call that can
+//   block (hostWait) and while it waits on a condition variable, all of which
+//   belong to this lock (Channel::stateCv, threadEndCv, helperGoneCv). Without
+//   it, the serving thread receives into its own Channel (recvBlock), and
+//   answer() sends an answer that has no operations.
+// - kickLock: records and the writes of pid, pidFd and lifelineFd, for the
+//   threads that do not take the lock: kick and kickThread come from the timer
+//   thread. becomeChild writes records without it.
+//
+// The order is lock, then kickLock; nothing takes lock while it holds kickLock.
+// A fork of the loader holds, in this order, lock, the locks of the timer
+// thread and of kqueue, and kickLock (Signals::fork, forkLock). setHelper takes
+// the mutex of the terminal code under kickLock. The mutex of LoaderFdLimit is
+// held only while one is made or destroyed.
+//
+// The words in the memory that the helper shares (Shared, DirectAsk,
+// DirectAnswer) are accessed atomically, without a lock.
+//
+// No signal handler of the loader uses this class. The child of the fork in
+// launch() only runs execHelper. The child of copyProcess has one thread, which
+// holds the lock; it makes the state its own in enterChild before it returns to
+// the caller.
 class NativeCpu : public Cpu {
 public:
   NativeCpu(ArchKind arch, const std::vector<std::string> &argv, CpuHandler *h,
@@ -241,8 +268,10 @@ public:
 
   void stop() override;
 
+  // from the timer thread, without the lock
   void kick() override;
 
+  // from the timer thread, without the lock
   void kickThread(uint64_t id) override;
 
   std::vector<uint64_t> threadState() override;
@@ -260,6 +289,7 @@ public:
     libSize = size;
   }
 
+  // from the timer thread: atomic words, no lock
   void newSignal() override;
   uint32_t signalNumber() const override;
   void holdSignal(uint64_t id, uint32_t number) override;
@@ -347,6 +377,7 @@ private:
     ~FileSizeLimit();
   };
 
+  // The mapping of [start, end) of the program.
   struct Region {
     uint64_t start = 0, end = 0;
     int prot = 0;
@@ -381,6 +412,7 @@ private:
   // memory.
   static const uint64_t ReserveSize = 1ull << 40;
 
+  // An operation of the next message to the helper (MappingOp).
   struct Op {
     MappingOp kind;
     uint64_t addr, size, prot;
@@ -452,12 +484,10 @@ private:
     std::vector<Target> targets;
   };
 
-  struct Vfork;
-
+  // The descriptors of a fork and the new helper (fork.cpp).
   struct ForkEnds;
 
-  // A child of vfork that has not started a program yet, in the
-  // parent.
+  // A child of vfork that has not started a program yet, in the parent.
   struct Vfork {
     int sock = -1, childSock = -1;
     // shared with the child: the number of changes of the mappings since the
@@ -466,10 +496,12 @@ private:
     std::vector<Op> changes; // those that the child does not have yet
   };
 
+  // A call of the child of vfork to the parent, and the answers (vfork.cpp).
   struct Request;
 
   struct Reply;
 
+  // A Cpu::Context.
   struct SavedContext {
     std::vector<uint64_t> regs;
     int slot;
@@ -479,14 +511,18 @@ private:
 
   // ---- helper-process.cpp ----
 
+  // Starts the helper and connects mainChannel to it.
   void launch();
 
+  // In the child of the fork in launch(): uses only programArgv.
   [[noreturn]] void execHelper(const std::string &path, int sock);
 
   void pushName();
 
+  // Ends the helper, if need be, and says how it ended.
   Fail helperFailure();
 
+  // Throws helperFailure().
   [[noreturn]] void helperEnded();
 
   // WAIT=false: the loader is about to exit and does not need the status. The
@@ -530,8 +566,10 @@ private:
 
   void answer(Channel &c, std::unique_lock<std::mutex> &l);
 
-  void sendRegs(Channel &c); // the lock is not held
+  // Sends the registers of C without operations; the lock is not held.
+  void sendRegs(Channel &c);
 
+  // A register block of a message, from and to the words of REGS.
   void loadBlock(std::vector<uint64_t> &regs, const uint8_t *p) const;
 
   void storeBlock(uint8_t *p, const std::vector<uint64_t> &regs) const;
@@ -549,8 +587,11 @@ private:
 
   // ---- registers.cpp ----
 
+  // The slot of R in the register block, -1: it has none.
   int slotOf(Reg r) const;
 
+  // Converts between the slots of the register block and the thread state of
+  // Darwin (Cpu::threadState).
   std::vector<uint64_t> stateOf(const std::vector<uint64_t> &regs) const;
 
   void changeState(std::vector<uint64_t> &regs,
@@ -560,6 +601,7 @@ private:
 
   // ---- threads.cpp ----
 
+  // The channel of the thread ID of the program, null when it has ended.
   Channel *findThread(uint64_t id);
 
   void setStop(Channel &c);
@@ -570,8 +612,10 @@ private:
 
   void park(Channel &c, std::unique_lock<std::mutex> &l);
 
+  // Takes the thread of C out of the threads of the program.
   void threadEnded(Channel &c);
 
+  // Wakes the threads of the loader that wait, also for a child of vfork.
   void wakeAll();
 
   double limitOf(const Channel &c) const { return &c == primary ? limit : 0; }
@@ -596,6 +640,7 @@ private:
 
   void setRecord(uint64_t id, int number);
 
+  // Sets pid and tells the terminal code; takes kickLock.
   void setHelper(pid_t p);
 
   void trapped();
@@ -615,6 +660,7 @@ private:
     return size >= ReserveSize && !prot && !shared;
   }
 
+  // A mapping that only the helper has (see ReserveSize).
   bool reserve(uint64_t addr, uint64_t size);
 
   bool commit(uint64_t addr, uint64_t size);
@@ -646,11 +692,13 @@ private:
 #endif
   }
 
+  // Makes AT the start of a region if it is inside one.
   void split(uint64_t at);
 
   std::map<uint64_t, Region>::iterator
   join(std::map<uint64_t, Region>::iterator it);
 
+  // Unmaps R in this process and frees its pages of a memfd.
   void release(Region &r);
 
   // ---- file-pages.cpp ----
@@ -658,6 +706,7 @@ private:
   bool mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off,
                  uint64_t filebytes, bool writable, bool shm);
 
+  // Takes [A, E) out of fileback.
   void forgetFileback(uint64_t a, uint64_t e);
 
   // Make the file pages in ADDR..ADDR+N memfd pages (a copy of their contents),
@@ -674,20 +723,24 @@ private:
 
   // ---- memory-access.cpp ----
 
+  // The region that holds ADDR, null if none does.
   Region *find(uint64_t addr);
 
   const Region *find(uint64_t addr) const;
 
+  // region() without the areas of the stubs.
   bool hostRegion(uint64_t addr, uint64_t *start, uint64_t *end, int *prot);
 
   // ---- fork.cpp ----
 
+  // signalHelper with kickLock held.
   void signalHelperLocked(int sig);
 
   int openForkEnds(ForkEnds &p);
 
   int forkHelper(Channel &ch, ForkEnds &p);
 
+  // In the child of copyProcess.
   void enterChild(Channel &ch, const ForkEnds &p, Vfork *share,
                   ForkMemory &memory, const std::vector<uint64_t> &ranges);
 
@@ -695,12 +748,15 @@ private:
 
   bool holdOthers(std::vector<Channel *> &held);
 
+  // Lets the threads of holdOthers go on.
   void releaseOthers(std::vector<Channel *> &held);
 
+  // In the child of copyProcess.
   void becomeChild(Channel &ch, int table);
 
   bool helperRuns() const;
 
+  // Closes the lifeline and the pidfd; takes kickLock.
   void closeLife();
 
   void killForkedHelper(bool wait);
@@ -717,6 +773,7 @@ private:
 
   int copyMemory(ForkMemory &f);
 
+  // In the child of copyProcess.
   void takeCopies(ForkMemory &f);
 
   // ---- vfork.cpp ----
@@ -729,18 +786,23 @@ private:
 
   bool answer(Channel &ch, Vfork &v, const Request &q, int fd);
 
+  // In the child of vfork: takes its end of the socket to the parent.
   void joinParent(Vfork &v);
 
+  // In the child of a fork that a child of vfork has made.
   void leaveParent();
 
   bool askParent(Request &q, int fd, Reply &r, int *state);
 
+  // CpuHandler::saveRanges of the parent of a vfork. False: the parent has
+  // ended.
   bool parentRanges(std::vector<uint64_t> &words);
 
   bool syncMemory();
 
   bool promoteInParent(uint64_t addr, uint64_t n);
 
+  // In the child of vfork: repeats one change of the mappings of the parent.
   void takeChange(Op o);
 
   void dropLocal(uint64_t a, uint64_t e);
@@ -749,12 +811,16 @@ private:
 
   // ---- patch.cpp ----
 
+  // The slots of the register block of arm64.
   static const Slots *a64Slots();
 
+  // Sets patches (MACHO_RUN_PATCH).
   void startPatches();
 
+  // Takes the areas of stubs in [A, E) out of stubAreas.
   void forgetStubs(uint64_t a, uint64_t e);
 
+  // The memory of InsnCounters if MACHO_RUN_INSN_COUNTS=1.
   void startCounters();
 
   // ---- State ----
@@ -796,11 +862,9 @@ private:
   // records that were given out at least once; 0 is that of the first thread
   int usedRecords = 1;
 
-  // For kick and kickThread, which run without the lock of the loader: the
-  // records of the guest threads by their numbers, and the writes of pid and
-  // pidFd.
-  std::mutex kickLock;
+  std::mutex kickLock; // see the locks above
 
+  // the records of the threads by their numbers
   std::map<uint64_t, int> records;
 
   uint64_t libStart = 0, libSize = 0;
@@ -819,8 +883,8 @@ private:
     uint32_t seen = 0;
   } parent;
 
-  Channel
-      mainChannel; // the first thread; with the green threads the only channel
+  // the first thread; with the green threads the only channel
+  Channel mainChannel;
 
   std::vector<std::unique_ptr<Channel>> threadChannels;
 
@@ -828,15 +892,14 @@ private:
   // __thread: other files read them without a call (TLS wrapper)
   static __thread Channel *currentChannel;
 
-  static __thread std::unique_lock<std::mutex>
-      *currentLock; // its hold of the lock
+  // its hold of the lock
+  static __thread std::unique_lock<std::mutex> *currentLock;
 
   bool real;
 
   std::vector<std::string> programArgv; // the program and its arguments
 
-  // real threads: the lock of the loader state
-  std::mutex lock;
+  std::mutex lock; // see the locks above
 
   std::condition_variable threadEndCv; // the program ended, or a thread ended
 
@@ -850,7 +913,8 @@ private:
 
   int watchFd = -1; // its pidfd, open until the process ends
 
-  // the helper has ended, and its thread waits for hostWaits
+  // the helper has ended; the thread of watchProgram() waits for a thread in a
+  // host call before it ends the program
   bool helperGone = false;
 
   std::condition_variable helperGoneCv; // for that
