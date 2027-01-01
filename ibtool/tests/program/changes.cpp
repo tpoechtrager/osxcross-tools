@@ -696,6 +696,16 @@ std::string findOtherInMask(xml::Element &root, const xml::Element &entry) {
 }
 
 // Wrong values are refused and other ones change the output.
+// The view b of windows/constraints.xib has a placeholder for a height of 11,
+// which only its tie to the height of a overrides. A change of these values
+// breaks the tie, and targets before 15.0 are then refused.
+bool isOfTie(const std::string &path, const xml::Element &element,
+             const std::string &attribute, const std::string &value) {
+  return path == "windows/constraints.xib" &&
+         ((element.name == "rect" && attribute == "height" && value == "40") ||
+          (attribute == "constant" && has(element, "id", "a-h")));
+}
+
 void checkChangedValues(size_t part) {
   for (const TestDocument &document : documentsOfPart(part)) {
     xml::Element root = load(document.path);
@@ -812,7 +822,12 @@ void checkChangedValues(size_t part) {
           }
         } else if (*entry->other && value != entry->other) {
           element.attributes[i].second = entry->other;
-          checkChanged(root, original);
+          if (isOfTie(document.path, element, attribute, value)) {
+            CHECK_EQ(compile(root, target::Version(14, 0)), "");
+            CHECK(compile(root, target::Version(15, 0)) != original[1]);
+          } else {
+            checkChanged(root, original);
+          }
           element.attributes[i].second = value;
         }
       }

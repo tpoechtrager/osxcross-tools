@@ -231,11 +231,146 @@ bool isOwner(const document::Node &view, const std::vector<Entry> &entries) {
   return true;
 }
 
+// The value of an attribute of 'item' in the coordinates of 'view', which is
+// the item or its superview, as Auto Layout counts: y goes down.
+bool getValue(const document::Node &view, const document::Node &item,
+              shared::Attribute attribute, const nib::Frames &frames,
+              double &value) {
+  const nib::Rect *outer = frames.find(view);
+  const nib::Rect *frame = frames.find(item);
+  if (!outer || !frame || (&item != &view && getViewAbove(item) != &view))
+    return false;
+  const nib::Rect rect =
+      &item == &view ? nib::Rect{0, 0, frame->width, frame->height} : *frame;
+  const double top = outer->height - rect.y - rect.height;
+  switch (attribute) {
+  case shared::LEFT:
+  case shared::LEADING:
+    value = rect.x;
+    return true;
+  case shared::RIGHT:
+  case shared::TRAILING:
+    value = rect.x + rect.width;
+    return true;
+  case shared::TOP:
+    value = top;
+    return true;
+  case shared::BOTTOM:
+    value = top + rect.height;
+    return true;
+  case shared::WIDTH:
+    value = rect.width;
+    return true;
+  case shared::HEIGHT:
+    value = rect.height;
+    return true;
+  case shared::CENTER_X:
+    value = rect.x + rect.width / 2;
+    return true;
+  case shared::CENTER_Y:
+    value = top + rect.height / 2;
+    return true;
+  default:
+    return false;
+  }
+}
+
+bool isWhole(double value) { return value == std::floor(value); }
+
+bool hasWholeFrame(const document::Node &item, const nib::Frames &frames) {
+  const nib::Rect *frame = frames.find(item);
+  return frame && isWhole(frame->x) && isWhole(frame->y) &&
+         isWhole(frame->width) && isWhole(frame->height);
+}
+
+// True if the frames meet the constraint of 'entry', which is in the list of
+// 'view'. Apple's ibtool rounds the frames that it computes to whole points,
+// so frames with fractions count as not met.
+bool isMet(const Entry &entry, const document::Node &view,
+           const nib::Frames &frames) {
+  const shared::Constraint &constraint = entry.constraint;
+  const document::Node &first = entry.guides[0] ? view : *entry.first;
+  const document::Node *second =
+      entry.guides[1] ? &view : entry.second;
+  double value = 0, other = 0;
+  if (entry.symbolic || !hasWholeFrame(view, frames) ||
+      !hasWholeFrame(first, frames) ||
+      (second && !hasWholeFrame(*second, frames)) ||
+      !getValue(view, first, constraint.firstAttribute, frames, value) ||
+      (second && !getValue(view, *second, constraint.secondAttribute, frames,
+                           other)))
+    return false;
+  const double target = other * constraint.multiplier + constraint.constant;
+  const double tolerance = 1e-6;
+  if (constraint.relation > 0)
+    return value > target - tolerance;
+  if (constraint.relation < 0)
+    return value < target + tolerance;
+  // Only the rounding of a size by itself is known.
+  return std::fabs(value - target) < tolerance ||
+         (!second && value == std::floor(target + 0.5));
+}
+
+// True if a constraint of the superview makes the width or height 'attribute'
+// of 'view' that of a sibling, which has a constant for it that its frame
+// meets. Apple's ibtool then keeps the size, whatever a placeholder in the
+// list of 'view' says. Both constraints have to be required.
+bool isTiedToSize(const document::Node &view, shared::Attribute attribute,
+                  const Constraints &constraints, const nib::Frames &frames) {
+  const document::Node *superview = getViewAbove(view);
+  const auto list = superview ? constraints.views.find(superview->getIndex())
+                              : constraints.views.end();
+  if (list == constraints.views.end())
+    return false;
+  const auto isRequired = [&](const Entry &e) {
+    return e.constraint.relation == 0 && e.constraint.priority == 1000 &&
+           e.constraint.firstAttribute == attribute && !e.symbolic;
+  };
+  for (const Entry &tie : list->second.entries) {
+    const document::Node *other = tie.first == &view ? tie.second
+                                  : tie.second == &view ? tie.first
+                                                        : nullptr;
+    if (!other || !isRequired(tie) || tie.constraint.multiplier != 1 ||
+        tie.constraint.constant != 0 ||
+        tie.constraint.secondAttribute != attribute ||
+        !isMet(tie, *superview, frames))
+      continue;
+    const auto sizes = constraints.views.find(other->getIndex());
+    if (sizes == constraints.views.end())
+      continue;
+    for (const Entry &size : sizes->second.entries)
+      if (size.first == other && !size.second && isRequired(size) &&
+          isMet(size, *other, frames))
+        return true;
+  }
+  return false;
+}
+
+// Before macOS 15.0 Apple's ibtool gives the views the frames that their
+// placeholder constraints ask for: the width of a root view of 480 becomes 300
+// with a placeholder for it. Only a view that keeps its mask and is no root
+// view keeps its size, and a view whose size a sibling gives.
+bool keepsFrames(const Entry &entry, const document::Node &view,
+                 const Constraints &constraints, const nib::Builder &builder) {
+  const bool size = !entry.second && entry.first == &view;
+  const nib::Frames &frames = builder.getPass().frames;
+  if (size && !isRootView(view) && isTranslated(view))
+    return true;
+  return isMet(entry, view, frames) ||
+         (size && isTiedToSize(view, entry.constraint.firstAttribute,
+                               constraints, frames));
+}
+
+// The placeholder constraints of the lists, with the views of the lists.
+typedef std::vector<std::pair<const document::Node *, Entry>> Placeholders;
+
 // Reads the <constraints> list of 'view' into 'result' and tells the builder
-// what its constraints are about. 'placeholders' gets the items of those.
+// what its constraints are about. 'placeholders' gets the items of the
+// placeholder constraints, which 'left' gets.
 void readList(const document::Node &view, const document::Node &list,
               nib::Builder &builder, Constraints &result,
-              std::set<const document::Node *> &placeholders, AllTies &ties) {
+              std::set<const document::Node *> &placeholders,
+              Placeholders &left, AllTies &ties) {
   document::Problems &problems = builder.getPass().problems;
   document::Reader reader(list, problems);
   std::vector<Entry> entries;
@@ -303,8 +438,10 @@ void readList(const document::Node &view, const document::Node &list,
 
   // A placeholder has no object.
   for (const Entry &entry : entries)
-    if (entry.placeholder)
+    if (entry.placeholder) {
       builder.leaveOut(*entry.node);
+      left.push_back({&view, entry});
+    }
   entries.erase(std::remove_if(entries.begin(), entries.end(),
                                [](const Entry &e) { return e.placeholder; }),
                 entries.end());
@@ -329,7 +466,8 @@ void readList(const document::Node &view, const document::Node &list,
 
 void readLists(const document::Node &node, nib::Builder &builder,
                Constraints &result,
-               std::set<const document::Node *> &placeholders, AllTies &ties) {
+               std::set<const document::Node *> &placeholders,
+               Placeholders &left, AllTies &ties) {
   if (!builder.contains(node))
     return;
   document::Problems &problems = builder.getPass().problems;
@@ -345,9 +483,9 @@ void readLists(const document::Node &node, nib::Builder &builder,
       else if (!element || !(element->roles & nib::IsView) || lists++)
         problems.add(*child, "<constraints> is not supported here.");
       else
-        readList(node, *child, builder, result, placeholders, ties);
+        readList(node, *child, builder, result, placeholders, left, ties);
     }
-    readLists(*child, builder, result, placeholders, ties);
+    readLists(*child, builder, result, placeholders, left, ties);
   }
 }
 
@@ -393,9 +531,18 @@ bool hasGivenFrame(const document::Node &view, const nib::Builder &builder) {
 void readConstraints(const std::vector<const document::Node *> &roots,
                      nib::Builder &builder, Constraints &constraints) {
   std::set<const document::Node *> placeholders;
+  Placeholders left;
   AllTies ties;
   for (const document::Node *root : roots)
-    readLists(*root, builder, constraints, placeholders, ties);
+    readLists(*root, builder, constraints, placeholders, left, ties);
+  // Only now is every real constraint known.
+  if (builder.getPass().target.deployment < target::Version(15, 0))
+    for (const auto &entry : left)
+      if (!keepsFrames(entry.second, *entry.first, constraints, builder))
+        builder.getPass().problems.add(
+            *entry.second.node,
+            "A placeholder constraint that the frames of the document do not "
+            "meet is not supported before macOS 15.0.");
   refuseSizedScrollViews(ties, builder);
   // Apple's ibtool lays out such a view, but there is nothing that says how.
   for (const document::Node *item : placeholders) {

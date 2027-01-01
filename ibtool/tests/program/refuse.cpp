@@ -670,3 +670,64 @@ TEST("a compiler that fails without a reason") {
   CHECK(program::takeOutcome(true, none));
   CHECK(none.empty());
 }
+
+TEST("placeholder constraints that the frames do not meet, before 15.0") {
+  const std::string xib =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+      "<document type=\"com.apple.InterfaceBuilder3.Cocoa.XIB\" "
+      "version=\"3.0\" targetRuntime=\"MacOSX.Cocoa\" "
+      "propertyAccessControl=\"none\" useAutolayout=\"YES\">\n<objects>"
+      "<customObject id=\"-2\" userLabel=\"File's Owner\" "
+      "customClass=\"NSViewController\"/>"
+      "<customObject id=\"-1\" userLabel=\"First Responder\" "
+      "customClass=\"FirstResponder\"/>"
+      "<customObject id=\"-3\" userLabel=\"Application\" "
+      "customClass=\"NSObject\"/>"
+      "<customView id=\"v\"><rect key=\"frame\" x=\"0.0\" y=\"0.0\" "
+      "width=\"480\" height=\"270\"/><constraints><constraint "
+      "firstAttribute=\"width\" constant=\"480\" placeholder=\"YES\" "
+      "id=\"c\"/></constraints></customView></objects>\n</document>\n";
+  const auto compile = [](const std::string &text, const char *target) {
+    return harness::compile(
+        "x.xib", text,
+        {"--target-device", "mac", "--minimum-deployment-target", target});
+  };
+  CHECK_EQ(compile(xib, "14.0").status, 0);
+  const std::string narrow =
+      change(xib, "constant=\"480\"", "constant=\"300\"");
+  const harness::Result result = compile(narrow, "14.0");
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "is not supported before macOS 15.0");
+  CHECK_EQ(compile(narrow, "15.0").status, 0);
+  // A smaller view meets "at least", and not "at most".
+  CHECK_EQ(compile(change(narrow, "constant=",
+                          "relation=\"greaterThanOrEqual\" constant="),
+                   "14.0")
+               .status,
+           0);
+  CHECK_EQ(compile(change(narrow, "constant=",
+                          "relation=\"lessThanOrEqual\" constant="),
+                   "14.0")
+               .status,
+           1);
+  // A ratio or a constraint of a lower priority gives no size.
+  for (const char *other :
+       {"<constraint firstAttribute=\"width\" secondItem=\"v\" "
+        "secondAttribute=\"height\" multiplier=\"16:9\" id=\"o\"/>",
+        "<constraint firstAttribute=\"width\" constant=\"480\" "
+        "priority=\"250\" id=\"o\"/>"})
+    CHECK_EQ(compile(change(narrow, "</constraints>",
+                            std::string(other) + "</constraints>"),
+                     "14.0")
+                 .status,
+             1);
+  // Apple's ibtool rounds 300 away from such a frame.
+  CHECK_EQ(compile(change(narrow, "width=\"480\"", "width=\"300.4\""), "14.0")
+               .status,
+           1);
+  CHECK_EQ(compile(change(change(narrow, "width=\"480\"", "width=\"301\""),
+                          "constant=\"300\"", "constant=\"300.5\""),
+                   "14.0")
+               .status,
+           0);
+}
