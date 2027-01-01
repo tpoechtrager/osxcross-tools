@@ -615,8 +615,9 @@ private:
   std::vector<std::unique_ptr<Channel>> threadChannels;
   // the channel that this thread of the loader serves
   // __thread: other files read them without a call (TLS wrapper)
-  static __thread Channel *tc;
-  static __thread std::unique_lock<std::mutex> *tlk; // its hold of the lock
+  static __thread Channel *currentChannel;
+  static __thread std::unique_lock<std::mutex>
+      *currentLock; // its hold of the lock
   bool real;
   std::vector<std::string> guestArgv; // the program and its arguments
   // real threads: the lock of the loader state
@@ -638,7 +639,7 @@ private:
   std::exception_ptr error; // what ended the program
   uint64_t opSeq = 0;       // numbers of the messages with operations
 
-  Channel &channel() { return tc ? *tc : mainChannel; }
+  Channel &channel() { return currentChannel ? *currentChannel : mainChannel; }
 
   std::map<uint64_t, Region> regions;
   std::vector<Op> ops;

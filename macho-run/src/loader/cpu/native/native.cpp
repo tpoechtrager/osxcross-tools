@@ -52,9 +52,9 @@ double nowS() {
   return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
-__thread NativeCpu::Channel *NativeCpu::tc = nullptr;
+__thread NativeCpu::Channel *NativeCpu::currentChannel = nullptr;
 
-__thread std::unique_lock<std::mutex> *NativeCpu::tlk = nullptr;
+__thread std::unique_lock<std::mutex> *NativeCpu::currentLock = nullptr;
 
 NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string> &argv,
                      CpuHandler *h, bool realThreads)

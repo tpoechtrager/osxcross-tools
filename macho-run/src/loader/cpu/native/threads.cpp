@@ -66,10 +66,12 @@ static void startServer(std::function<void()> body) {
 
 // ---- Real threads ----
 
-uint64_t NativeCpu::threadId() const { return real && tc ? tc->id : 0; }
+uint64_t NativeCpu::threadId() const {
+  return real && currentChannel ? currentChannel->id : 0;
+}
 
 void NativeCpu::hostWait(bool begin) {
-  if (!real || !tlk)
+  if (!real || !currentLock)
     return;
 
   if (begin) {
@@ -78,9 +80,9 @@ void NativeCpu::hostWait(bool begin) {
     if (helperGone)
       goneCv.notify_one();
 
-    tlk->unlock();
+    currentLock->unlock();
   } else {
-    takeLock(*tlk);
+    takeLock(*currentLock);
     hostWaits--;
   }
 }
@@ -92,7 +94,7 @@ void NativeCpu::hostWait(bool begin) {
 // may not have been read yet. It starts with the first call that can wait: a
 // loader with one thread is faster (locks and malloc).
 void NativeCpu::watchProgram() {
-  if (!real || !tlk || watched)
+  if (!real || !currentLock || watched)
     return;
 
   watched = true;
@@ -119,7 +121,7 @@ void NativeCpu::watchProgram() {
         return;
 
       endProgram(std::make_exception_ptr(helperFailure()));
-      tlk = &l; // for shutdown()
+      currentLock = &l; // for shutdown()
       handler->endProcess([this] { return threadsResult(); });
     });
   } catch (const std::system_error &) {
@@ -198,7 +200,7 @@ bool NativeCpu::waitStopped(Channel &ch) {
     if (tid && pid > 0 && helperRuns())
       syscall(SYS_tgkill, pid, tid, SIGALRM);
 
-    ch.cv.wait_for(*tlk, std::chrono::milliseconds(1));
+    ch.cv.wait_for(*currentLock, std::chrono::milliseconds(1));
   }
 
   ch.waits--;
@@ -259,7 +261,7 @@ int NativeCpu::suspendThread(uint64_t id) {
   ch->suspended++;
   setStop(*ch);
 
-  if (ch == tc)
+  if (ch == currentChannel)
     return darwin::MACH_SUCCESS; // serve() keeps the answer to this call
 
   return waitStopped(*ch) ? darwin::MACH_SUCCESS : darwin::MACH_TERMINATED;
@@ -287,7 +289,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
   if (!ch)
     return darwin::MACH_INVALID_ARGUMENT;
 
-  if (ch == tc) {
+  if (ch == currentChannel) {
     if (write)
       setThreadState(state);
     else
@@ -331,11 +333,11 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
 
 void NativeCpu::serve(Channel &ch, std::unique_lock<std::mutex> &l) {
   struct Reset { // L is gone when the function returns
-    ~Reset() { tlk = nullptr; }
+    ~Reset() { currentLock = nullptr; }
   } reset;
 
-  tc = &ch;
-  tlk = &l;
+  currentChannel = &ch;
+  currentLock = &l;
 
   for (;;) {
     uint64_t kind = 0;
@@ -511,7 +513,7 @@ void NativeCpu::finish(Channel &ch, std::unique_lock<std::mutex> &l) {
     awaitEnd(l);
   }
 
-  tlk = &l; // for shutdown()
+  currentLock = &l; // for shutdown()
   handler->endProcess([this] { return threadsResult(); });
 }
 

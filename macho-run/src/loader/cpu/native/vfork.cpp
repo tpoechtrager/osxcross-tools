@@ -279,7 +279,7 @@ bool NativeCpu::answer(Channel &ch, Vfork &v, const Request &q, int fd) {
 
   // another thread copies the memory for a fork, or has suspended this one
   while (real && ch.held() && !ended)
-    ch.cv.wait(*tlk);
+    ch.cv.wait(*currentLock);
 
   if (q.kind == Request::CALL) {
     std::vector<uint64_t> own = ch.regs;

@@ -315,7 +315,7 @@ void NativeCpu::shutdown() {
   // error it does not.
   std::unique_lock<std::mutex> l(lock, std::defer_lock);
 
-  if (!tlk || !tlk->owns_lock())
+  if (!currentLock || !currentLock->owns_lock())
     l.lock();
 
   ended = true;

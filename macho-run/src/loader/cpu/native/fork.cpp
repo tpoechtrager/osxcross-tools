@@ -94,7 +94,8 @@ bool NativeCpu::holdOthers(std::vector<Channel *> &held) {
     for (auto &kv : channels) {
       Channel *ch = kv.second;
 
-      if (ch == tc || std::find(held.begin(), held.end(), ch) != held.end())
+      if (ch == currentChannel ||
+          std::find(held.begin(), held.end(), ch) != held.end())
         continue;
 
       held.push_back(ch);
