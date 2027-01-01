@@ -153,9 +153,15 @@ public:
   // mappings and of System V segments as words, and back. A vfork child that
   // forks gets them from its parent (CpuHandler::saveRanges). Every container
   // is its number of entries and the entries; load() replaces what is there.
-  // The private file mappings are not in the words.
+  // The private file mappings are not in the words: the parent calls
+  // copyPrivateMaps first, and load() forgets its own.
   std::vector<uint64_t> save() const;
   void load(const std::vector<uint64_t> &words);
+
+  // Copies what the private mappings still take from their files. The process
+  // that a vfork child forks gets a copy of that memory, and not the notes that
+  // a later cut of a file needs.
+  void copyPrivateMaps();
 
 private:
   // a MAP_SHARED mapping of a file, or an attached System V segment

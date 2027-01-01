@@ -686,6 +686,9 @@ thread-frequent-calls thread-frequent-calls 0 -- --timeout 120"
 # A signal of the host for a child of fork and for its child.
 TABLE="$TABLE
 fork-chain fork-chain 0"
+# Private file mappings of a process that the child of a vfork forks.
+TABLE="$TABLE
+vfork-fork-maps vfork-fork-maps 0"
 # A signal that a thread which blocks it takes from the host first.
 TABLE="$TABLE
 signal-masked-collect signal-masked-collect 0 -- --timeout 60"

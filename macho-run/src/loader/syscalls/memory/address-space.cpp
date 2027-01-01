@@ -135,6 +135,13 @@ void AddressSpace::share(int more) {
   }
 }
 
+void AddressSpace::copyPrivateMaps() {
+  for (const auto &p : privateMaps)
+    machine.mem().keepContents(p.first, p.second.end - p.first);
+
+  privateMaps.clear();
+}
+
 std::vector<uint64_t> AddressSpace::save() const {
   std::vector<uint64_t> out = {mapsReady};
 
@@ -176,6 +183,7 @@ void AddressSpace::load(const std::vector<uint64_t> &words) {
   shmMaps.clear();
   shmIds.clear();
   fileMaps.clear();
+  privateMaps.clear();
 
   for (uint64_t n = *w++; n; n--)
     vmPages.insert(*w++);

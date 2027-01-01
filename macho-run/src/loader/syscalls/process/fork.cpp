@@ -146,7 +146,10 @@ void Syscalls::callOfChild(int fd) {
   dispatchCall();
 }
 
-std::vector<uint64_t> Syscalls::saveRanges() const { return space.save(); }
+std::vector<uint64_t> Syscalls::saveRanges() {
+  space.copyPrivateMaps();
+  return space.save();
+}
 
 void Syscalls::loadRanges(const std::vector<uint64_t> &words) {
   space.load(words);

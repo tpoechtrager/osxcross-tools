@@ -51,7 +51,7 @@ public:
   // The child of a vfork (syscalls/process/fork.cpp, CpuHandler::callOfChild):
   // run its call here; the state of its mappings.
   void callOfChild(int fd);
-  std::vector<uint64_t> saveRanges() const;
+  std::vector<uint64_t> saveRanges();
   void loadRanges(const std::vector<uint64_t> &words);
 
   // Green threads: the current system call starts again on a worker
