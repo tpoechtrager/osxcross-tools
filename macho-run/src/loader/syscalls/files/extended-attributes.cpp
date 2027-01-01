@@ -20,9 +20,9 @@
 #include "syscalls/files/extended-attributes.h"
 #ifdef __linux__
 #include <algorithm>
-#include <linux/limits.h>
 #include <cstdlib>
 #include <cstring>
+#include <linux/limits.h>
 #include <string>
 #include <vector>
 #include <sys/xattr.h>

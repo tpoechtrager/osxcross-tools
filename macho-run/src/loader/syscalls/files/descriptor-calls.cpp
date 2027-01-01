@@ -489,6 +489,11 @@ int64_t DescriptorCalls::dup2(int from, int to) {
       return g;
   }
 
+  // Another thread may have closed 'from' during the wait, and a descriptor of
+  // the loader may have its number for a moment.
+  if (descriptors.belongsToLoader(from))
+    return -EBADF;
+
   // What 'to' was ends as with close(): waits for it and a kqueue. The kqueues
   // are told before the call, and again if it fails.
   if (from != to) {

@@ -21,7 +21,6 @@
 #include "syscalls/process/children.h"
 #include "syscalls/process/process-calls.h"
 #include <algorithm>
-#include <algorithm>
 #include <cerrno>
 #include <climits>
 #include <sys/resource.h>
