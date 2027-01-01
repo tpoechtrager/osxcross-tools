@@ -367,7 +367,9 @@ int64_t Kqueues::kevent(const uint64_t *a) {
 
   std::vector<KEvent> out;
 
-  if (changesMade) { // the same call, before it was deferred
+  // The same call, before it was deferred. No other green thread runs before
+  // its worker clears this (Scheduler::makeDeferredCall).
+  if (changesMade) {
     changesMade = false;
     nch = 0;
   }
