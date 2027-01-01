@@ -66,7 +66,7 @@ void DynarmicCpu::releaseOthers(std::vector<Thread *> &held) {
   for (Thread *t : held) {
     t->inspected--;
     setStopped(*t);
-    t->cv.notify_all();
+    t->stateCv.notify_all();
   }
 
   held.clear();
@@ -117,7 +117,7 @@ void DynarmicCpu::becomeChild(Thread &t) {
   t.bySignal = false;
   t.wakeSent = false; // the child has no queued signals
   t.newState.clear();
-  new (&t.cv) std::condition_variable;
+  new (&t.stateCv) std::condition_variable;
   new (&threadEndCv) std::condition_variable;
 
   if (memFd >= 0) { // it is the memory of the parent

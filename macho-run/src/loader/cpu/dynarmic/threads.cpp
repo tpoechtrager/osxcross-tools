@@ -184,7 +184,7 @@ void DynarmicCpu::serve(Thread &t, std::unique_lock<std::mutex> &l) {
     t.running = false;
 
     if (t.isHeld())
-      t.cv.notify_all();
+      t.stateCv.notify_all();
 
     if (why == Stop::EXITED) {
       threadEnded(t);
@@ -276,7 +276,7 @@ void DynarmicCpu::wakeAll() {
   threadEndCv.notify_all();
 
   for (auto &kv : threads)
-    kv.second->cv.notify_all();
+    kv.second->stateCv.notify_all();
 }
 
 // mrun_texit(tid): the word at TID becomes 0, and the threads that wait for it
@@ -291,7 +291,7 @@ void DynarmicCpu::threadEnded(Thread &t) {
   removeKickable(t);
   threads.erase(t.id);
   handler->threadGone(t.id);
-  t.cv.notify_all();
+  t.stateCv.notify_all();
   threadEndCv.notify_all();
 
   if (uint8_t *p = tid ? hostPtr(tid, 4, true) : nullptr) {
@@ -464,7 +464,7 @@ bool DynarmicCpu::waitStopped(Thread &t) {
 
   while (!ended && !t.done && t.isHeld() && t.running && !t.waiting) {
     t.jit().HaltExecution(Interruption);
-    t.cv.wait_for(*currentLock, std::chrono::milliseconds(1));
+    t.stateCv.wait_for(*currentLock, std::chrono::milliseconds(1));
   }
 
   t.waits--;
@@ -475,7 +475,7 @@ bool DynarmicCpu::waitStopped(Thread &t) {
 // registers of thread_set_state.
 void DynarmicCpu::park(Thread &t, std::unique_lock<std::mutex> &l) {
   while (t.isHeld() && !ended)
-    t.cv.wait(l);
+    t.stateCv.wait(l);
 
   if (t.hasResult) {
     t.jit().SetRegister(0, t.result);
@@ -517,7 +517,7 @@ int DynarmicCpu::resumeThread(uint64_t id) {
 
   t->suspended--;
   setStopped(*t);
-  t->cv.notify_all();
+  t->stateCv.notify_all();
   return darwin::MACH_SUCCESS;
 }
 
@@ -569,7 +569,7 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
 
   if (alive) {
     setStopped(*t);
-    t->cv.notify_all();
+    t->stateCv.notify_all();
   }
 
   dropEnded(); // T may be gone now

@@ -264,7 +264,7 @@ private:
     bool served = false;  // and so has the host thread
     // registers of thread_set_state that it takes when it goes on
     std::vector<uint64_t> newState;
-    std::condition_variable cv; // the thread stopped, ended or may go on
+    std::condition_variable stateCv; // the thread stopped, ended or may go on
 
     bool isHeld() const { return suspended || inspected; }
   };
