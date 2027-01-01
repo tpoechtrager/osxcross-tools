@@ -17,6 +17,7 @@
 
 #include <sstream>
 #include <string>
+#include <algorithm>
 #include <vector>
 
 #include "harness/model-lines.h"
@@ -36,19 +37,12 @@ struct Model {
     REQUIRE(uikit::readStoryboard(document, problems, storyboard));
   }
 
-  // "<nib>: <kind> <property or selector>" of every connection.
+  // The lines of describeObjects() about connections.
   std::vector<std::string> getConnections() const {
     std::vector<std::string> all;
-    for (const uikit::Archive &archive : storyboard.archives)
-      for (const uikit::Connection &connection : archive.connections) {
-        const char *kinds[] = {"outlet", "collection", "action", "segue"};
-        const std::string *name = document::findValue(*connection.node,
-                                                      "property");
-        if (!name)
-          name = document::findValue(*connection.node, "selector");
-        all.push_back(archive.name + ": " + kinds[connection.kind] +
-                      (name ? " " + *name : std::string()));
-      }
+    for (const std::string &line : harness::describeObjects(storyboard))
+      if (line.compare(0, 11, "connection ") == 0)
+        all.push_back(line);
     return all;
   }
 };
@@ -89,8 +83,10 @@ TEST("which NIBs a storyboard has and what its Info.plist says") {
     const Model model(harness::readData(std::string("model/") + name +
                                         ".storyboard"));
     CHECK(model.problems.empty());
-    CHECK_EQ(harness::describeModel(model.storyboard),
-             readLines(std::string("model/") + name + ".txt"));
+    std::vector<std::string> lines = harness::describeModel(model.storyboard);
+    for (const std::string &line : harness::describeObjects(model.storyboard))
+      lines.push_back(line);
+    CHECK_EQ(lines, readLines(std::string("model/") + name + ".txt"));
   }
 }
 
@@ -98,8 +94,10 @@ TEST("the connections of a view and its controller are in the view's NIB") {
   const Model model(makeConnected());
   CHECK(model.problems.empty());
   const std::vector<std::string> connections = {
-      "bbb-bb-bbb-view-vbb-bb-bbb: outlet button",
-      "bbb-bb-bbb-view-vbb-bb-bbb: action tap:"};
+      "connection bbb-bb-bbb-view-vbb-bb-bbb outlet button bbb-bb-bbb "
+      "btn-aa-aaa",
+      "connection bbb-bb-bbb-view-vbb-bb-bbb action tap: btn-aa-aaa "
+      "bbb-bb-bbb"};
   CHECK_EQ(model.getConnections(), connections);
 }
 
@@ -144,4 +142,36 @@ TEST("a child of two segues has two places, a child of itself is a problem") {
       "id=\"s2a-aa-aaa\"/></connections></viewController>"));
   REQUIRE(!cycle.problems.empty());
   CHECK_CONTAINS(cycle.problems.get()[0].message, "its own child");
+}
+
+TEST("the objects beside an inlined child are at the top of its parent's NIB") {
+  const Model model(harness::change(
+      harness::readData("model/child.storyboard"), "id=\"fr1\" "
+      "sceneMemberID=\"firstResponder\"/>",
+      "id=\"fr1\" sceneMemberID=\"firstResponder\"/>"
+      "<tapGestureRecognizer id=\"tap-aa-aaa\"/>"));
+  CHECK(model.problems.empty());
+  const std::vector<std::string> lines =
+      harness::describeObjects(model.storyboard);
+  CHECK(std::find(lines.begin(), lines.end(),
+                  "top UITabBarController-aaa-aa-aaa object tap-aa-aaa") !=
+        lines.end());
+}
+
+TEST("the segues of a controller come before those of the elements in it") {
+  const std::string text = harness::change(
+      makeConnected(), "id=\"out-aa-aaa\"/>",
+      "id=\"out-aa-aaa\"/><segue destination=\"bbb-bb-bbb\" kind=\"show\" "
+      "id=\"own-aa-aaa\"/>");
+  const Model model(harness::change(
+      text, "eventType=\"touchUpInside\" id=\"act-aa-aaa\"/>",
+      "eventType=\"touchUpInside\" id=\"act-aa-aaa\"/>"
+      "<segue destination=\"bbb-bb-bbb\" kind=\"show\" id=\"sub-aa-aaa\"/>"));
+  CHECK(model.problems.empty());
+  std::vector<std::string> ids;
+  for (const uikit::Segue &segue : model.storyboard.segues)
+    if (!segue.relationship)
+      ids.push_back(segue.node->getID());
+  const std::vector<std::string> expected = {"own-aa-aaa", "sub-aa-aaa"};
+  CHECK_EQ(ids, expected);
 }

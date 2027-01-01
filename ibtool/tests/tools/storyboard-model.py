@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Checks the model of iOS storyboards against Apple's products: which NIBs
 there are and what Info.plist says, also for storyboards that ibtool refuses.
+A storyboard that the model reports a problem for counts as different.
 
     storyboard-model.py <corpus> <reference> [--list]
 
@@ -22,7 +23,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
 
 def flatten(name, value, lines):
     if not isinstance(value, dict):
-        lines.append("info %s %s" % (name, value))
+        mark = "#" if type(value) is int else ""
+        lines.append("info %s %s%s" % (name, mark, value))
         return
     lines.append("info %s {}" % name)
     for key, entry in value.items():
@@ -65,7 +67,7 @@ def main():
             [options.model, os.path.join(options.corpus, document)],
             capture_output=True, text=True, timeout=60)
         ours = [line for line in result.stdout.splitlines()
-                if not line.startswith("connection ")]
+                if line.startswith(("nib ", "info "))]
         apple = readProducts(folder) if folder else None
         same = result.returncode == 0 and ours == apple
         different += not same

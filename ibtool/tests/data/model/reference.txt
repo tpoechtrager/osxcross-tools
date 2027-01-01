@@ -1,5 +1,5 @@
 info UIStoryboardDesignatedEntryPointIdentifier UITabBarController-aaa-aa-aaa
-info UIStoryboardVersion 1
+info UIStoryboardVersion #1
 info UIViewControllerIdentifiersToExternalStoryboardReferences {}
 info UIViewControllerIdentifiersToExternalStoryboardReferences/UIViewController-bbb-bb-bbb {}
 info UIViewControllerIdentifiersToExternalStoryboardReferences/UIViewController-bbb-bb-bbb/UIReferencedControllerIdentifier Item
@@ -12,3 +12,27 @@ info UIViewControllerIdentifiersToNibNames/UIViewController-ddd-dd-ddd UIViewCon
 nib UITabBarController-aaa-aa-aaa
 nib UIViewController-ddd-dd-ddd
 nib ccc-cc-ccc-view-vcc-cc-ccc
+principal UITabBarController-aaa-aa-aaa aaa-aa-aaa
+root UITabBarController-aaa-aa-aaa aaa-aa-aaa
+root UITabBarController-aaa-aa-aaa bbb-bb-bbb
+root UITabBarController-aaa-aa-aaa ccc-cc-ccc
+excluded UITabBarController-aaa-aa-aaa vcc-cc-ccc
+top UITabBarController-aaa-aa-aaa child-placeholder bbb-bb-bbb
+top UITabBarController-aaa-aa-aaa child-placeholder ccc-cc-ccc
+top UITabBarController-aaa-aa-aaa files-owner
+top UITabBarController-aaa-aa-aaa first-responder
+top UITabBarController-aaa-aa-aaa storyboard
+top UITabBarController-aaa-aa-aaa object aaa-aa-aaa
+principal ccc-cc-ccc-view-vcc-cc-ccc vcc-cc-ccc
+root ccc-cc-ccc-view-vcc-cc-ccc vcc-cc-ccc
+top ccc-cc-ccc-view-vcc-cc-ccc files-owner
+top ccc-cc-ccc-view-vcc-cc-ccc first-responder
+top ccc-cc-ccc-view-vcc-cc-ccc object vcc-cc-ccc
+outside ccc-cc-ccc-view-vcc-cc-ccc s3a-aa-aaa
+connection ccc-cc-ccc-view-vcc-cc-ccc segue - bt1-aa-aaa s3a-aa-aaa
+principal UIViewController-ddd-dd-ddd ddd-dd-ddd
+root UIViewController-ddd-dd-ddd ddd-dd-ddd
+top UIViewController-ddd-dd-ddd files-owner
+top UIViewController-ddd-dd-ddd first-responder
+top UIViewController-ddd-dd-ddd storyboard
+top UIViewController-ddd-dd-ddd object ddd-dd-ddd

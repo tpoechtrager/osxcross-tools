@@ -1,6 +1,20 @@
 info UIStoryboardDesignatedEntryPointIdentifier UITabBarController-aaa-aa-aaa
-info UIStoryboardVersion 1
+info UIStoryboardVersion #1
 info UIViewControllerIdentifiersToNibNames {}
 info UIViewControllerIdentifiersToNibNames/UITabBarController-aaa-aa-aaa UITabBarController-aaa-aa-aaa
 nib UITabBarController-aaa-aa-aaa
 nib bbb-bb-bbb-view-vbb-bb-bbb
+principal UITabBarController-aaa-aa-aaa aaa-aa-aaa
+root UITabBarController-aaa-aa-aaa aaa-aa-aaa
+root UITabBarController-aaa-aa-aaa bbb-bb-bbb
+excluded UITabBarController-aaa-aa-aaa vbb-bb-bbb
+top UITabBarController-aaa-aa-aaa child-placeholder bbb-bb-bbb
+top UITabBarController-aaa-aa-aaa files-owner
+top UITabBarController-aaa-aa-aaa first-responder
+top UITabBarController-aaa-aa-aaa storyboard
+top UITabBarController-aaa-aa-aaa object aaa-aa-aaa
+principal bbb-bb-bbb-view-vbb-bb-bbb vbb-bb-bbb
+root bbb-bb-bbb-view-vbb-bb-bbb vbb-bb-bbb
+top bbb-bb-bbb-view-vbb-bb-bbb files-owner
+top bbb-bb-bbb-view-vbb-bb-bbb first-responder
+top bbb-bb-bbb-view-vbb-bb-bbb object vbb-bb-bbb

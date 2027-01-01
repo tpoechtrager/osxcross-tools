@@ -16,9 +16,9 @@
 //
 // usage: storyboard-model <document>
 //
-// The lines of harness/model-lines.h, then the connections of each NIB
-// ("connection <nib> <kind> <name>"). storyboard-model.py compares the former
-// with the products of Apple's ibtool.
+// Prints the lines of describeModel() and describeObjects() of
+// harness/model-lines.h; storyboard-model.py compares the former with the
+// products of Apple's ibtool. Exits with 1 if the model reports a problem.
 
 #include <iostream>
 #include <string>
@@ -27,24 +27,6 @@
 #include "document/document.h"
 #include "harness/model-lines.h"
 #include "uikit/storyboard.h"
-
-namespace {
-
-const char *getKind(uikit::Connection::Kind kind) {
-  switch (kind) {
-  case uikit::Connection::OUTLET:
-    return "outlet";
-  case uikit::Connection::COLLECTION:
-    return "collection";
-  case uikit::Connection::ACTION:
-    return "action";
-  case uikit::Connection::SEGUE:
-    break;
-  }
-  return "segue";
-}
-
-} // unnamed namespace
 
 int main(int argc, char **argv) {
   if (argc != 2) {
@@ -68,15 +50,7 @@ int main(int argc, char **argv) {
 
   for (const std::string &line : harness::describeModel(storyboard))
     std::cout << line << "\n";
-  for (const uikit::Archive &archive : storyboard.archives)
-    for (const uikit::Connection &connection : archive.connections) {
-      const std::string *name = document::findValue(
-          *connection.node, connection.kind == uikit::Connection::ACTION
-                                ? "selector"
-                                : "property");
-      std::cout << "connection " << archive.name << " "
-                << getKind(connection.kind) << " " << (name ? *name : "-")
-                << "\n";
-    }
-  return 0;
+  for (const std::string &line : harness::describeObjects(storyboard))
+    std::cout << line << "\n";
+  return problems.empty() ? 0 : 1;
 }

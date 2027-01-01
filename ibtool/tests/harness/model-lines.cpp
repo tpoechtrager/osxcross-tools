@@ -15,6 +15,8 @@
 
 #include <algorithm>
 
+#include "document/reader.h"
+
 namespace harness {
 
 namespace {
@@ -22,13 +24,26 @@ namespace {
 void addValues(const std::string &name, const plist::Value &value,
                std::vector<std::string> &lines) {
   if (!value.isDict()) {
-    lines.push_back("info " + name + " " + value.string);
+    lines.push_back("info " + name + " " +
+                    (value.type == plist::Value::INTEGER ? "#" : "") +
+                    value.string);
     return;
   }
   // A dictionary is a line of its own too: Apple's tool writes empty ones.
   lines.push_back("info " + name + " {}");
   for (size_t i = 0; i < value.size(); ++i)
     addValues(name + "/" + value.keys[i], value.values[i], lines);
+}
+
+const char *getKind(uikit::Connection::Kind kind) {
+  const char *const kinds[] = {"outlet", "collection", "action", "segue"};
+  return kinds[kind];
+}
+
+const char *getKind(uikit::TopObject::Kind kind) {
+  const char *const kinds[] = {"child-placeholder", "files-owner",
+                               "first-responder", "storyboard", "object"};
+  return kinds[kind];
 }
 
 } // unnamed namespace
@@ -41,6 +56,38 @@ std::vector<std::string> describeModel(const uikit::Storyboard &storyboard) {
   for (size_t i = 0; i < info.size(); ++i)
     addValues(info.keys[i], info.values[i], lines);
   std::sort(lines.begin(), lines.end());
+  return lines;
+}
+
+std::vector<std::string> describeObjects(const uikit::Storyboard &storyboard) {
+  std::vector<std::string> lines;
+  for (const uikit::Archive &archive : storyboard.archives) {
+    const std::string &nib = archive.name;
+    lines.push_back("principal " + nib + " " + archive.principal->getID());
+    for (const document::Node *node : archive.part.roots)
+      lines.push_back("root " + nib + " " + node->getID());
+    for (const document::Node *node : archive.part.excluded)
+      lines.push_back("excluded " + nib + " " + node->getID());
+    for (const uikit::TopObject &object : archive.topLevel)
+      lines.push_back("top " + nib + " " + getKind(object.kind) +
+                      (object.node ? " " + object.node->getID()
+                                   : std::string()));
+    std::vector<std::string> outside;
+    for (const document::Node *node : archive.outside)
+      outside.push_back("outside " + nib + " " + node->getID());
+    std::sort(outside.begin(), outside.end());
+    lines.insert(lines.end(), outside.begin(), outside.end());
+    for (const uikit::Connection &connection : archive.connections) {
+      const std::string *name = document::findValue(
+          *connection.node, connection.kind == uikit::Connection::ACTION
+                                ? "selector"
+                                : "property");
+      lines.push_back("connection " + nib + " " + getKind(connection.kind) +
+                      " " + (name ? *name : "-") + " " +
+                      connection.source->getID() + " " +
+                      connection.destination->getID());
+    }
+  }
   return lines;
 }
 

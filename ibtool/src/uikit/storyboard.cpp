@@ -14,6 +14,7 @@
 #include "uikit/storyboard.h"
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <set>
 #include <tuple>
@@ -73,15 +74,17 @@ private:
   void assignConnections();
 
   size_t findController(const document::Node *node) const;
+  void addArchive(Archive &&archive);
 
   const document::Document &document;
   document::Problems &problems;
   Storyboard &storyboard;
   std::vector<Connection> connections;
+  std::map<const document::Node *, size_t> controllerIndex;
 };
 
 void Model::readObjects(const storyboard::Scene &read) {
-  Scene scene{read.node, NoController, nullptr, {}, {}};
+  Scene scene{read.node, NoController, nullptr, {}, {}, {}};
   for (const document::Node *object : read.objects) {
     const std::string &name = object->getName();
     if (getControllerClass(name) ||
@@ -95,6 +98,7 @@ void Model::readObjects(const storyboard::Scene &read) {
         problems.add(*object, document::describe(*object) +
                                   " is not a supported view controller.");
       scene.controller = storyboard.controllers.size();
+      controllerIndex[object] = scene.controller;
       storyboard.controllers.push_back(
           Controller{object,
                      storyboard.scenes.size(),
@@ -105,7 +109,8 @@ void Model::readObjects(const storyboard::Scene &read) {
                      false,
                      false,
                      false,
-                     {}});
+                     {},
+                     {NoArchive, NoArchive}});
     } else if (name == "placeholder" && !scene.firstResponder &&
                getAttribute(*object, "placeholderIdentifier") ==
                    "IBFirstResponder") {
@@ -120,18 +125,24 @@ void Model::readObjects(const storyboard::Scene &read) {
 }
 
 size_t Model::findController(const document::Node *node) const {
-  for (size_t i = 0; i < storyboard.controllers.size(); ++i)
-    if (storyboard.controllers[i].node == node)
-      return i;
-  return NoController;
+  const auto found = controllerIndex.find(node);
+  return found == controllerIndex.end() ? NoController : found->second;
 }
 
 void Model::readSegues() {
   for (size_t i = 0; i < storyboard.scenes.size(); ++i) {
-    const Scene &scene = storyboard.scenes[i];
+    Scene &scene = storyboard.scenes[i];
     std::vector<const document::Node *> nodes;
-    if (scene.controller != NoController)
-      collectNodes(*storyboard.controllers[scene.controller].node, nodes);
+    if (scene.controller != NoController) {
+      const document::Node *controller =
+          storyboard.controllers[scene.controller].node;
+      collectNodes(*controller, nodes);
+      std::stable_partition(nodes.begin(), nodes.end(),
+                            [controller](const document::Node *node) {
+                              return node->getName() == "connections" &&
+                                     node->getParent() == controller;
+                            });
+    }
     for (const document::Node *other : scene.others)
       collectNodes(*other, nodes);
     for (const document::Node *node : nodes) {
@@ -154,6 +165,7 @@ void Model::readSegues() {
                                    " is not supported.");
           continue;
         }
+        scene.segues.push_back(storyboard.segues.size());
         storyboard.segues.push_back(Segue{child, node->getParent(), i,
                                           target, relationship});
       }
@@ -179,9 +191,8 @@ void Model::findReachable() {
   while (!pending.empty()) {
     const size_t at = pending.back();
     pending.pop_back();
-    for (const Segue &segue : storyboard.segues)
-      if (segue.scene == controllers[at].scene)
-        reach(findController(segue.destination));
+    for (size_t segue : storyboard.scenes[controllers[at].scene].segues)
+      reach(findController(storyboard.segues[segue].destination));
   }
 }
 
@@ -246,6 +257,12 @@ void Model::nameControllers() {
   }
 }
 
+void Model::addArchive(Archive &&archive) {
+  storyboard.controllers[archive.controller].archives[archive.kind] =
+      storyboard.archives.size();
+  storyboard.archives.push_back(std::move(archive));
+}
+
 void Model::makeViewArchive(size_t index) {
   const Controller &controller = storyboard.controllers[index];
   Archive archive;
@@ -260,7 +277,7 @@ void Model::makeViewArchive(size_t index) {
     archive.part.roots.push_back(controller.refreshControl);
   for (const document::Node *root : archive.part.roots)
     archive.topLevel.push_back({TopObject::OBJECT, root});
-  storyboard.archives.push_back(std::move(archive));
+  addArchive(std::move(archive));
 }
 
 // A controller NIB has the controller, the objects beside it, and the same of
@@ -304,11 +321,6 @@ void Model::makeControllerArchive(size_t index) {
   archive.topLevel.push_back({TopObject::FILES_OWNER, nullptr});
   archive.topLevel.push_back({TopObject::FIRST_RESPONDER, nullptr});
   archive.topLevel.push_back({TopObject::STORYBOARD, nullptr});
-  for (const document::Node *other :
-       storyboard.scenes[controllers[index].scene].others)
-    archive.topLevel.push_back({TopObject::OBJECT, other});
-  archive.topLevel.push_back({TopObject::OBJECT, controllers[index].node});
-
   std::set<size_t> seen;
   for (const Place &place : all) {
     if (!seen.insert(place.controller).second)
@@ -316,14 +328,17 @@ void Model::makeControllerArchive(size_t index) {
     const Controller &controller = controllers[place.controller];
     archive.part.roots.push_back(controller.node);
     for (const document::Node *other :
-         storyboard.scenes[controller.scene].others)
+         storyboard.scenes[controller.scene].others) {
       archive.part.roots.push_back(other);
+      archive.topLevel.push_back({TopObject::OBJECT, other});
+    }
     if (controller.view)
       archive.part.excluded.push_back(controller.view);
     if (controller.refreshControl)
       archive.part.excluded.push_back(controller.refreshControl);
   }
-  storyboard.archives.push_back(std::move(archive));
+  archive.topLevel.push_back({TopObject::OBJECT, controllers[index].node});
+  addArchive(std::move(archive));
 }
 
 void Model::makeArchives() {
@@ -405,62 +420,88 @@ void Model::readConnections() {
       readList(*node, *list);
 }
 
-// Whether the object is one of the NIB.
-bool isInside(const Archive &archive, const document::Node *node) {
-  for (; node; node = node->getParent()) {
-    const auto &excluded = archive.part.excluded;
-    if (std::find(excluded.begin(), excluded.end(), node) != excluded.end())
-      return false;
-    const auto &roots = archive.part.roots;
-    if (std::find(roots.begin(), roots.end(), node) != roots.end())
-      return true;
+// Which archives have which objects.
+class Members {
+public:
+  explicit Members(const std::vector<Archive> &archives) {
+    for (size_t i = 0; i < archives.size(); ++i) {
+      for (const document::Node *node : archives[i].part.roots)
+        roots[node].push_back(i);
+      for (const document::Node *node : archives[i].part.excluded)
+        excluded[node].push_back(i);
+    }
   }
-  return false;
-}
+
+  // The archives that have the object, ascending.
+  std::vector<size_t> find(const document::Node *node) const {
+    std::vector<size_t> found;
+    std::set<size_t> decided;
+    for (; node; node = node->getParent()) {
+      const auto without = excluded.find(node);
+      if (without != excluded.end())
+        decided.insert(without->second.begin(), without->second.end());
+      const auto with = roots.find(node);
+      if (with != roots.end())
+        for (size_t archive : with->second)
+          if (decided.insert(archive).second)
+            found.push_back(archive);
+    }
+    std::sort(found.begin(), found.end());
+    return found;
+  }
+
+private:
+  std::map<const document::Node *, std::vector<size_t>> roots, excluded;
+};
 
 // A connection that an object of a view has, or that leads to one, is in the
 // NIB of the view; any other one is in the NIB of the controller that has both
 // ends. Each NIB has its own proxy for the First Responder, and one for each
 // other object that it does not have.
 void Model::assignConnections() {
-  const auto isResponder = [&](const document::Node *node) {
-    for (const Scene &scene : storyboard.scenes)
-      if (scene.firstResponder == node)
-        return true;
-    return false;
-  };
-  const auto isInView = [&](const document::Node *node) {
-    for (const Archive &archive : storyboard.archives)
-      if (archive.kind == Archive::VIEW && isInside(archive, node))
-        return true;
-    return false;
-  };
-  std::set<const document::Node *> reached;
-  for (const Scene &scene : storyboard.scenes)
-    if (scene.controller != NoController &&
-        storyboard.controllers[scene.controller].reachable) {
-      std::vector<const document::Node *> nodes;
-      collectNodes(*storyboard.controllers[scene.controller].node, nodes);
-      for (const document::Node *other : scene.others)
-        collectNodes(*other, nodes);
-      reached.insert(nodes.begin(), nodes.end());
-    }
+  std::set<const document::Node *> responders, reached;
+  for (const Scene &scene : storyboard.scenes) {
+    responders.insert(scene.firstResponder);
+    if (scene.controller == NoController ||
+        !storyboard.controllers[scene.controller].reachable)
+      continue;
+    std::vector<const document::Node *> nodes;
+    collectNodes(*storyboard.controllers[scene.controller].node, nodes);
+    for (const document::Node *other : scene.others)
+      collectNodes(*other, nodes);
+    reached.insert(nodes.begin(), nodes.end());
+  }
 
+  const Members members(storyboard.archives);
+  std::vector<std::set<const document::Node *>> named(
+      storyboard.archives.size());
   for (const Connection &connection : connections) {
     if (!reached.count(connection.source))
       continue;
     const document::Node *target = connection.kind == Connection::SEGUE
                                        ? nullptr
                                        : connection.destination;
+    const std::vector<size_t> sources = members.find(connection.source);
+    const std::vector<size_t> targets =
+        target ? members.find(target) : std::vector<size_t>();
+    std::vector<size_t> either;
+    std::set_union(sources.begin(), sources.end(), targets.begin(),
+                   targets.end(), std::back_inserter(either));
     const bool view =
-        isInView(connection.source) || (target && isInView(target));
+        std::any_of(either.begin(), either.end(), [&](size_t archive) {
+          return storyboard.archives[archive].kind == Archive::VIEW;
+        });
+    const bool responder = target && responders.count(target);
     bool assigned = false;
-    for (Archive &archive : storyboard.archives) {
-      const bool source = isInside(archive, connection.source);
-      const bool destination = target && isInside(archive, target);
-      if (view ? archive.kind != Archive::VIEW || (!source && !destination)
+    for (size_t index : either) {
+      Archive &archive = storyboard.archives[index];
+      const bool source =
+          std::binary_search(sources.begin(), sources.end(), index);
+      const bool destination =
+          std::binary_search(targets.begin(), targets.end(), index);
+      if (view ? archive.kind != Archive::VIEW
                : archive.kind != Archive::CONTROLLER || !source ||
-                     (target && !destination && !isResponder(target)))
+                     (target && !destination && !responder))
         continue;
       assigned = true;
       archive.connections.push_back(connection);
@@ -471,10 +512,9 @@ void Model::assignConnections() {
               : nullptr;
       for (const document::Node *end :
            {source ? nullptr : connection.source,
-            !target || destination || isResponder(target) ? nullptr : target,
+            !target || destination || responder ? nullptr : target,
             segueTemplate})
-        if (end && std::find(archive.outside.begin(), archive.outside.end(),
-                             end) == archive.outside.end())
+        if (end && named[index].insert(end).second)
           archive.outside.push_back(end);
     }
     // A segue of a controller that has no NIB of its own or of a parent.
@@ -514,10 +554,8 @@ bool Model::read() {
 
 const Archive *Storyboard::findArchive(Archive::Kind kind,
                                        size_t controller) const {
-  for (const Archive &archive : archives)
-    if (archive.kind == kind && archive.controller == controller)
-      return &archive;
-  return nullptr;
+  const size_t index = controllers[controller].archives[kind];
+  return index == NoArchive ? nullptr : &archives[index];
 }
 
 plist::Value Storyboard::makeInfo() const {

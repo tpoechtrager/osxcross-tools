@@ -31,6 +31,7 @@
 namespace uikit {
 
 const size_t NoController = static_cast<size_t>(-1);
+const size_t NoArchive = static_cast<size_t>(-1);
 
 struct Scene {
   const document::Node *node;
@@ -39,6 +40,7 @@ struct Scene {
   std::vector<const document::Node *> exits;
   // The other objects beside the controller, in the order of the document.
   std::vector<const document::Node *> others;
+  std::vector<size_t> segues; // in the order of Storyboard::segues
 };
 
 struct Controller {
@@ -53,6 +55,7 @@ struct Controller {
   bool inlined;   // written in the NIB of a parent
   bool external;  // a reference to another storyboard, reachable
   std::vector<size_t> children; // by relationship segues, in their order
+  size_t archives[2];           // by Archive::Kind, NoArchive for none
 };
 
 // A <segue> with a destination. Relationship segues make children and no
@@ -104,6 +107,8 @@ struct Archive {
 struct Storyboard {
   std::vector<Scene> scenes;
   std::vector<Controller> controllers;
+  // By scene; in one, those of the controller's own <connections> come first,
+  // then the ones of the elements in it, which is the order of the templates.
   std::vector<Segue> segues;
   std::vector<Archive> archives;
   size_t initial = NoController;
