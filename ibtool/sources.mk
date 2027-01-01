@@ -88,6 +88,7 @@ LIB_SRCS = \
   uikit/image-views.cpp \
   uikit/labels.cpp \
   uikit/layout.cpp \
+  uikit/prototypes.cpp \
   uikit/proxies.cpp \
   uikit/runtime-attributes.cpp \
   uikit/scroll-views.cpp \
