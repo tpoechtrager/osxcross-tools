@@ -286,7 +286,7 @@ void Signals::sysSigsuspend(Thread &t, uint32_t mask) {
       m.syscalls().defer();
     }
 
-    if (!m.cpu().realThreads() && !m.scheduler().multi() && timerAt <= 0 &&
+    if (!m.cpu().realThreads() && !m.scheduler().multi() && nextTimer() <= 0 &&
         !watcher.joinable() && !canArrive(~t.mask)) {
       t.mask = t.savedMask;
       t.hasSaved = false;
@@ -348,7 +348,7 @@ void Signals::sysSigwait(Thread &t, uint32_t set) {
   if (!sig) {
     m.syscalls().beforeWait();
 
-    if (!m.cpu().realThreads() && !m.scheduler().multi() && timerAt <= 0 &&
+    if (!m.cpu().realThreads() && !m.scheduler().multi() && nextTimer() <= 0 &&
         !watcher.joinable() && !canArrive(set)) {
       throw Fail(EXIT_DEADLOCK,
                  "sigwait waits for a signal that nothing can send, " +

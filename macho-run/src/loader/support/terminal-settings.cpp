@@ -115,7 +115,12 @@ dev_t controllingTerminal() {
   for (int field = 0; p && field < 5; field++)
     p = strchr(p + 1, ' ');
 
-  unsigned long nr = p ? strtoul(p + 1, nullptr, 10) : 0;
+  unsigned long nr = 0;
+
+  // not strtoul: signal handlers come here
+  while (p && *++p >= '0' && *p <= '9')
+    nr = nr * 10 + (unsigned long)(*p - '0');
+
   return nr ? makedev((nr >> 8) & 0xfff, (nr & 0xff) | ((nr >> 12) & 0xfff00))
             : 0;
 }
@@ -124,8 +129,9 @@ dev_t controllingTerminal() {
 // stands for the controlling terminal.
 dev_t deviceOf(int fd) {
   struct stat st;
+  termios settings; // not isatty: signal handlers come here
 
-  if (!isatty(fd) || fstat(fd, &st) != 0)
+  if (tcgetattr(fd, &settings) != 0 || fstat(fd, &st) != 0)
     return 0;
 
   return st.st_rdev == makedev(5, 0) ? controllingTerminal() : st.st_rdev;
@@ -196,7 +202,10 @@ void addTerminal(dev_t dev, const char *path) {
 
   Terminal &t = terminals[count];
   t.dev = dev;
-  snprintf(t.path, sizeof t.path, "%s", path);
+  // not snprintf: signal handlers come here
+  const size_t length = strnlen(path, sizeof t.path - 1);
+  memcpy(t.path, path, length);
+  t.path[length] = 0;
   count++;
 }
 

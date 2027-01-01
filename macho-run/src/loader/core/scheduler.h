@@ -26,6 +26,7 @@
 // like).
 
 #include "guest/call-numbers.h"
+#include <atomic>
 #include <functional>
 #include <map>
 #include <vector>
@@ -115,7 +116,7 @@ public:
 
   // Seconds that the virtual clock is ahead of the host's: all threads waited
   // for a timeout.
-  double virtualSkew() const { return skew; }
+  double virtualSkew() const { return skew.load(); }
 
   // --- The debugger (debugger/gdb-stub.cpp) ---
 
@@ -207,7 +208,7 @@ private:
 
   // virtual time: the clock jumps when all threads wait for a timeout. The
   // timer thread of Signals reads it without a lock (virtualSkew).
-  double skew = 0;
+  std::atomic<double> skew{0};
   uint64_t bseq = 0; // counts the waits (Thread::seq)
 
   // --- What the last run asked for ---

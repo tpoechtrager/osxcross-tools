@@ -157,10 +157,8 @@ void Signals::sysSigprocmask(Thread &t, uint64_t how, uint64_t set,
 void Signals::sysSigpending(Thread &t, uint64_t set) {
   Memory &mem = m.mem();
 
-  uint32_t s = procPending | t.pending;
-
   collectHost();
-  s = procPending | t.pending;
+  const uint32_t s = procPending | t.pending;
   m.setRet(mem.store(set, &s, 4) ? 0 : -darwin::BAD_ADDRESS);
 }
 

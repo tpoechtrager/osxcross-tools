@@ -105,7 +105,7 @@ std::string Scheduler::whereSuffix() const {
 double Scheduler::now() const {
   timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
-  return ts.tv_sec + ts.tv_nsec / 1e9 + skew;
+  return ts.tv_sec + ts.tv_nsec / 1e9 + virtualSkew();
 }
 
 uint64_t Scheduler::curPc() {
@@ -237,7 +237,7 @@ void Scheduler::advanceClock(double t, double timer, const Blocked &b,
 
   if (timer > 0 && (b.timeout ? timer < b.earliest : !fired)) {
     if (timer > t)
-      skew += timer - t;
+      skew.store(virtualSkew() + (timer - t));
 
     fired = !b.timeout;
     m.signals().fireTimer();
@@ -256,7 +256,7 @@ void Scheduler::advanceClock(double t, double timer, const Blocked &b,
                    b.text + ")");
   }
 
-  skew += b.earliest - t;
+  skew.store(virtualSkew() + (b.earliest - t));
 }
 
 // The next thread to run (round robin after the current one), or null when all
