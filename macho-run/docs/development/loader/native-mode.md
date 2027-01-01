@@ -83,8 +83,8 @@ The helper then lets the program run and answers with the registers and the reas
 - the end of a turn, with green threads
 - the end of the thread
 
-The comment at the top of [helper.c](../../../src/native-runner/helper.c) describes the messages.  
-The operations are listed as `MappingOp` in [native.h](../../../src/loader/cpu/native/native.h).
+[protocol.h](../../../src/native-runner/protocol.h), which the loader and the helper include, describes the messages.  
+The operations are listed there as `MappingOp`.
 
 Change both sides together when you change a message or an operation, and rebuild the helper with `make native`.
 

@@ -15,6 +15,7 @@
 #define OSXCROSS_MACHO_RUN_CPU_NATIVE_NATIVE_H
 
 #include "../../../native-runner/direct-call.h"
+#include "../../../native-runner/protocol.h"
 #include "cpu/cpu.h"
 #include "support/cpu-affinity.h"
 #include <atomic>
@@ -42,84 +43,6 @@ struct Slots { // slots of the register block per role
   int pc, lr, sp, fp, num, a[6], ret;
 };
 
-// Each operation occupies four words in the message read by
-// native-runner/helper.c.
-// MAP_SHARED_PAGES and MAP_PRIVATE_PAGES also consume one descriptor in the
-// ancillary data. CTX_SAVE and CTX_RESTORE (address = slot) and SET_SLICE
-// (address = microseconds) take no descriptor. With real threads: SPAWN
-// (address = pc, size = sp) takes the descriptor of the new thread's channel,
-// SPAWN_ARGS follows it (address and size = the two arguments, prot = the
-// number of its record in the shared table), REAL_THREADS (address = size of a
-// guest word, with the descriptor of the shared table) switches the helper to
-// this mode. ADDR32 (arm64_32): the program takes 32-bit addresses, and the
-// helper continues a branch to an address above 4 GB at its lower half.
-enum MappingOp : uint64_t {
-  MAP_SHARED_PAGES = 0,
-  PROTECT = 1,
-  UNMAP = 2,
-  MAP_PRIVATE_PAGES = 3,
-  CTX_SAVE = 4,
-  CTX_RESTORE = 5,
-  SET_SLICE = 6,
-  SPAWN = 7,
-  SPAWN_ARGS = 8,
-  REAL_THREADS = 9,
-  SET_NAME = 10, // address, size, prot hold the 24 bytes of the name
-  ADDR32 = 11,
-  // address, size, prot | the segment id in the bits above: shmat
-  MAP_SHM = 12,
-  FORK_LIFE = 13, // the descriptor of the lifeline for the next FORK
-  // the descriptor of the channel for the child; the helper answers with
-  // TRAP_FORKED
-  FORK = 14,
-  SET_GROUP = 15, // address: the process group, 0 for a new session
-  // arm64e: switch the keys of the thread off (new threads inherit that); ends
-  // the helper if it cannot
-  PTRAUTH_OFF = 16,
-  // address, size: text in which the helper may replace instructions; prot: the
-  // area for its stubs, with the size of the area in units of 64 KB in the low
-  // 12 bits
-  PATCH_TEXT = 17,
-  INSN_COUNTS = 18, // the descriptor of the memory for InsnCounters
-  // address, size: pages of the shared file mapping that has the page before
-  // them (see showFileAgain)
-  FILE_AGAIN = 19,
-  // the helper answers with TRAP_APPLIED: all operations up to this one are
-  // applied
-  CONFIRM = 20
-};
-
-// The kind of a message of the helper after the register block.
-// TRAP_FAULT: a fault of the program; the message then also holds the Linux
-// signal, its si_code and si_addr. TRAP_STOP: the thread has finished a futex
-// wait of its own and must not go on (Shared::stop). TRAP_FORKED: the answer to
-// Fork, with the pid of the child or a negative errno in the place of the
-// signal.
-enum TrapKind : uint64_t {
-  TRAP_SYSCALL = 0,
-  TRAP_SLICE_END = 1,
-  TRAP_THREAD_EXIT = 2,
-  TRAP_FAULT = 3,
-  TRAP_STOP = 4,
-  TRAP_FORKED = 5,
-  TRAP_APPLIED = 6 // the answer to CONFIRM
-};
-
-// The record of a thread in the memory shared with the helper (struct shared in
-// native-runner/helper.c); the register block of the thread follows it.
-struct Shared {
-  uint32_t stop; // the thread has to ask the loader after a futex wait
-  // the thread is in a futex wait, and the block holds its registers
-  uint32_t waiting;
-  uint32_t tid; // the thread in the host, 0 until it runs
-  // the thread leaves SIGALRM alone inside the C library while this is the
-  // number of the last signal
-  uint32_t held;
-  // the signal mask of the program, which setjmp and longjmp read
-  uint32_t mask;
-  uint32_t unused;
-};
-
 // Parts of the record for a call without SIGSYS and the socket, see
 // native-runner/direct-call.h.
 struct DirectAsk {
@@ -138,11 +61,6 @@ struct InsnCounters {
   uint64_t emulated[64], patched[64]; // by enum a64_kind
   uint64_t retried, rewound, finished, faulted, noStub;
 };
-
-enum {
-  SHARED_COUNT = 8192,
-  SHARED_SIZE = 512
-}; // NSHARED and SHARED_SIZE of the helper
 
 // The native runner: the CPU of a program that runs on the host CPU in the
 // helper process. With real threads every thread of the program has a thread of

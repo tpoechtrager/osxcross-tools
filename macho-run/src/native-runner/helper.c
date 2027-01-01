@@ -24,52 +24,7 @@
  * handler passes the registers to the loader and puts the answer back into the
  * interrupted context.
  *
- * Loader to helper: u64 nops, u64 run, register block, then nops operations of
- * u64 kind, address, size, protection. run = 1 ends the message series:
- * continue the program with this register block. The kinds:
- *
- *   0, 3  map shared (0) or privately (3): the next descriptor of the message.
- *         The low byte of the protection is the protection, the rest is the
- *         file offset in 4 KB pages.
- *   1     protect
- *   2     unmap
- *   4     save the context of the interrupted thread into slot `address`
- *   5     load the context of slot `address` into it
- *   6     time slice in microseconds (`address`; 0: no preemption)
- *   7     start a thread: the next descriptor is the thread's own channel,
- *         address = pc, size = sp. Followed by 8.
- *   8     address = first and size = second argument of that thread,
- *         protection = the number of its record in the shared table
- *   9     real threads from now on: address = size of a guest word, size and
- *         protection = start and size of the C library, the next descriptor is
- *         the shared table, struct shared
- *   13    the next descriptor is the lifeline of the child that 14 starts
- *   14    fork this process: the next descriptor is the channel of the child
- *         (see fork_child)
- *   15    the process group is the address, or 0 for a new session
- *   17    (aarch64) instructions in the text at address, size may be replaced
- *         (patch-aarch64.h), with stubs in the free area whose address is in
- *         the protection: its low 12 bits are the size in units of 64 KB
- *   18    (aarch64) the next descriptor is the memory for the counters of that
- *   19    the pages at address, size show the shared file mapping that the page
- *         before them has
- *   20    answer with kind 6 when everything up to here is applied
- *
- * Helper to loader: the register block (system call number in the slot of the
- * architecture), then a u64 kind, four u64 and the u64 thread id of the sending
- * thread in the host. The kinds:
- *
- *   0     system call
- *   1     the time slice ended or the loader interrupted the program with
- *         SIGALRM
- *   2     the thread ends
- *   3     a fault: the four u64 are the signal, si_code, si_addr and the access
- *         (1 read, 2 write, 0 not known)
- *   4     the thread returns from a wait of its own and the loader wants it
- *         stopped
- *   5     answers operation 14: the first of the four u64 is the pid or a
- *         negative errno
- *   6     answers operation 20
+ * The messages are described in protocol.h.
  *
  * A fault of the program (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) goes to the
  * loader, which may answer with the registers of a signal handler of the
@@ -78,9 +33,9 @@
  * (emulate-aarch64.h) and then to replace it (patch-aarch64.h). The loader does
  * not see that, only a fault of an access to memory.
  *
- * With real threads (op 9) every thread of the program is a thread of this
- * process with a channel of its own, and a message that has operations carries
- * a sequence number (the third word of the header): threads apply the
+ * With real threads (REAL_THREADS) every thread of the program is a thread of
+ * this process with a channel of its own, and a message that has operations
+ * carries a sequence number (the third word of the header): threads apply the
  * operations in the order of the numbers. mrun_fwait, mrun_fwake, mrun_tyield
  * and mrun_texit do not go to the loader: the handler runs futex and
  * sched_yield itself, and a thread that ends clears and wakes its tid word,
@@ -97,17 +52,10 @@
  * threads). The loader keeps the contexts of the threads that do not run; the
  * helper keeps one slot for each. The time slice is a one-shot timer (SIGALRM)
  * that the helper arms when a slice starts (see resume).
- *
- * The register block has REGS slots:
- *
- *   ARM (32-bit words)      r0-r12, sp, lr, pc, cpsr, -
- *   aarch64 (64-bit words)  x0-x30, sp, pc, pstate
- *   x86_64 (64-bit words)   rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11,
- *                           rip, rbx, rbp, r12-r15, rflags
- *   i386 (32-bit words)     eax, ecx, edx, ebx, esi, edi, ebp, esp, eip, eflags
  */
 #include "../macho-runtime/include/mrun-interface.h"
 #include "direct-call.h"
+#include "protocol.h"
 
 /* helper.ld puts it behind the headers. */
 __attribute__((section(".interface"),
@@ -297,13 +245,9 @@ typedef unsigned long long u64;
 typedef unsigned long uptr;
 
 #define FD_SOCK 3
-#define MAXOPS 128
 #define SIGSYS 31
 #define SIGALRM 14
 #define SIGSEGV 11
-/* contexts: one for the start of the program, one for each thread that does not
- * run */
-#define NSLOTS 4112
 
 #if defined(__arm__)
 static inline long sc(long n, long a, long b, long c, long d, long e, long f) {
@@ -377,29 +321,12 @@ extern long mrun_clone(unsigned long flags, void *stack, void *ctid,
 /* the state of a thread is in the first HDR bytes of its memory */
 #define HDR 8192
 
-/* Real threads: the record of a thread in the memory that the loader shares
- * (Shared in loader/cpu/native/native.h). The thread sets WAITING before it
- * sleeps in a futex wait and clears it after, then looks at STOP. The loader
- * sets STOP and then looks at WAITING. The accesses are sequentially
- * consistent, so either the loader sees that the thread waits, or the thread
- * sees that it has to stop. */
+/* Real threads: the record of a thread in the shared table. */
 struct shared {
-  volatile u32 stop;
-  volatile u32 waiting;
-  volatile u32 tid; /* of the thread in the host, 0 until it runs */
-  /* a signal waits until the thread leaves the C library: SIGALRM has no effect
-   * inside it, as long as this is the number of the last signal (LAST_SIGNAL);
-   * 0: none waits */
-  volatile u32 held;
-  /* the signal mask of the program: setjmp and longjmp read it (mrun_set_tp
-   * gives them the address) */
-  volatile u32 mask;
-  u32 unused;
-  reg_t r[REGS]; /* while WAITING is set: the registers of the program */
+  struct Shared head;
+  reg_t r[REGS]; /* while head.waiting is set: the registers of the program */
 };
-#define NSHARED 8192
-#define SHARED_SIZE 512
-static char shared[NSHARED][SHARED_SIZE] __attribute__((aligned(65536)));
+static char shared[SHARED_COUNT][SHARED_SIZE] __attribute__((aligned(65536)));
 /* the loader counts it for each new signal */
 #define LAST_SIGNAL (*(volatile u32 *)(shared[1] - sizeof(u32)))
 /* of the loader, for getpid */
@@ -438,8 +365,8 @@ struct hthr {
      * signals */
     u64 tid;
   } out;
-  char buf[24 + REGS * 8 + MAXOPS * 32] __attribute__((aligned(8)));
-  char ctl[MAXOPS * 4 + 64] __attribute__((aligned(8)));
+  char buf[24 + REGS * 8 + MAX_OPS * 32] __attribute__((aligned(8)));
+  char ctl[MAX_OPS * 4 + 64] __attribute__((aligned(8)));
 };
 _Static_assert(sizeof(struct hthr) <= HDR, "the signal stack begins at HDR");
 static char pool[NHT][POOL] __attribute__((aligned(POOL)));
@@ -449,7 +376,7 @@ static char pool[NHT][POOL] __attribute__((aligned(POOL)));
 #define ME()                                                                   \
   ((struct hthr *)((uptr)__builtin_frame_address(0) & ~(uptr)(POOL - 1)))
 
-static int real; /* real threads (op 9) */
+static int real; /* real threads (REAL_THREADS) */
 /* the C library, in which the program takes no signal */
 static u64 lib_start, lib_size;
 /* the mask of a guest word: 0xffffffff for a 32-bit guest */
@@ -464,7 +391,7 @@ static int new_slice;
 static int capturing;
 static int spawn_lock;
 static struct hthr *last_slot = SLOT(0); /* the highest one in use so far */
-/* the lifeline for the next child (op 13) */
+/* the lifeline for the next child (FORK_LIFE) */
 static int fork_life = -1;
 /* that of this process if it is such a child */
 static int own_life = -1;
@@ -625,7 +552,7 @@ static int getmsg(struct hthr *t) {
     die(120);
   u64 nops = ((u64 *)buf)[0], run = ((u64 *)buf)[1], seq = ((u64 *)buf)[2];
 
-  if (nops > MAXOPS)
+  if (nops > MAX_OPS)
     die(120);
   /* no descriptor left for one of the message */
   if (mh.flags & 8 /* MSG_CTRUNC */)
@@ -648,7 +575,7 @@ static int getmsg(struct hthr *t) {
   for (u64 i = 0; i < nops; i++, op += 4) {
     long r;
 
-    if (op[0] == 9) {
+    if (op[0] == REAL_THREADS) {
       if (!fd)
         die(121);
       r = sc(NR_mmap, (long)shared, sizeof shared, 3,
@@ -661,11 +588,11 @@ static int getmsg(struct hthr *t) {
       lib_start = op[2];
       lib_size = op[3];
       t->sh = (struct shared *)shared[op[1] >> 8];
-      t->sh->tid = (u32)t->out.tid;
+      t->sh->head.tid = (u32)t->out.tid;
       continue;
     }
 
-    if (op[0] == 7) {
+    if (op[0] == SPAWN) {
       if (!fd || i + 1 >= nops)
         die(121);
       int sock = *fd++;
@@ -676,14 +603,14 @@ static int getmsg(struct hthr *t) {
       continue;
     }
 
-    if (op[0] == 13) {
+    if (op[0] == FORK_LIFE) {
       if (!fd)
         die(121);
       fork_life = *fd++;
       continue;
     }
 
-    if (op[0] == 14) { /* the last operation of its message */
+    if (op[0] == FORK) { /* the last operation of its message */
       if (!fd || fork_life < 0)
         die(121);
       int life = fork_life;
@@ -701,19 +628,19 @@ static int getmsg(struct hthr *t) {
       patch_unlock();
       sc(NR_close, *fd++, 0, 0, 0, 0, 0);
       sc(NR_close, life, 0, 0, 0, 0, 0);
-      t->out.kind = 5;
+      t->out.kind = TRAP_FORKED;
       t->out.fsig = (u64)(long long)r;
       wr(t, &t->out, sizeof t->out);
       continue;
     }
 
-    if (op[0] == 20) {
-      t->out.kind = 6;
+    if (op[0] == CONFIRM) {
+      t->out.kind = TRAP_APPLIED;
       wr(t, &t->out, sizeof t->out);
       continue;
     }
 
-    if (op[0] == 15) {
+    if (op[0] == SET_GROUP) {
       if (op[1])
         sc(NR_setpgid, 0, op[1], 0, 0, 0, 0);
       else
@@ -722,30 +649,30 @@ static int getmsg(struct hthr *t) {
     }
 
     /* PR_SET_NAME: the process takes the name of the program */
-    if (op[0] == 10) {
+    if (op[0] == SET_NAME) {
       sc(NR_prctl, 15, (long)&op[1], 0, 0, 0, 0);
       continue;
     }
 
-    if (op[0] == 11) {
+    if (op[0] == ADDR32) {
       addr32_install();
       continue;
     }
 
-    if (op[0] == 16) {
+    if (op[0] == PTRAUTH_OFF) {
       ptrauth_off();
       continue;
     }
 
 #if defined(__aarch64__)
-    if (op[0] == 17) {
+    if (op[0] == PATCH_TEXT) {
       patch_lock();
       patch_add_text(op[1], op[2], op[3] & ~0xfffull, (op[3] & 0xfff) << 16);
       patch_unlock();
       continue;
     }
 
-    if (op[0] == 18) {
+    if (op[0] == INSN_COUNTS) {
       if (!fd)
         die(121);
       r = sc(NR_mmap, 0, sizeof *patch_counters, 3, 1 /* MAP_SHARED */, *fd, 0);
@@ -758,7 +685,7 @@ static int getmsg(struct hthr *t) {
 
     /* shmat with SHM_REMAP; SHM_RDONLY without PROT_WRITE, SHM_EXEC with
      * PROT_EXEC */
-    if (op[0] == 12) {
+    if (op[0] == MAP_SHM) {
       long flags =
           040000 | (op[3] & 2 ? 0 : 010000) | (op[3] & 4 ? 0100000 : 0);
 
@@ -773,7 +700,7 @@ static int getmsg(struct hthr *t) {
 
     /* A second mapping of the pages from the one before the address on (an old
      * size of 0). The part from the address on moves there. */
-    if (op[0] == 19) {
+    if (op[0] == FILE_AGAIN) {
       r = sc(NR_mremap, op[1] - 4096, 0, op[2] + 4096, 1 /* MREMAP_MAYMOVE */,
              0, 0);
       if (r > 0 || r <= -4096) {
@@ -788,12 +715,12 @@ static int getmsg(struct hthr *t) {
       continue;
     }
 
-    if (op[0] >= 4) {
-      if (!t->cur_uc || (op[0] < 6 && op[1] >= NSLOTS))
+    if (op[0] >= CTX_SAVE) {
+      if (!t->cur_uc || (op[0] < SET_SLICE && op[1] >= CONTEXT_SLOTS))
         die(121);
-      if (op[0] == 4) {
+      if (op[0] == CTX_SAVE) {
         ctx_save(t->cur_uc, op[1]);
-      } else if (op[0] == 5) {
+      } else if (op[0] == CTX_RESTORE) {
         ctx_restore(t->cur_uc, op[1]);
 #if defined(__aarch64__)
         t->exclusive.size = 0;
@@ -812,13 +739,13 @@ static int getmsg(struct hthr *t) {
      * patch_add_text() was told about. A page that is only made readable and
      * executable once more stays that. */
     patch_lock();
-    if (op[0] != 1 || op[3] != 5)
-      patch_forget(op[1], op[2], op[0] != 1);
+    if (op[0] != PROTECT || op[3] != 5)
+      patch_forget(op[1], op[2], op[0] != PROTECT);
 
     /* MAP_SHARED or MAP_PRIVATE, with MAP_FIXED; the protection is in the low
      * byte of op[3], the file offset in pages above it */
-    if (op[0] == 0 || op[0] == 3) {
-      long flags = (op[0] == 0 ? 0x01 : 0x02) | 0x10;
+    if (op[0] == MAP_SHARED_PAGES || op[0] == MAP_PRIVATE_PAGES) {
+      long flags = (op[0] == MAP_SHARED_PAGES ? 0x01 : 0x02) | 0x10;
 
       if (!fd)
         die(121);
@@ -831,7 +758,7 @@ static int getmsg(struct hthr *t) {
              (long)(op[3] >> 8) * 4096);
 #endif
       sc(NR_close, *fd++, 0, 0, 0, 0, 0);
-    } else if (op[0] == 1) {
+    } else if (op[0] == PROTECT) {
       r = sc(NR_mprotect, op[1], op[2], op[3], 0, 0, 0);
     } else {
       r = sc(NR_munmap, op[1], op[2], 0, 0, 0, 0);
@@ -1044,7 +971,7 @@ static struct ctx {
   reg_t tp; /* the same for the thread register of ARM (pthread-stubs.c) */
 #endif
   char fp[CTX_FP] __attribute__((aligned(64)));
-} ctxs[NSLOTS] __attribute__((aligned(64)));
+} ctxs[CONTEXT_SLOTS] __attribute__((aligned(64)));
 
 static void copy(void *d, const void *s, uptr n) {
   uptr *dw = d;
@@ -1153,12 +1080,12 @@ static void resume(struct hthr *t, void *uc) {
 static void wait_begin(struct shared *sh, const reg_t *r) {
   for (int i = 0; i < REGS; i++)
     sh->r[i] = r[i];
-  __atomic_store_n(&sh->waiting, 1, __ATOMIC_SEQ_CST);
+  __atomic_store_n(&sh->head.waiting, 1, __ATOMIC_SEQ_CST);
 }
 
 static int wait_end(struct shared *sh) {
-  __atomic_store_n(&sh->waiting, 0, __ATOMIC_SEQ_CST);
-  return __atomic_load_n(&sh->stop, __ATOMIC_SEQ_CST) != 0;
+  __atomic_store_n(&sh->head.waiting, 0, __ATOMIC_SEQ_CST);
+  return __atomic_load_n(&sh->head.stop, __ATOMIC_SEQ_CST) != 0;
 }
 
 /* The futex call of mrun_fwait, for at most US microseconds, or without a limit
@@ -1175,7 +1102,7 @@ extern char mrun_direct_begin[], mrun_direct_end[];
 extern void mrun_direct_clock(void), mrun_direct_wake(void),
     mrun_direct_yield(void), mrun_direct_barrier(void), mrun_direct_call(void);
 extern char mrun_direct_call_return[], mrun_direct_call_moved[];
-_Static_assert(__builtin_offsetof(struct shared, mask) == DIRECT_MASK,
+_Static_assert(__builtin_offsetof(struct shared, head.mask) == DIRECT_MASK,
                "mrun_direct_call");
 _Static_assert(sizeof(struct shared) <= DIRECT_LISTENING, "mrun_direct_call");
 _Static_assert(DIRECT_ASK + sizeof(reg_t[REGS]) <= DIRECT_ANSWER,
@@ -1293,7 +1220,7 @@ static int local_call(struct hthr *t, reg_t *r) {
       sc(NR_futex, (long)tid, 1, 0x7fffffff, 0, 0, 0);
     }
 
-    t->out.kind = 2;
+    t->out.kind = TRAP_THREAD_EXIT;
     for (int i = 0; i < REGS; i++)
       t->out.r[i] = r[i];
     wr(t, &t->out, sizeof t->out);
@@ -1338,7 +1265,7 @@ static void set_tp(reg_t *r, void *uc) {
   long k = sc(NR_arch_prctl, 0x1001, (long)r[S_A0], 0, 0, 0, 0);
 
   (void)uc;
-  r[S_RET] = k == 0 && real ? (reg_t)(uptr)&ME()->sh->mask : (reg_t)k;
+  r[S_RET] = k == 0 && real ? (reg_t)(uptr)&ME()->sh->head.mask : (reg_t)k;
 }
 #endif
 
@@ -1349,19 +1276,19 @@ static void interrupted(struct hthr *t, void *uc, void *info, u64 kind) {
   from_uc(t->out.r, uc);
 #if defined(__x86_64__) || defined(__i386__)
   /* the kernel has put -ENOSYS into rax/eax */
-  if (kind == 0)
+  if (kind == TRAP_SYSCALL)
     t->out.r[0] = *(unsigned int *)((char *)info + SI_SYSCALL);
 #else
   (void)info;
 #endif
 #if defined(__i386__) || defined(__x86_64__)
-  if (kind == 0 && t->out.r[S_NUM] == 0x1070) {
+  if (kind == TRAP_SYSCALL && t->out.r[S_NUM] == 0x1070) {
     set_tp(t->out.r, uc);
     to_uc(t->out.r, uc);
     return;
   }
 #endif
-  if (kind == 0) {
+  if (kind == TRAP_SYSCALL) {
     u64 num = t->out.r[S_NUM] & wmask;
 
     t->waited =
@@ -1370,7 +1297,7 @@ static void interrupted(struct hthr *t, void *uc, void *info, u64 kind) {
                                                                     : 0;
   }
 
-  if (real && kind == 0) {
+  if (real && kind == TRAP_SYSCALL) {
     int done = local_call(t, t->out.r);
 
     if (done == 1) {
@@ -1378,10 +1305,10 @@ static void interrupted(struct hthr *t, void *uc, void *info, u64 kind) {
       return;
     }
     if (done == 2)
-      kind = 4;
+      kind = TRAP_STOP;
   }
 
-  if (kind == 1)
+  if (kind == TRAP_SLICE_END)
     new_slice = 1; /* the one-shot timer is used up */
 
   t->out.kind = kind;
@@ -1433,7 +1360,7 @@ static void on_sigsys(int sig, void *info, void *uc) {
   if (UC_REGS(uc)[S_NUMBER] == SYS_CACHE_FLUSH)
     flush_code(UC_REGS(uc)[0], UC_REGS(uc)[1]);
 #endif
-  interrupted(ME(), uc, info, 0);
+  interrupted(ME(), uc, info, TRAP_SYSCALL);
 }
 
 static int in_helper(void *uc) {
@@ -1500,7 +1427,8 @@ static void on_alarm(int sig, void *info, void *uc) {
   leave_stub(uc);
   struct hthr *t = ME();
 
-  if (real && t->sh->held && t->sh->held == LAST_SIGNAL && !t->sh->stop) {
+  if (real && t->sh->head.held && t->sh->head.held == LAST_SIGNAL &&
+      !t->sh->head.stop) {
     from_uc(t->out.r, uc);
     /* the loader could not deliver the signal here, and tries again soon */
     if ((t->out.r[S_PC] & wmask) - lib_start < lib_size &&
@@ -1508,7 +1436,7 @@ static void on_alarm(int sig, void *info, void *uc) {
       return;
   }
 
-  interrupted(t, uc, info, 1);
+  interrupted(t, uc, info, TRAP_SLICE_END);
 }
 
 /* The access of a SIGSEGV or SIGBUS: 1 read, 2 write, 0 not known. x86_64: bit
@@ -1569,7 +1497,7 @@ static int do_unaligned(struct hthr *t, u32 insn, void *info, void *uc) {
     return 1;
   case MRUN_FAULT:
     t->out.faddr = where;
-    interrupted(t, uc, info, 3);
+    interrupted(t, uc, info, TRAP_FAULT);
     return 1;
   default:
     return 0;
@@ -1657,7 +1585,7 @@ static void on_fault(int sig, void *info, void *uc) {
 #endif
 
   record_fault(t, sig, info, uc);
-  interrupted(t, uc, info, 3);
+  interrupted(t, uc, info, TRAP_FAULT);
 }
 
 struct ksigaction {
@@ -1673,7 +1601,7 @@ struct stack {
   uptr size;
 };
 
-/* arm64_32 (op 11): the processors of the watches take 32-bit addresses, and
+/* arm64_32 (ADDR32): the processors of the watches take 32-bit addresses, and
  * code such as Clang's for an indirect goto branches to a register with garbage
  * in its upper half. Here the fetch from that address faults: continue at the
  * lower half, where all of the program is. Every other fault goes to the loader
@@ -1766,11 +1694,11 @@ static void on_undefined_insn(int sig, void *info, void *uc) {
     break;
   }
 
-  interrupted(t, uc, info, 3);
+  interrupted(t, uc, info, TRAP_FAULT);
 }
 
-/* arm64e (op 16): the program has unsigned pointers, so its instructions of
- * pointer authentication must do nothing. PR_PAC_SET_ENABLED_KEYS came with
+/* arm64e (PTRAUTH_OFF): the program has unsigned pointers, so its instructions
+ * of pointer authentication must do nothing. PR_PAC_SET_ENABLED_KEYS came with
  * Linux 5.13. It fails with EINVAL on older kernels, but also where nothing is
  * to be done: when the kernel has the keys off (arm64.nopauth), and on a CPU
  * without pointer authentication. Then look at what the instructions do. */
@@ -1903,7 +1831,7 @@ static void ctx_jump_child(void *arg) {
       sc(NR_sigprocmask, 2, (long)&none, 0, 8, 0, 0))
     die(124);
   t->out.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
-  __atomic_store_n(&t->sh->tid, (u32)t->out.tid, __ATOMIC_RELEASE);
+  __atomic_store_n(&t->sh->head.tid, (u32)t->out.tid, __ATOMIC_RELEASE);
 #if defined(__aarch64__)
   __asm__ volatile("msr s3_3_c4_c4_0, xzr\n\tmsr s3_3_c4_c4_1, xzr" ::
                        : "memory");

@@ -160,7 +160,7 @@ Cpu::Context NativeCpu::contextSave() {
   while (s < slotUsed.size() && slotUsed[s])
     s++;
 
-  if (s >= 4112) { // NSLOTS in native-runner/helper.c
+  if (s >= CONTEXT_SLOTS) {
     delete c;
     throw Fail(EXIT_INTERNAL, "too many thread contexts");
   }

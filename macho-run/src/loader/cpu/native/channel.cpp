@@ -100,7 +100,7 @@ void NativeCpu::sendBlock(Channel &ch, bool go) {
     noteChanges(pending);
 
   size_t i = 0;
-  const size_t chunk = 128;
+  const size_t chunk = MAX_OPS;
   const size_t fdMax = descriptorsPerMessage(chunk);
   auto withFd = [](const Op &o) {
     return o.kind == MappingOp::MAP_SHARED_PAGES ||
