@@ -249,6 +249,9 @@ typedef unsigned long uptr;
 #define SIGALRM 14
 #define SIGSEGV 11
 
+/* The system call n of Linux with its arguments; returns the result of the
+ * kernel, a negative errno on failure. It is inside the image, so the seccomp
+ * filter lets it through. */
 #if defined(__arm__)
 static inline long sc(long n, long a, long b, long c, long d, long e, long f) {
   register long r7 __asm__("r7") = n;
@@ -314,6 +317,7 @@ enum {
   CALL_THREAD_WAIT_SIGNAL = 0x1100,
 };
 
+/* Ends the helper with all its threads. The loader reports the exit code. */
 __attribute__((noreturn)) static void die(int code) {
   for (;;)
     sc(NR_exit_group, code, 0, 0, 0, 0, 0);
@@ -339,8 +343,8 @@ extern long mrun_clone(unsigned long flags, void *stack, void *ctid,
 /* Real threads: the record of a thread in the shared table. */
 struct record {
   struct Shared head;
-  reg_t
-      regs[REGS]; /* while head.waiting is set: the registers of the program */
+  /* while head.waiting is set: the registers of the program */
+  reg_t regs[REGS];
 };
 static char shared_table[SHARED_COUNT][SHARED_SIZE]
     __attribute__((aligned(65536)));
@@ -386,7 +390,7 @@ struct helper_thread {
   char control[MAX_OPS * 4 + 64] __attribute__((aligned(8)));
 };
 _Static_assert(sizeof(struct helper_thread) <= STATE_SIZE,
-               "the signal stack begins at HDR");
+               "the signal stack begins at STATE_SIZE");
 static char thread_memory[THREAD_SLOTS][THREAD_MEMORY]
     __attribute__((aligned(THREAD_MEMORY)));
 #define SLOT(i) ((struct helper_thread *)thread_memory[i])
@@ -399,7 +403,7 @@ static char thread_memory[THREAD_SLOTS][THREAD_MEMORY]
 static int real_threads; /* real threads (REAL_THREADS) */
 /* the C library, in which the program takes no signal */
 static u64 lib_start, lib_size;
-/* the mask of a guest word: 0xffffffff for a 32-bit guest */
+/* the mask of a word of the program: 0xffffffff for a 32-bit one */
 static u64 word_mask;
 /* real threads: the sequence number of the last operations applied */
 static volatile u32 applied;
@@ -409,9 +413,9 @@ static u64 slice_us; /* the time slice, 0: no preemption */
 static int new_slice;
 /* the helper takes the start state of the program (slot 0) */
 static int capturing;
-static int spawn_lock;
-static struct helper_thread *last_slot =
-    SLOT(0); /* the highest one in use so far */
+static int spawn_lock; /* for the search of a free slot in spawn */
+/* the highest slot in use so far */
+static struct helper_thread *last_slot = SLOT(0);
 /* the lifeline for the next child (FORK_LIFE) */
 static int fork_life = -1;
 /* that of this process if it is such a child */
@@ -443,6 +447,7 @@ struct cmsghdr {
   int type;
 };
 
+/* Writes the n bytes at p to the channel of t; ends the helper if it cannot. */
 static void send_all(struct helper_thread *t, const void *p, uptr n) {
   const char *c = p;
 
@@ -820,6 +825,7 @@ static int receive_message(struct helper_thread *t) {
 #define TFLAG 0x20u
 #define USER_FLAGS 0xf80f0000u /* N, Z, C, V, Q, GE */
 
+/* The register block R from the signal context uc. */
 static void from_uc(reg_t *R, void *uc) {
   reg_t *r = UC_REGS(uc);
 
@@ -829,6 +835,7 @@ static void from_uc(reg_t *R, void *uc) {
   R[15] |= (r[16] >> 5) & 1;
 }
 
+/* The register block R into the signal context uc. */
 static void to_uc(reg_t *R, void *uc) {
   reg_t *r = UC_REGS(uc);
 
@@ -856,6 +863,7 @@ static char *fp_area(void *uc, u32 *size) {
   return 0;
 }
 
+/* The flags of a thread at its start, from the flags f of the program. */
 static reg_t start_flags(reg_t f) {
   return f & ~0xfe0ffc20u; /* N, Z, C, V, Q, GE, IT and T cleared */
 }
@@ -868,6 +876,7 @@ static reg_t start_flags(reg_t f) {
 /* fpsr, fpcr and v0-v31 of the fpsimd_context, without its header */
 #define CTX_FP 528
 
+/* The register block R from the signal context uc. */
 static void from_uc(reg_t *R, void *uc) {
   reg_t *r = UC_REGS(uc);
 
@@ -875,6 +884,7 @@ static void from_uc(reg_t *R, void *uc) {
     R[i] = r[i];
 }
 
+/* The register block R into the signal context uc. */
 static void to_uc(reg_t *R, void *uc) {
   reg_t *r = UC_REGS(uc);
 
@@ -884,6 +894,8 @@ static void to_uc(reg_t *R, void *uc) {
   r[CTX_FLAGS] = (r[CTX_FLAGS] & ~0xf0000000ul) | (R[CTX_FLAGS] & 0xf0000000ul);
 }
 
+/* The record with the FP and SIMD registers in uc_mcontext.__reserved: its
+ * body, and the size of that. */
 static char *fp_area(void *uc, u32 *size) {
   /* uc_mcontext.__reserved: records, each with a header of magic and size */
   char *p = (char *)uc + 0x1d0;
@@ -900,6 +912,7 @@ static char *fp_area(void *uc, u32 *size) {
   return 0;
 }
 
+/* The flags of a thread at its start, from the flags f of the program. */
 static reg_t start_flags(reg_t f) {
   return f & ~0xf0000000ul; /* N, Z, C, V cleared */
 }
@@ -938,6 +951,7 @@ static const signed char greg_of_slot[REGS] = {11, 10, 9, 8,  5,
 #if defined(__x86_64__) || defined(__i386__)
 #define USER_FLAGS 0xcd5 /* CF, PF, AF, ZF, SF, DF, OF */
 
+/* The register block R from the signal context uc. */
 static void from_uc(reg_t *R, void *uc) {
   const reg_t *g = UC_REGS(uc);
 
@@ -945,6 +959,7 @@ static void from_uc(reg_t *R, void *uc) {
     R[i] = g[(int)greg_of_slot[i]];
 }
 
+/* The register block R into the signal context uc. */
 static void to_uc(reg_t *R, void *uc) {
   reg_t *g = UC_REGS(uc);
   reg_t flags =
@@ -974,6 +989,7 @@ static char *fp_area(void *uc, u32 *size) {
   return p;
 }
 
+/* The flags of a thread at its start, from the flags f of the program. */
 static reg_t start_flags(reg_t f) {
   (void)f;
   return 0x202; /* IF */
@@ -996,6 +1012,7 @@ static struct context {
   char fp[CTX_FP] __attribute__((aligned(64)));
 } contexts[CONTEXT_SLOTS] __attribute__((aligned(64)));
 
+/* Copies n bytes, whole words only, from s to d: memcpy without libc. */
 static void copy(void *d, const void *s, uptr n) {
   uptr *dw = d;
   const uptr *sw = s;
@@ -1012,6 +1029,8 @@ static void copy(void *d, const void *s, uptr n) {
 #define SET_TP(v) __asm__ volatile("mcr p15, 0, %0, c13, c0, 2" : : "r"(v))
 #endif
 
+/* Saves the context of the thread that is interrupted in uc into slot 'slot',
+ * and restores it from there. */
 static void ctx_save(void *uc, u64 slot) {
   struct context *c = &contexts[slot];
   u32 size;
@@ -1075,6 +1094,7 @@ static void drop_alarm(void) {
   sc(NR_sigtimedwait, (long)&alrm, 0, (long)ts, 8, 0, 0);
 }
 
+/* Stops the timer of the time slice. */
 static void timer_disarm(void) {
   static const uptr zero[4];
 
@@ -1106,6 +1126,7 @@ static void wait_begin(struct record *record, const reg_t *r) {
   __atomic_store_n(&record->head.waiting, 1, __ATOMIC_SEQ_CST);
 }
 
+/* Returns whether the loader wants the thread stopped now. */
 static int wait_end(struct record *record) {
   __atomic_store_n(&record->head.waiting, 0, __ATOMIC_SEQ_CST);
   return __atomic_load_n(&record->head.stop, __ATOMIC_SEQ_CST) != 0;
@@ -1380,6 +1401,7 @@ static void flush_code(uptr start, uptr size) {
 }
 #endif
 
+/* SIGSYS: the program has made a system call. */
 static void on_sigsys(int sig, void *info, void *uc) {
   (void)sig;
 #if defined(__aarch64__) || defined(__arm__)
@@ -1389,6 +1411,7 @@ static void on_sigsys(int sig, void *info, void *uc) {
   interrupted(CURRENT_THREAD(), uc, info, TRAP_SYSCALL);
 }
 
+/* Whether the thread was interrupted in the code of the helper. */
 static int in_helper(void *uc) {
   reg_t r[REGS];
 
@@ -1436,6 +1459,7 @@ static int leave_direct(void *uc) {
 #endif
 }
 
+/* SIGALRM: the time slice has ended, or the loader interrupts the thread. */
 static void on_alarm(int sig, void *info, void *uc) {
   (void)sig;
 
@@ -1486,6 +1510,7 @@ static u64 fault_access(int sig, void *uc) {
 #endif
 }
 
+/* Puts what the loader wants to know about the signal into the report of t. */
 static void record_fault(struct helper_thread *t, int sig, void *info,
                          void *uc) {
   t->report.fault_signal = (u64)sig;
@@ -1497,6 +1522,8 @@ static void record_fault(struct helper_thread *t, int sig, void *info,
 }
 
 #if defined(__aarch64__)
+/* The registers in uc as the emulation (emulate-aarch64.h) reads and writes
+ * them. */
 static struct mrun_state emulation_state(struct helper_thread *t, void *uc) {
   reg_t *r = UC_REGS(uc);
   u32 size;
@@ -1550,6 +1577,8 @@ static int finish_direct(struct helper_thread *t, int sig, void *uc) {
 }
 #endif
 
+/* A fault: SIGSEGV, SIGBUS, SIGILL, SIGFPE or SIGTRAP. One of the program goes
+ * to the loader. */
 static void on_fault(int sig, void *info, void *uc) {
   struct helper_thread *t = CURRENT_THREAD();
 
@@ -1804,6 +1833,8 @@ struct sock_fprog {
 #define BPF_JGE_K 0x35
 #define BPF_RET_K 0x06
 
+/* From here on a system call from outside the image raises SIGSYS, and one of
+ * another architecture ends the process. */
 static void seccomp_install(void) {
   static struct sock_filter f[12];
   int n = 0;
@@ -1877,6 +1908,9 @@ static void ctx_jump_child(void *arg) {
   mrun_jump(t->report.regs);
 }
 
+/* Called by _start. Installs the signal handlers, receives the memory of the
+ * program from the loader, installs the seccomp filter and jumps into the
+ * program. */
 void helper_main(void) {
   struct helper_thread *t = SLOT(0);
   struct stack st = {(char *)t + STATE_SIZE, 0, THREAD_MEMORY - STATE_SIZE};
