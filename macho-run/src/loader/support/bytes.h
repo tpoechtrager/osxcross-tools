@@ -83,10 +83,13 @@ public:
     return b;
   }
 
+  // Whether this is a view of a file mapping.
   bool mapped() const { return (bool)m; }
 
+  // The file behind a view, -1 for owned bytes. The FileMap closes it.
   int fd() const { return m ? m->fd : -1; }
 
+  // The offset of a view in its file, 0 for owned bytes.
   size_t fileOff() const {
     return m ? (size_t)(p - (const uint8_t *)m->base) : 0;
   }
@@ -109,6 +112,7 @@ public:
 
   const uint8_t *end() const { return data() + size(); }
 
+  // pushBack, resize, assign and insert make a view into owned bytes first.
   void pushBack(uint8_t c) {
     own();
     v.push_back(c);
@@ -124,10 +128,11 @@ public:
     v.assign(a, b);
   }
 
+  // Appends [a, b). The first argument, a position, is not looked at.
   void insert(const uint8_t *, const uint8_t *a, const uint8_t *b) {
     own();
     v.insert(v.end(), a, b);
-  } // append only
+  }
 
   bool operator==(const Bytes &o) const {
     return size() == o.size() && !memcmp(data(), o.data(), size());
@@ -155,6 +160,7 @@ template <class T> inline T get(const Bytes &d, uint64_t off) {
   return v;
 }
 
+// Writes v at p, which need not be aligned. No range check.
 template <class T> inline void put(uint8_t *p, T v) {
   memcpy(p, &v, sizeof(T));
 }
@@ -171,7 +177,9 @@ inline void pushWord(Bytes &b, uint64_t v, int n) {
 // mapping. The caller unmaps it.
 uint8_t *hostBlock(const Bytes &d, uint64_t off, uint64_t filesize,
                    uint64_t size);
-std::string cstrAt(const Bytes &d, uint64_t off); // NUL terminated string in D
+// The NUL terminated string at 'off' of d. Throws Fail when d ends before the
+// NUL.
+std::string cstrAt(const Bytes &d, uint64_t off);
 // The unsigned and the signed LEB128 number at offset I of D, the variable
 // length numbers of the Mach-O link data. I moves past it. A number that runs
 // past the end throws Fail; bits above 64 are dropped.

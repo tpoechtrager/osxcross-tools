@@ -14,6 +14,8 @@
 #include "error.h"
 #include <cstdarg>
 
+// fmt(), see error.h.
+
 std::string fmt(const char *f, ...) {
   va_list ap, ap2;
   va_start(ap, f);

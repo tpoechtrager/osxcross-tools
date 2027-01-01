@@ -18,7 +18,11 @@
 
 #include <string>
 
-extern std::string machoRunDir; // the macho-run directory
-extern std::string runtimeDir;  // its build/macho-runtime/
+// The macho-run directory: the native helper and the other built files are
+// found below it.
+extern std::string machoRunDir;
+// Where the runtimes of the architectures are, by default its
+// build/macho-runtime/.
+extern std::string runtimeDir;
 
 #endif // OSXCROSS_MACHO_RUN_SUPPORT_DIRECTORIES_H

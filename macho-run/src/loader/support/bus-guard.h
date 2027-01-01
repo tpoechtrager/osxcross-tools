@@ -21,7 +21,8 @@
 // lie behind its end raise SIGBUS, and a file can get shorter at any time, also
 // through another process.
 
-// The point to which the handler of SIGBUS jumps, of this thread. Null: none.
+// Where the handler of SIGBUS jumps for a fault of the calling thread; null
+// outside of guarded(). Only guarded() sets it.
 extern thread_local sigjmp_buf *activeBusGuard;
 
 // Runs FN, which accesses mapped files and does nothing else. False when a page

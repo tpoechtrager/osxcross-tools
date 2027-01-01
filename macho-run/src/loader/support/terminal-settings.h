@@ -28,9 +28,9 @@
 // these functions do nothing.
 namespace terminal {
 
-// Once, before the program runs. GUEST_CHILD: another macho-run started this
-// one. INHERITED_FD: the descriptor that prepareExec() of the image before an
-// execve returned, or -1. NATIVE: the program runs in a helper process.
+// Once, before the program runs. 'guestChild': another macho-run started this
+// one. 'inheritedFd': the descriptor that prepareExec() of the image before an
+// execve returned, or -1. 'native': the program runs in a helper process.
 void start(bool guestChild, int inheritedFd, bool native);
 
 // The helper of --native, which the loader stops and continues with itself; it
@@ -40,11 +40,11 @@ void setHelper(pid_t pid);
 // In the child of a fork.
 void forked();
 
-// Before the program changes the settings of the terminal FD.
+// Before the program changes the settings of the terminal 'fd'.
 void willChange(int fd);
 
 // Puts the saved settings back; does nothing unless this is the outermost run.
-// restore, suspend and resume are Async-signal-safe with glibc: they call
+// restore, suspend and resume are async-signal-safe with glibc: they call
 // recvmsg, open, read, tcgetattr, tcsetattr and, outside POSIX's list, isatty
 // and strtoul.
 void restore();
@@ -53,8 +53,8 @@ void restore();
 void suspend();
 void resume();
 
-// What the loader installs on the host for the signal HS where the program has
-// the default action.
+// What the loader installs on the host for the signal 'hs' where the program
+// has the default action.
 void (*defaultHandler(int hs))(int);
 
 // execve of another macho-run in this process: the saved settings stay in a

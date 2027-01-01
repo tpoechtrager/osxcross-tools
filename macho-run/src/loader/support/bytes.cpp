@@ -16,6 +16,9 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+// The parts of bytes.h that are not inline: mapping a part of a file into a
+// block of its own, strings and LEB128 numbers.
+
 uint8_t *hostBlock(const Bytes &d, uint64_t off, uint64_t filesize,
                    uint64_t size) {
   if (!d.mapped() || filesize > size || off + filesize > d.size())

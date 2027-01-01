@@ -20,6 +20,7 @@
 
 namespace color {
 
+// Whether the environment allows colors (NO_COLOR, TERM), whatever stderr is.
 static bool wanted() {
   const char *noColor = getenv("NO_COLOR");
   const char *term = getenv("TERM");
@@ -44,7 +45,8 @@ std::string Style::markup(const std::string &s) const {
   if (!on)
     return s;
 
-  // The first group is what precedes the name, the second the name.
+  // Options in color; signals, instruction bytes and CPU features in bold. The
+  // first group is what precedes the name, the second the name.
   static const std::regex Options("(^|[ (])(--[a-z][a-z-]*|-pagezero_size)");
   static const std::regex Names(
       "(^|[ (])(SIG[A-Z]+|instruction (?:bytes(?: "

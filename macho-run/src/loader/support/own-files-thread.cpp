@@ -14,6 +14,9 @@
 #include "own-files-thread.h"
 #include "support/own-descriptors.h"
 
+// A pool of threads with a descriptor table of their own for
+// runWithOwnFiles(), see own-files-thread.h. Only Linux has such threads.
+
 #ifdef __linux__
 #include <atomic>
 #include <condition_variable>
@@ -32,11 +35,14 @@
 
 namespace {
 
+// One call of runWithOwnFiles(); it lives on the stack of the caller, which
+// waits for 'done'.
 struct Job {
   const std::function<void()> *call;
   bool done = false;
 };
 
+// The threads of one process. 'mu' protects the members below 'pid'.
 struct Workers {
   const pid_t pid = getpid();
   std::mutex mu;
@@ -73,6 +79,8 @@ bool ownTable() {
   return true;
 }
 
+// A thread of the pool: runs one job after the other, and ends when another
+// thread waits for jobs already.
 void *serve(void *arg) {
   Workers &w = *(Workers *)arg;
   const bool own = ownTable();
@@ -118,6 +126,7 @@ Workers &workers() {
   return *w;
 }
 
+// Starts another thread of the pool; the caller holds w.mu.
 bool startWorker(Workers &w) {
   sigset_t all, old;
   pthread_t t;

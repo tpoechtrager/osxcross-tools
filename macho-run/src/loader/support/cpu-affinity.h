@@ -24,8 +24,9 @@
 
 namespace native {
 
-// On WSL2, waking another virtual CPU for every guest syscall is expensive.
-// The helper waits for our reply, so both processes can share one CPU.
+// On WSL2, waking another virtual CPU for every system call of the program is
+// expensive. The helper waits for the reply of the loader, so both processes
+// can share one CPU.
 //
 // An object pins the thread that creates it to the CPU it runs on, and the
 // destructor gives it the old CPU set back. On another host, or with only one
@@ -89,8 +90,9 @@ public:
   // In the parent of a fork: the next child gets another CPU.
   void forkParent() { forks++; }
 
-  // A program launched by the guest may use multiple threads. Let it
-  // inherit the caller's CPU set, including any taskset restrictions.
+  // A program that the program launches may use several threads. While an
+  // object of this class exists, the thread has its old CPU set again, which
+  // the new program inherits, including any restrictions of taskset.
   class ForSpawn {
   public:
     ForSpawn() : runner(current()) {

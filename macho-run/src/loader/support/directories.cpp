@@ -13,5 +13,7 @@
 
 #include "support/directories.h"
 
+// The definitions of directories.h.
+
 std::string machoRunDir;
 std::string runtimeDir;

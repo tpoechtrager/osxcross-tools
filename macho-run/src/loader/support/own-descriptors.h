@@ -62,7 +62,8 @@ private:
 int programFd(int fd);
 
 // Moves a descriptor of the loader (close-on-exec) to fdBase() or above and
-// returns it. -1 stays -1 and errno.
+// returns it. -1 stays -1 and errno. When it cannot be moved, returns 'fd' as
+// it is.
 int loaderFd(int fd);
 
 // True for a path /dev/fd/N (or /proc/self/fd/N) of a descriptor that the

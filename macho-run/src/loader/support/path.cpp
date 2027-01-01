@@ -28,6 +28,8 @@
 #include <sys/sysctl.h>
 #endif
 
+// The functions of path.h.
+
 // On macOS /etc, /tmp and /var are links into /private, and programs have paths
 // such as /private/etc/ssl/cert.pem built in.
 std::string hostPath(const std::string &path) {
@@ -166,7 +168,6 @@ std::string abspath(const std::string &p) {
   return r.empty() ? "/" : r;
 }
 
-// Mach-O files, thin or universal, in either byte order.
 bool isMachO(const std::string &path) {
   uint8_t m[4];
   LoaderFdLimit raised;
@@ -188,8 +189,6 @@ bool isMachO(const std::string &path) {
          v == 0xbebafecau || v == 0xbfbafecau;
 }
 
-// The words of the #! line of PATH, split as Darwin splits them: at blanks, up
-// to a '#'.
 bool shebangWords(const std::string &path, std::vector<std::string> &words) {
   char line[512];
   LoaderFdLimit raised;

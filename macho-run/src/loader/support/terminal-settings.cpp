@@ -57,6 +57,8 @@ void execFailed() {}
 namespace terminal {
 namespace {
 
+// A terminal of the user. 'original': its settings before the first change,
+// valid when 'saved'.
 struct Terminal {
   dev_t dev;
   char path[64];
@@ -198,6 +200,7 @@ void addTerminal(dev_t dev, const char *path) {
   count++;
 }
 
+// Keeps 'original' for the terminal 'dev'.
 // The first settings that come for a terminal are the ones from before any
 // change.
 void save(dev_t dev, const termios &original) {
@@ -258,6 +261,7 @@ void drain() {
   }
 }
 
+// Sends 'm' to the outermost run 'pid'; a lost message is not repeated.
 void send(pid_t pid, const Message &m) {
   LoaderFdLimit raised;
   int s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
@@ -375,6 +379,7 @@ const int StopSignals[] = {SIGTSTP, SIGTTIN, SIGTTOU};
 
 } // namespace
 
+// The functions of terminal-settings.h.
 void start(bool guestChild, int inheritedFd, bool native) {
   nativeMode = native;
 

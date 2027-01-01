@@ -23,19 +23,19 @@
 // Reserved exit codes. A program that exits with one of these itself cannot be
 // told apart.
 enum ExitCode {
-  EXIT_UNDEFINED = 111,
-  EXIT_READ_FAULT = 112,
-  EXIT_WRITE_FAULT = 113,
-  EXIT_FETCH_FAULT = 114,
-  EXIT_PROT_FAULT = 115,
-  EXIT_ALIGN_FAULT = 116,
-  EXIT_TIMEOUT = 117,
-  EXIT_BAD_IMAGE = 118,
-  EXIT_INTERNAL = 119,
-  EXIT_BAD_SYSCALL = 120,
-  EXIT_OTHER_EXCEPTION = 121,
-  EXIT_DEADLOCK = 122,
-  EXIT_ABORT = 134
+  EXIT_UNDEFINED = 111,       // an undefined instruction
+  EXIT_READ_FAULT = 112,      // a read of memory that is not mapped
+  EXIT_WRITE_FAULT = 113,     // a write to memory that is not mapped
+  EXIT_FETCH_FAULT = 114,     // a jump into memory that is not mapped
+  EXIT_PROT_FAULT = 115,      // against the protection of a mapping
+  EXIT_ALIGN_FAULT = 116,     // an address that is not aligned
+  EXIT_TIMEOUT = 117,         // --timeout or --max-insns reached
+  EXIT_BAD_IMAGE = 118,       // a file or runtime that cannot be loaded
+  EXIT_INTERNAL = 119,        // an error in the loader or helper
+  EXIT_BAD_SYSCALL = 120,     // a system call that the loader does not know
+  EXIT_OTHER_EXCEPTION = 121, // another exception of the CPU
+  EXIT_DEADLOCK = 122,        // no thread of the program can run
+  EXIT_ABORT = 134            // abort(), 128 + SIGABRT
 };
 
 // A failure of the program or of the loader: main() prints "macho-run:

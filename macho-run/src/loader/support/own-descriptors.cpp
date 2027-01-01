@@ -22,10 +22,13 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
-static int lowestOwnFd = 1 << 14;
-static std::mutex limitMutex;
-static int raisedCount = 0;
-static rlim_t programLimit = 0;
+// The descriptors and the descriptor limit of the loader, see
+// own-descriptors.h.
+
+static int lowestOwnFd = 1 << 14; // fdBase()
+static std::mutex limitMutex;     // of the two below
+static int raisedCount = 0;       // LoaderFdLimit objects that exist
+static rlim_t programLimit = 0;   // the soft limit to put back
 
 // The highest soft limit that the host accepts.
 static rlim_t ceiling(const rlimit &rl) {
@@ -64,6 +67,8 @@ void initFds() {
   if (getrlimit(RLIMIT_NOFILE, &rl) != 0)
     return;
 
+  // The loader takes the upper half of the limit, up to 'highest'; the program
+  // gets what is below.
   rlim_t top = ceiling(rl);
 #ifdef __linux__
   const rlim_t highest = 1 << 15;
@@ -109,6 +114,7 @@ LoaderFdLimit::~LoaderFdLimit() {
 }
 
 LowFdsTaken::LowFdsTaken() {
+  // 'high' is what is duplicated into every free number below lowestOwnFd.
   const int high = loaderFd(open("/dev/null", O_RDONLY | O_CLOEXEC));
 
   if (high < lowestOwnFd) { // no descriptor left

@@ -19,8 +19,12 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+// SIGBUS for guarded(), and the copies of mapped pages that keep it from
+// happening; see bus-guard.h.
+
 thread_local sigjmp_buf *activeBusGuard;
 
+// the handler that watchBusErrors() replaced
 static struct sigaction before;
 static bool (*handleOutside)(void *);
 
@@ -33,6 +37,9 @@ static void onBusError(int sig, siginfo_t *info, void *context) {
       return;
   }
 
+  // Not a SIGBUS of the loader's: do what would have happened without this
+  // handler. With SIG_DFL, returning from the handler faults again and ends the
+  // process; a signal sent with kill has to be raised again.
   if (before.sa_flags & SA_SIGINFO) {
     before.sa_sigaction(sig, info, context);
   } else if (before.sa_handler == SIG_DFL) {
@@ -128,6 +135,7 @@ void copyInPlace(void *p, size_t n, int prot) {
     if (!k)
       return;
 
+    // the copy takes the place of the pages of the file in one step
     mprotect(q, k, prot);
     mremap(q, k, k, MREMAP_MAYMOVE | MREMAP_FIXED, (void *)at);
   }
