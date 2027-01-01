@@ -41,6 +41,16 @@ static size_t descriptorsPerMessage(size_t chunk) {
              : chunk;
 }
 
+// sendmsg() to the helper. A handled signal of the loader does not end it.
+static ssize_t sendToHelper(int sock, const msghdr &mh) {
+  ssize_t r;
+
+  while ((r = sendmsg(sock, &mh, MSG_NOSIGNAL)) < 0 && errno == EINTR) {
+  }
+
+  return r;
+}
+
 // Sends MSG with FDS. False: the helper has ended.
 static bool sendWithFds(int sock, std::vector<uint8_t> &msg,
                         const std::vector<int> &fds) {
@@ -62,7 +72,7 @@ static bool sendWithFds(int sock, std::vector<uint8_t> &msg,
     memcpy(CMSG_DATA(c), fds.data(), fds.size() * sizeof(int));
   }
 
-  ssize_t r = sendmsg(sock, &mh, MSG_NOSIGNAL);
+  ssize_t r = sendToHelper(sock, mh);
 
   if (r < 0 && errno == ETOOMANYREFS) {
     // The descriptors in flight of all processes of the user count against
@@ -71,8 +81,8 @@ static bool sendWithFds(int sock, std::vector<uint8_t> &msg,
     LoaderFdLimit raised;
     const double until = nowS() + 10;
 
-    while ((r = sendmsg(sock, &mh, MSG_NOSIGNAL)) < 0 &&
-           errno == ETOOMANYREFS && nowS() < until) {
+    while ((r = sendToHelper(sock, mh)) < 0 && errno == ETOOMANYREFS &&
+           nowS() < until) {
       usleep(1000);
     }
 
@@ -203,7 +213,9 @@ void NativeCpu::sendRegs(Channel &ch) {
   memcpy(msg.data(), hdr, sizeof hdr);
   storeBlock(&msg[sizeof hdr], ch.regs);
   // an error: the next receive reports how the helper ended
-  send(ch.sock, msg.data(), msg.size(), MSG_NOSIGNAL);
+  while (send(ch.sock, msg.data(), msg.size(), MSG_NOSIGNAL) < 0 &&
+         errno == EINTR) {
+  }
 }
 
 // The program can change its record at any time: only this copy of the

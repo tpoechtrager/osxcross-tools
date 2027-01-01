@@ -47,6 +47,9 @@ void send_all(struct helper_thread *t, const void *p, uptr n) {
   while (n) {
     long r = sc(NR_write, t->sock, (long)c, n, 0, 0, 0);
 
+    /* a signal that was sent to the helper while it waits */
+    if (r == -4 /* EINTR */)
+      continue;
     if (r <= 0)
       die(120);
     c += r;
@@ -345,7 +348,8 @@ static int apply_operations(struct helper_thread *t, const u64 *op, u64 nops,
 }
 
 /* The next message of the loader into the buffers of mh. Returns its length or
- * a negative errno. */
+ * a negative errno. A signal that was sent to the helper does not end the
+ * wait. */
 static long read_message(struct helper_thread *t, struct msghdr *mh) {
   long n = -11; /* EAGAIN */
 
@@ -358,7 +362,7 @@ static long read_message(struct helper_thread *t, struct msghdr *mh) {
     if (!n)
       n = -11;
   }
-  if (n == -11)
+  while (n == -11 || n == -4 /* EINTR */)
     n = sc(NR_recvmsg, t->sock, (long)mh, 0, 0, 0, 0);
 
   return n;

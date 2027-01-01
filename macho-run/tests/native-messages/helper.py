@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Sends packets to a native helper (src/native-runner, format in protocol.h) as the loader does, and packets that it
 # has to refuse. Usage: helper.py <helper> x86_64|i386|arm64|arm
-import array, os, socket, struct, subprocess, sys
+import array, os, signal, socket, struct, subprocess, sys, time
 
 PRIVATE, CTX_SAVE, CTX_RESTORE, SPAWN, SPAWN_ARGS, REAL_THREADS = 3, 4, 5, 7, 8, 9
 FORK_LIFE, FORK, CONFIRM = 13, 14, 20
@@ -54,6 +54,16 @@ class Helper:
         kind = self.receive()
         assert kind == TRAP_SYSCALL, "the program of the test did not start: %s" % kind
 
+    def interrupt(self, sig):
+        """Sends the signal once the helper waits for a message."""
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            with open("/proc/%d/stat" % self.process.pid) as stat:
+                if stat.read().rsplit(")", 1)[1].split()[0] == "S":
+                    break
+            time.sleep(0.001)
+        self.process.send_signal(sig)
+
     def end(self):
         self.sock.close()
         try:
@@ -66,7 +76,7 @@ class Helper:
 failed = 0
 
 
-def check(name, wanted, packets, running=False):
+def check(name, wanted, packets, running=False, sig=None):
     """Sends the packets. 'wanted' is the exit status of the helper, or None when it has to take them all."""
     global failed
     h = Helper()
@@ -74,6 +84,8 @@ def check(name, wanted, packets, running=False):
     try:
         if running:
             h.start()
+        if sig:
+            h.interrupt(sig)
         for packet in packets:
             h.send(**packet)
         if wanted is None:
@@ -111,4 +123,6 @@ check("FORK before the end", 121, [{"ops": [(FORK_LIFE,), (FORK,), (CONFIRM,)], 
 check("record number", 121, [{"ops": [(REAL_THREADS, 100000 << 8 | WSIZE), (CONFIRM,)], "fds": [table]}])
 check("unknown operation", 121, [{"ops": [(99,), (CONFIRM,)]}], running=True)
 check("context never saved", 125, [{"ops": [(CTX_RESTORE, 100), (CONFIRM,)]}], running=True)
+# a sent signal that the helper handles, while it waits for a message
+check("signal while waiting", None, [confirm], running=True, sig=signal.SIGTRAP)
 sys.exit(failed)
