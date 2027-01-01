@@ -58,10 +58,11 @@ namespace terminal {
 namespace {
 
 // A terminal of the user. 'original': its settings before the first change,
-// valid when 'saved'.
+// valid when 'saved'. 'claimed': one caller of save() writes them.
 struct Terminal {
   dev_t dev;
   char path[64];
+  std::atomic<bool> claimed;
   std::atomic<bool> saved;
   termios original;
   bool suspended; // resume() puts STOPPED back
@@ -211,11 +212,12 @@ void addTerminal(dev_t dev, const char *path) {
 
 // Keeps 'original' for the terminal 'dev'.
 // The first settings that come for a terminal are the ones from before any
-// change.
+// change. The signal handlers come here without 'mutex', also in the middle of
+// another save.
 void save(dev_t dev, const termios &original) {
   Terminal *t = lookup(dev);
 
-  if (t && !t->saved) {
+  if (t && !t->claimed.exchange(true)) {
     t->original = original;
     t->saved = true;
   }
