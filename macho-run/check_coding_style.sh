@@ -45,7 +45,6 @@ report() {
 # The .cpp files of more than 600 lines.
 longFiles() {
   cat <<'END'
-src/loader/core/scheduler.cpp
 src/loader/cpu/dynarmic/dynarmic.cpp
 src/loader/cpu/dynarmic/threads.cpp
 src/loader/cpu/native/memory.cpp
@@ -64,9 +63,9 @@ longFunctions() {
 src/loader/core/execute.cpp execute
 src/loader/core/old-runtime-fixup.cpp installProcessStubs
 src/loader/core/program.cpp prepareProgram
-src/loader/core/scheduler.cpp control
+src/loader/core/scheduler-control.cpp control
 src/loader/core/scheduler.cpp pick
-src/loader/core/scheduler.cpp syscall
+src/loader/core/scheduler-calls.cpp syscall
 src/loader/cpu/dynarmic/threads.cpp localCall
 src/loader/cpu/native/fork.cpp copyMemory
 src/loader/cpu/native/fork.cpp copyProcess
