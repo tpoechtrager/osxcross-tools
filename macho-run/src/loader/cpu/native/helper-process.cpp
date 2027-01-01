@@ -93,6 +93,47 @@ static long long helperInterface(const std::string &path) {
   return -1;
 }
 
+// The child of launch: executes the helper PATH with SOCK as descriptor 3.
+[[noreturn]] void NativeCpu::execHelper(const std::string &path, int sock) {
+  if (sock != 3)
+    dup2(sock, 3);
+  else
+    fcntl(3, F_SETFD, 0);
+
+  // The helper does not use them. As a holder of the output pipes it would
+  // delay the end of file for the reader until its own exit.
+  int nul = open("/dev/null", O_RDWR);
+
+  if (nul > 2) {
+    dup2(nul, 0);
+    dup2(nul, 1);
+    dup2(nul, 2);
+  }
+
+  // old kernel: close what can be open
+  if (syscall(SYS_close_range, 4, ~0u, 0) != 0)
+    for (int fd = 4; fd < 1024; fd++)
+      close(fd);
+
+  // ps and htop show the program and its arguments, not the path of the
+  // helper (which ignores its argv).
+  std::vector<char *> gav;
+
+  for (auto &a : guestArgv)
+    gav.push_back(const_cast<char *>(a.c_str()));
+
+  gav.push_back(nullptr);
+  execv(path.c_str(), gav.data());
+
+  // too many or too long arguments: the helper does not need them
+  if (errno == E2BIG) {
+    char *av[] = {const_cast<char *>(path.c_str()), nullptr};
+    execv(path.c_str(), av);
+  }
+
+  _exit(127);
+}
+
 void NativeCpu::launch() {
   std::string self(4096, 0);
   ssize_t n = readlink("/proc/self/exe", &self[0], self.size() - 1);
@@ -129,90 +170,44 @@ void NativeCpu::launch() {
     throw Fail(EXIT_INTERNAL, "fork failed");
   }
 
-  if (child == 0) {
-    if (sv[1] != 3)
-      dup2(sv[1], 3);
-    else
-      fcntl(3, F_SETFD, 0);
-
-    // The helper does not use them. As a holder of the output pipes it would
-    // delay the end of file for the reader until its own exit.
-    int nul = open("/dev/null", O_RDWR);
-
-    if (nul > 2) {
-      dup2(nul, 0);
-      dup2(nul, 1);
-      dup2(nul, 2);
-    }
-
-    // old kernel: close what can be open
-    if (syscall(SYS_close_range, 4, ~0u, 0) != 0)
-      for (int fd = 4; fd < 1024; fd++)
-        close(fd);
-
-    // ps and htop show the program and its arguments, not the path of the
-    // helper (which ignores its argv).
-    std::vector<char *> gav;
-
-    for (auto &a : guestArgv)
-      gav.push_back(const_cast<char *>(a.c_str()));
-
-    gav.push_back(nullptr);
-    execv(path.c_str(), gav.data());
-
-    // too many or too long arguments: the helper does not need them
-    if (errno == E2BIG) {
-      char *av[] = {const_cast<char *>(path.c_str()), nullptr};
-      execv(path.c_str(), av);
-    }
-
-    _exit(127);
-  }
+  if (child == 0)
+    execHelper(path, sv[1]);
 
   setHelper(child);
   close(sv[1]);
   mainChan.sock = sv[0];
 }
 
-Fail NativeCpu::helperFailure() {
-  const bool forked = lifeFd >= 0;
-  killHelper();
+// The failure for a helper that the signal SIG has ended.
+static Fail signalFailure(int sig) {
+  int code = EXIT_INTERNAL, darwinSig = 0;
 
-  if (forked) // its parent is another helper
-    return Fail(EXIT_INTERNAL, "the helper of the forked process ended");
+  switch (sig) {
+  case SIGILL:
+    code = EXIT_UNDEFINED;
+    break;
 
-  int st = status;
+  case SIGBUS:
+    darwinSig = 10;
+    // fall through
+  case SIGSEGV:
+    code = EXIT_READ_FAULT;
+    break;
 
-  if (WIFSIGNALED(st)) {
-    int sig = WTERMSIG(st);
-    int code = EXIT_INTERNAL, darwinSig = 0;
-
-    switch (sig) {
-    case SIGILL:
-      code = EXIT_UNDEFINED;
-      break;
-
-    case SIGBUS:
-      darwinSig = 10;
-      // fall through
-    case SIGSEGV:
-      code = EXIT_READ_FAULT;
-      break;
-
-    case SIGFPE:
-      darwinSig = 8;
-      // fall through
-    case SIGTRAP:
-      code = EXIT_OTHER_EXCEPTION;
-      break;
-    }
-
-    return Fail(code, std::string("program terminated by ") + sigName(sig),
-                darwinSig);
+  case SIGFPE:
+    darwinSig = 8;
+    // fall through
+  case SIGTRAP:
+    code = EXIT_OTHER_EXCEPTION;
+    break;
   }
 
-  int ex = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+  return Fail(code, std::string("program terminated by ") + sigName(sig),
+              darwinSig);
+}
 
+// The failure for a helper that has exited with the status EX, -1 if none.
+static Fail exitFailure(int ex) {
   // The helper reports setup failures before it can return a register block.
   enum HelperStatus {
     NO_NEW_PRIVILEGES_FAILED = 122,
@@ -250,6 +245,21 @@ Fail NativeCpu::helperFailure() {
   }
 
   return Fail(EXIT_INTERNAL, fmt("the helper ended with status %d", ex));
+}
+
+Fail NativeCpu::helperFailure() {
+  const bool forked = lifeFd >= 0;
+  killHelper();
+
+  if (forked) // its parent is another helper
+    return Fail(EXIT_INTERNAL, "the helper of the forked process ended");
+
+  const int st = status;
+
+  if (WIFSIGNALED(st))
+    return signalFailure(WTERMSIG(st));
+
+  return exitFailure(WIFEXITED(st) ? WEXITSTATUS(st) : -1);
 }
 
 [[noreturn]] void NativeCpu::helperEnded() { throw helperFailure(); }

@@ -709,6 +709,7 @@ private:
   bool fixFault(Chan &c);
 
   void launch();
+  [[noreturn]] void execHelper(const std::string &path, int sock);
   void trapped();
   void pushName();
 
