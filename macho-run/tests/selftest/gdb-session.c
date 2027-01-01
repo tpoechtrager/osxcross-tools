@@ -36,19 +36,21 @@ PLACE void raise_signal(void) {
 }
 
 #if defined(__arm__) && defined(__thumb__)
-// Adds 1: the block must go on behind a stop at its second instruction.
+volatile int it_stored;
+
+// Adds 1: the instructions behind the IT block run after a watchpoint stop at the store inside it.
 PLACE void it_block(void) {
   int v = 0;
   __asm__ volatile("cmp %1, #1\n"
-                   "itte eq\n"
-                   "addeq %0, #0\n"
-                   ".globl _it_second\n"
-                   "_it_second:\n"
-                   "addeq %0, #1\n"
-                   "addne %0, #100\n"
+                   "it eq\n"
+                   "streq %1, [%2]\n"
+                   "cmp %1, #2\n"
+                   "b 1f\n"
+                   "1:\n"
+                   "add %0, %0, #1\n"
                    : "+r"(v)
-                   : "r"(1)
-                   : "cc");
+                   : "r"(1), "r"(&it_stored)
+                   : "cc", "memory");
   result += v;
 }
 #else

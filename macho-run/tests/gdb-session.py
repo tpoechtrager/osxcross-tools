@@ -245,13 +245,13 @@ def signal_return(s):
 
 
 def it_block(s):
-    if "_it_second" not in s.symbols:
+    if "_it_stored" not in s.symbols:
         return
-    s.breakpoint("_it_second")
-    check(s.resume().startswith("T05"), "a breakpoint in an IT block")
-    s.breakpoint("_it_second", False)
-    for _ in range(3):
-        check(s.resume("s").startswith("T05"), "a step in an IT block")
+    address = s.symbols["_it_stored"]
+    check(s.ask("Z2,%x,4" % address) == "OK", "Z2 in an IT block")
+    reply = s.resume()
+    check("watch:%x;" % address in reply, "a watchpoint in an IT block: " + reply)
+    check(s.ask("z2,%x,4" % address) == "OK", "z2 in an IT block")
 
 
 def interrupt(s):
