@@ -33,6 +33,23 @@ TEST("only the edges of a layout guide can be constrained") {
   CHECK_CONTAINS(result.out, "is not of a supported kind");
 }
 
+TEST("a constraint to a guide that no controller has is refused") {
+  std::string text =
+      harness::readData("ios/layout-guide-constraints.storyboard");
+  const std::string guide =
+      "<viewControllerLayoutGuide type=\"top\" id=\"xEE-zb-7e0\"/>";
+  const size_t at = text.find(guide);
+  REQUIRE(at != std::string::npos);
+  text.replace(at, guide.size(),
+               "<viewControllerLayoutGuide type=\"top\" id=\"other\"/>");
+  const harness::Result result = harness::compile(
+      "x.storyboard", text,
+      {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+  ut::Context context(result.out);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "<constraint>");
+}
+
 // Apple's ibtool writes the same for it with and without the attribute.
 TEST("a storyboard without useTraitCollections gives the same output") {
   std::string text = harness::readData("ios/layout-guides.storyboard");

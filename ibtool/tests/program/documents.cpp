@@ -205,6 +205,8 @@ const std::vector<TestDocument> TestDocuments = {
      "ios/device-landscape-storyboard", true, true},
     {"ios/layout-guides.storyboard",
      "ios/layout-guides-storyboard", true, true},
+    {"ios/layout-guide-constraints.storyboard",
+     "ios/layout-guide-constraints-storyboard", true, true},
     {"ios/static-cells.storyboard", "ios/static-cells-storyboard", true, true},
     {"ios/static-accessory.storyboard",
      "ios/static-accessory-storyboard", true, true},
