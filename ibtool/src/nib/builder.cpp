@@ -117,7 +117,8 @@ Builder::Entry *Builder::getEntry(const document::Node &node) {
   document::Reader reader(node, pass.problems);
   if (!(element->roles & MayLackID) && !reader.requireID())
     return &entry;
-  if (!fits(node, *element)) {
+  // A prototype is the top object of its NIB.
+  if (!(prototype && roots.count(&node)) && !fits(node, *element)) {
     reader.refuseElement("is not supported here");
     return &entry;
   }
