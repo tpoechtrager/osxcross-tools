@@ -100,6 +100,9 @@ void checkSegues(const Storyboard &storyboard, document::Problems &problems) {
   for (const Segue &segue : storyboard.segues) {
     const document::Node &source = *segue.source;
     const std::string what = document::describe(*segue.node);
+    // checkRelationships() has those.
+    if (segue.relationship)
+      continue;
     if (!getSegueClass(*segue.node)) {
       problems.add(*segue.node, what + " of this kind is not supported.");
       continue;

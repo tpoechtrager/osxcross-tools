@@ -222,4 +222,7 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/segues.storyboard", "ios/segues-storyboard", true, true},
     {"ios/identifiers.storyboard", "ios/identifiers-storyboard", true, true},
     {"ios/containers.storyboard", "ios/containers-storyboard", true, true},
+    {"ios/tab-bar.storyboard", "ios/tab-bar-storyboard", true, true},
+    {"ios/navigation-bar.storyboard", "ios/navigation-bar-storyboard", true,
+     true},
 };

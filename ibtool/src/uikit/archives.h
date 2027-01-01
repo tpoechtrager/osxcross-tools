@@ -35,11 +35,13 @@ bool makeViewNib(const nib::Pass &pass, const Archive &archive,
                  const std::vector<const document::Node *> &outside,
                  util::Bytes &data);
 
-// The NIB of a view controller, which loads the NIB of its view and hands it
-// the outside objects of that NIB.
-bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
-                       const std::vector<const document::Node *> &outside,
-                       util::Bytes &data);
+// The NIB of a controller with its children, which load the NIBs of their
+// views and hand them the outside objects of those. 'outside' has them for each
+// controller of the storyboard.
+bool makeControllerNib(
+    const nib::Pass &pass, const Archive &archive,
+    const std::vector<std::vector<const document::Node *>> &outside,
+    util::Bytes &data);
 
 } // namespace uikit
 

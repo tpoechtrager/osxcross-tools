@@ -1123,6 +1123,54 @@ TEST("containers, unwind segues and references that are not supported") {
         "in a storyboard is not supported");
 }
 
+TEST("navigation and tab bar controllers that are not supported") {
+  const std::string text = harness::readData("ios/tab-bar.storyboard");
+  const auto check = [&](const std::string &from, const std::string &to,
+                         const char *message) {
+    ut::Context context(message);
+    const harness::Result result = harness::compile(
+        "x.storyboard", harness::change(text, from, to),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, message);
+  };
+  check("relationship=\"rootViewController\"",
+        "relationship=\"viewControllers\"",
+        "of a <navigationController> is not supported");
+  check("id=\"r3-aa-aaa\"/>",
+        "id=\"r3-aa-aaa\"/><segue destination=\"c07-aa-aaa\" "
+        "kind=\"relationship\" relationship=\"rootViewController\" "
+        "id=\"r9-aa-aaa\"/>",
+        "with two root view controllers");
+  // The controller of the second navigation controller is that of the first.
+  {
+    ut::Context context("twice in one NIB");
+    const harness::Result result = harness::compile(
+        "x.storyboard",
+        harness::change(
+            harness::change(text, "destination=\"c07-aa-aaa\"",
+                            "destination=\"c06-aa-aaa\""),
+            "id=\"c07-aa-aaa\"",
+            "id=\"c07-aa-aaa\" storyboardIdentifier=\"Alone\""),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "twice in one NIB");
+  }
+  const size_t start = text.find("<navigationBar ");
+  const size_t end = text.find("</navigationBar>", start) + 16;
+  check(text.substr(start, end - start), "", "without a bar is not supported");
+  check("<navigationBar key=\"navigationBar\" contentMode=\"scaleToFill\"",
+        "<navigationBar key=\"navigationBar\" contentMode=\"center\"",
+        "\"center\"");
+  check("<toolbarItems/>",
+        "<toolbarItems><barButtonItem id=\"itm-aa-aaa\"/></toolbarItems>",
+        "is not supported");
+  // The items are generated, no others are read.
+  check("</tabBar>",
+        "</tabBar><tabBarItem key=\"tabBarItem\" id=\"itm-aa-aaa\"/>",
+        "<tabBarItem key=\"tabBarItem\"> is not supported");
+}
+
 TEST("a view controller as an object of a XIB") {
   // Apple's ibtool does not write it like the one of a storyboard.
   checkRefused(makeXib(Proxies + std::string("<viewController id=\"c\"/>")),

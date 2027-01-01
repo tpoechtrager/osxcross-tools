@@ -342,11 +342,12 @@ const char *const UIKitClassRules[] = {
     "UIIsLocked:b UIBarTintColor:r UIItems:r UIDelegate:r "
     "UITitleTextAttributes:r UIBarPosition:i UIBarTranslucence:i "
     "UIClassName:r UIOriginalClassName:r",
-    "UINavigationController\t-\t-\tUITabBarItem:r UINavigationItem:r "
-    "UIStoryboardIdentifier:r UIRestorationIdentifier:r "
+    "UINavigationController\t-\t-\tUITitle:r UITabBarItem:r "
+    "UINavigationItem:r UIStoryboardIdentifier:r UIRestorationIdentifier:r "
     "UIParentViewController:r UIChildViewControllers:r "
     "UIDefinesPresentationContext:b UIPreferredContentSize:D "
-    "UIStoryboardSegueTemplates:r UIModalPresentationStyle:i "
+    "UIStoryboardSegueTemplates:r "
+    "UITopLevelObjectsToKeepAliveFromStoryboard:r UIModalPresentationStyle:i "
     "UIKeyAutomaticallyAdjustsScrollViewInsets:i UIViewControllers:r "
     "UINavigationBar:r UINavigationBarHidden:b UIToolbar:r UIToolbarShown:b "
     "UIClassName:r UIOriginalClassName:r",
@@ -608,14 +609,18 @@ const char *const UIKitClassRules[] = {
     "UIClassName:r UIOriginalClassName:r",
     "UITabBarAppearance\t-\t-\tIdiom:i Background.Style:i Stacked:r Inline:r "
     "CompactInline:r UIClassName:r UIOriginalClassName:r",
-    "UITabBarController\t-\t-\tUINavigationItem:r UIParentViewController:r "
-    "UIStoryboardIdentifier:r UIRestorationIdentifier:r "
-    "UIChildViewControllers:r UIKeyAutomaticallyAdjustsScrollViewInsets:i "
-    "UIStoryboardSegueTemplates:r UIDefinesPresentationContext:b "
-    "UIModalPresentationStyle:i UITabBar:r UICustomizableViewControllers:r "
-    "UIViewControllers:r UIClassName:r UIOriginalClassName:r",
-    "UITabBarItem\t-\t-\tUIEnabled:b UITitle:r UIBadgeColor:r UIImage:r "
-    "UISelectedTemplateImage:r UIClassName:r UIOriginalClassName:r",
+    "UITabBarController\t-\t-\tUITitle:r UINavigationItem:r "
+    "UIParentViewController:r UIStoryboardIdentifier:r "
+    "UIRestorationIdentifier:r UIChildViewControllers:r "
+    "UIKeyAutomaticallyAdjustsScrollViewInsets:i "
+    "UIStoryboardSegueTemplates:r "
+    "UITopLevelObjectsToKeepAliveFromStoryboard:r "
+    "UIDefinesPresentationContext:b UIModalPresentationStyle:i UITabBar:r "
+    "UICustomizableViewControllers:r UIViewControllers:r UIClassName:r "
+    "UIOriginalClassName:r",
+    "UITabBarItem\t-\t-\tUIEnabled:b UITitle:r UIBadgeColor:r "
+    "UISpringLoaded:b UIImage:r UISelectedTemplateImage:r UIClassName:r "
+    "UIOriginalClassName:r",
     "UITabBarItemAppearance\t-\t-\tDefaultStyle:i UIClassName:r "
     "UIOriginalClassName:r",
     "UITableView\t-\t-\tUIBounds:D UICenter:D UISubviews:r "
@@ -835,8 +840,8 @@ const char *const UIKitClassRules[] = {
     "UIViewInsetsLayoutMarginsFromSafeArea:i UIRestorationIdentifier:r "
     "UIViewSemanticContentAttribute:i UIViewLargeContentStoredProperties:r "
     "UIClassName:r UIOriginalClassName:r",
-    "UIViewController\t-\t-\tUITabBarItem:r UITitle:r UIView:r "
-    "UINavigationItem:r UIExternalObjectsTableForViewLoading:r UINibName:r "
+    "UIViewController\t-\t-\tUITitle:r UIView:r UINavigationItem:r "
+    "UITabBarItem:r UIExternalObjectsTableForViewLoading:r UINibName:r "
     "UIStoryboardIdentifier:r UIModalTransitionStyle:i "
     "UIRestorationIdentifier:r UIModalPresentationStyle:i "
     "UIParentViewController:r UIPreferredContentSize:D "

@@ -112,6 +112,7 @@ void Model::readObjects(const storyboard::Scene &read) {
                      false,
                      {},
                      {},
+                     {},
                      {NoArchive, NoArchive}});
     } else if (name == "placeholder" && !scene.firstResponder &&
                getAttribute(*object, "placeholderIdentifier") ==
@@ -217,6 +218,7 @@ void Model::findChildren() {
       continue;
     }
     controllers[parent].children.push_back(child);
+    controllers[parent].relationships.push_back(segue.node);
     if (controllers[parent].reachable)
       controllers[child].inlined = true;
   }
@@ -298,71 +300,90 @@ void Model::makeControllerArchive(size_t index) {
   archive.controller = index;
   archive.principal = controllers[index].node;
 
-  // The controller and every place below it where a child is, breadth first.
+  // The controller and every place below it where a child is, depth first.
   // Apple's ibtool writes a child of two parents twice.
-  struct Place {
-    size_t controller;
-    size_t parent; // in `all`
-  };
-  std::vector<Place> all = {{index, 0}};
-  for (size_t i = 0; i < all.size(); ++i)
-    for (size_t child : controllers[all[i].controller].children) {
+  std::vector<Member> &all = archive.members;
+  std::vector<Member> pending = {
+      {archive.principal, index, 0, nullptr, {}, false}};
+  while (!pending.empty()) {
+    const Member member = pending.back();
+    pending.pop_back();
+    const size_t at = all.size();
+    all.push_back(member);
+    const Controller &controller = controllers[member.controller];
+    for (size_t i = controller.children.size(); i-- > 0;) {
+      const size_t child = controller.children[i];
       bool cycle = child == index;
-      for (size_t at = i; at && !cycle; at = all[at].parent)
-        cycle = child == all[at].controller;
+      for (size_t up = at; up && !cycle; up = all[up].parent)
+        cycle = child == all[up].controller;
       // Shared children of shared children double with every level.
-      if (cycle || all.size() >= MaxPlaces) {
+      if (cycle || all.size() + pending.size() >= MaxPlaces) {
         problems.add(*controllers[child].node,
                      cycle ? "A view controller that is its own child is not "
                              "supported."
                            : "A view controller with this many children is not "
                              "supported.");
+        pending.clear();
         all.resize(1);
         break;
       }
-      all.push_back({child, i});
+      pending.push_back({controllers[child].node, child, at,
+                         controller.relationships[i], {}, false});
     }
+  }
 
   for (size_t i = 1; i < all.size(); ++i)
-    archive.topLevel.push_back(
-        {TopObject::CHILD_PLACEHOLDER, controllers[all[i].controller].node});
+    archive.topLevel.push_back({TopObject::CHILD_PLACEHOLDER, all[i].node});
   archive.topLevel.push_back({TopObject::FILES_OWNER, nullptr});
   archive.topLevel.push_back(
       {TopObject::FIRST_RESPONDER,
        storyboard.scenes[controllers[index].scene].firstResponder});
   archive.topLevel.push_back({TopObject::STORYBOARD, nullptr});
+  // The controller and the objects beside it and its children, by the class
+  // that Interface Builder names them with, and of one class as listed here.
+  std::vector<std::pair<std::string, const document::Node *>> objects;
+  const char *className = getControllerClass(archive.principal->getName());
+  objects.emplace_back(className ? className : "", archive.principal);
   std::set<size_t> seen;
-  for (const Place &place : all) {
-    if (!seen.insert(place.controller).second)
+  for (Member &member : all) {
+    if (!seen.insert(member.controller).second)
       continue;
-    const Controller &controller = controllers[place.controller];
+    const Controller &controller = controllers[member.controller];
     archive.part.roots.push_back(controller.node);
     const std::vector<const document::Node *> &others =
         storyboard.scenes[controller.scene].others;
     archive.part.roots.insert(archive.part.roots.end(), others.begin(),
                               others.end());
-    for (const document::Node *other : sortRecognizers(others))
-      archive.topLevel.push_back({TopObject::OBJECT, other});
+    for (const document::Node *other : sortRecognizers(others)) {
+      const char *recognizer = getRecognizerClass(other->getName());
+      objects.emplace_back(recognizer ? recognizer : "", other);
+    }
     if (controller.view)
       archive.part.excluded.push_back(controller.view);
     if (controller.refreshControl)
       archive.part.excluded.push_back(controller.refreshControl);
+    for (size_t i : storyboard.scenes[controller.scene].segues) {
+      const Segue &segue = storyboard.segues[i];
+      const size_t destination = findController(segue.destination);
+      // The destination of an unwind segue is an <exit>, which has no NIB.
+      if (!segue.relationship)
+        member.segues.emplace_back(segue.node,
+                                   destination == NoController
+                                       ? nullptr
+                                       : &controllers[destination].name);
+    }
+    for (size_t i : controller.incoming)
+      if (document::findValue(*storyboard.segues[i].node,
+                              "destinationCreationSelector"))
+        member.created = true;
   }
-  archive.topLevel.push_back({TopObject::OBJECT, controllers[index].node});
-  for (size_t i : storyboard.scenes[controllers[index].scene].segues) {
-    const Segue &segue = storyboard.segues[i];
-    const size_t destination = findController(segue.destination);
-    // The destination of an unwind segue is an <exit>, which has no NIB.
-    if (!segue.relationship)
-      archive.segues.emplace_back(segue.node,
-                                  destination == NoController
-                                      ? nullptr
-                                      : &controllers[destination].name);
-  }
-  for (size_t i : controllers[index].incoming)
-    if (document::findValue(*storyboard.segues[i].node,
-                            "destinationCreationSelector"))
-      archive.created = true;
+  std::stable_sort(objects.begin(), objects.end(),
+                   [](const std::pair<std::string, const document::Node *> &a,
+                      const std::pair<std::string, const document::Node *> &b) {
+                     return a.first < b.first;
+                   });
+  for (const auto &object : objects)
+    archive.topLevel.push_back({TopObject::OBJECT, object.second});
   addArchive(std::move(archive));
 }
 

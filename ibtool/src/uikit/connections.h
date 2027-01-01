@@ -50,9 +50,22 @@ struct Surroundings {
   // outlets "storyboard" and "sceneViewController".
   const document::Node *controller = nullptr;
   resources::Object *storyboard = nullptr;
-  // The <segue>s of the controller with their templates, in the order of these.
-  std::vector<std::pair<const document::Node *, resources::Object *>>
-      templates;
+  // The children in the NIB of a controller, depth first, which have a
+  // storyboard proxy of their own unless they are references.
+  struct Child {
+    const document::Node *node;
+    resources::Object *storyboard; // null for a reference
+  };
+  std::vector<Child> children;
+  // The <segue>s of all controllers of the NIB with their templates, in the
+  // order of the controllers and of their templates.
+  struct Template {
+    const document::Node *segue;
+    resources::Object *object;
+    const document::Node *controller;
+    size_t place; // of the controller in 'children' from 1, 0 for 'controller'
+  };
+  std::vector<Template> templates;
   std::map<const document::Node *, resources::Object *> templatesBySegue;
 };
 

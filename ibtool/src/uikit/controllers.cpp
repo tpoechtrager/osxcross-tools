@@ -16,6 +16,7 @@
 #include "nib/custom-class.h"
 #include "nib/localized-text.h"
 #include "target/class-names.h"
+#include "uikit/containers.h"
 #include "uikit/layout.h"
 #include "uikit/segues.h"
 
@@ -126,7 +127,9 @@ void checkController(const document::Node &node, const document::Head &head,
   reader.expect("sceneMemberID", "viewController");
   if (node.getID().empty())
     reader.refuseElement("without an id is not supported");
-  readLayoutGuides(reader, head, problems);
+  // A navigation or tab bar controller has no layout guides.
+  if (node.getName() == "viewController")
+    readLayoutGuides(reader, head, problems);
   readSimulatedBars(reader, problems);
   // sizeControllerView() gives the view this size.
   reader.child("size", "freeformSize");
@@ -142,6 +145,9 @@ void checkController(const document::Node &node, const document::Head &head,
     if (const document::Node *metrics =
             reader.child(element, "simulatedDestinationMetrics"))
       document::Reader(*metrics, problems);
+  // The others have their view from UIKit.
+  if (node.getName() != "viewController")
+    return;
   const document::Node *view = reader.child("view", "view");
   if (!view || view->getID().empty())
     reader.refuseElement("without a view with an id is not supported");
@@ -188,18 +194,23 @@ void fillController(document::Reader &reader, resources::Object &object,
                     nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   const document::Node *view = reader.child("view", "view");
-  if (reader.has("title"))
-    object.setObject(
-        "UITitle", nib::makeLocalizedText(builder, reader.getNode(), "title",
-                                          reader.text("title", "")));
-  resources::Object *&table =
-      builder.getNamed(getExternalObjectsName(reader.getNode()));
-  table = graph.dictionary("NSDictionary");
-  object.setObject("UIExternalObjectsTableForViewLoading", table);
-  if (view)
+  if (reader.has("title")) {
+    resources::Object *&title =
+        builder.getNamed(getTitleName(reader.getNode()));
+    title = nib::makeLocalizedText(builder, reader.getNode(), "title",
+                                   reader.text("title", ""));
+    object.setObject("UITitle", title);
+  }
+  if (!reader.flag("automaticallyAdjustsScrollViewInsets", true))
+    object.setInteger("UIKeyAutomaticallyAdjustsScrollViewInsets", 0);
+  if (view) {
+    resources::Object *table =
+        builder.getNamed(getExternalObjectsName(reader.getNode()));
+    object.setObject("UIExternalObjectsTableForViewLoading", table);
     object.setObject(
         "UINibName",
         graph.text("NSString", getViewNibName(reader.getNode(), *view)));
+  }
   if (resources::Object *kept =
           builder.getNamed(getKeptObjectsName(reader.getNode())))
     object.setObject("UITopLevelObjectsToKeepAliveFromStoryboard", kept);
@@ -210,8 +221,8 @@ void fillController(document::Reader &reader, resources::Object &object,
   if (isPlain(reader.getNode(), builder))
     return;
 
-  resources::Object *original =
-      graph.text("NSString", "UIViewController");
+  resources::Object *original = graph.text(
+      "NSString", getControllerClass(reader.getNode().getName()));
   resources::Object *className = original;
   if (reader.has("customClass") || reader.has("customModule") ||
       reader.has("customModuleProvider")) {

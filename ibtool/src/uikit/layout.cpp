@@ -165,6 +165,12 @@ void readAdaptation(document::Reader &device, document::Problems &problems) {
                          "supported");
 }
 
+void readUnusedDevice(const document::Document &document,
+                      const target::Target &target,
+                      document::Problems &problems) {
+  getViewSize(Size{0, 0}, document, target, problems);
+}
+
 void sizeControllerView(const document::Document &document,
                         const target::Target &target,
                         const document::Node &view,

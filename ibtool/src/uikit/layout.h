@@ -36,6 +36,12 @@ bool readFreeformSize(const document::Node &controller,
                       document::Problems &problems, double &width,
                       double &height);
 
+// Reads the <device> of a storyboard without a view of a controller, which
+// changes nothing then.
+void readUnusedDevice(const document::Document &document,
+                      const target::Target &target,
+                      document::Problems &problems);
+
 // Gives the view of a controller the size of the screen in 'frames', or that
 // of 'container', the <containerView> that the controller is embedded in. The
 // views in it keep their frames, and one that Apple's ibtool would move or

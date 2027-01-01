@@ -376,6 +376,16 @@ findUnused(xml::Element &root) {
         has(element, "symbolic", "YES"))
       unused[{&element, "constant"}] =
           has(element, "constant", "33") ? "34" : "33";
+    // A bar of a navigation or tab bar controller is sized by UIKit.
+    if (element.name == "navigationBar" || element.name == "tabBar")
+      for (xml::Element &child : element.children) {
+        if (child.name == "rect")
+          for (const char *attribute : {"width", "height"})
+            unused[{&child, attribute}] = "7";
+        if (child.name == "autoresizingMask")
+          for (const auto &attribute : child.attributes)
+            unused[{&child, attribute.first}] = "";
+      }
     if (element.name == "designable")
       unused[{&element, "name"}] = "Other";
     if (element.name == "designable")

@@ -66,9 +66,13 @@ bool isInheritedTint(const document::Node &color);
 resources::Object *makeSystemColor(const std::string &name,
                                    nib::Builder &builder);
 
+// The tintColor of a storyboard, or null. In XIBs, and so in the NIBs of
+// prototypes, it changes nothing.
+const document::Node *getDocumentTint(const nib::Pass &pass);
+
 // The tintColor of the document, if 'view' is the view of a controller that has
 // none of its own, otherwise null. Apple's ibtool writes that view as if it had
-// it. In XIBs, and so in the NIBs of prototypes, it changes nothing.
+// it.
 const document::Node *getRootTint(const document::Node &view,
                                   const nib::Pass &pass);
 

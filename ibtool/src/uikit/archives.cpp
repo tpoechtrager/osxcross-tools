@@ -15,12 +15,14 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "uikit/accessibility.h"
 #include "uikit/cells.h"
 #include "uikit/connections.h"
+#include "uikit/containers.h"
 #include "uikit/constraints.h"
 #include "uikit/controllers.h"
 #include "uikit/proxies.h"
@@ -119,7 +121,11 @@ void checkControllerConnection(const Connection &connection,
                                const document::Node *firstResponder,
                                document::Problems &problems) {
   checkConnection(connection, problems);
-  const bool ofController = connection.source == archive.principal;
+  const bool ofController =
+      std::any_of(archive.members.begin(), archive.members.end(),
+                  [&](const Member &member) {
+                    return member.node == connection.source;
+                  });
   const bool toResponder =
       firstResponder && connection.destination == firstResponder;
   // It drops an outlet to the First Responder of a controller and of a
@@ -233,69 +239,64 @@ bool makeViewNib(const nib::Pass &pass, const Archive &archive,
   return makeObjectNib(pass, part, &archive, outside, data);
 }
 
-bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
-                       const std::vector<const document::Node *> &outside,
-                       util::Bytes &data) {
+bool makeControllerNib(
+    const nib::Pass &pass, const Archive &archive,
+    const std::vector<std::vector<const document::Node *>> &outside,
+    util::Bytes &data) {
   nib::Builder builder(pass, archive.part);
   resources::Graph &graph = builder.getGraph();
 
-  // The objects beside the controller, which it keeps in the order of the
-  // document.
-  std::vector<const document::Node *> others;
+  // What the controllers have to know before they are compiled: the objects
+  // beside them, which they keep in the order of the document, whether a
+  // selector creates them and the lists of their templates. Only whether there
+  // is an object counts for the second. Without outside objects, all have one
+  // empty table of them.
+  std::set<const document::Node *> controllers;
+  std::vector<std::vector<const document::Node *>> others(
+      archive.members.size());
+  resources::Object *noOutside = graph.dictionary("NSDictionary");
+  std::set<const document::Node *> atTop;
   for (const TopObject &object : archive.topLevel)
-    if (object.kind == TopObject::OBJECT && object.node != archive.principal)
-      others.push_back(object.node);
-  std::sort(others.begin(), others.end(),
-            [](const document::Node *first, const document::Node *second) {
-              return first->getIndex() < second->getIndex();
-            });
-  resources::Object *kept = nullptr;
-  if (!others.empty())
-    builder.getNamed(getKeptObjectsName(*archive.principal)) = kept =
-        graph.list("NSArray");
-
-  std::vector<resources::Object *> top;
-  Surroundings surroundings;
-  surroundings.controller = archive.principal;
-  // Only whether there is an object counts.
-  if (archive.created)
-    builder.getNamed(getCreatedName(*archive.principal)) =
-        graph.list("NSArray");
-  // The templates of the segues, which the controller has.
-  if (!archive.segues.empty()) {
-    resources::Object *templates = graph.list("NSArray");
-    builder.getNamed(getSegueTemplatesName(*archive.principal)) = templates;
-    // One string for each destination, however many segues lead there.
-    std::map<const std::string *, resources::Object *> destinations;
-    for (const auto &segue : archive.segues) {
-      resources::Object *&destination = destinations[segue.second];
-      if (!destination && segue.second)
-        destination = graph.text("NSString", *segue.second);
-      resources::Object *object =
-          makeSegueTemplate(*segue.first, destination, builder);
-      if (!object)
-        return false;
-      templates->append(object);
-      // UINibObjectsKey lists them after the controller.
-      getNote(*archive.principal, builder).references.push_back(object);
-      surroundings.templates.emplace_back(segue.first, object);
-      surroundings.templatesBySegue[segue.first] = object;
-    }
-  }
-  const document::Node *firstResponder = nullptr;
-  for (const TopObject &object : archive.topLevel) {
-    if (object.kind == TopObject::CHILD_PLACEHOLDER) {
-      pass.problems.add(*object.node, "The NIB of a view controller with "
-                                      "children is not supported.");
+    if (object.kind == TopObject::OBJECT)
+      atTop.insert(object.node);
+  for (size_t i = 0; i < archive.members.size(); ++i) {
+    const Member &member = archive.members[i];
+    const document::Node &node = *member.node;
+    if (!controllers.insert(&node).second) {
+      pass.problems.add(node, "A view controller that is twice in one NIB is "
+                              "not supported.");
       return false;
     }
+    // Its scene has them.
+    for (const document::Node *object : node.getParent()->getChildren())
+      if (object != &node && atTop.count(object))
+        others[i].push_back(object);
+    if (!others[i].empty())
+      builder.getNamed(getKeptObjectsName(node)) = graph.list("NSArray");
+    if (member.created)
+      builder.getNamed(getCreatedName(node)) = graph.list("NSArray");
+    if (!member.segues.empty())
+      builder.getNamed(getSegueTemplatesName(node)) = graph.list("NSArray");
+    builder.getNamed(getExternalObjectsName(node)) =
+        outside[member.controller].empty() ? noOutside
+                                           : graph.dictionary("NSDictionary");
+  }
+
+  std::vector<resources::Object *> top, childStoryboards;
+  Surroundings surroundings;
+  surroundings.controller = archive.principal;
+  const document::Node *firstResponder = nullptr;
+  for (const TopObject &object : archive.topLevel) {
     resources::Object *compiled =
-        object.kind == TopObject::OBJECT
-            ? builder.compile(*object.node)
+        object.kind == TopObject::OBJECT ? builder.compile(*object.node)
+        : object.kind == TopObject::CHILD_PLACEHOLDER
+            ? makeStoryboardProxy(graph, TopObject::STORYBOARD)
             : makeStoryboardProxy(graph, object.kind);
     if (!compiled)
       return false;
-    if (object.kind == TopObject::FILES_OWNER) {
+    if (object.kind == TopObject::CHILD_PLACEHOLDER) {
+      childStoryboards.push_back(compiled);
+    } else if (object.kind == TopObject::FILES_OWNER) {
       surroundings.owner = compiled;
     } else if (object.kind == TopObject::STORYBOARD) {
       surroundings.storyboard = compiled;
@@ -305,24 +306,64 @@ bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
     }
     top.push_back(compiled);
   }
-  for (const document::Node *node : others)
-    kept->append(builder.findObject(*node));
-
-  // The NIB of the view gets what its proxies stand for from this table.
-  resources::Object *table =
-      builder.getNamed(getExternalObjectsName(*archive.principal));
-  size_t upstream = 0;
-  for (const document::Node *node : outside) {
-    resources::Object *object = builder.findObject(*node);
-    const auto segueTemplate = surroundings.templatesBySegue.find(node);
-    if (segueTemplate != surroundings.templatesBySegue.end())
-      object = segueTemplate->second;
-    if (!table || !object) {
-      pass.problems.add(*node, "A connection to " + document::describe(*node) +
-                                   " is not supported.");
+  for (size_t i = 1; i < archive.members.size(); ++i)
+    if (!builder.compile(*archive.members[i].node))
       return false;
+
+  // The templates of the segues, which their controller has.
+  for (size_t i = 0; i < archive.members.size(); ++i) {
+    const Member &member = archive.members[i];
+    // One string for each destination, however many segues lead there.
+    std::map<const std::string *, resources::Object *> destinations;
+    for (const auto &segue : member.segues) {
+      resources::Object *&destination = destinations[segue.second];
+      if (!destination && segue.second)
+        destination = graph.text("NSString", *segue.second);
+      resources::Object *object =
+          makeSegueTemplate(*segue.first, destination, builder);
+      if (!object)
+        return false;
+      builder.getNamed(getSegueTemplatesName(*member.node))->append(object);
+      // UINibObjectsKey lists them after the controller.
+      getNote(*member.node, builder).references.push_back(object);
+      surroundings.templates.push_back({segue.first, object, member.node, i});
+      surroundings.templatesBySegue[segue.first] = object;
     }
-    table->append(graph.text("NSString", getUpstreamName(++upstream)), object);
+  }
+  addChildren(archive, builder);
+  for (size_t i = 0; i < archive.members.size(); ++i)
+    for (const document::Node *node : others[i])
+      builder.getNamed(getKeptObjectsName(*archive.members[i].node))
+          ->append(builder.findObject(*node));
+  // The proxies of the children are at the top in the reverse of their order.
+  for (size_t i = 1; i < archive.members.size(); ++i) {
+    const document::Node &node = *archive.members[i].node;
+    surroundings.children.push_back(
+        {&node, node.getName() == "viewControllerPlaceholder"
+                    ? nullptr
+                    : childStoryboards[archive.members.size() - 1 - i]});
+  }
+
+  // The NIB of a view gets what its proxies stand for from the table of its
+  // controller.
+  for (const Member &member : archive.members) {
+    resources::Object *table =
+        builder.getNamed(getExternalObjectsName(*member.node));
+    size_t upstream = 0;
+    for (const document::Node *node : outside[member.controller]) {
+      resources::Object *object = builder.findObject(*node);
+      const auto segueTemplate = surroundings.templatesBySegue.find(node);
+      if (segueTemplate != surroundings.templatesBySegue.end())
+        object = segueTemplate->second;
+      if (!object) {
+        pass.problems.add(*node, "A connection to " +
+                                     document::describe(*node) +
+                                     " is not supported.");
+        return false;
+      }
+      table->append(graph.text("NSString", getUpstreamName(++upstream)),
+                    object);
+    }
   }
 
   for (const Connection &connection : archive.connections)

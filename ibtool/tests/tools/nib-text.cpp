@@ -20,9 +20,14 @@
 
 int main(int argc, char **argv) {
   std::string text;
-  if (argc != 2 || !harness::writeProductsText(argv[1], text,
-                                              /*reference=*/true)) {
+  if (argc != 2) {
     std::cerr << "usage: nib-text <file or folder>\n";
+    return 2;
+  }
+  // Such as a key that the class rules do not have.
+  if (!harness::writeProductsText(argv[1], text, /*reference=*/true)) {
+    std::cerr << "nib-text: cannot write the text of " << argv[1]
+              << " (nib-compare of it with itself says why)\n";
     return 2;
   }
   std::cout << text;

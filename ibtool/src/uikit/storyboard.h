@@ -57,6 +57,7 @@ struct Controller {
   bool inlined;   // written in the NIB of a parent
   bool external;  // a reference to another storyboard, reachable
   std::vector<size_t> children; // by relationship segues, in their order
+  std::vector<const document::Node *> relationships; // those segues
   std::vector<size_t> incoming; // the Storyboard::segues that lead to it
   size_t archives[2];           // by Archive::Kind, NoArchive for none
 };
@@ -85,6 +86,21 @@ struct TopObject {
   const document::Node *node;
 };
 
+// A controller of a controller NIB: the principal one, or a child of it or of
+// one of its children.
+struct Member {
+  const document::Node *node;
+  size_t controller;
+  size_t parent; // in Archive::members; 0 for the principal one
+  const document::Node *relationship; // its segue, null for the principal one
+  // The <segue>s that have a template, each with the name of the NIB of its
+  // destination, which is null for an unwind segue. The name is that of the
+  // Controller, which a storyboard can make long and many segues can lead to.
+  std::vector<std::pair<const document::Node *, const std::string *>> segues;
+  // Whether a segue with a destinationCreationSelector leads to the controller.
+  bool created;
+};
+
 // One NIB of the compiled storyboard.
 struct Archive {
   enum Kind { CONTROLLER, VIEW };
@@ -98,14 +114,8 @@ struct Archive {
   // Objects of other NIBs that the connections name. numberOutside() has the
   // order of the proxies for them.
   std::vector<const document::Node *> outside;
-  // Of a controller NIB, the <segue>s that have a template, each with the name
-  // of the NIB of its destination, which is null for an unwind segue. The name
-  // is that of the Controller, which a storyboard can make long and many segues
-  // can lead to.
-  std::vector<std::pair<const document::Node *, const std::string *>> segues;
-  // Of a controller NIB, whether a segue with a destinationCreationSelector
-  // leads to the controller.
-  bool created = false;
+  // Of a controller NIB, depth first.
+  std::vector<Member> members;
 };
 
 struct Storyboard {

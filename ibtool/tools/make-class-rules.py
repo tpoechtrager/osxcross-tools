@@ -270,6 +270,16 @@ MEASURED = {
         "UIDestinationViewControllerIdentifier:r "
         "UICustomPrepareForChildViewControllersSegueName:r "
         "UIModalPresentationStyle:i UIModalTransitionStyle:i",
+    # The generated items of the children, and controllers with a title.
+    ("uikit", "UITabBarItem"): "UIEnabled:b UITitle:r UISpringLoaded:b",
+    ("uikit", "UIViewController"): "UITitle:r UITabBarItem:r",
+    ("uikit", "UINavigationController"):
+        "UITitle:r UITabBarItem:r UIParentViewController:r "
+        "UIChildViewControllers:r "
+        "UITopLevelObjectsToKeepAliveFromStoryboard:r",
+    ("uikit", "UITabBarController"):
+        "UITitle:r UIChildViewControllers:r "
+        "UITopLevelObjectsToKeepAliveFromStoryboard:r",
 }
 
 # Classes that UIKit writes like the one that they are made from, such as the

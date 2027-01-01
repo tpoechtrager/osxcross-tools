@@ -16,6 +16,7 @@
 #include "uikit/buttons.h"
 #include "uikit/cells.h"
 #include "uikit/collection-views.h"
+#include "uikit/containers.h"
 #include "uikit/controllers.h"
 #include "uikit/controls.h"
 #include "uikit/gestures.h"
@@ -119,6 +120,15 @@ const nib::Element Elements[] = {
      fillReusableView, nib::AsObject | nib::IsView, nullptr, "subviews"},
     {"viewController", "UIViewController", makeController, fillController,
      nib::AsObject, nullptr, nullptr},
+    {"navigationController", "UINavigationController", makeController,
+     fillContainer, nib::AsObject, nullptr, nullptr},
+    {"tabBarController", "UITabBarController", makeController, fillContainer,
+     nib::AsObject, nullptr, nullptr},
+    {"navigationBar", "UINavigationBar", nib::makePlain, fillBar, 0,
+     "navigationController/navigationBar", nullptr},
+    {"tabBar", "UITabBar", nib::makePlain, fillBar,
+     0, "tabBarController/tabBar",
+     nullptr},
     {"viewControllerPlaceholder", "UIStoryboardViewControllerPlaceholder",
      makeViewObject, fillControllerReference, nib::AsObject, nullptr, nullptr},
 };

@@ -22,6 +22,8 @@
 #include <utility>
 #include <vector>
 
+#include "uikit/connection-entries.h"
+#include "uikit/containers.h"
 #include "uikit/segues.h"
 #include "uikit/walk.h"
 
@@ -41,62 +43,6 @@ const document::Choice EventTypes[] = {
     {"editingChanged", 131072},
     {"editingDidEnd", 262144},
     {nullptr, 0}};
-
-// The places of the proxies, before that of any node: the owner, the First
-// Responder, then the others as the document has their objects.
-const int64_t ProxyPlaces = 1000000;
-const int64_t OwnerPlace = -2 * ProxyPlaces;
-
-// The groups of the outlets of the NIB of a controller: that to the
-// storyboard, those of the controller and then all others. The NIB of a view
-// and a XIB have only others.
-enum Group { STORYBOARD, OF_CONTROLLER, OTHER };
-
-struct Entry {
-  // Outlets by their group and label, actions by their events and then the
-  // label. Of equal ones the classes of the source and then of the destination
-  // decide, as Interface Builder names them, and then their places in the
-  // document.
-  Group group;
-  int64_t events;
-  std::string label;
-  std::string sourceClass, destinationClass;
-  int64_t source, destination; // places in the document, proxies before them
-  resources::Object *connector;
-  const document::Node *outside; // the end that a proxy stands for, or null
-  // The source is not a view that 'viewPlaces' has.
-  bool unplaced;
-
-  // All but the places decides between these.
-  bool equalsUpToPlaces(const Entry &other) const {
-    return std::tie(group, events, label, sourceClass, destinationClass) ==
-           std::tie(other.group, other.events, other.label, other.sourceClass,
-                    other.destinationClass);
-  }
-
-  bool operator<(const Entry &other) const {
-    return std::tie(group, events, label, sourceClass, destinationClass,
-                    source, destination) <
-           std::tie(other.group, other.events, other.label, other.sourceClass,
-                    other.destinationClass, other.source, other.destination);
-  }
-};
-
-struct Collection {
-  const document::Node *source;
-  std::string label, className;
-  std::vector<resources::Object *> members;
-  std::vector<const document::Node *> outside;
-};
-
-struct Connections {
-  std::vector<Collection> collections;
-  // Where in 'collections' the one of a source and a label is.
-  std::map<std::pair<const document::Node *, std::string>, size_t> groups;
-  std::vector<Entry> outlets, actions;
-  // The places of the views in the NIB of a view of a storyboard, else empty.
-  std::map<const document::Node *, int64_t> viewPlaces;
-};
 
 // Custom classes do not count.
 std::string getBuilderClass(const document::Node &node,
@@ -191,12 +137,14 @@ int64_t getEvents(const document::Node &node) {
 }
 
 // The place of an outlet or an action in its list.
-Entry makeEntry(const Connection &read, const Surroundings &surroundings,
-                const nib::Pass &pass, const Connections &connections) {
+ConnectionEntry makeEntry(const Connection &read,
+                          const Surroundings &surroundings,
+                          const nib::Pass &pass,
+                          const Connections &connections) {
   if (read.kind == Connection::EMBED) {
     const End from = describeEnd(*read.node, surroundings, pass);
     const End to = describeEnd(*read.destination, surroundings, pass);
-    return Entry{OTHER,
+    return ConnectionEntry{OTHER,
                  0,
                  "containerView",
                  from.builderClass,
@@ -212,7 +160,9 @@ Entry makeEntry(const Connection &read, const Surroundings &surroundings,
   const bool segue = read.kind == Connection::SEGUE;
   const End from = describeEnd(source, surroundings, pass);
   const End to = describeEnd(*read.destination, surroundings, pass);
-  Entry entry{&source == surroundings.controller ? OF_CONTROLLER : OTHER,
+  const Group group =
+      &source == surroundings.controller ? OF_CONTROLLER : OTHER;
+  ConnectionEntry entry{group,
               action  ? getEvents(*read.node)
               : segue ? getTriggerEvents(source)
                       : 0,
@@ -226,6 +176,11 @@ Entry makeEntry(const Connection &read, const Surroundings &surroundings,
               nullptr,
               from.outside ? from.outside : to.outside,
               false};
+  for (size_t i = 0; i < surroundings.children.size(); ++i)
+    if (&source == surroundings.children[i].node) {
+      entry.group = OF_CHILD;
+      entry.source = int64_t(i);
+    }
   if (!connections.viewPlaces.empty() && !surroundings.proxies.count(&source)) {
     const auto place = connections.viewPlaces.find(&source);
     if (place != connections.viewPlaces.end())
@@ -267,7 +222,8 @@ void readConnection(const Connection &read, const Surroundings &surroundings,
         findObject(*read.destination, surroundings, builder);
     if (!source || !destination)
       return;
-    Entry connection = makeEntry(read, surroundings, pass, connections);
+    ConnectionEntry connection =
+        makeEntry(read, surroundings, pass, connections);
     connection.connector = graph.make("UIRuntimeOutletConnection",
                                       "UIRuntimeOutletConnection");
     connection.connector->setObject("UILabel",
@@ -283,7 +239,8 @@ void readConnection(const Connection &read, const Surroundings &surroundings,
         findObject(*read.destination, surroundings, builder);
     if (!destination)
       return;
-    Entry connection = makeEntry(read, surroundings, pass, connections);
+    ConnectionEntry connection =
+        makeEntry(read, surroundings, pass, connections);
     connection.connector = graph.make("UIRuntimeEventConnection",
                                       "UIRuntimeEventConnection");
     connection.connector->setObject("UILabel",
@@ -328,7 +285,7 @@ void readConnection(const Connection &read, const Surroundings &surroundings,
     return;
   }
 
-  Entry connection =
+  ConnectionEntry connection =
       makeEntry(read, surroundings, pass, connections);
   // Without the attribute there are no events in the NIB.
   if (action)
@@ -372,17 +329,14 @@ resources::Object *makeCollection(const Collection &collection,
 }
 
 // An outlet that the NIB has and the document does not.
-Entry makeOwnOutlet(Group group, const char *label,
-                    resources::Object &source,
-                    const std::string &sourceClass,
-                    int64_t sourcePlace, resources::Object &destination,
-                    const std::string &destinationClass,
-                    int64_t destinationPlace, resources::Graph &graph) {
-  Entry own{group,            0,
-            label,            sourceClass,
-            destinationClass, sourcePlace,
-            destinationPlace, nullptr,
-            nullptr,          false};
+ConnectionEntry makeOwnOutlet(Group group, const char *label,
+                              resources::Object &source,
+                              const std::string &sourceClass, int64_t from,
+                              resources::Object &destination,
+                              const std::string &destinationClass, int64_t to,
+                              resources::Graph &graph) {
+  ConnectionEntry own{group, 0,  label,   sourceClass, destinationClass,
+                      from,  to, nullptr, nullptr,     false};
   own.connector = graph.make("UIRuntimeOutletConnection",
                              "UIRuntimeOutletConnection");
   own.connector->setObject("UILabel", graph.text("NSString", label));
@@ -392,7 +346,7 @@ Entry makeOwnOutlet(Group group, const char *label,
 }
 
 void sortEntries(Connections &connections) {
-  for (std::vector<Entry> *kind :
+  for (std::vector<ConnectionEntry> *kind :
        {&connections.outlets, &connections.actions})
     std::stable_sort(kind->begin(), kind->end());
 }
@@ -428,7 +382,7 @@ orderOutside(const Connections &connections, const document::Node &view,
 
   // Of connections that only their places tell apart, Apple's ibtool does not
   // always number in the order of the list.
-  for (const std::vector<Entry> *kind :
+  for (const std::vector<ConnectionEntry> *kind :
        {&connections.outlets, &connections.actions})
     for (size_t first = 0, end = 0; first < kind->size(); first = end) {
       std::set<const document::Node *> added;
@@ -497,7 +451,7 @@ numberOutside(const Archive &archive, const nib::Pass &pass) {
         .push_back(makeEntry(read, surroundings, pass, connections));
   }
   sortEntries(connections);
-  for (const std::vector<Entry> *kind :
+  for (const std::vector<ConnectionEntry> *kind :
        {&connections.outlets, &connections.actions})
     for (size_t i = 1; i < kind->size(); ++i)
       if (((*kind)[i - 1].unplaced || (*kind)[i].unplaced) &&
@@ -555,12 +509,29 @@ makeConnections(const std::vector<Connection> &read,
     connections.outlets.push_back(makeOwnOutlet(
         OTHER, "sceneViewController", *surroundings.owner, "IBProxyObject",
         OwnerPlace, controller, to.builderClass, to.place, graph));
-    // Of one class, the last template has the first outlet.
-    for (size_t i = 0; i < surroundings.templates.size(); ++i)
+    for (size_t i = 0; i < surroundings.children.size(); ++i) {
+      const Surroundings::Child &child = surroundings.children[i];
+      if (!child.storyboard)
+        continue;
+      ConnectionEntry entry = makeOwnOutlet(
+          CHILD_STORYBOARD, "storyboard",
+          *findObject(*child.node, surroundings, builder), std::string(),
+          int64_t(i), *child.storyboard, "IBProxyObject", OwnerPlace, graph);
+      // The navigation and tab bar controllers come first.
+      entry.events = isContainer(*child.node) ? 0 : 1;
+      connections.outlets.push_back(entry);
+    }
+    // Of one class and one controller, the last template has the first outlet.
+    for (size_t i = 0; i < surroundings.templates.size(); ++i) {
+      const Surroundings::Template &entry = surroundings.templates[i];
+      const End owner = describeEnd(*entry.controller, surroundings, pass);
       connections.outlets.push_back(makeOwnOutlet(
-          OTHER, "viewController", *surroundings.templates[i].second,
-          getBuilderClass(*surroundings.templates[i].first, pass),
-          -int64_t(i), controller, to.builderClass, to.place, graph));
+          OTHER, "viewController", *entry.object,
+          getBuilderClass(*entry.segue, pass),
+          int64_t(entry.place) * TemplatePlaces - int64_t(i),
+          *findObject(*entry.controller, surroundings, builder),
+          owner.builderClass, owner.place, graph));
+    }
   }
   std::set<const document::Node *> listed;
   for (const Connection &connection : read) {
@@ -589,9 +560,9 @@ makeConnections(const std::vector<Connection> &read,
   // run to run. These follow the document.
   for (const Collection &collection : connections.collections)
     list->append(makeCollection(collection, surroundings, builder));
-  for (const std::vector<Entry> *kind :
+  for (const std::vector<ConnectionEntry> *kind :
        {&connections.outlets, &connections.actions})
-    for (const Entry &entry : *kind)
+    for (const ConnectionEntry &entry : *kind)
       list->append(entry.connector);
   return list;
 }

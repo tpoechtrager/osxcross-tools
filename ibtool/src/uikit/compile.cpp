@@ -25,6 +25,7 @@
 #include "uikit/cells.h"
 #include "uikit/colors.h"
 #include "uikit/connections.h"
+#include "uikit/containers.h"
 #include "uikit/controllers.h"
 #include "uikit/elements.h"
 #include "uikit/gestures.h"
@@ -78,7 +79,10 @@ void checkScene(const Storyboard &storyboard, const Scene &scene,
   const std::string kind =
       controller ? controller->node->getName() : std::string();
   const bool reference = kind == "viewControllerPlaceholder";
-  if (kind == "viewController")
+  const bool supported =
+      kind == "viewController" ||
+      (controller && isContainer(*controller->node));
+  if (supported)
     checkController(*controller->node, head, problems);
   else if (controller && !reference)
     document::Reader(*controller->node, problems)
@@ -97,9 +101,9 @@ void checkScene(const Storyboard &storyboard, const Scene &scene,
           .refuseElement("is not supported in this scene");
     else
       checkOther(*other, problems);
-  if ((kind != "viewController" && !reference) || !scene.firstResponder)
-    problems.add("Only storyboards whose scenes have a view controller and a "
-                 "First Responder are supported.");
+  if ((!supported && !reference) || !scene.firstResponder)
+    problems.add("Only storyboards whose scenes have a view, navigation or tab "
+                 "bar controller and a First Responder are supported.");
   // Without a reachable controller there is no NIB, which was not built.
   else if (!controller->reachable)
     problems.add("A view controller that is neither the initial one nor has a "
@@ -112,6 +116,7 @@ bool checkStoryboard(const Storyboard &storyboard,
                      const document::Head &head, document::Problems &problems) {
   for (const Scene &scene : storyboard.scenes)
     checkScene(storyboard, scene, head, problems);
+  checkRelationships(storyboard, problems);
   checkSegues(storyboard, problems);
   if (storyboard.scenes.empty())
     problems.add("Storyboards without a scene are not supported.");
@@ -339,13 +344,18 @@ bool compile(const document::Document &document, const target::Target &target,
     if (archive.kind == Archive::VIEW)
       for (const document::Node *root : archive.part.roots)
         readFrames(*root, problems, frames);
+  bool sized = false;
   for (const Archive &archive : storyboard.archives)
-    if (archive.kind == Archive::VIEW)
+    if (archive.kind == Archive::VIEW) {
+      sized = true;
       sizeControllerView(
           document, target, *archive.principal,
           findContainer(storyboard, storyboard.controllers[archive.controller],
                         frames, problems),
           problems, frames);
+    }
+  if (!sized)
+    readUnusedDevice(document, target, problems);
   const nib::Pass pass = {
       document, head,         target,   rules, resources::NIB_UIKIT,
       Elements, ElementCount, problems, frames};
@@ -366,8 +376,7 @@ bool compile(const document::Document &document, const target::Target &target,
       const bool made =
           kind == Archive::VIEW
               ? makeViewNib(pass, archive, outside[archive.controller], data[i])
-              : makeControllerNib(pass, archive, outside[archive.controller],
-                                  data[i]);
+              : makeControllerNib(pass, archive, outside, data[i]);
       if (!made || !problems.empty())
         return false;
     }

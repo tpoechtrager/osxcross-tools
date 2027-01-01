@@ -42,8 +42,8 @@ std::string getViewNibName(const document::Node &controller,
 void fillControllerReference(document::Reader &reader,
                              resources::Object &object, nib::Builder &builder);
 
-// Reads what a view controller in a scene can have beside what fillController()
-// compiles, and refuses the rest of what it needs.
+// Reads what a view, navigation or tab bar controller in a scene can have
+// beside what fillController() compiles, and refuses the rest of what it needs.
 void checkController(const document::Node &node, const document::Head &head,
                      document::Problems &problems);
 
