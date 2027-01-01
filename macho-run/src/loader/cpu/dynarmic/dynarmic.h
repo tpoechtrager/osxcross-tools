@@ -164,7 +164,7 @@ public:
   // ---- real threads (threads.cpp) ----
   bool realThreads() const override { return real; }
 
-  bool threadsRun() const override { return real && live > 1; }
+  bool threadsRun() const override { return real && liveThreads > 1; }
 
   void kickThread(uint64_t id) override;
 
@@ -354,7 +354,7 @@ private:
   std::mutex lock;                     // of the state of the loader
   std::condition_variable threadEndCv; // the program ended, or a thread ended
   // threads of the program that have not ended
-  int live = 1;
+  int liveThreads = 1;
   // the thread that sets it keeps the lock and ends the process (finish)
   bool ended = false;
   bool exited = false; // by exit or abort

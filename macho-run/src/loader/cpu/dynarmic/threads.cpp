@@ -286,7 +286,7 @@ void DynarmicCpu::threadEnded(Thread &t) {
   const uint64_t tid =
       ilp32 ? (uint32_t)t.jit().GetRegister(0) : t.jit().GetRegister(0);
 
-  live--;
+  liveThreads--;
   t.done = true;
   removeKickable(t);
   threads.erase(t.id);
@@ -344,7 +344,7 @@ void DynarmicCpu::finish(Thread &t, std::unique_lock<std::mutex> &l) {
     if (&t != primary)
       return; // only this thread has ended
 
-    while (!ended && live > 0)
+    while (!ended && liveThreads > 0)
       threadEndCv.wait(l);
   }
 
@@ -426,7 +426,7 @@ int DynarmicCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1,
   // The lock is held: the thread has not looked at anything yet.
   threads[id] = raw;
   workers.push_back(std::move(t));
-  live++;
+  liveThreads++;
   return 0;
 }
 

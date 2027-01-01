@@ -109,7 +109,7 @@ void DynarmicCpu::becomeChild(Thread &t) {
                 workers.end());
   threads.clear();
   threads[t.id] = &t;
-  live = 1;
+  liveThreads = 1;
   primary = &t;
   t.suspended = t.inspected = t.stopWaiters = 0;
   t.stopped = false;
