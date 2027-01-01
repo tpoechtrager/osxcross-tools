@@ -43,6 +43,9 @@ report() {
 }
 
 # The .cpp files of more than 600 lines.
+#
+# terminal-settings.cpp: the saved settings, the messages between runs and the
+#   signal handlers share one table of terminals that the handlers read.
 longFiles() {
   cat <<'END'
 src/loader/support/terminal-settings.cpp
@@ -50,6 +53,14 @@ END
 }
 
 # The functions of more than 100 lines: file and name.
+#
+# execute: the one loop that runs the program and handles how a slice ended.
+# installProcessStubs: mostly the instruction bytes of the old stubs, for arm64
+#   and Thumb.
+# prepareProgram: the steps of loading a program, in the order in which they
+#   depend on each other.
+# parseOptions: one branch for each option.
+# fileError: one case for each error number.
 longFunctions() {
   cat <<'END'
 src/loader/core/execute.cpp execute
