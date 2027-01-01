@@ -242,12 +242,14 @@ bool GdbStub::writeRegs(uint64_t thread, const std::string &hex) {
   for (const RegDef &r : regs)
     size += (size_t)r.bits / 8;
 
-  // All registers or nothing.
+  // A packet or a thread that is refused writes nothing.
   if (!fromHex(hex, all) || all.size() != size ||
       !m.scheduler().withThread(thread ? thread : stopThread, [] {}))
     return false;
 
   size_t off = 0;
+  // what to put back after a register that cannot be written
+  std::vector<std::pair<size_t, std::vector<uint8_t>>> written;
 
   for (size_t i = 0; i < regs.size(); i++) {
     size_t n = (size_t)regs[i].bits / 8;
@@ -257,8 +259,16 @@ bool GdbStub::writeRegs(uint64_t thread, const std::string &hex) {
 
     // Writing a segment register of x86 again resets the base address that
     // belongs to it, so only what changes is written.
-    if (v != old)
-      regIO(thread, i, v, true);
+    if (v != old) {
+      if (!regIO(thread, i, v, true)) {
+        for (auto &w : written)
+          regIO(thread, w.first, w.second, true);
+
+        return false;
+      }
+
+      written.emplace_back(i, old);
+    }
 
     off += n;
   }
