@@ -121,6 +121,7 @@ int main(void) {
 
   if (!child) {
     n = 100;
+    close(fds[0]);
     CHECK(pthread_mutex_unlock(&s->checking) == EPERM);
     CHECK(pthread_mutex_trylock(&s->checking) == EBUSY && pthread_mutex_trylock(&s->recursive) == EBUSY);
     CHECK(pthread_rwlock_trywrlock(&s->rw) == EBUSY && pthread_rwlock_tryrdlock(&s->rw) == EBUSY);
@@ -132,6 +133,7 @@ int main(void) {
     _exit(n ? 100 + n % 100 : 0);
   }
 
+  close(fds[1]); /* the read ends when the child fails before its write */
   CHECK(read(fds[0], &c, 1) == 1);
   usleep(20000);
   CHECK(pthread_mutex_unlock(&s->checking) == 0);
