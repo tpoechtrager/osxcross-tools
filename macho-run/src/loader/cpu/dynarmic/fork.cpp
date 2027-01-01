@@ -118,7 +118,7 @@ void DynarmicCpu::becomeChild(Thread &t) {
   t.wakeSent = false; // the child has no queued signals
   t.newState.clear();
   new (&t.cv) std::condition_variable;
-  new (&endCv) std::condition_variable;
+  new (&threadEndCv) std::condition_variable;
 
   if (memFd >= 0) { // it is the memory of the parent
     close(memFd);

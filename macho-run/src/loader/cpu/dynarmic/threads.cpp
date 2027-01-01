@@ -273,7 +273,7 @@ void DynarmicCpu::endProgram(std::exception_ptr e) {
 }
 
 void DynarmicCpu::wakeAll() {
-  endCv.notify_all();
+  threadEndCv.notify_all();
 
   for (auto &kv : threads)
     kv.second->cv.notify_all();
@@ -292,7 +292,7 @@ void DynarmicCpu::threadEnded(Thread &t) {
   threads.erase(t.id);
   handler->threadGone(t.id);
   t.cv.notify_all();
-  endCv.notify_all();
+  threadEndCv.notify_all();
 
   if (uint8_t *p = tid ? hostPtr(tid, 4, true) : nullptr) {
     __atomic_store_n((uint32_t *)p, 0, __ATOMIC_RELEASE);
@@ -344,7 +344,7 @@ void DynarmicCpu::finish(Thread &t, std::unique_lock<std::mutex> &l) {
       return; // only this thread has ended
 
     while (!ended && live > 0)
-      endCv.wait(l);
+      threadEndCv.wait(l);
   }
 
   currentLock = &l; // for shutdown()

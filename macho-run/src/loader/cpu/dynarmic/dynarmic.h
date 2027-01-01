@@ -351,8 +351,8 @@ private:
   std::vector<std::unique_ptr<Thread>> workers;
   // those that have not ended, by their numbers
   std::map<uint64_t, Thread *> threads;
-  std::mutex lock;               // of the state of the loader
-  std::condition_variable endCv; // the program ended, or a thread ended
+  std::mutex lock;                     // of the state of the loader
+  std::condition_variable threadEndCv; // the program ended, or a thread ended
   // threads of the program that have not ended
   int live = 1;
   // the thread that sets it keeps the lock and ends the process (finish)
