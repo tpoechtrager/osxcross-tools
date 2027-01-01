@@ -25,6 +25,7 @@
 #include "syscalls/files/descriptor-calls.h"
 #include "syscalls/files/descriptors.h"
 #include "syscalls/files/fcntl.h"
+#include "syscalls/files/host-stat.h"
 #include "syscalls/system/system-version.h"
 #include <cerrno>
 #include <cstdint>
@@ -430,6 +431,36 @@ int64_t FileAt::checkAccess(int64_t fd, uint64_t path, int64_t mode,
                          hostAtFlags((int)flags)) == 0);
 }
 
+// mkfifoat of the host.
+static int hostMkfifoAt(int dirfd, const char *path, mode_t mode) {
+#ifdef __APPLE__
+  // macOS has it from 13.0 on.
+  if (__builtin_available(macOS 13.0, *))
+    return mkfifoat(dirfd, path, mode);
+
+  if (dirfd == AT_FDCWD || path[0] == '/')
+    return mkfifo(path, mode);
+
+  std::string directory;
+  struct stat st;
+  int error = fstat(dirfd, &st) ? errno : !S_ISDIR(st.st_mode) ? ENOTDIR : 0;
+
+  if (!error)
+    error = *path ? hostDescriptorPath(dirfd, directory) : ENOENT;
+
+  if (error) {
+    errno = error;
+    return -1;
+  }
+
+  // The FIFO is made by name: a directory that is renamed in between does not
+  // get it.
+  return mkfifo(joinPath(directory, path).c_str(), mode);
+#else
+  return mkfifoat(dirfd, path, mode);
+#endif
+}
+
 int64_t FileAt::makeFifo(int64_t fd, uint64_t path, uint64_t mode) {
   Memory &m = machine.mem();
   int dirfd = AT_FDCWD;
@@ -437,8 +468,8 @@ int64_t FileAt::makeFifo(int64_t fd, uint64_t path, uint64_t mode) {
   if (!directory(fd, path, dirfd))
     return darwin::BAD_DESCRIPTOR;
 
-  return check(mkfifoat(dirfd, m.path(path).c_str(), (mode_t)(mode & 07777)) ==
-               0);
+  return check(
+      hostMkfifoAt(dirfd, m.path(path).c_str(), (mode_t)(mode & 07777)) == 0);
 }
 
 int64_t FileAt::changeDirectory(int64_t fd) {
