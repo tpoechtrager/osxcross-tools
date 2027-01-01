@@ -25,10 +25,10 @@
 
 class Machine;
 
-// Owned by Machine. start() and resume() are called on the thread that runs the
-// program, waitBegins() and waitEnds() on a worker. The turn passes between
-// the two under the mutex of the Worker, so only one thread at a time uses the
-// loader. Workers are made when needed, used again and never end.
+// Owned by Machine. start(), resume() and forkChild() are called on the thread
+// that runs the program, waitBegins() and waitEnds() on a worker. The turn
+// passes between the two under the mutex of the Worker, so only one thread at a
+// time uses the loader. Workers are made when needed, used again and never end.
 class CallWorkers {
 public:
   struct Worker; // a thread of the loader and its turn (call-workers.cpp)
@@ -57,10 +57,14 @@ public:
   void forkChild();
 
 private:
-  Machine &m;
+  Machine &m; // set once
+  // the workers without a call; only the thread that runs the program uses it
   std::vector<Worker *> idle;
 
+  // The loop of a worker: one system call for each turn.
   void work(Worker &w);
+  // Gives W the turn and waits until it comes back. True: its call is done, and
+  // W is idle again; an exception of the call is thrown here.
   bool run(Worker &w);
 };
 

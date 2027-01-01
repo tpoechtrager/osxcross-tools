@@ -11,8 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
-// The thread scheduler: block/wake, virtual time, deadlock detection (122),
-// clrex between threads and the preemption rule for __mrunlibc. See
+// The thread scheduler: which thread runs, virtual time, deadlock detection
+// (122), clrex between threads and the preemption rule for __mrunlibc. See
 // core/scheduler.h.
 #include <algorithm>
 #include <chrono>
@@ -188,8 +188,6 @@ Scheduler::Blocked Scheduler::blockedThreads() const {
   return b;
 }
 
-// Whether something outside the scheduler may still end a wait before the next
-// timeout or the timer; then waits a moment for it.
 bool Scheduler::waitOutside(double t, double timer, const Blocked &b,
                             const Waits &w) {
   // It does not jump at all while a child process runs: the program may wait
@@ -231,9 +229,6 @@ bool Scheduler::waitOutside(double t, double timer, const Blocked &b,
   return false;
 }
 
-// No wait has ended and nothing outside can end one now: move the virtual clock
-// to the timer or the earliest timeout, or wait for a signal of the host;
-// throws on a deadlock.
 void Scheduler::advanceClock(double t, double timer, const Blocked &b,
                              const Waits &w, bool &fired) {
   // for example the SIGCHLD of a child that has just ended

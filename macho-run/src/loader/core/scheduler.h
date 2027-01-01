@@ -37,7 +37,9 @@ class Machine;
 // Owned by Machine. It has no lock of its own: only the thread of the loader
 // that runs the program or holds the turn (CallWorkers) uses it. With real
 // threads the host schedules; the class then only starts threads, controls them
-// (control) and names the current one.
+// (control) and names the current one, under the lock of the loader. All
+// members, and the Threads, are used that way unless their comment says
+// otherwise.
 class Scheduler {
 public:
   explicit Scheduler(Machine &m) : m(m) {}
@@ -46,19 +48,18 @@ public:
   Scheduler(const Scheduler &) = delete;
   Scheduler &operator=(const Scheduler &) = delete;
 
-  // Called once before the run: the part of the C library that is never
-  // preempted (section
-  // __mrunlibc), the clrex page. LIB_IMG is the image of the C library (or of
-  // the static program).
+  // Called once before the run: finds the part of the C library that is never
+  // preempted (section __mrunlibc) and maps the clrex page. LIB_IMG is the
+  // image of the C library (or of the static program).
   void setup(const Bytes &libImg);
 
+  // Whether NUM is a call that syscall() handles.
   static bool isThreadCall(uint64_t num) {
     return (num >= guest::Call::THREAD_CREATE &&
             num <= guest::Call::THREAD_EXIT) ||
            num == guest::Call::THREAD_WAIT_SIGNAL;
   }
 
-  // Whether NUM is a call that syscall() handles.
   // The child of a fork has only the thread that called it.
   void forkChild();
 
@@ -67,7 +68,8 @@ public:
   // most). The result is a Mach kern_return_t, or the number of words for op 2.
   void control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size);
 
-  // A blocking call receives its result when the scheduler resumes the thread.
+  // Handles the thread call NUM (isThreadCall) with its first two arguments. A
+  // blocking call receives its result when the scheduler resumes the thread.
   void syscall(uint64_t num, uint64_t r0, uint64_t r1);
 
   bool multi() const { return order.size() > 1; } // more than one live thread
@@ -129,9 +131,17 @@ public:
   bool selectThread(uint64_t id);
 
 private:
-  enum State { READY, BLOCKED, IN_HOST, DONE };
+  enum State {
+    READY,   // runs, or can run unless it is suspended
+    BLOCKED, // waits in block(): for a wake, a timeout, a signal or a change of
+             // a shared word
+    IN_HOST, // a worker makes its system call; it can run again once the host
+             // has answered
+    DONE     // has ended; switchTo removes it
+  };
 
-  // A thread of the program.
+  // A thread of the program, owned by order: from its creation until switchTo
+  // leaves it after its end, or forkChild drops it.
   struct Thread {
     uint64_t id;
     uint64_t entry = 0, fn = 0, arg = 0, stack = 0, size = 0;
@@ -177,7 +187,7 @@ private:
     std::string text;     // for the message of a deadlock
   };
 
-  Machine &m;
+  Machine &m; // set once
 
   // --- The threads ---
 
@@ -188,7 +198,8 @@ private:
   Cpu::Context initial = nullptr;
   // --- The clock and the order of waits ---
 
-  // virtual time: the clock jumps when all threads wait for a timeout
+  // virtual time: the clock jumps when all threads wait for a timeout. The
+  // timer thread of Signals reads it without a lock (virtualSkew).
   double skew = 0;
   uint64_t bseq = 0; // counts the waits (Thread::seq)
 
@@ -198,24 +209,45 @@ private:
   bool deferred = false;    // deferCall
   // a system call asks to start the run again (a thread was created)
   bool rearm = false;
-  // the part of the C library in which a thread is not preempted
+  // the part of the C library in which a thread is not preempted; setup writes
+  // it before the program runs, and it stays the same
   uint64_t libcLo = 0, libcHi = 0;
 
   double now() const; // the virtual clock, in seconds
 
+  // --- The thread calls (syscall) ---
+
+  // mrun_tnew: BLOCK is the address of the six words of the new thread.
   void createThread(uint64_t block);
+  // The new thread B runs on a thread of the host.
   void startHostThread(const uint64_t (&b)[6]);
+  // The new thread B joins the others of the scheduler; the run ends.
   void addThread(const uint64_t (&b)[6]);
+  // mrun_fwait: waits if the word at ADDRESS holds VALUE. The limit is the
+  // third argument register.
   void waitOnWord(uint64_t address, uint64_t value);
+  // mrun_fwait_sig: as waitOnWord, but a signal also ends the wait.
   void waitOnWordOrSignal(uint64_t address, uint64_t value);
+  // mrun_texit: the current thread ends. WORD, unless 0, is set to 0 and its
+  // waiters wake.
   void exitThread(uint64_t word);
 
+  // --- Registers of a thread (control) ---
+
+  // The live thread ID, or null.
   Thread *findThread(uint64_t id);
+  // Writes the registers V to BUF, SIZE words at most; their number is the
+  // result of the call.
   void returnState(const std::vector<uint64_t> &v, uint64_t buf, uint64_t size);
+  // Reads the registers in the CPU into V, or writes V to them (PUT).
   void accessState(std::vector<uint64_t> &v, bool put);
+  // accessState for a thread that is not the current one.
   void accessSavedState(Thread *th, std::vector<uint64_t> &v, bool put);
+  // control() with real threads: the CPU does it. V holds the words to write.
   void controlHostThread(uint64_t op, uint64_t id, std::vector<uint64_t> &v,
                          uint64_t buf, uint64_t size);
+
+  // --- Choosing the next thread ---
 
   // The current thread waits on the address KEY, whose word holds VALUE, for at
   // most US microseconds (all ones: no limit). Ends the run.
@@ -237,7 +269,14 @@ private:
 
   Blocked blockedThreads() const;
 
+  // Whether something outside the scheduler may still end a wait before the
+  // next timeout or TIMER (the time of setitimer, 0: none) comes; then waits a
+  // moment for it.
   bool waitOutside(double t, double timer, const Blocked &b, const Waits &w);
+
+  // No wait has ended and nothing outside can end one now: moves the clock to
+  // TIMER or the first timeout, or waits for a signal of the host; throws on a
+  // deadlock. FIRED: the timer fired while no thread had a timeout.
   void advanceClock(double t, double timer, const Blocked &b, const Waits &w,
                     bool &fired);
 

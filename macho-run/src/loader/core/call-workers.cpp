@@ -23,13 +23,16 @@
 #include <thread>
 
 struct CallWorkers::Worker {
-  std::mutex mu;
+  std::mutex mu; // protects turn
   std::condition_variable cv;
   // the worker runs, and the thread that runs the program waits for it
   bool turn = false;
-  bool done = false;
+  // done and error belong to the thread that has the turn
+  bool done = false; // the system call has returned
+  // The wait in the host is over. The worker makes it true without the turn,
+  // under the lock of Signals::waitHost, which the scheduler waits in.
   std::atomic<bool> answered{false};
-  std::exception_ptr error;
+  std::exception_ptr error; // thrown by the system call
 
   void give(bool toWorker) {
     std::lock_guard<std::mutex> l(mu);
@@ -43,6 +46,7 @@ struct CallWorkers::Worker {
   }
 };
 
+// the Worker of a worker thread, null on the others
 static thread_local CallWorkers::Worker *self;
 
 bool CallWorkers::onWorker() { return self; }

@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The thread calls of the C library (mrun_tnew, mrun_fwait, mrun_fwake and the
+// others) and how a thread blocks and wakes. See core/scheduler.h.
 #include "core/machine.h"
 #include "core/scheduler.h"
 #include "guest/darwin-errors.h"

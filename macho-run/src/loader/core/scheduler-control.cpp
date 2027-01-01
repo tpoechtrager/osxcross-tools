@@ -11,6 +11,8 @@
  *  or (at your option) any later version; see macho-run/COPYING.      *
  ***********************************************************************/
 
+// The registers of a thread: its first state, thread_suspend and the like, and
+// what the debugger asks about threads. See core/scheduler.h.
 #include "core/machine.h"
 #include "core/scheduler.h"
 #include "guest/darwin-errors.h"
@@ -63,7 +65,6 @@ Scheduler::Thread *Scheduler::findThread(uint64_t id) {
   return th;
 }
 
-// Write the registers V to BUF, SIZE at most, and return their number.
 void Scheduler::returnState(const std::vector<uint64_t> &v, uint64_t buf,
                             uint64_t size) {
   const int width = m.arch().a64 ? 8 : m.arch().ws;
