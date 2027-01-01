@@ -74,16 +74,18 @@ int main(int argc, char** argv) {
   CHECK(getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur <= rl.rlim_max);
   CHECK(getdtablesize() == (int)rl.rlim_cur);
   CHECK(ghost(3, 1100) < 0);
+  // the hard limit of macOS can be RLIM_INFINITY, which is no descriptor number
+  int top = rl.rlim_max < 0x100000 ? (int)rl.rlim_max : 0x100000;
   struct stat st;
   CHECK(stat("/dev/fd/6", &st) < 0 && errno == EBADF);
   CHECK(open("/dev/fd/6", O_RDONLY) < 0 && errno == EBADF);
   CHECK(access("/dev/fd/6", F_OK) < 0 && errno == EBADF);
-  CHECK(ghost((int)rl.rlim_max - 8, (int)rl.rlim_max) < 0);
+  CHECK(ghost(top - 8, top) < 0);
   CHECK(threadsAndSignals() == 0);
   int q = kqueue();
   CHECK(q >= 0 && listed() == 0);
-  CHECK(ghost((int)rl.rlim_max, (int)rl.rlim_max + 64) < 0);
-  for (int fd = (int)rl.rlim_max; fd < (int)rl.rlim_max + 64; fd++) {
+  CHECK(ghost(top, top + 64) < 0);
+  for (int fd = top; fd < top + 64; fd++) {
     CHECK(fcntl(fd, F_GETFD) < 0 && errno == EBADF);
     CHECK(close(fd) < 0 && errno == EBADF);
     CHECK(dup(fd) < 0 && errno == EBADF);
