@@ -165,6 +165,8 @@ a function the runtime lacks does not start, and the message names the function.
   They are lost when it ends.
 - No-senders notifications do not count send rights of other processes.
 - The queue limit does not stop a sender in another process.
+- A sender blocks while the socket of the receiving process is full, even below the queue limit.  
+  On Linux, `net.unix.max_dgram_qlen` sets how many messages fit: with 10, the 12th one waits.
 - Vouchers and guarded port descriptors are not supported.
 
 ## libdispatch
