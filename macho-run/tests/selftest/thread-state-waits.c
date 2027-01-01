@@ -1,5 +1,6 @@
 // thread_get_state and thread_set_state on a thread that waits in a call. Expected as on macOS 27 (arm64):
 // - registers set while the call waits take effect, except the result register, which the call writes when it ends,
+// - the carry flag that they set stays after a call that succeeds (the call does not write it then),
 // - registers set after the call has ended replace all, also the result,
 // - a new pc set while the call waits does not end the call: the thread goes on there when the call has ended, with
 //   the result in the result register,
@@ -24,44 +25,50 @@ typedef x86_thread_state64_t state_t;
 #define COUNT x86_THREAD_STATE64_COUNT
 #define RESULT(s) (s).__rax
 #define KEPT(s) (s).__r12
+#define SET_CARRY(s) ((s).__rflags |= 1)
 #define SET_PC(s, f) (s).__rip = (uintptr_t)(f)
 __asm__(".text\n"
-        ".p2align 4\n.globl _stub\n_stub:\n movq %rax, %rdi\n movq %r12, %rsi\n andq $-16, %rsp\n callq _stub_c\n");
+        ".p2align 4\n.globl _stub\n_stub:\n setc %dl\n movzbl %dl, %edx\n movq %rax, %rdi\n movq %r12, %rsi\n"
+        " andq $-16, %rsp\n callq _stub_c\n");
 #elif defined(__i386__)
 typedef x86_thread_state32_t state_t;
 #define FLAVOR x86_THREAD_STATE32
 #define COUNT x86_THREAD_STATE32_COUNT
 #define RESULT(s) (s).__eax
 #define KEPT(s) (s).__esi
+#define SET_CARRY(s) ((s).__eflags |= 1)
 #define SET_PC(s, f) (s).__eip = (uintptr_t)(f)
 __asm__(".text\n"
-        ".p2align 4\n.globl _stub\n_stub:\n andl $-16, %esp\n subl $8, %esp\n pushl %esi\n pushl %eax\n"
-        " calll _stub_c\n");
+        ".p2align 4\n.globl _stub\n_stub:\n setc %cl\n movzbl %cl, %ecx\n andl $-16, %esp\n subl $4, %esp\n"
+        " pushl %ecx\n pushl %esi\n pushl %eax\n calll _stub_c\n");
 #elif defined(__aarch64__)
 typedef arm_thread_state64_t state_t;
 #define FLAVOR ARM_THREAD_STATE64
 #define COUNT ARM_THREAD_STATE64_COUNT
 #define RESULT(s) (s).__x[0]
 #define KEPT(s) (s).__x[19]
+#define SET_CARRY(s) ((s).__cpsr |= 1u << 29)
 #ifdef arm_thread_state64_set_pc_fptr
 #define SET_PC(s, f) arm_thread_state64_set_pc_fptr(s, f)
 #else
 #define SET_PC(s, f) (s).__pc = (uintptr_t)(f)
 #endif
 __asm__(".text\n.p2align 2\n"
-        ".globl _stub\n_stub:\n mov x1, x19\n b _stub_c\n");
+        ".globl _stub\n_stub:\n cset x2, cs\n mov x1, x19\n b _stub_c\n");
 #else
 typedef arm_thread_state_t state_t;
 #define FLAVOR ARM_THREAD_STATE
 #define COUNT ARM_THREAD_STATE_COUNT
 #define RESULT(s) (s).__r[0]
 #define KEPT(s) (s).__r[4]
+#define SET_CARRY(s) ((s).__cpsr |= 1u << 29)
 #define SET_PC(s, f) \
   ((s).__pc = (uintptr_t)(f) & ~1u, (s).__cpsr = ((s).__cpsr & ~0x0600fc20u) | (((uintptr_t)(f) & 1) << 5))
 #ifdef __thumb__
-__asm__(".text\n.syntax unified\n.thumb\n.p2align 2\n.thumb_func _stub\n.globl _stub\n_stub:\n mov r1, r4\n b.w _stub_c\n");
+__asm__(".text\n.syntax unified\n.thumb\n.p2align 2\n.thumb_func _stub\n.globl _stub\n_stub:\n ite cs\n movcs r2, #1\n movcc r2, #0\n mov r1, r4\n"
+        " b.w _stub_c\n");
 #else
-__asm__(".text\n.syntax unified\n.arm\n.p2align 2\n.globl _stub\n_stub:\n mov r1, r4\n b _stub_c\n");
+__asm__(".text\n.syntax unified\n.arm\n.p2align 2\n.globl _stub\n_stub:\n mov r2, #0\n movcs r2, #1\n mov r1, r4\n b _stub_c\n");
 #endif
 #endif
 
@@ -82,7 +89,7 @@ static uint32_t word = 1;
 static char byte;
 static long value;
 static volatile int done, stubbed;
-static uintptr_t stub_result, stub_kept;
+static uintptr_t stub_result, stub_kept, stub_carry;
 
 static long call(void) {
   struct kevent event;
@@ -99,9 +106,10 @@ static void *waiter(void *arg) {
   return arg;
 }
 
-__attribute__((used)) void stub_c(uintptr_t result, uintptr_t kept_reg) {
+__attribute__((used)) void stub_c(uintptr_t result, uintptr_t kept_reg, uintptr_t carry) {
   stub_result = result;
   stub_kept = kept_reg;
+  stub_carry = carry;
   stubbed = 1;
   pthread_exit(0);
 }
@@ -193,6 +201,7 @@ static void run(int wait_call, int which) {
     RESULT(s) = 0x5555;
     KEPT(s) = 0x2222;
     SET_PC(s, stub);
+    SET_CARRY(s);
     set(m, &s);
     CHECK(thread_resume(m) == KERN_SUCCESS);
     usleep(100000);
@@ -216,7 +225,7 @@ static void run(int wait_call, int which) {
   } else if (which == 3)
     CHECK(done && value == 0x1234 && byte == 'x');
   else {
-    CHECK(stubbed && stub_kept == 0x2222);
+    CHECK(stubbed && stub_kept == 0x2222 && stub_carry);
     if (!timed)
       CHECK(stub_result == 1);
   }
