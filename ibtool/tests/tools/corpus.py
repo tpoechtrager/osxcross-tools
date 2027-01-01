@@ -20,6 +20,9 @@ is "same" if --loaded names a file with a line for it: the load check
 our output, the hash of Apple's and the deployment target. Else it is "frames"
 (same but for frames), and printed with the three.
 
+A document that needs the tolerance of the order of the storyboard outlets
+(tests/harness/outlet-order.h) is "outlets", which --expect accepts.
+
 A document that needs the tolerance of repeated trait storages
 (tests/harness/storages.h) is "copies", which --expect accepts.
 
@@ -153,6 +156,9 @@ def check(job, options, work):
         if digest not in options.loads:
             return name, document, "frames", \
                 "%s %s" % (" ".join(digest), ", ".join(differences))
+    if any(line.startswith("tolerance storyboard outlet order:")
+           for line in differences):
+        return name, document, "outlets", ", ".join(differences)
     if copies:
         return name, document, "copies", ", ".join(differences)
     return name, document, "same", ", ".join(differences)
@@ -220,6 +226,9 @@ def main():
            counts["apple-refused"], counts["different"]))
     if counts["frames"]:
         print("%d same but for frames, without a load check" % counts["frames"])
+    if counts["outlets"]:
+        print("%d same but for the order of the storyboard outlets" %
+              counts["outlets"])
     if counts["copies"]:
         print("%d same but for repeated trait storages" % counts["copies"])
     for reason, count in reasons.most_common(15):
@@ -229,7 +238,7 @@ def main():
             print("apple-refused: %s %s" % (name, document))
     states = {result[0]: result[2] for result in results}
     missing = [name for name in expected
-               if states.get(name) not in ("same", "copies")]
+               if states.get(name) not in ("same", "copies", "outlets")]
     for name in missing:
         print("expected to be same: %s is %s" %
               (name, states.get(name, "not in the reference")))

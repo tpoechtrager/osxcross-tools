@@ -38,13 +38,15 @@ all: $(TOOLS)
 
 $(OBJ_ROOT)/nib-compare: $(OBJ)/test/tools/nib-compare.o \
   $(OBJ)/test/harness/compare.o $(OBJ)/test/harness/frames.o \
-  $(OBJ)/test/harness/storages.o $(TOOL_OBJS) $(TEST_LIBS)
+  $(OBJ)/test/harness/storages.o $(OBJ)/test/harness/outlet-order.o \
+  $(TOOL_OBJS) $(TEST_LIBS)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(TOOL_LINK)
 
 $(OBJ_ROOT)/nib-text: $(OBJ)/test/tools/nib-text.o \
   $(OBJ)/test/harness/compare.o $(OBJ)/test/harness/frames.o \
-  $(OBJ)/test/harness/storages.o $(TOOL_OBJS) $(TEST_LIBS)
+  $(OBJ)/test/harness/storages.o $(OBJ)/test/harness/outlet-order.o \
+  $(TOOL_OBJS) $(TEST_LIBS)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(TOOL_LINK)
 

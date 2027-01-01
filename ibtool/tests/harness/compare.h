@@ -15,8 +15,8 @@
 #define OSXCROSS_IBTOOL_TESTS_HARNESS_COMPARE_H
 
 // Whether two products of ibtool are the same, apart from what differs
-// between runs of Apple's tool and the tolerances of harness/frames.h and
-// harness/storages.h.
+// between runs of Apple's tool and the tolerances of harness/frames.h,
+// harness/outlet-order.h and harness/storages.h.
 
 #include <map>
 #include <string>
