@@ -334,6 +334,16 @@ bool NativeCpu::answer(Channel &ch, Vfork &v, const Request &q, int fd) {
     r.memory = o.mem != nullptr;
     const uint64_t op[4] = {o.kind, o.addr, o.size, o.prot};
     std::copy(op, op + 4, r.op);
+
+    // noteChanges could not duplicate the descriptor: the child would lack
+    // the mapping, so its call fails.
+    if ((o.kind == MAP_SHARED_PAGES || o.kind == MAP_PRIVATE_PAGES) &&
+        o.fd < 0) {
+      last.failed = (int)EXIT_INTERNAL;
+      snprintf(last.text, sizeof last.text,
+               "no descriptor left to map a file in the child of a vfork");
+    }
+
     ok = ok && sendWithFd(v.sock, &r, sizeof r, o.fd);
 
     if (o.owned && o.fd >= 0)
