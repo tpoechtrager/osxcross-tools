@@ -214,7 +214,9 @@ void ProcessStart::buildPointers() {
   ev.push_back(nullptr);
 }
 
-void ProcessStart::exec() {
+void ProcessStart::exec(const std::string &dir,
+                        const std::function<void()> &commit) {
+  childDir = dir;
   prepare(true);
 
   sigset_t mask, def;
@@ -226,19 +228,25 @@ void ProcessStart::exec() {
 
   bool helperEnded = false;
 
-  if (int e = execError(path))
+  // 'path' is relative to the directory that 'commit' changes to.
+  const std::string &checked = loader ? path : file;
+
+  if (int e = execError(checked, childDir))
     throw std::system_error(e, std::generic_category());
 
-  // no thread of the helper may outlive the program that this replaces
-  if (machine.cpu().realThreads()) {
 #ifdef __linux__
-    // the program could not go on after the call of the host
-    if (execTooBig(path, av, ev))
-      throw std::system_error(E2BIG, std::generic_category());
+  // the program could not go on after the call of the host, and 'commit' cannot
+  // be taken back
+  if ((machine.cpu().realThreads() || commit) && execTooBig(checked, av, ev))
+    throw std::system_error(E2BIG, std::generic_category());
 #endif
 
+  if (commit)
+    commit();
+
+  // no thread of the helper may outlive the program that this replaces
+  if (machine.cpu().realThreads())
     helperEnded = !machine.cpu().prepareExec();
-  }
 
   children.reportTimes(); // of the helper that ran this program: execve ends it
 

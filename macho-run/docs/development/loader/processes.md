@@ -30,6 +30,10 @@ Some options only exist for this case and are not in the output of `--help`:
 - `--unicorn-noted`, `--cpu-warned` and `--ptrauth-noted` suppress messages that the user has already seen.
 - `--terminal-fd` passes the connection for the [terminal settings](#terminals).
 
+With `POSIX_SPAWN_SETEXEC`, class `ExecActions` applies the file actions to a view of the descriptors and  
+the working directory. Only its `commit`, which runs once the program has been looked up and checked,  
+changes the process. A new check that can make the start fail belongs before that call.
+
 A new option that changes how a program runs usually has to be passed on too, in  
 [loader-arguments.cpp](../../../src/loader/syscalls/process/loader-arguments.cpp).
 

@@ -23,6 +23,10 @@
   4 KiB pages), and all of them together to a quarter of the stack limit (`ulimit -s`),  
   at least 128 KiB and at most 6 MiB.  
   Above these limits `execve` and `posix_spawn` fail with `E2BIG`, although macOS allows up to 1 MiB.
+- **`POSIX_SPAWN_SETEXEC`:** a call that fails leaves the descriptors, the working directory and the process  
+  group as they were, as on macOS. If `execve` of the host fails after all checks have passed, they are already  
+  changed. An open action drops the `fcntl` locks that the process holds on its file, even when the call fails.  
+  So can a `dup2` action that is followed by the open of a FIFO.
 
 ## Native mode
 

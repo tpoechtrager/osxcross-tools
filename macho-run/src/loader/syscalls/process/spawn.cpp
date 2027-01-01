@@ -236,13 +236,14 @@ int64_t ProcessCalls::spawn(uint64_t block) {
     Children::Starting call(children);
     const bool setExec = r.attr.flags & SPAWN_SET_EXEC;
     const bool search = r.flags & 1; // posix_spawnp
+    ExecActions view(machine, descriptors, files);
 
     auto run = [&](const std::string &file,
                    const std::vector<std::string> &args) {
       if (setExec)
         ProcessStart(machine, children, descriptors, file, args, env, nullptr,
                      &r.attr)
-            .exec();
+            .exec(view.directory(), [&] { view.commit(r.attr); });
 
       return ProcessStart(machine, children, descriptors, file, args, env,
                           &actions, &r.attr)
@@ -266,7 +267,7 @@ int64_t ProcessCalls::spawn(uint64_t block) {
     };
 
     if (setExec)
-      applyActions(actions, &r.attr);
+      view.run(actions);
 
     const int pid = search && program.find('/') == std::string::npos
                         ? startFromPath(program, r.searchPath, start)

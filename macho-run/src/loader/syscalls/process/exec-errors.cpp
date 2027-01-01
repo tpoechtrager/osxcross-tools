@@ -56,7 +56,7 @@ static bool truncatedElf(const char *head, size_t n, uint64_t size) {
 // with here, or 0. In native mode with real threads the helper has ended before
 // the call of the host, and the program could not go on. A shell runs a file
 // itself after ENOEXEC.
-int execError(const std::string &path) {
+int execError(const std::string &path, const std::string &dir) {
   struct stat st;
   char head[256] = "";
 
@@ -99,6 +99,9 @@ int execError(const std::string &path) {
 
   std::string interpreter =
       line.substr(from, line.find_first_of(" \t", from) - from);
+
+  if (!dir.empty() && interpreter[0] != '/')
+    interpreter = joinPath(dir, interpreter);
 
   if (access(interpreter.c_str(), X_OK) != 0)
     return errno;

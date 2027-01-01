@@ -18,12 +18,15 @@
 #include "support/own-descriptors.h"
 #include "syscalls/blocking.h"
 #include "syscalls/files/descriptor-calls.h"
+#include "syscalls/files/host-stat.h"
 #include "syscalls/process/process-calls.h"
 #include "syscalls/process/start-process.h"
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <system_error>
 #include <unistd.h>
@@ -178,64 +181,210 @@ void ProcessStart::closeDescriptors(posix_spawn_file_actions_t &fa,
       posix_spawn_file_actions_addclose(&fa, fd.first);
 }
 
-// The file actions and attributes of posix_spawn with POSIX_SPAWN_SETEXEC,
-// applied to this process before the exec.
-void ProcessCalls::applyActions(const std::vector<SpawnAction> &actions,
-                                const SpawnAttr *attr) {
+ExecActions::ExecActions(Machine &machine, Descriptors &descriptors,
+                         DescriptorCalls &files)
+    : machine(machine), descriptors(descriptors), files(files) {
+  rlimit rl;
+  limit = getrlimit(RLIMIT_NOFILE, &rl) ? 0 : rl.rlim_cur;
+  // not a number of the loader while another thread has raised the limit
+  limit = std::min<uint64_t>(limit, (uint64_t)fdBase());
+}
+
+ExecActions::~ExecActions() {
+  for (int fd : owned)
+    close(fd);
+}
+
+bool ExecActions::mayBeUsed(int fd) const {
+  auto found = slots.find(fd);
+
+  if (found != slots.end() && fd > 2)
+    return found->second.source >= 0;
+
+  return descriptors.mayBeUsed(fd);
+}
+
+ExecActions::Slot &ExecActions::slot(int fd) {
+  auto found = slots.find(fd);
+
+  if (found != slots.end())
+    return found->second;
+
+  const bool open = descriptors.mayBeUsed(fd) && fcntl(fd, F_GETFD) >= 0;
+  return slots.insert({fd, {open ? fd : -1, descriptors.closesOnExec(fd)}})
+      .first->second;
+}
+
+int ExecActions::own(int fd) {
+  // not below fdBase(), where the numbers of the program are
+  const int copy = fcntl(fd, F_DUPFD_CLOEXEC, fdBase());
+
+  if (copy < 0)
+    throw std::system_error(errno == EINVAL ? EMFILE : errno,
+                            std::generic_category());
+
+  owned.push_back(copy);
+  return copy;
+}
+
+int ExecActions::take(int fd, bool wait) {
+  const int source = slot(fd).source;
+
+  // A number that keeps what it has needs no copy, which is better: closing a
+  // copy drops the fcntl locks on the file. One is taken if the number gets
+  // something else, or if another thread may change it during a later open.
+  if (source != fd || !(replaced.count(fd) || (wait && !holdsRecordLock(fd))))
+    return source;
+
+  return own(fd);
+}
+
+int ExecActions::openFile(const SpawnAction &a) {
+  std::string path = a.path;
+  int number = -1;
+  char end;
+
+  // A path of a descriptor means the one of the view.
+  if (path == "/dev/stdin" || path == "/dev/stdout" || path == "/dev/stderr")
+    number = path == "/dev/stdin" ? 0 : path == "/dev/stdout" ? 1 : 2;
+  else if (sscanf(path.c_str(), "/dev/fd/%d%c", &number, &end) != 1)
+    number = -1;
+
+  if (number >= 0) {
+    if (!mayBeUsed(number) || slot(number).source < 0)
+      throw std::system_error(EBADF, std::generic_category());
+
+    path = "/dev/fd/" + std::to_string(slot(number).source);
+  }
+
+  int error = 0;
+  // The open of a FIFO waits, maybe for another thread of the program.
+  const int fd = unlocked(
+      machine,
+      [&] {
+        const int low = openat(cwd < 0 ? AT_FDCWD : cwd, path.c_str(),
+                               a.arg | O_CLOEXEC, (mode_t)a.mode);
+
+        if (low < 0) {
+          error = errno;
+          return -1;
+        }
+
+        const int high = fcntl(low, F_DUPFD_CLOEXEC, fdBase());
+        error = high < 0 ? EMFILE : 0;
+        close(low);
+        return high;
+      },
+      false);
+
+  if (fd < 0)
+    throw std::system_error(error, std::generic_category());
+
+  owned.push_back(fd);
+  return fd;
+}
+
+// The flags of a descriptor that only names a directory.
+#if defined(O_PATH)
+static const int DirectoryOnly = O_PATH | O_DIRECTORY;
+#elif defined(O_SEARCH)
+static const int DirectoryOnly = O_SEARCH | O_DIRECTORY;
+#else
+static const int DirectoryOnly = O_RDONLY | O_DIRECTORY;
+#endif
+
+// chdir(path) in the view, where 'dir' is what a relative path starts at.
+void ExecActions::changeDirectory(int dir, const char *path) {
+  const int fd = openat(dir, path, DirectoryOnly | O_CLOEXEC);
+
+  if (fd < 0)
+    throw std::system_error(errno, std::generic_category());
+
+  // the permission to search it, which chdir asks for
+  const int denied = faccessat(fd, ".", X_OK, AT_EACCESS) ? errno : 0;
+  const int copy = fcntl(fd, F_DUPFD_CLOEXEC, fdBase());
+  close(fd);
+
+  if (copy >= 0)
+    owned.push_back(copy);
+
+  if (denied || copy < 0)
+    throw std::system_error(denied ? denied : EMFILE, std::generic_category());
+
+  cwd = copy;
+}
+
+std::string ExecActions::directory() const {
+  std::string path;
+
+  if (cwd >= 0)
+    if (int e = hostDescriptorPath(cwd, path))
+      throw std::system_error(e, std::generic_category());
+
+  return path;
+}
+
+void ExecActions::run(const std::vector<SpawnAction> &actions) {
   auto fail = [](int e) {
     throw std::system_error(e, std::generic_category());
   };
-  auto own = [this](int fd) {
-    descriptors.addAboveStandard(fd);
-    descriptors.setCloseOnExec(fd, false);
-  };
-  auto guestFd = [this](int fd) { return descriptors.mayBeUsed(fd); };
-  std::set<int> named;
+  size_t waits = 0; // the number of actions up to the last open that may wait
 
-  for (auto &a : actions) {
+  for (size_t i = 0; i < actions.size(); i++) {
+    const SpawnAction &a = actions[i];
+
+    if (a.kind == ActionKind::OPEN || a.kind == ActionKind::CLOSE)
+      replaced.insert(a.fd);
+    else if (a.kind == ActionKind::DUP2 && a.fd != a.arg)
+      replaced.insert(a.arg);
+
+    if (a.kind == ActionKind::OPEN && !(a.arg & O_NONBLOCK))
+      waits = i + 1;
+  }
+
+  raised.reset(new LoaderFdLimit);
+
+  for (size_t i = 0; i < actions.size(); i++) {
+    const SpawnAction &a = actions[i];
+
     switch (a.kind) {
-    case ActionKind::DUP2:
-      if (!guestFd(a.fd) || a.arg < 0)
+    case ActionKind::DUP2: {
+      if (!mayBeUsed(a.fd) || a.arg < 0 || (uint64_t)a.arg >= limit ||
+          slot(a.fd).source < 0) {
         fail(EBADF);
-
-      if (dup2(a.fd, a.arg) < 0)
-        fail(errno);
-
-      own(a.arg);
-      named.insert(a.arg);
-      break;
-
-    case ActionKind::OPEN: {
-      // The open of a FIFO waits, maybe for another thread of the program.
-      int fd = unlocked(
-          machine,
-          [&] {
-            return open(a.path.c_str(), a.arg | O_CLOEXEC, (mode_t)a.mode);
-          },
-          false);
-
-      if (fd < 0)
-        fail(errno);
-
-      if (fd != a.fd) {
-        int r = dup2(fd, a.fd);
-        int e = errno;
-        close(fd);
-
-        if (r < 0)
-          fail(e);
       }
 
-      own(a.fd);
+      // dup2 onto itself only clears FD_CLOEXEC
+      int source = slot(a.fd).source;
+
+      if (a.fd != a.arg)
+        source = take(a.fd, i + 1 < waits);
+
+      Slot &to = slot(a.arg);
+      to.source = source;
+      to.closeOnExec = false;
+      named.insert(a.arg);
+      break;
+    }
+
+    case ActionKind::OPEN: {
+      const int opened = openFile(a);
+
+      if (a.fd < 0 || (uint64_t)a.fd >= limit)
+        fail(EBADF);
+
+      Slot &to = slot(a.fd);
+      to.source = opened;
+      to.closeOnExec = false;
       named.insert(a.fd);
       break;
     }
 
     case ActionKind::CLOSE:
-      if (guestFd(a.fd)) {
-        // Everything noted for the descriptor goes, as with close(): the number
-        // can be used again if the exec fails.
-        files.close(a.fd);
+      if (mayBeUsed(a.fd)) {
+        Slot &s = slot(a.fd);
+        s.source = -1;
+        s.closed = true;
       } else if (!named.count(a.fd)) {
         fail(EBADF);
       }
@@ -244,28 +393,77 @@ void ProcessCalls::applyActions(const std::vector<SpawnAction> &actions,
       break;
 
     case ActionKind::INHERIT:
-      if (!guestFd(a.fd))
+      if (!mayBeUsed(a.fd))
         fail(EBADF);
 
-      descriptors.setCloseOnExec(a.fd, false);
+      slot(a.fd).closeOnExec = false;
       named.insert(a.fd);
       break;
 
     case ActionKind::CHDIR:
-      if (chdir(a.path.c_str()) != 0)
-        fail(errno);
-
+      changeDirectory(cwd < 0 ? AT_FDCWD : cwd, a.path.c_str());
       break;
 
     case ActionKind::FCHDIR:
-      if (!guestFd(a.fd) || fchdir(a.fd) != 0)
-        fail(guestFd(a.fd) ? errno : EBADF);
+      if (!mayBeUsed(a.fd) || slot(a.fd).source < 0)
+        fail(EBADF);
 
+      changeDirectory(slot(a.fd).source, ".");
       break;
     }
   }
+}
 
-  if (attr->flags & SPAWN_CLOEXEC_DEFAULT) {
+void ExecActions::commit(const SpawnAttr &attr) {
+  auto fail = [](int e) {
+    throw std::system_error(e, std::generic_category());
+  };
+
+  if (committed)
+    return;
+
+  // The attributes first: nothing else has changed when one of them fails.
+  // setsid() fails for the leader of a group, which SETPGROUP can make of the
+  // caller.
+  const bool group = attr.flags & SPAWN_SET_PGROUP;
+
+  if ((attr.flags & SPAWN_SET_SID) &&
+      (group ? !attr.pgroup || attr.pgroup == getpid()
+             : getpgrp() == getpid())) {
+    fail(EPERM);
+  }
+
+  if (group && setpgid(0, attr.pgroup) != 0)
+    fail(errno);
+
+  if ((attr.flags & SPAWN_SET_SID) && setsid() < 0)
+    fail(errno);
+
+  committed = true;
+
+  // As with close(), everything noted for the descriptor goes. One that was
+  // not open gives an error, which does not matter here.
+  for (auto &s : slots)
+    if (s.second.closed)
+      files.close(s.first);
+
+  for (auto &s : slots) {
+    const int fd = s.first, source = s.second.source;
+
+    if (source < 0)
+      continue;
+
+    if (source != fd) {
+      if (dup2(source, fd) < 0)
+        fail(errno);
+
+      descriptors.addAboveStandard(fd);
+    }
+
+    descriptors.setCloseOnExec(fd, s.second.closeOnExec);
+  }
+
+  if (attr.flags & SPAWN_CLOEXEC_DEFAULT) {
     for (int fd = 0; fd <= 2; fd++)
       if (!named.count(fd))
         descriptors.setCloseOnExec(fd, true);
@@ -275,9 +473,9 @@ void ProcessCalls::applyActions(const std::vector<SpawnAction> &actions,
         descriptors.setCloseOnExec(fd, true);
   }
 
-  if ((attr->flags & SPAWN_SET_PGROUP) && setpgid(0, attr->pgroup) != 0)
+  if (cwd >= 0 && fchdir(cwd) != 0)
     fail(errno);
 
-  if ((attr->flags & SPAWN_SET_SID) && setsid() < 0)
-    fail(errno);
+  // the program that follows gets the limit of the caller
+  raised.reset();
 }

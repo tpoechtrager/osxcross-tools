@@ -16,6 +16,9 @@
 
 // What posix_spawn and execve need to start a program.
 
+#include <functional>
+#include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <utility>
@@ -26,8 +29,10 @@
 #include <unistd.h>
 
 class Children;
+class DescriptorCalls;
 class Descriptors;
 class Machine;
+struct LoaderFdLimit;
 
 // Darwin's posix_spawn flags.
 enum SpawnFlag : uint32_t {
@@ -68,6 +73,59 @@ struct SpawnAction {
   std::string path;
 };
 
+// The file actions and attributes of posix_spawn with POSIX_SPAWN_SETEXEC. As
+// on macOS, a call that fails changes nothing in the caller: run() applies the
+// actions to a view of the descriptors and the working directory, and commit()
+// makes the process like that view once the program can be started. What the
+// actions do to files happens in run().
+class ExecActions {
+public:
+  ExecActions(Machine &machine, Descriptors &descriptors,
+              DescriptorCalls &files);
+  ~ExecActions();
+  ExecActions(const ExecActions &) = delete;
+  ExecActions &operator=(const ExecActions &) = delete;
+
+  // Throws std::system_error with the errno of the host, as commit().
+  void run(const std::vector<SpawnAction> &actions);
+
+  // The working directory of the view, empty if no action changed it.
+  std::string directory() const;
+
+  // Only the first call does something.
+  void commit(const SpawnAttr &attr);
+
+private:
+  // A number of the program in the view.
+  struct Slot {
+    int source; // the host descriptor that it gets, -1: closed
+    bool closeOnExec;
+    bool closed = false; // by a close action
+  };
+
+  Slot &slot(int fd);
+  bool mayBeUsed(int fd) const;
+  // The host descriptor with what 'fd' has in the view, which stays so until
+  // commit(). 'wait' says that a later action may wait.
+  int take(int fd, bool wait);
+  // Keeps 'fd' as a descriptor of the loader until the object goes.
+  int own(int fd);
+  int openFile(const SpawnAction &a);
+  void changeDirectory(int dir, const char *path);
+
+  Machine &machine;
+  Descriptors &descriptors;
+  DescriptorCalls &files;
+  std::unique_ptr<LoaderFdLimit> raised;
+  std::map<int, Slot> slots;
+  std::set<int> named;    // by the actions, for POSIX_SPAWN_CLOEXEC_DEFAULT
+  std::set<int> replaced; // numbers that get something else
+  std::vector<int> owned; // descriptors of the loader
+  int cwd = -1;
+  uint64_t limit; // of the descriptors of the program
+  bool committed = false;
+};
+
 // One start of a program by posix_spawn or execve. A Mach-O file (Clang's own
 // executable for -cc1, or another tool of the toolchain) runs through this
 // loader again, with the environment of the program. Anything else, such as the
@@ -89,8 +147,11 @@ public:
   ProcessStart(const ProcessStart &) = delete;
   ProcessStart &operator=(const ProcessStart &) = delete;
 
-  // execve: replaces this process, returns only by throwing.
-  [[noreturn]] void exec();
+  // execve: replaces this process, returns only by throwing. The program is
+  // looked up in 'dir' (empty: the working directory) and checked before
+  // 'commit' runs, which has to put the process into that directory.
+  [[noreturn]] void exec(const std::string &dir = {},
+                         const std::function<void()> &commit = {});
   // posix_spawn: returns the pid of the child.
   int spawn();
 

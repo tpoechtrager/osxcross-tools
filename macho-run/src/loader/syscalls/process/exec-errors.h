@@ -21,7 +21,7 @@
 
 // The errno that execve of 'path' fails with on Darwin or will most likely fail
 // with here, or 0.
-int execError(const std::string &path);
+int execError(const std::string &path, const std::string &dir = {});
 
 #ifdef __linux__
 // Whether Linux would fail execve of 'path' with 'av' and 'ev' with E2BIG.

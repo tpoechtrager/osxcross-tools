@@ -698,6 +698,9 @@ open-lock-truncate open-lock-truncate 0"
 # Options of a socket that its copies share.
 TABLE="$TABLE
 socket-copies socket-copies 0"
+# The file actions of POSIX_SPAWN_SETEXEC, and a call that fails.
+TABLE="$TABLE
+spawn-setexec spawn-setexec 0"
 # A signal that a thread which blocks it takes from the host first.
 TABLE="$TABLE
 signal-masked-collect signal-masked-collect 0 -- --timeout 60"

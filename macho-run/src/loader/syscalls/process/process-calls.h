@@ -126,9 +126,6 @@ private:
   std::vector<std::string> pointerVector(uint64_t addr);
   // Those of them that have the form of an environment entry.
   std::vector<std::string> processEnv(uint64_t addr);
-  // The file actions and attributes of POSIX_SPAWN_SETEXEC.
-  void applyActions(const std::vector<SpawnAction> &actions,
-                    const SpawnAttr *attr);
   void writeUsage(uint64_t addr, const struct rusage &ru);
 };
 
