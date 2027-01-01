@@ -132,21 +132,21 @@ void NativeCpu::stop() {
 }
 
 void NativeCpu::kick() {
-  std::lock_guard<std::mutex> l(tidMu);
+  std::lock_guard<std::mutex> l(kickLock);
 
   if (started)
     signalHelperLocked(SIGALRM); // the helper reports the end of a time slice
 }
 
 void NativeCpu::setHelper(pid_t p) {
-  std::lock_guard<std::mutex> l(tidMu);
+  std::lock_guard<std::mutex> l(kickLock);
   pid = p;
   terminal::setHelper(p);
 }
 
 // The record of the thread ID, or -1 when it has ended.
 void NativeCpu::setRecord(uint64_t id, int number) {
-  std::lock_guard<std::mutex> l(tidMu);
+  std::lock_guard<std::mutex> l(kickLock);
 
   if (number < 0)
     records.erase(id);
@@ -159,7 +159,7 @@ void NativeCpu::setRecord(uint64_t id, int number) {
 // serves itself (mrun_fwait) would rarely get it.
 void NativeCpu::kickThread(uint64_t id) {
   if (real) {
-    std::lock_guard<std::mutex> l(tidMu);
+    std::lock_guard<std::mutex> l(kickLock);
     auto it = records.find(id);
 
     if (it != records.end()) {

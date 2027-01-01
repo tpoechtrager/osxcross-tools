@@ -195,7 +195,7 @@ void NativeCpu::enterChild(Channel &ch, const ForkEnds &p, Vfork *share,
   closeLife();
   lifeFd = p.life[1];
   {
-    std::lock_guard<std::mutex> l(tidMu);
+    std::lock_guard<std::mutex> l(kickLock);
     pidFd = p.helperFd;
     pid = p.helperPid;
     terminal::setHelper(p.helperPid);
@@ -368,7 +368,7 @@ bool NativeCpu::helperRuns() const {
 }
 
 void NativeCpu::closeLife() {
-  std::lock_guard<std::mutex> l(tidMu);
+  std::lock_guard<std::mutex> l(kickLock);
 
   for (int *fd : {&lifeFd, &pidFd}) {
     if (*fd >= 0) {
@@ -379,7 +379,7 @@ void NativeCpu::closeLife() {
 }
 
 void NativeCpu::signalHelper(int sig) {
-  std::lock_guard<std::mutex> l(tidMu);
+  std::lock_guard<std::mutex> l(kickLock);
   signalHelperLocked(sig);
 }
 

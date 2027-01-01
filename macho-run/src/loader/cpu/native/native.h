@@ -298,9 +298,9 @@ public:
 
   void forkLock(bool on) override {
     if (on)
-      tidMu.lock();
+      kickLock.lock();
     else
-      tidMu.unlock();
+      kickLock.unlock();
   }
 
   void signalHelper(int sig) override;
@@ -518,7 +518,7 @@ private:
   // For kick and kickThread, which run without the lock of the loader: the
   // records of the guest threads by their numbers, and the writes of pid and
   // pidFd.
-  std::mutex tidMu;
+  std::mutex kickLock;
   std::map<uint64_t, int> records;
   void setRecord(uint64_t id, int number);
   void signalHelperLocked(int sig);
