@@ -12,7 +12,7 @@ message that names the object and the attribute.
 |---|---|---|
 | XIBs for macOS | ⚠️ | With the elements below, from macOS 10.13. |
 | Storyboards for macOS | ⚠️ | Only with the application as their only scene. |
-| Storyboards for iOS | ⚠️ | One view controller with a background color and an image, such as launch screens, from iOS 12.0. |
+| Storyboards for iOS | ⚠️ | One scene with a view controller and its view, from iOS 12.0, without connections. Refused if the size of the screen would move or resize a view in it, or with accessibility on more than one view. |
 | XIBs for iOS | ⚠️ | With the elements below, from iOS 12.0. |
 | Mac Catalyst, tvOS, watchOS | ❌ | |
 
@@ -34,9 +34,9 @@ message that names the object and the attribute.
 | Table and outline views | ⚠️ | In a scroll view, with columns that fit or that Apple's tool only narrows. Text field, combo box and image cells. View based with prototypes of labels, push buttons and image views, without constraints. |
 | Split views | ⚠️ | The views in it have to fill it. |
 | Tab views | ⚠️ | The first and the selected tab have to be empty. |
-| Auto Layout constraints | ⚠️ | Refused if the order in which Apple's tool writes them is not known. A button must not be tied to both sides of its window or top-level view, also not inside another view. |
+| Auto Layout constraints | ⚠️ | Refused if the order in which Apple's tool writes them is not known. A button must not be tied to both sides of its window or top-level view, also not inside another view. Before macOS 15.0, no placeholder constraints that the frames do not meet. |
 | Outlets and actions | ⚠️ | |
-| User defined runtime attributes, accessibility | ⚠️ | Boolean and string attributes. No accessibility title. Not in storyboards or prototype views. |
+| User defined runtime attributes, accessibility | ⚠️ | Boolean and string attributes. No accessibility title. Not in macOS storyboards or prototype views. |
 | Colors | ⚠️ | Colors of sRGB only black and white. |
 | Bindings | ⚠️ | Also to user defaults controllers. |
 | Grid views, collection views | ❌ | |
@@ -54,7 +54,7 @@ message that names the object and the attribute.
 | Scroll views | ⚠️ | |
 | Activity indicators, switches, progress views, sliders | ⚠️ | No progress views with the bar style. |
 | Auto Layout constraints | ⚠️ | Refused if the order in which Apple's tool writes them is not known. |
-| Outlets, actions, user defined runtime attributes, accessibility | ⚠️ | |
+| Outlets, actions, user defined runtime attributes, accessibility | ⚠️ | Storyboards: runtime attributes and accessibility on views, accessibility on one view only, neither on the view controller. No outlets or actions yet. |
 | Gesture recognizers | ⚠️ | No hover recognizers. |
 | Table view cells | ⚠️ | The default style without the built-in labels. |
 | Collection view cells and reusable views | ⚠️ | |
