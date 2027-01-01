@@ -198,6 +198,7 @@ void DynarmicCpu::serve(Thread &t, std::unique_lock<std::mutex> &l) {
         resetCode();
 
       if (!ended) {
+        joinState(t, why == Stop::CALL || why == Stop::HELD);
         // before a signal is delivered: that waits for the end of the
         // suspension
         park(t, l);
@@ -472,16 +473,30 @@ bool DynarmicCpu::waitStopped(Thread &t) {
   return !t.done;
 }
 
+// As on macOS: a call writes its result when it ends, over an earlier
+// thread_set_state. A later one replaces the result too.
+void DynarmicCpu::joinState(Thread &t, bool called) {
+  A64::Jit &jit = t.jit();
+
+  if (t.hasResult) {
+    jit.SetRegister(0, t.result);
+    t.hasResult = false;
+  }
+
+  if (called && !t.newState.empty()) {
+    const uint64_t result = jit.GetRegister(0);
+    changeState(jit, t.newState);
+    jit.SetRegister(0, result);
+    t.newState.clear();
+    setStopped(t);
+  }
+}
+
 // The current thread has stopped: keep it while it is held, then give it the
 // registers of thread_set_state.
 void DynarmicCpu::park(Thread &t, std::unique_lock<std::mutex> &l) {
   while (t.isHeld() && !ended)
     t.stateCv.wait(l);
-
-  if (t.hasResult) {
-    t.jit().SetRegister(0, t.result);
-    t.hasResult = false;
-  }
 
   if (!t.newState.empty()) {
     changeState(t.jit(), t.newState);

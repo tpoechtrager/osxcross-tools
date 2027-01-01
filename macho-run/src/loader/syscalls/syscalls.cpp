@@ -246,7 +246,7 @@ void Syscalls::serveCall(uint64_t num) {
   case guest::Call::SEEK:
     result = files.seek((int)arg0, arg1, arg2, machine.reg(Reg::ARG3));
     if (!machine.arch().reg64)
-      machine.cpu().setReg(Reg::ARG1, (uint64_t)result >> 32);
+      machine.cpu().setResultHigh((uint64_t)result >> 32);
     break;
   // dup2(from, to). The upper half of an arm64 register that carries an int is
   // undefined.
@@ -303,7 +303,7 @@ void Syscalls::serveOtherCall(uint64_t num, uint64_t arg0, uint64_t arg1,
     // A 32-bit program gets the high word in the second argument register, as
     // lseek does.
     if (hostClock(machine, arg0, ns) && !machine.arch().reg64) {
-      machine.cpu().setReg(Reg::ARG1, ns >> 32);
+      machine.cpu().setResultHigh(ns >> 32);
       ns &= 0xffffffffull;
     }
 

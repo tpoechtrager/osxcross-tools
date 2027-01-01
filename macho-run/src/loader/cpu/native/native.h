@@ -176,6 +176,7 @@ public:
   uint64_t reg(Reg r) override;
 
   void setReg(Reg r, uint64_t v) override;
+  void setResultHigh(uint64_t v) override;
 
   void disablePtrauth() override {
     ops.push_back({PTRAUTH_OFF, 0, 0, 0, -1, false, nullptr, false});
@@ -371,6 +372,11 @@ private:
     bool served = false;
     // registers of thread_set_state that the thread takes when it goes on
     std::vector<uint64_t> newState;
+    // the call that the loader works on has a result in the second register
+    bool highResult = false;
+    // the registers of the thread while the channel holds those of the child of
+    // a vfork, for whose call the loader works; else empty
+    std::vector<uint64_t> own;
     int record = 0;                  // its number in the shared table
     std::condition_variable stateCv; // the thread stopped, ended or may go on
 
@@ -528,7 +534,10 @@ private:
 
   void dropEnded();
 
-  void park(Channel &c, std::unique_lock<std::mutex> &l);
+  void park(Channel &c, uint64_t kind, std::unique_lock<std::mutex> &l);
+  // The thread has stopped with a message of KIND. If a call of it has ended,
+  // registers that were set while it waited take effect, except its result.
+  void joinState(Channel &c, uint64_t kind);
 
   // Takes the thread of C out of the threads of the program.
   void threadEnded(Channel &c);

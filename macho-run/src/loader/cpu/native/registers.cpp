@@ -38,6 +38,33 @@ void NativeCpu::setReg(Reg r, uint64_t v) {
     channel().regs[s] = v & wordMask;
 }
 
+void NativeCpu::setResultHigh(uint64_t v) {
+  channel().highResult = true;
+  setReg(Reg::ARG1, v);
+}
+
+// As on macOS: a call writes its result when it ends, over an earlier
+// thread_set_state. A later one replaces the result too.
+void NativeCpu::joinState(Channel &ch, uint64_t kind) {
+  const bool high = ch.highResult;
+  ch.highResult = false;
+
+  // TRAP_STOP: a futex wait of the helper, which is over
+  if ((kind != TRAP_SYSCALL && kind != TRAP_STOP) || ch.newState.empty())
+    return;
+
+  std::vector<uint64_t> regs = ch.regs;
+  changeState(regs, ch.newState);
+  regs[slots->ret] = ch.regs[slots->ret];
+
+  if (high)
+    regs[slots->a[1]] = ch.regs[slots->a[1]];
+
+  ch.regs = regs;
+  ch.newState.clear();
+  setStop(ch);
+}
+
 // The slots of the register block in the order of Darwin's thread state (see
 // Cpu::threadState); -1: not in the block (the helper keeps it in the context).
 static int stateSlot(bool x86, bool i386, int i) {

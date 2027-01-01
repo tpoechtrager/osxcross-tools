@@ -490,6 +490,10 @@ private:
   static void setStopped(Thread &t);
   bool waitStopped(Thread &t);
   void park(Thread &t, std::unique_lock<std::mutex> &l);
+  // The thread runs no code of the program now. CALLED: it has a call that has
+  // ended; registers that were set while it waited take effect, except the
+  // result register.
+  void joinState(Thread &t, bool called);
   Thread &self() { return currentThread ? *currentThread : mainThread; }
 
   static uint64_t nowNs() {

@@ -282,7 +282,7 @@ bool NativeCpu::answer(Channel &ch, Vfork &v, const Request &q, int fd) {
     ch.stateCv.wait(*currentLock);
 
   if (q.kind == Request::CALL) {
-    std::vector<uint64_t> own = ch.regs;
+    ch.own = ch.regs; // what other threads of the parent see
     std::copy(q.regs, q.regs + slots->nregs, ch.regs.begin());
 
     try {
@@ -294,7 +294,8 @@ bool NativeCpu::answer(Channel &ch, Vfork &v, const Request &q, int fd) {
     }
 
     std::copy(ch.regs.begin(), ch.regs.end(), last.regs);
-    ch.regs = own;
+    ch.regs = ch.own;
+    ch.own.clear();
   } else if (q.kind == Request::PROMOTE) {
     promote(q.regs[0], q.regs[1]);
     promoteLazy(q.regs[0], q.regs[1]);

@@ -218,9 +218,11 @@ void NativeCpu::dropEnded() {
       threadChannels.end());
 }
 
-// The current thread has stopped (the loader has its message): keep it while it
-// is held, then give it the registers of thread_set_state.
-void NativeCpu::park(Channel &ch, std::unique_lock<std::mutex> &l) {
+// The current thread has stopped (the loader has its message of KIND): keep it
+// while it is held, then give it the registers of thread_set_state.
+void NativeCpu::park(Channel &ch, uint64_t kind,
+                     std::unique_lock<std::mutex> &l) {
+  joinState(ch, kind);
   const double deadline = limitOf(ch);
 
   if (ch.held()) {
@@ -311,7 +313,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t> &state,
     if (ch->running)
       loadBlock(regs, reinterpret_cast<uint8_t *>(record(*ch) + 1));
     else
-      regs = ch->regs;
+      regs = ch->own.empty() ? ch->regs : ch->own;
 
     // the loader may still work on a call of the thread, so the thread takes
     // them when it goes on
@@ -400,7 +402,7 @@ void NativeCpu::serve(Channel &ch, std::unique_lock<std::mutex> &l) {
       if (!ended) {
         // before a signal is delivered: that waits for the end of the
         // suspension
-        park(ch, l);
+        park(ch, kind, l);
       }
 
       if (ended)

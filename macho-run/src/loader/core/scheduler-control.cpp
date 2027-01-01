@@ -95,6 +95,15 @@ void Scheduler::accessState(std::vector<uint64_t> &v, bool put) {
   }
 }
 
+bool Scheduler::finishWait(Thread *th) {
+  if (th->state != READY || !th->hasRet)
+    return false;
+
+  m.setRet(th->ret);
+  th->hasRet = false;
+  return true;
+}
+
 void Scheduler::accessSavedState(Thread *th, std::vector<uint64_t> &v,
                                  bool put) {
   Cpu &c = m.cpu();
@@ -108,9 +117,14 @@ void Scheduler::accessSavedState(Thread *th, std::vector<uint64_t> &v,
   else
     startThread(th);
 
+  const bool finished = finishWait(th);
   accessState(v, put);
 
-  if (put) {
+  // the worker sets the result when the thread runs again
+  if (put && th->state == IN_HOST && m.callWorkers().answered(th->worker))
+    th->written = v;
+
+  if (put || finished) {
     Cpu::Context fresh = c.contextSave();
 
     if (th->ctx)
@@ -253,6 +267,7 @@ bool Scheduler::withThread(uint64_t id, const std::function<void()> &fn) {
     startThread(th);
   }
 
+  finishWait(th);
   fn();
   th->ctx = c.contextSave();
   c.contextRestore(mine);

@@ -66,6 +66,10 @@ public:
   virtual uint64_t reg(Reg r) = 0;
   virtual void setReg(Reg r, uint64_t v) = 0;
 
+  // The upper half of a call's 64-bit result, which a 32-bit program gets in
+  // its second argument register (lseek, the clocks).
+  virtual void setResultHigh(uint64_t v) { setReg(Reg::ARG1, v); }
+
   virtual uint64_t regRawLr() { return reg(Reg::LR); }
 
   // start state of the architecture: enable FP and SIMD and so on

@@ -166,6 +166,9 @@ private:
     int64_t ret = 0;
     // a signal of the program ends the wait (mrun_fwait_sig)
     bool sigWait = false;
+    // registers of thread_set_state, written after the host call of the thread
+    // had ended and before it got the result: they replace the result too
+    std::vector<uint64_t> written;
 
     explicit Thread(uint64_t id) : id(id) {}
   };
@@ -241,6 +244,9 @@ private:
   void returnState(const std::vector<uint64_t> &v, uint64_t buf, uint64_t size);
   // Reads the registers in the CPU into V, or writes V to them (PUT).
   void accessState(std::vector<uint64_t> &v, bool put);
+  // With the registers of TH in the CPU: puts the result of a wait that has
+  // ended there, so that it is read and written as on macOS. True if it did.
+  bool finishWait(Thread *th);
   // accessState for a thread that is not the current one.
   void accessSavedState(Thread *th, std::vector<uint64_t> &v, bool put);
   // control() with real threads: the CPU does it. V holds the words to write.

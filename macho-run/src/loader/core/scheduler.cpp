@@ -414,8 +414,14 @@ bool Scheduler::afterRun(uint64_t pc, uint64_t &start, bool &extend) {
 
       switchTo(nxt);
 
-      if (inHostCall() && m.callWorkers().resume(cur->worker))
+      if (inHostCall() && m.callWorkers().resume(cur->worker)) {
         cur->state = READY;
+
+        if (!cur->written.empty()) {
+          accessState(cur->written, true);
+          cur->written.clear();
+        }
+      }
     } while (inHostCall());
 
     start = curPc();
