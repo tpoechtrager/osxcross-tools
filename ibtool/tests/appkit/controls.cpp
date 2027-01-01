@@ -512,3 +512,10 @@ TEST("views that resize in a content view of another size are refused") {
              "height=\"82\"/>"),
       "views that resize in a content view");
 }
+
+// Measured with regular ones: whether they get a layer depends on the values.
+TEST("a regular spinning indicator without a layer is refused") {
+  checkRefused(change(readData("windows/indicators.xib"),
+                      "controlSize=\"mini\"", "controlSize=\"regular\""),
+               "spins without wantsLayer");
+}

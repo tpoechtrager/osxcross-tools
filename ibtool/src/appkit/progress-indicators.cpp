@@ -11,11 +11,12 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-// NSProgressIndicator. Measured with Apple's ibtool 27.3. doubleValue and
-// minValue are left unread: Apple's ibtool writes a value for either, and below
-// some macOS a runtime attribute with it.
+// NSProgressIndicator. Measured with Apple's ibtool 27.3.
+
+#include <algorithm>
 
 #include "appkit/elements.h"
+#include "appkit/inspector-connectors.h"
 #include "appkit/views.h"
 
 namespace appkit {
@@ -59,12 +60,38 @@ void fillProgressIndicator(document::Reader &reader, resources::Object &object,
     object.setNumber("NSMaxValue", maximum);
   else
     reader.refuseElement("with maxValue of 0 is not supported");
+  // The value stays between the two limits, and above a minimum that is
+  // larger than the maximum (measured 2027-01-01). A 0 is left out.
+  const double minimum = reader.number("minValue", 0);
+  if (minimum < -100 || minimum > 100000)
+    reader.refuse("minValue");
+  if (minimum)
+    object.setNumber("NSMinValue", minimum);
+  const double value = reader.number("doubleValue", 0);
+  if (value < -100 || value > 100000)
+    reader.refuse("doubleValue");
+  const double bounded = std::max(minimum, std::min(value, maximum));
+  if (bounded) {
+    object.setNumber("NSProgressIndicatorDoubleValue", bounded);
+    // Below macOS 10.15 it is also set when the NIB is loaded.
+    if (builder.getPass().target.deployment < target::Version(10, 15)) {
+      resources::Graph &graph = builder.getGraph();
+      resources::Object *values = graph.list("NSArray");
+      values->append(graph.real(bounded));
+      resources::Object *paths = graph.list("NSArray");
+      paths->append(graph.text("NSString", "doubleValue"));
+      addRuntimeAttributeConnector(reader.getNode(), object, *values, *paths,
+                                   builder);
+    }
+  }
   // It has a layer with and without "wantsLayer", except that a spinning one
-  // of unknown length without it sometimes has none; on what that depends was
-  // not found.
+  // of unknown length without it sometimes has none. Small and mini ones had
+  // one in every measured document (2027-01-01); for regular ones it depends
+  // on the values in a way that is not known.
   if (!reader.flag("wantsLayer", false)) {
-    if (style == Spinning && indeterminate)
-      reader.refuseElement("that spins without wantsLayer is not supported");
+    if (style == Spinning && indeterminate && !(flags & (Small | Mini)))
+      reader.refuseElement("of the regular size that spins without wantsLayer "
+                           "is not supported");
     object.setBoolean("NSViewIsLayerTreeHost", true);
   }
 }

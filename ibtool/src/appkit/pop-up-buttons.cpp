@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "appkit/button-cells.h"
+#include "appkit/colors.h"
 #include "appkit/fonts.h"
 
 namespace appkit {
@@ -156,6 +157,10 @@ void fillPopUpButton(document::Reader &reader, resources::Object &object,
     return;
   fillIdentifier(reader, control, builder);
   object.setObject("IBNSShadowedSymbolConfiguration", nullptr);
+  // The cell has the tint color of the button.
+  if (resources::Object *color =
+          readColor(reader, "contentTintColor", builder))
+    control.cell->setObject("NSContentTintColor", color);
 }
 
 void fillPopUpButtonCell(document::Reader &reader, resources::Object &object,

@@ -30,6 +30,8 @@ const std::vector<TestDocument> TestDocuments = {
      "windows/formatters-xib", false, false},
     {"windows/attributedtext.xib",
      "windows/attributedtext-xib", false, false},
+    {"windows/indicators.xib",
+     "windows/indicators-xib", false, false},
     {"windows/first.xib",
      "windows/first-xib", false, false},
     {"windows/images.xib",

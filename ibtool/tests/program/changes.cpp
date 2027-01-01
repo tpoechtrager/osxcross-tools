@@ -382,6 +382,12 @@ bool hasToFit(const std::string &document, const xml::Element &element,
             (has(element, "key", "NSFont") ||
              has(element, "key", "NSOriginalFont"))) ||
            element.name == "paragraphStyle";
+  // indicators.xib already has both styles and all sizes, and only small and
+  // mini ones may spin without a layer.
+  if (document == "windows/indicators.xib")
+    return element.name == "progressIndicator" &&
+           (attribute == "style" || attribute == "controlSize" ||
+            attribute == "indeterminate" || attribute == "wantsLayer");
   // The title of a field with a formatter has to be a number that it writes.
   if (document == "windows/formatters.xib")
     return element.name == "textFieldCell" && attribute == "title";
