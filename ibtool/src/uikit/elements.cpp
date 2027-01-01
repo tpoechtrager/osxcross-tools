@@ -137,6 +137,8 @@ const nib::Element Elements[] = {
     // A hosting controller is written as a plain view controller.
     {"hostingController", "UIViewController", makeController, fillController,
      nib::AsObject, nullptr, nullptr},
+    {"splitViewController", "UISplitViewController", makeController,
+     fillContainer, nib::AsObject, nullptr, nullptr},
     {"avPlayerViewController", "AVPlayerViewController", makeController,
      fillPlayerController, nib::AsObject, nullptr, nullptr},
     {"pageViewController", "UIPageViewController", makeController,
@@ -146,6 +148,8 @@ const nib::Element Elements[] = {
     {"tabBar", "UITabBar", nib::makePlain, fillBar,
      0, "tabBarController/tabBar",
      nullptr},
+    {"toolbar", "UIToolbar", nib::makePlain, fillToolbar, 0,
+     "navigationController/toolbar", nullptr},
     {"navigationItem", "UINavigationItem", nib::makePlain, fillNavigationItem,
      0,
      "viewController/navigationItem navigationController/navigationItem "

@@ -1089,6 +1089,30 @@ TEST("page and player controllers that are not supported") {
         "requiresLinearPlayback");
 }
 
+TEST("split view controllers and toolbars that are not supported") {
+  const auto check = [](const char *document, const std::string &from,
+                        const std::string &to, const char *message) {
+    ut::Context context(to);
+    const harness::Result result = harness::compile(
+        "x.storyboard",
+        harness::change(harness::readData(document), from, to),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, message);
+  };
+  check("ios/split-controller.storyboard",
+        "<segue destination=\"c03-aa-aaa\" kind=\"relationship\" "
+        "relationship=\"masterViewController\" id=\"sp1\"/>",
+        "", "without one master and one detail controller");
+  check("ios/split-controller.storyboard", "masterViewController",
+        "detailViewController", "without one master and one detail");
+  // Measured only with opaque and translucent bars of each kind alone.
+  check("ios/toolbars.storyboard", "translucent=\"NO\"",
+        "translucent=\"NO\" opaque=\"NO\"", "\"opaque\"");
+  check("ios/toolbars.storyboard", "</toolbar>", "<items/></toolbar>",
+        "<items>");
+}
+
 TEST("a container in a XIB") {
   checkRefused(makeXib(Proxies + std::string("<containerView id=\"c\">") +
                        makeRect("0", "0", "10", "10") + "</containerView>"),

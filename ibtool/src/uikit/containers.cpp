@@ -13,7 +13,9 @@
 
 #include "uikit/containers.h"
 
+#include <algorithm>
 #include <map>
+#include <set>
 
 #include "uikit/bar-items.h"
 #include "uikit/controllers.h"
@@ -25,6 +27,26 @@ namespace {
 
 bool isTabBarController(const document::Node &node) {
   return node.getName() == "tabBarController";
+}
+
+// A split view controller has no bar.
+bool isSplitController(const document::Node &node) {
+  return node.getName() == "splitViewController";
+}
+
+std::string getRelationship(const document::Node &segue) {
+  const std::string *relationship =
+      document::findValue(segue, "relationship");
+  return relationship ? *relationship : std::string();
+}
+
+bool isRelationshipOf(const document::Node &parent,
+                      const std::string &relationship) {
+  if (isSplitController(parent))
+    return relationship == "masterViewController" ||
+           relationship == "detailViewController";
+  return relationship == (isTabBarController(parent) ? "viewControllers"
+                                                     : "rootViewController");
 }
 
 // An empty list that the object gets as 'key'.
@@ -49,6 +71,9 @@ Lists makeLists(const document::Node &parent, nib::Builder &builder) {
   lists.children.push_back(addList(graph, controller,
                                    "UIChildViewControllers",
                                    "NSMutableArray"));
+  lists.items = nullptr;
+  if (isSplitController(parent))
+    return lists;
   if (tabs)
     lists.children.push_back(addList(graph, controller,
                                      "UICustomizableViewControllers",
@@ -58,6 +83,44 @@ Lists makeLists(const document::Node &parent, nib::Builder &builder) {
   lists.items = addList(graph, *builder.getNamed(getBarName(parent)), "UIItems",
                         tabs ? "NSArray" : "NSMutableArray");
   return lists;
+}
+
+// A split view controller lists its master before its detail, whatever the
+// order of the segues.
+void addSplitChildren(const Archive &archive, std::map<size_t, Lists> &lists,
+                      nib::Builder &builder) {
+  for (const char *relationship :
+       {"masterViewController", "detailViewController"})
+    for (size_t i = 1; i < archive.members.size(); ++i) {
+      const Member &member = archive.members[i];
+      if (isSplitController(*archive.members[member.parent].node) &&
+          getRelationship(*member.relationship) == relationship)
+        lists.at(member.parent).children[0]->append(
+            builder.findObject(*member.node));
+    }
+  // The objects of the detail are listed before those of the master.
+  for (const char *relationship :
+       {"detailViewController", "masterViewController"})
+    for (size_t i = 1; i < archive.members.size(); ++i) {
+      const Member &member = archive.members[i];
+      const document::Node &parent = *archive.members[member.parent].node;
+      if (isSplitController(parent) &&
+          getRelationship(*member.relationship) == relationship)
+        getNote(parent, builder)
+            .references.push_back(builder.findObject(*member.node));
+    }
+  // Unlike the other containers, it lists its segue templates after them.
+  for (const Member &member : archive.members)
+    if (isSplitController(*member.node)) {
+      std::vector<resources::Object *> &references =
+          getNote(*member.node, builder).references;
+      std::stable_partition(
+          references.begin(), references.end(),
+          [](const resources::Object *object) {
+            const std::string &name = object->getClassName();
+            return name.find("SegueTemplate") == std::string::npos;
+          });
+    }
 }
 
 // The item that the bar of 'parent' has for 'child': that of the child, or a
@@ -98,10 +161,22 @@ resources::Object *makeItem(const document::Node &parent,
   return item;
 }
 
+void setToolbar(document::Reader &reader, resources::Object &object,
+                nib::Builder &builder) {
+  const document::Node *node = reader.child("toolbar", "toolbar");
+  if (reader.has("toolbarHidden") && !reader.flag("toolbarHidden", true))
+    object.setBoolean("UIToolbarShown", true);
+  if (!node)
+    return;
+  // listItems() lists it, after the item of the controller in a tab bar.
+  if (resources::Object *toolbar = builder.compile(*node))
+    object.setObject("UIToolbar", toolbar);
+}
+
 } // unnamed namespace
 
 bool isContainer(const document::Node &controller) {
-  return isTabBarController(controller) ||
+  return isTabBarController(controller) || isSplitController(controller) ||
          controller.getName() == "navigationController";
 }
 
@@ -118,23 +193,31 @@ void checkRelationships(const Storyboard &storyboard,
   for (const Controller &controller : storyboard.controllers) {
     const document::Node &node = *controller.node;
     const bool tabs = isTabBarController(node);
-    for (const document::Node *segue : controller.relationships) {
-      const std::string *relationship =
-          document::findValue(*segue, "relationship");
-      if (!isContainer(node) || !relationship ||
-          *relationship !=
-              (tabs ? "viewControllers" : "rootViewController"))
+    for (size_t child : controller.children)
+      if (isSplitController(*storyboard.controllers[child].node) && !tabs)
+        problems.add(node, "A split view controller that is not the child of "
+                           "a tab bar controller is not supported.");
+    for (const document::Node *segue : controller.relationships)
+      if (!isContainer(node) ||
+          !isRelationshipOf(node, getRelationship(*segue)))
         problems.add(*segue, document::describe(*segue) + " of a <" +
                                  node.getName() + "> is not supported.");
-    }
     // Without a child there may be nothing else that reads an empty list.
     if (const document::Node *list = document::findChild(node, "connections",
                                                          ""))
       if (isContainer(node) && list->getChildren().empty())
         document::Reader(*list, problems);
-    if (!tabs && controller.relationships.size() > 1)
+    if (isSplitController(node)) {
+      std::set<std::string> found;
+      for (const document::Node *segue : controller.relationships)
+        found.insert(getRelationship(*segue));
+      if (controller.relationships.size() != 2 || found.size() != 2)
+        problems.add(node, "A split view controller without one master and "
+                           "one detail controller is not supported.");
+    } else if (!tabs && controller.relationships.size() > 1) {
       problems.add(node, "A navigation controller with two root view "
                          "controllers is not supported.");
+    }
   }
 }
 
@@ -142,6 +225,10 @@ void fillContainer(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
   fillController(reader, object, builder);
   const bool tabs = isTabBarController(reader.getNode());
+  if (isSplitController(reader.getNode())) {
+    object.setInteger("UISplitViewControllerPrimaryEdge", 0);
+    return;
+  }
   const char *element = tabs ? "tabBar" : "navigationBar";
   // What the editor keeps of the controllers.
   if (const document::Node *nil = reader.child("nil", ""))
@@ -159,6 +246,8 @@ void fillContainer(document::Reader &reader, resources::Object &object,
   object.setObject(tabs ? "UITabBar" : "UINavigationBar", bar);
   builder.getNamed(getBarName(reader.getNode())) = bar;
   getNote(reader.getNode(), builder).references.push_back(bar);
+  if (!tabs)
+    setToolbar(reader, object, builder);
 }
 
 void addChildren(const Archive &archive, nib::Builder &builder) {
@@ -184,13 +273,17 @@ void addChildren(const Archive &archive, nib::Builder &builder) {
     if (at == lists.end())
       at = lists.emplace(member.parent, makeLists(parent, builder)).first;
     resources::Object *child = builder.findObject(*member.node);
+    child->setObject("UIParentViewController", builder.findObject(parent));
+    // addSplitChildren() does the rest for those of a split view controller.
+    if (isSplitController(parent))
+      continue;
     for (resources::Object *list : at->second.children)
       list->append(child);
-    child->setObject("UIParentViewController", builder.findObject(parent));
     getNote(parent, builder).references.push_back(child);
     if (resources::Object *item = makeItem(parent, *member.node, builder))
       at->second.items->append(item);
   }
+  addSplitChildren(archive, lists, builder);
   // Without a child, a tab bar controller still has two of its lists, and its
   // bar has its list of items.
   for (size_t i = 0; i < archive.members.size(); ++i) {

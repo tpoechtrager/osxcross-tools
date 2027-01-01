@@ -180,4 +180,74 @@ void fillBar(document::Reader &reader, resources::Object &object,
     object.setInteger("UIBarStyle", 1);
 }
 
+void fillToolbar(document::Reader &reader, resources::Object &object,
+                 nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  if (!reader.requireID())
+    return;
+  if (reader.has("contentMode"))
+    reader.expect("contentMode", "scaleToFill");
+  double x = 0, y = 0, width = 1000;
+  if (const document::Node *node = reader.child("rect", "frame")) {
+    document::Reader rect(*node, builder.getPass().problems);
+    x = rect.number("x", 0);
+    y = rect.number("y", 0);
+    width = rect.number("width", 0);
+    if (!(width >= 0))
+      rect.refuse("width");
+    rect.number("height", 0);
+  }
+  // Without the element the mask is that of a view without one. An empty one
+  // stands for the mask of a toolbar.
+  uint32_t resizing = 36;
+  if (const document::Node *mask =
+          reader.child("autoresizingMask", "autoresizingMask")) {
+    document::Reader flags(*mask, builder.getPass().problems);
+    resizing = shared::readAutoresizingBits(flags);
+    if (!resizing)
+      resizing = 10;
+  }
+
+  object.setData("UIBounds", packDoubles({0, 0, width, BarHeight}));
+  object.setData("UICenter",
+                 packDoubles({x + width / 2, y + BarHeight / 2}));
+  setColor(reader, object, "backgroundColor", "UIBackgroundColor", builder);
+  object.setBoolean("UIDeepDrawRect", true);
+  const bool opaque = reader.flag("opaque", true);
+  const bool translucent = reader.flag("translucent", true);
+  if (!translucent && !opaque)
+    reader.refuse("opaque");
+  if (opaque)
+    object.setBoolean("UIOpaque", true);
+  if (reader.flag("hidden", false))
+    object.setBoolean("UIHidden", true);
+  if (const int64_t tag = reader.integer("tag", 0))
+    object.setInteger("UITag", tag);
+  if (!reader.flag("userInteractionEnabled", true))
+    object.setBoolean("UIUserInteractionDisabled", true);
+  object.setBoolean("UIAutoresizeSubviews", true);
+  object.setInteger("UIAutoresizingMask", resizing);
+  const double alpha = reader.number("alpha", 1);
+  if (!(alpha >= 0 && alpha <= 1))
+    reader.refuse("alpha");
+  else if (alpha != 1)
+    object.setNumber("UIAlpha", static_cast<float>(alpha));
+  if (!reader.flag("clearsContextBeforeDrawing", true))
+    object.setBoolean("UIClearsContextBeforeDrawing", false);
+  setTint(reader, object, builder);
+  object.setObject("UIViewContentHuggingPriority",
+                   graph.text("NSString", "{250, 250}"));
+  setClosing(object);
+  if (reader.choice("barStyle", BarStyles, 0))
+    object.setInteger("UIBarStyle", 1);
+  setColor(reader, object, "barTintColor", "UIBarTintColor", builder);
+  // The empty lists of the top object are this one, too.
+  resources::Object *&none = builder.getNamed(EmptyListName);
+  if (!none)
+    none = graph.list("NSArray");
+  object.setObject("UIItems", none);
+  object.setInteger("UIBarPosition", 1);
+  object.setInteger("UIBarTranslucence", translucent ? 1 : 2);
+}
+
 } // namespace uikit

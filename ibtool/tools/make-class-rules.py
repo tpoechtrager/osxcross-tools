@@ -312,6 +312,20 @@ MEASURED = {
         "UIRestorationIdentifier:r UIParentViewController:r "
         "UIStoryboardSegueTemplates:r UIAutoresizesArchivedViewToFullSize:b "
         "UIKeyAutomaticallyAdjustsScrollViewInsets:i",
+    ("uikit", "UISplitViewController"):
+        "UITitle:r UITabBarItem:r UIStoryboardIdentifier:r "
+        "UIRestorationIdentifier:r UIParentViewController:r "
+        "UIChildViewControllers:r UIStoryboardSegueTemplates:r "
+        "UIKeyAutomaticallyAdjustsScrollViewInsets:i "
+        "UISplitViewControllerPrimaryEdge:i",
+    ("uikit", "UIToolbar"):
+        "UIBounds:D UICenter:D UIBackgroundColor:r UIDeepDrawRect:b "
+        "UIOpaque:b UIHidden:b UITag:i UIUserInteractionDisabled:b "
+        "UIAutoresizeSubviews:b UIAutoresizingMask:i UIAlpha:f "
+        "UIClearsContextBeforeDrawing:b UITintColor:r "
+        "UIViewContentHuggingPriority:r UIViewSemanticContentAttribute:i "
+        "UIViewLargeContentStoredProperties:r UIBarStyle:i "
+        "UIBarTintColor:r UIItems:r UIBarPosition:i UIBarTranslucence:i",
     ("uikit", "UIViewController"):
         "UITitle:r UITabBarItem:r UINavigationItem:r UIParentViewController:r "
         "UIToolbarItems:r UIStoryboardSegueTemplates:r",

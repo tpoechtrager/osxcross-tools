@@ -106,8 +106,9 @@ void checkScene(const Storyboard &storyboard, const Scene &scene,
       checkOther(*other, problems);
   if ((!supported && !reference) || !scene.firstResponder)
     problems.add("Only storyboards whose scenes have a view, table view, "
-                 "collection view, page, hosting, player, navigation or tab "
-                 "bar controller and a First Responder are supported.");
+                 "collection view, page, hosting, player, navigation, tab "
+                 "bar or split view controller and a First Responder are "
+                 "supported.");
   // A controller that nothing can reach has no NIB, and Apple's ibtool leaves
   // its scene out.
   else if (!controller->reachable)

@@ -23,6 +23,11 @@ namespace uikit {
 void fillBar(document::Reader &reader, resources::Object &object,
              nib::Builder &builder);
 
+// The fill function of the <toolbar> of a navigation controller, whose items
+// are those of the controllers that it shows.
+void fillToolbar(document::Reader &reader, resources::Object &object,
+                 nib::Builder &builder);
+
 } // namespace uikit
 
 #endif // OSXCROSS_IBTOOL_UIKIT_BARS_H

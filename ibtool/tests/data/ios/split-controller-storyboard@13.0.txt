@@ -1,0 +1,333 @@
+== split-controller.storyboardc/Info.plist
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIStoryboardDesignatedEntryPointIdentifier</key>
+	<string>SP</string>
+	<key>UIStoryboardVersion</key>
+	<integer>1</integer>
+	<key>UIViewControllerIdentifiersToNibNames</key>
+	<dict>
+		<key>More</key>
+		<string>More</string>
+		<key>SP</key>
+		<string>SP</string>
+	</dict>
+</dict>
+</plist>
+== split-controller.storyboardc/More.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 11
+  UINibConnectionsKey object 12
+  UINibVisibleWindowsKey object 17
+  UINibAccessibilityConfigurationsKey object 17
+  UINibTraitStorageListsKey object 17
+  UINibKeyValuePairsKey object 17
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+8 UIClassSwapper
+  UIStoryboardIdentifier object 9
+  UIClassName object 10
+  UIOriginalClassName object 10
+9 NSString
+  NS.bytes data "More"
+10 NSString
+  NS.bytes data "UIViewController"
+11 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+12 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 15
+13 UIRuntimeOutletConnection
+  UILabel object 14
+  UISource object 8
+  UIDestination object 6
+14 NSString
+  NS.bytes data "storyboard"
+15 UIRuntimeOutletConnection
+  UILabel object 16
+  UISource object 2
+  UIDestination object 8
+16 NSString
+  NS.bytes data "sceneViewController"
+17 NSArray
+  NSInlinedValue true
+== split-controller.storyboardc/SP.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 29
+  UINibConnectionsKey object 30
+  UINibVisibleWindowsKey object 39
+  UINibAccessibilityConfigurationsKey object 39
+  UINibTraitStorageListsKey object 39
+  UINibKeyValuePairsKey object 39
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 5
+  UINibEncoderEmptyKey object 7
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 10
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+5 UIProxyObject
+  UIProxiedObjectIdentifier object 6
+6 NSString
+  NS.bytes data "IBFilesOwner"
+7 UIProxyObject
+  UIProxiedObjectIdentifier object 8
+8 NSString
+  NS.bytes data "IBFirstResponder"
+9 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+10 UIClassSwapper
+  UITitle object 11
+  UIStoryboardIdentifier object 14
+  UIRestorationIdentifier object 15
+  UIChildViewControllers object 16
+  UIStoryboardSegueTemplates object 22
+  UIKeyAutomaticallyAdjustsScrollViewInsets int8 0
+  UISplitViewControllerPrimaryEdge int8 0
+  UIClassName object 27
+  UIOriginalClassName object 28
+11 NSLocalizableString
+  NS.bytes data "T"
+  NSKey object 12
+  NSDev object 13
+12 NSString
+  NS.bytes data "c01-aa-aaa.title"
+13 NSString
+  NS.bytes data "T"
+14 NSString
+  NS.bytes data "SP"
+15 NSString
+  NS.bytes data "RS"
+16 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 20
+17 UIViewController
+  UIExternalObjectsTableForViewLoading object 18
+  UINibName object 19
+  UIParentViewController object 10
+18 NSDictionary
+  NSInlinedValue true
+19 NSString
+  NS.bytes data "c03-aa-aaa-view-v3"
+20 UIViewController
+  UIExternalObjectsTableForViewLoading object 18
+  UINibName object 21
+  UIParentViewController object 10
+21 NSString
+  NS.bytes data "c02-aa-aaa-view-v2"
+22 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 23
+23 UIStoryboardShowSegueTemplate
+  UIIdentifier object 24
+  UIDestinationViewControllerIdentifier object 25
+  UIActionName object 26
+24 NSString
+  NS.bytes data "more"
+25 NSString
+  NS.bytes data "More"
+26 NSString
+  NS.bytes data "showViewController:sender:"
+27 NSString
+  NS.bytes data "_TtC3App1S"
+28 NSString
+  NS.bytes data "UISplitViewController"
+29 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 5
+  UINibEncoderEmptyKey object 7
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 10
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 23
+30 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 31
+  UINibEncoderEmptyKey object 33
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 37
+31 UIRuntimeOutletConnection
+  UILabel object 32
+  UISource object 10
+  UIDestination object 9
+32 NSString
+  NS.bytes data "storyboard"
+33 UIRuntimeOutletConnection
+  UILabel object 32
+  UISource object 20
+  UIDestination object 4
+34 UIRuntimeOutletConnection
+  UILabel object 32
+  UISource object 17
+  UIDestination object 2
+35 UIRuntimeOutletConnection
+  UILabel object 36
+  UISource object 5
+  UIDestination object 10
+36 NSString
+  NS.bytes data "sceneViewController"
+37 UIRuntimeOutletConnection
+  UILabel object 38
+  UISource object 23
+  UIDestination object 10
+38 NSString
+  NS.bytes data "viewController"
+39 NSArray
+  NSInlinedValue true
+== split-controller.storyboardc/c02-aa-aaa-view-v2.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 7
+  UINibConnectionsKey object 10
+  UINibVisibleWindowsKey object 13
+  UINibAccessibilityConfigurationsKey object 13
+  UINibTraitStorageListsKey object 13
+  UINibKeyValuePairsKey object 13
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+8 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 9
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+9 NSString
+  NS.bytes data ""
+10 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+11 UIRuntimeOutletConnection
+  UILabel object 12
+  UISource object 2
+  UIDestination object 6
+12 NSString
+  NS.bytes data "view"
+13 NSArray
+  NSInlinedValue true
+== split-controller.storyboardc/c03-aa-aaa-view-v3.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 7
+  UINibConnectionsKey object 10
+  UINibVisibleWindowsKey object 13
+  UINibAccessibilityConfigurationsKey object 13
+  UINibTraitStorageListsKey object 13
+  UINibKeyValuePairsKey object 13
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+8 UILayoutGuide
+  UILayoutGuideOwningView nil
+  UILayoutGuideIdentifier object 9
+  UILayoutGuideOwningViewIsLocked false
+  UILayoutGuideShouldBeArchived false
+  UILayoutGuideAllowsNegativeDimensions false
+9 NSString
+  NS.bytes data ""
+10 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 11
+11 UIRuntimeOutletConnection
+  UILabel object 12
+  UISource object 2
+  UIDestination object 6
+12 NSString
+  NS.bytes data "view"
+13 NSArray
+  NSInlinedValue true

@@ -330,7 +330,7 @@ void placeItems(const document::Node &controller, size_t member,
 }
 
 void listItems(const document::Node &controller, nib::Builder &builder) {
-  const char *const items[] = {"navigationItem", "tabBarItem"};
+  const char *const items[] = {"navigationItem", "tabBarItem", "toolbar"};
   for (const char *name : items)
     if (const document::Node *node =
             document::findChild(controller, name, name))

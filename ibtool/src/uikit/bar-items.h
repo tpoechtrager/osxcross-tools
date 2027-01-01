@@ -48,7 +48,8 @@ void readItems(document::Reader &controller, resources::Object &object,
                nib::Builder &builder);
 
 // UINibObjectsKey lists the navigation item and the tab bar item of a
-// controller before its segue templates, and the toolbar items after them.
+// controller and then the toolbar of a navigation controller before its segue
+// templates, and the toolbar items after them.
 void listItems(const document::Node &controller, nib::Builder &builder);
 void listToolbarItems(const document::Node &controller, nib::Builder &builder);
 

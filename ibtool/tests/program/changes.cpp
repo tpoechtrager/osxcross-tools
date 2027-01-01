@@ -30,6 +30,7 @@
 #include "harness/nib-query.h"
 #include "test-framework/test.h"
 #include "uikit/compile.h"
+#include "uikit/controllers.h"
 
 namespace {
 
@@ -387,6 +388,11 @@ findUnused(xml::Element &root) {
           for (const auto &attribute : child.attributes)
             unused[{&child, attribute.first}] = "";
       }
+    // UIKit gives a toolbar its height.
+    if (element.name == "toolbar")
+      for (xml::Element &child : element.children)
+        if (child.name == "rect")
+          unused[{&child, "height"}] = "7";
     if (element.name == "designable")
       unused[{&element, "name"}] = "Other";
     if (element.name == "designable")
@@ -1799,4 +1805,75 @@ TEST("an attribute of a safe area guide is not read for placeholders") {
       ->attributes.emplace_back(
           "translatesAutoresizingMaskIntoConstraints", "YES");
   checkRefused(root);
+}
+
+// Each is written by the class rules of the controller or refused by name:
+// an attribute that only the rules do not know ends in an internal error.
+void checkSharedAttributes(xml::Element &root, xml::Element &element) {
+  const std::vector<std::pair<const char *, const char *>> attributes = {
+      {"title", "T"},
+      {"storyboardIdentifier", "Other"},
+      {"useStoryboardIdentifierAsRestorationIdentifier", "YES"},
+      {"restorationIdentifier", "R"},
+      {"automaticallyAdjustsScrollViewInsets", "NO"},
+      {"modalTransitionStyle", "crossDissolve"},
+      {"modalPresentationStyle", "fullScreen"},
+      {"extendedLayoutIncludesOpaqueBars", "YES"},
+      {"hidesBottomBarWhenPushed", "YES"}};
+  const auto original = element.attributes;
+  for (const auto &attribute : attributes) {
+    ut::Context context(element.name + " " + attribute.first);
+    element.attributes = original;
+    bool found = false;
+    for (auto &entry : element.attributes)
+      if (entry.first == attribute.first) {
+        entry.second = attribute.second;
+        found = true;
+      }
+    if (!found)
+      element.attributes.emplace_back(attribute.first, attribute.second);
+    std::string text;
+    write(root, text);
+    document::Problems problems;
+    document::Document document;
+    REQUIRE(document.parse(util::toBytes(text), problems));
+    target::Target target;
+    target.platform = target::IOS;
+    target.deployment = target.runtime = target::Version(17, 0);
+    nib::Result result;
+    uikit::compile(document, target, result, problems);
+    document.reportUnread(problems);
+    for (const document::Problem &problem : problems.get())
+      CHECK_EQ(problem.message.find("Internal error"), std::string::npos);
+  }
+  element.attributes = original;
+}
+
+TEST("the attributes that controllers share, on each controller") {
+  std::set<std::string> controllers;
+  for (const TestDocument &document : TestDocuments) {
+    xml::Element root = load(document.path);
+    if (!isIos(root) || compile(root, target::Version(17, 0)).empty())
+      continue;
+    visit(root, [&](xml::Element &element, const std::string &) {
+      // One of each kind is enough.
+      if (uikit::getControllerClass(element.name) &&
+          controllers.insert(element.name).second)
+        checkSharedAttributes(root, element);
+    });
+  }
+  // No document has these: a player controller without a view stands in.
+  for (const char *name :
+       {"tableViewController", "collectionViewController"}) {
+    xml::Element root = load("ios/other-controllers.storyboard");
+    visit(root, [&](xml::Element &element, const std::string &) {
+      if (element.name == "avPlayerViewController" &&
+          controllers.insert(name).second) {
+        element.name = name;
+        checkSharedAttributes(root, element);
+      }
+    });
+  }
+  // Every element that getControllerClass() knows.
+  CHECK_EQ(controllers.size(), 10u);
 }
