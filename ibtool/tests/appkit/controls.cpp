@@ -513,6 +513,40 @@ TEST("views that resize in a content view of another size are refused") {
       "views that resize in a content view");
 }
 
+// Measured with macOS 26: Apple's tool resizes the views in a content view
+// even if it keeps its size, see hasAdjustedSubview().
+TEST("views in a box that would get another frame are refused") {
+  const std::string document = readData("windows/boxes.xib");
+  const char *const inner = "<rect key=\"frame\" x=\"10\" y=\"10\" "
+                            "width=\"60\" height=\"40\"/>";
+  const char *const message = "views that resize to another frame";
+  checkRefused(change(document, inner,
+                      "<rect key=\"frame\" x=\"10\" y=\"10.5\" "
+                      "width=\"60\" height=\"40\"/>"),
+               message);
+  // The outer box is off whole points, not the view in it.
+  checkRefused(change(document, "x=\"240\" y=\"20\"",
+                      "x=\"240\" y=\"20.5\""),
+               message);
+  // Two flexible margins, none of them at the left.
+  checkRefused(
+      change(document,
+             (std::string(inner) + "<autoresizingMask "
+                                   "key=\"autoresizingMask\" ")
+                 .c_str(),
+             "<rect key=\"frame\" x=\"0\" y=\"10\" width=\"60\" "
+             "height=\"40\"/><autoresizingMask key=\"autoresizingMask\" "
+             "flexibleMinX=\"YES\" "),
+      message);
+}
+
+// Apple's tool writes the solved layout, which loads as these frames do.
+TEST("a view with constraints off whole points is accepted") {
+  compileControls(change(readData("windows/boxes.xib"),
+                         "x=\"10\" y=\"10\" width=\"50\"",
+                         "x=\"10.5\" y=\"10\" width=\"50\""));
+}
+
 // Measured with regular ones: whether they get a layer depends on the values.
 TEST("a regular spinning indicator without a layer is refused") {
   checkRefused(change(readData("windows/indicators.xib"),

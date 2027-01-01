@@ -22,6 +22,8 @@
 #include "appkit/views.h"
 #include "nib/localized-text.h"
 
+#include <cmath>
+
 namespace appkit {
 
 namespace {
@@ -64,6 +66,65 @@ bool hasMovingSubview(const document::Node &content, bool width, bool height) {
     };
     if ((width && (has("flexibleMinX") || has("widthSizable"))) ||
         (height && (has("flexibleMinY") || has("heightSizable"))))
+      return true;
+  }
+  return false;
+}
+
+// Whether the side of a fixed size and two flexible margins, 'before' it and
+// 'after' it, can move: 'least' to 'most' is what a box takes from its content
+// view before it resizes it.
+bool canMove(double before, double after, double least, double most) {
+  if (before == 0 && after == 0)
+    return false;
+  if (before <= 0 || after < 0)
+    return true;
+  return after == 0 ? before >= least && before <= most
+                    : before + after <= most;
+}
+
+// Apple's ibtool resizes the views in a content view once even if it keeps
+// its size, which can move them. Whether a view in 'content' of the size
+// 'bounds' may then get another frame than it has in the document. Measured
+// with macOS 26: a box takes 8 to 10 points of the width and 8 to 22 of the
+// height for that. The edges of a side that resizes then lie on whole points
+// of the root view, a side with two flexible margins can move, and a size
+// under what is taken is not kept.
+bool hasAdjustedSubview(const document::Node &content, const nib::Rect &bounds,
+                        const nib::Builder &builder) {
+  const document::Node *list = document::findChild(content, "subviews", "");
+  if (!list)
+    return false;
+  for (const document::Node *child : list->getChildren()) {
+    const document::Node *mask = document::findChild(
+        *child, "autoresizingMask", "autoresizingMask");
+    const nib::Rect *frame = builder.findFrame(*child);
+    if (!mask || !frame)
+      continue;
+    const auto has = [&](const char *flag) {
+      const std::string *value = document::findValue(*mask, flag);
+      return value && *value == "YES";
+    };
+    const bool width = has("widthSizable"), height = has("heightSizable");
+    const bool minX = has("flexibleMinX"), minY = has("flexibleMinY");
+    if ((!width && minX && has("flexibleMaxX") &&
+         canMove(frame->x, bounds.width - frame->x - frame->width, 8, 10)) ||
+        (!height && minY && has("flexibleMaxY") &&
+         canMove(frame->y, bounds.height - frame->y - frame->height, 8, 22)) ||
+        (width && frame->width < 10) || (height && frame->height < 22))
+      return true;
+    for (const document::Node *view = child; view; view = view->getParent()) {
+      const nib::Rect *rect = builder.findFrame(*view);
+      if (!rect)
+        continue;
+      const auto whole = [](double value) {
+        return value == std::floor(value);
+      };
+      if (((width || minX) && !(whole(rect->x) && whole(rect->width))) ||
+          ((height || minY) && !(whole(rect->y) && whole(rect->height))))
+        return true;
+    }
+    if ((width || height) && hasAdjustedSubview(*child, *frame, builder))
       return true;
   }
   return false;
@@ -183,6 +244,9 @@ void fillBox(document::Reader &reader, resources::Object &object,
            given->width != inner.width || given->height != inner.height))))
       reader.refuseElement("with constraints in a content view of another "
                            "size is not supported");
+    else if (hasAdjustedSubview(*content, inner, builder))
+      reader.refuseElement("with views that resize to another frame is not "
+                           "supported");
   }
   fillViewKeys(reader, object, view, builder);
   // Of a content view of a class of its own, it is not written. With
