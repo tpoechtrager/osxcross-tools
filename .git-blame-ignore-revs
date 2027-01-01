@@ -99,3 +99,9 @@ c66dac5b3a47477ced14d2db059e6d4b4c544e63
 
 # [macho-run] Refactor: Move the methods of UnicornCpu out of the class
 6b6f7dd057a484e79490e7e9704dbb4bd8771203
+
+# [macho-run] Refactor: Split native.cpp and memory.cpp by topic
+318dd7b9a77e063f4d8c9226940fc69c83aa8207
+
+# [macho-run] Refactor: Move the copies of fork to fork-memory.cpp
+692728fba072b3fd44c2c743f33f6577d102c39d
