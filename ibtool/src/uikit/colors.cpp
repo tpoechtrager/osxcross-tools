@@ -185,11 +185,9 @@ bool readConvertedRgb(document::Reader &reader, bool full,
   return true;
 }
 
-// A color of a view that has its numbers.
-bool readValues(document::Reader &reader, const document::Head &head,
+// A color that has its numbers, of a view or of a named color in the resources.
+bool readValues(document::Reader &reader, bool matched, bool full,
                 Components &color) {
-  const bool matched = head.colorMatched;
-  const bool full = !head.storyboard;
   const std::string space = reader.text("colorSpace", "");
   const std::string custom =
       space == "custom" ? reader.text("customColorSpace", "") : std::string();
@@ -445,14 +443,18 @@ bool readNamedColor(const nib::Pass &pass, document::Reader &reader,
     return false;
   }
   document::Reader entry(*value, pass.problems);
-  if (entry.text("colorSpace", "") != "custom" ||
-      entry.text("customColorSpace", "") != "sRGB") {
+  // Apple's ibtool converts these three like the colors of views, but without
+  // the ten digits of storyboards. It converts calibrated and device RGB of
+  // the resources a little differently from that of views.
+  const std::string space = entry.text("colorSpace", "");
+  const std::string custom = entry.text("customColorSpace", "");
+  if (space != "custom" ||
+      (custom != "sRGB" && custom != "displayP3" &&
+       custom != "genericGamma22GrayColorSpace")) {
     entry.refuse("colorSpace");
     return false;
   }
-  if (!readRgb(entry, true, color))
-    return false;
-  return true;
+  return readValues(entry, true, true, color);
 }
 
 // Equal colors of one NIB are one object.
@@ -544,7 +546,8 @@ Color makeColor(const document::Node &node, nib::Builder &builder,
     system = readSystemColor(pass, reader, components);
     ok = system != nullptr;
   } else {
-    ok = readValues(reader, pass.head, components);
+    ok = readValues(reader, pass.head.colorMatched, !pass.head.storyboard,
+                    components);
   }
   if (!ok)
     return result;
