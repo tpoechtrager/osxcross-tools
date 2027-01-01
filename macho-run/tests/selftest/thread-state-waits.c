@@ -3,7 +3,8 @@
 // - registers set after the call has ended replace all, also the result,
 // - a new pc set while the call waits does not end the call: the thread goes on there when the call has ended, with
 //   the result in the result register,
-// - registers set while a signal handler returns replace those of the context that it returns to.
+// - registers set while a signal handler returns replace those of the context that it returns to,
+// - a call that waits again after its first wait has ended still writes its result.
 #include <errno.h>
 #include <mach/mach.h>
 #include <pthread.h>
@@ -12,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/event.h>
 #include <unistd.h>
 
 extern int __ulock_wait(uint32_t op, void *addr, uint64_t value, uint32_t us);
@@ -75,7 +77,7 @@ static int fails;
     }                                                                                \
   } while (0)
 
-static int fds[2], timed, scenario;
+static int fds[2], timed, scenario, kq;
 static uint32_t word = 1;
 static char byte;
 static long value;
@@ -83,6 +85,9 @@ static volatile int done, stubbed;
 static uintptr_t stub_result, stub_kept;
 
 static long call(void) {
+  struct kevent event;
+  if (scenario == 6) // for a byte in the pipe
+    return kevent(kq, 0, 0, &event, 1, 0);
   if (timed) // UL_COMPARE_AND_WAIT with ULF_NO_ERRNO: the result is -errno
     return __ulock_wait(1 | 0x01000000, &word, 1, 600000);
   return read(fds[0], &byte, 1);
@@ -139,6 +144,13 @@ static void run(int wait_call, int which) {
   timed = wait_call, scenario = which;
   done = stubbed = 0, value = 0, byte = 0;
   CHECK(pipe(fds) == 0);
+  int other[2] = {-1, -1};
+  struct kevent change;
+  if (which == 6) {
+    kq = kqueue();
+    EV_SET(&change, fds[0], EVFILT_READ, EV_ADD, 0, 0, 0);
+    CHECK(kevent(kq, &change, 1, 0, 0, 0) == 0 && pipe(other) == 0);
+  }
   pthread_t t;
   CHECK(pthread_create(&t, 0, waiter, 0) == 0);
   usleep(100000);
@@ -168,6 +180,15 @@ static void run(int wait_call, int which) {
     state_t again = get(m);
     CHECK(RESULT(again) == 0x1234);
     CHECK(thread_resume(m) == KERN_SUCCESS);
+  } else if (which == 6) { // the first wait ends, but not the call
+    EV_SET(&change, other[0], EVFILT_READ, EV_ADD, 0, 0, 0);
+    CHECK(kevent(kq, &change, 1, 0, 0, 0) == 0);
+    usleep(200000);
+    set(m, &s);
+    CHECK(thread_resume(m) == KERN_SUCCESS);
+    usleep(200000);
+    CHECK(!done);
+    finish();
   } else { // a new pc while the call waits
     RESULT(s) = 0x5555;
     KEPT(s) = 0x2222;
@@ -187,6 +208,11 @@ static void run(int wait_call, int which) {
       CHECK(value == -ETIMEDOUT);
     else
       CHECK(value == 1 && byte == 'x');
+  } else if (which == 6) {
+    CHECK(done && value == 1);
+    close(kq);
+    close(other[0]);
+    close(other[1]);
   } else if (which == 3)
     CHECK(done && value == 0x1234 && byte == 'x');
   else {
@@ -227,6 +253,7 @@ int main(void) {
     run(0, which);
   run(1, 1);
   run(1, 4);
+  run(0, 6);
   handler_return();
   if (fails)
     return 1;
