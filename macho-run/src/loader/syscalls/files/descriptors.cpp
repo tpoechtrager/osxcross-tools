@@ -74,8 +74,7 @@ void Descriptors::closed(int fd) {
   listings.erase(fd);
   remove(fd);
   sockets.erase(fd);
-  noSigpipe.erase(fd);
-  shutSides.erase(fd);
+  socketStates.erase(fd);
 }
 
 void Descriptors::remove(int fd) {
@@ -83,24 +82,27 @@ void Descriptors::remove(int fd) {
   cloexec.erase(fd);
 }
 
-// The option and the shut sides belong to the socket on Darwin, which both
-// descriptors share. They are kept by number here, so the copy gets what is
-// noted now.
 void Descriptors::copySocketNotes(int from, int to) {
-  if (sockets.count(from))
+  const bool socket = sockets.count(from);
+
+  if (socket)
     sockets.insert(to);
   else
     sockets.erase(to);
 
-  if (noSigpipe.count(from))
-    noSigpipe[to] = 1;
+  if (socket || socketStates.count(from))
+    socketStates[to] = socketState(from);
   else
-    noSigpipe.erase(to);
+    socketStates.erase(to);
+}
 
-  if (shutSides.count(from))
-    shutSides[to] = shutSides[from];
-  else
-    shutSides.erase(to);
+std::shared_ptr<Descriptors::SocketState> &Descriptors::socketState(int fd) {
+  std::shared_ptr<SocketState> &state = socketStates[fd];
+
+  if (!state)
+    state = std::make_shared<SocketState>();
+
+  return state;
 }
 
 void Descriptors::duplicatedByFcntl(int from, int to, bool closeOnExec) {
@@ -136,23 +138,28 @@ void Descriptors::setCloseOnExec(int fd, bool on) {
 
 bool Descriptors::isSocket(int fd) const { return sockets.count(fd); }
 
-void Descriptors::markSocket(int fd) { sockets.insert(fd); }
+void Descriptors::markSocket(int fd) {
+  sockets.insert(fd);
+  socketStates.erase(fd); // a new socket
+}
 
-bool Descriptors::hasNoSigpipe(int fd) const { return noSigpipe.count(fd); }
+bool Descriptors::hasNoSigpipe(int fd) const {
+  auto found = socketStates.find(fd);
+  return found != socketStates.end() && found->second->noSigpipe;
+}
 
 void Descriptors::setNoSigpipe(int fd, bool on) {
-  if (on)
-    noSigpipe[fd] = 1;
-  else
-    noSigpipe.erase(fd);
+  socketState(fd)->noSigpipe = on;
 }
 
 int Descriptors::shutSidesOf(int fd) const {
-  auto found = shutSides.find(fd);
-  return found == shutSides.end() ? 0 : found->second;
+  auto found = socketStates.find(fd);
+  return found == socketStates.end() ? 0 : found->second->shutSides;
 }
 
-void Descriptors::setShutSides(int fd, int sides) { shutSides[fd] = sides; }
+void Descriptors::setShutSides(int fd, int sides) {
+  socketState(fd)->shutSides = sides;
+}
 
 Descriptors::Listing *Descriptors::listing(int fd) {
   auto found = listings.find(fd);
@@ -197,8 +204,13 @@ void Descriptors::adoptInherited() {
   for (int fd : fds) {
     int fl = fd > 2 ? fcntl(fd, F_GETFD) : -1;
 
-    if (fl >= 0 && !(fl & FD_CLOEXEC))
+    if (fl >= 0 && !(fl & FD_CLOEXEC)) {
+      struct stat st;
       addAboveStandard(fd);
+
+      if (fd > 2 && fstat(fd, &st) == 0 && S_ISSOCK(st.st_mode))
+        markSocket(fd);
+    }
   }
 }
 

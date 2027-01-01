@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -145,6 +146,10 @@ public:
   bool isSocket(int fd) const;
   void markSocket(int fd);
 
+  // The option and the shut sides below belong to the socket, as on Darwin:
+  // all copies of a descriptor that the calls of this process make share them.
+  // Copies in other processes (fork, SCM_RIGHTS, exec) do not.
+
   // SO_NOSIGPIPE, an option of Darwin that Linux does not have. The loader
   // ignores SIGPIPE in the host and raises it for the program itself, unless
   // the socket has this option.
@@ -177,15 +182,21 @@ private:
   // those with FD_CLOEXEC for the program
   std::set<int> cloexec;
   std::set<int> sockets;
-  // sockets with SO_NOSIGPIPE set; the value is always 1
-  std::map<int, int> noSigpipe;
-  // sockets that shutdown() was called on: 1 read side, 2 write side
-  std::map<int, int> shutSides;
+  // of sockets with SO_NOSIGPIPE or a shut side, and of copies
+  struct SocketState {
+    bool noSigpipe = false;
+    int shutSides = 0; // 1 read side, 2 write side
+  };
+  std::map<int, std::shared_ptr<SocketState>> socketStates;
   // of getattrlistbulk; the offset of the descriptor is the position in it
   std::map<int, Listing> listings;
 
-  // Makes what is noted for 'to' as a socket the same as for 'from'.
+  // Makes what is noted for 'to' as a socket the same as for 'from', which
+  // from then on it shares.
   void copySocketNotes(int from, int to);
+
+  // The state of the socket 'fd', a new one if it has none.
+  std::shared_ptr<SocketState> &socketState(int fd);
 };
 
 #endif // OSXCROSS_MACHO_RUN_SYSCALLS_FILES_DESCRIPTORS_H

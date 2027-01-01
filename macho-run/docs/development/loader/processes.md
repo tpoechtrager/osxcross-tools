@@ -46,6 +46,11 @@ This way, no descriptor of the loader leaks into another program.
 The flag that the program sees is kept in a table and applied when it starts a program.  
 The table is class `Descriptors` ([descriptors.h](../../../src/loader/syscalls/files/descriptors.h)).
 
+The table also keeps `SO_NOSIGPIPE` and the sides that `shutdown` was called on, which Linux does not  
+have. On macOS they belong to the socket. The copies that `dup`, `dup2` and `fcntl(F_DUPFD)` make in  
+one process share them. A forked child gets its own copy of the values, and a socket that arrives with  
+`SCM_RIGHTS` or stays open over `exec` or `posix_spawn` starts without them.
+
 `open` with `O_SHLOCK` or `O_EXLOCK` has no form on Linux. The loader opens the file, takes the lock  
 with `flock` and only then cuts it for `O_TRUNC`. While it waits, the number is reserved, so that  
 `dup2` of another thread cannot put another file under it before the cut. The file actions of  

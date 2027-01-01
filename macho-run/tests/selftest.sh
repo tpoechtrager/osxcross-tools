@@ -695,6 +695,9 @@ vfork-mmap-files vfork-mmap-files 0"
 # open() with O_TRUNC and a lock.
 TABLE="$TABLE
 open-lock-truncate open-lock-truncate 0"
+# Options of a socket that its copies share.
+TABLE="$TABLE
+socket-copies socket-copies 0"
 # A signal that a thread which blocks it takes from the host first.
 TABLE="$TABLE
 signal-masked-collect signal-masked-collect 0 -- --timeout 60"
