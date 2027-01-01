@@ -14,11 +14,13 @@
 // Prototype cells and reusable views: their keys and NIBs, and what the
 // program refuses about them.
 
+#include <cstdio>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "common/base/util/text.h"
+#include "harness/compare.h"
 #include "harness/nib-query.h"
 #include "nib/builder.h"
 #include "nib/class-rules.h"
@@ -432,4 +434,33 @@ TEST("outlet collections of several objects in a prototype are refused") {
                 {"<action selector=\"more:\"",
                  collection("many-two") + "<action selector=\"more:\""}},
                "Outlet collections of several objects in a prototype");
+}
+
+TEST("the order of connections of a prototype NIB is compared") {
+  const auto compileCollections = [](const char *first, const char *second,
+                                     const std::string &path) {
+    const auto collection = [](const std::string &property) {
+      return "<outletCollection property=\"" + property +
+             "\" destination=\"lab-aa-one\" "
+             "collectionClass=\"NSMutableArray\" id=\"c-" +
+             property + "\"/>";
+    };
+    std::string text = harness::readData("ios/prototypes.storyboard");
+    const size_t at = text.find("<outlet property=\"title\"");
+    REQUIRE(at != std::string::npos);
+    text.insert(at, collection(first) + collection(second));
+    REQUIRE(harness::compile("x.storyboard", text,
+                             {"--target-device", "iphone",
+                              "--minimum-deployment-target", "17.0"})
+                .status == 0);
+    const std::string out = ut::tmpDir() + "/out/x.storyboardc";
+    REQUIRE(std::rename(out.c_str(), path.c_str()) == 0);
+  };
+  const std::string a = ut::tmpDir() + "/a.storyboardc",
+                    b = ut::tmpDir() + "/b.storyboardc";
+  compileCollections("one", "two", a);
+  compileCollections("two", "one", b);
+  harness::Comparison comparison;
+  harness::compareProducts(a, b, comparison);
+  CHECK(!comparison.same());
 }

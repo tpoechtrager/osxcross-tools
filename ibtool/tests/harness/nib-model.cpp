@@ -593,9 +593,10 @@ void sortEmbeddedTables(Tree &tree) {
     sortTables(*entry.second);
 }
 
-void sortConnections(Tree &tree, bool storyboard, Sorting &sorting) {
+void sortConnections(Tree &tree, bool storyboard, Sorting &sorting,
+                     bool embedded) {
   for (auto &entry : tree.embedded)
-    sortConnections(*entry.second, storyboard, sorting);
+    sortConnections(*entry.second, storyboard, sorting, true);
 
   NibArchive &archive = tree.archive;
   if (archive.trailer.empty()) {
@@ -647,8 +648,9 @@ void sortConnections(Tree &tree, bool storyboard, Sorting &sorting) {
         getClass(archive, i) == "UIRuntimeOutletCollectionConnection")
       sort(follow(archive, i, "UIDestination"), true);
   }
+  // In an embedded NIB, that of a prototype, the order counts.
   const size_t connections = follow(archive, 0, "UINibConnectionsKey");
-  if (isSortable(archive, connections, references)) {
+  if (!embedded && isSortable(archive, connections, references)) {
     // Apple's ibtool writes several outlet collections of a NIB in an order
     // that changes from run to run.
     const bool permuted = sorting.permuted;

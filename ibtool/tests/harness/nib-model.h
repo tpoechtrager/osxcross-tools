@@ -66,8 +66,10 @@ struct Sorting {
 // kinds of connections of AppKit may be in another order, else only
 // NSNibConnector and those of accessibility. In a NIB of UIKit, only the outlet
 // collections may be in any order among themselves, and in a XIB also the
-// destinations of one. NSOidsKeys follows the permutation of a list.
-void sortConnections(Tree &tree, bool storyboard, Sorting &sorting);
+// destinations of one, but not among the connections of an embedded NIB.
+// NSOidsKeys follows the permutation of a list.
+void sortConnections(Tree &tree, bool storyboard, Sorting &sorting,
+                     bool embedded = false);
 
 // Whether an NSColorSpace has a color profile, "NSICC".
 bool hasColorProfile(const Tree &tree);
