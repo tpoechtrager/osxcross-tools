@@ -47,6 +47,28 @@ resources::Object *makeTitleCell(document::Reader &reader,
   return cell;
 }
 
+// Whether a view in 'content' keeps another distance to its bottom or left
+// edge, or another size, when 'content' changes its size.
+bool hasMovingSubview(const document::Node &content, bool width, bool height) {
+  const document::Node *list = document::findChild(content, "subviews", "");
+  if (!list)
+    return false;
+  for (const document::Node *child : list->getChildren()) {
+    const document::Node *mask = document::findChild(
+        *child, "autoresizingMask", "autoresizingMask");
+    if (!mask)
+      continue;
+    const auto has = [&](const char *flag) {
+      const std::string *value = document::findValue(*mask, flag);
+      return value && *value == "YES";
+    };
+    if ((width && (has("flexibleMinX") || has("widthSizable"))) ||
+        (height && (has("flexibleMinY") || has("heightSizable"))))
+      return true;
+  }
+  return false;
+}
+
 // The height that a title above a primary box takes from its content.
 const double TitleHeight = 12;
 
@@ -146,6 +168,13 @@ void fillBox(document::Reader &reader, resources::Object &object,
     if (!given && builder.isLaidOut(node)) {
       reader.refuseElement("with constraints needs the frame of its content "
                            "view");
+    } else if (given && hasMovingSubview(*content,
+                                         given->width != inner.width,
+                                         given->height != inner.height)) {
+      // Apple's ibtool resizes them with the content view, measured
+      // with a line border around a content view 6 points smaller.
+      reader.refuseElement("with views that resize in a content view of "
+                           "another size is not supported");
     } else if (given &&
         ((builder.isLaidOut(*content) &&
           (given->width != inner.width || given->height != inner.height)) ||

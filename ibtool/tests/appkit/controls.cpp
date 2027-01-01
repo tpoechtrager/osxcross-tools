@@ -499,3 +499,16 @@ TEST("appliesImmediately of the shared defaults controller is refused") {
                       "appliesImmediately=\"YES\""),
                "appliesImmediately");
 }
+
+// Measured with Sequel Ace's IndexesView.xib: Apple's tool moves and resizes
+// such views, as the content view gets the size that the box gives it.
+TEST("views that resize in a content view of another size are refused") {
+  const std::string document = readData("windows/boxes.xib");
+  checkRefused(
+      change(document,
+             "<rect key=\"frame\" x=\"0\" y=\"0\" width=\"140\" "
+             "height=\"88\"/>",
+             "<rect key=\"frame\" x=\"3\" y=\"3\" width=\"134\" "
+             "height=\"82\"/>"),
+      "views that resize in a content view");
+}
