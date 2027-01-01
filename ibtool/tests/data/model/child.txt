@@ -1,0 +1,6 @@
+info UIStoryboardDesignatedEntryPointIdentifier UITabBarController-aaa-aa-aaa
+info UIStoryboardVersion 1
+info UIViewControllerIdentifiersToNibNames {}
+info UIViewControllerIdentifiersToNibNames/UITabBarController-aaa-aa-aaa UITabBarController-aaa-aa-aaa
+nib UITabBarController-aaa-aa-aaa
+nib bbb-bb-bbb-view-vbb-bb-bbb

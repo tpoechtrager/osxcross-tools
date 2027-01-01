@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="aaa-aa-aaa">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="sc0">
+            <objects>
+<tabBarController id="aaa-aa-aaa" sceneMemberID="viewController"><tabBar key="tabBar" contentMode="scaleToFill" id="aaa-aa-aaaB"><rect key="frame" x="0.0" y="0.0" width="393" height="49"/><autoresizingMask key="autoresizingMask"/></tabBar><connections><segue destination="bbb-bb-bbb" kind="relationship" relationship="viewControllers" id="s1a-aa-aaa"/><segue destination="ccc-cc-ccc" kind="relationship" relationship="viewControllers" id="s2a-aa-aaa"/></connections></tabBarController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="fr0" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+        <scene sceneID="sc1">
+            <objects>
+<viewControllerPlaceholder storyboardName="Other" id="bbb-bb-bbb" sceneMemberID="viewController" referencedIdentifier="Item"/>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="fr1" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+        <scene sceneID="sc2">
+            <objects>
+<viewController id="ccc-cc-ccc" sceneMemberID="viewController"><view key="view" contentMode="scaleToFill" id="vcc-cc-ccc"><rect key="frame" x="0.0" y="0.0" width="393" height="852"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/><subviews><button opaque="NO" contentMode="scaleToFill" buttonType="system" id="bt1-aa-aaa"><rect key="frame" x="20" y="100" width="100" height="30"/><state key="normal" title="Go"/><connections><segue destination="ddd-dd-ddd" kind="presentation" id="s3a-aa-aaa"/></connections></button></subviews><viewLayoutGuide key="safeArea" id="vcc-cc-ccS"/></view></viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="fr2" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+        <scene sceneID="sc3">
+            <objects>
+<viewControllerPlaceholder storyboardName="Other" id="ddd-dd-ddd" sceneMemberID="viewController"/>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="fr3" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+</document>

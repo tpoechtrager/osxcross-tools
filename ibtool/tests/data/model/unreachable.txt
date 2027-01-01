@@ -1,0 +1,6 @@
+info UIStoryboardDesignatedEntryPointIdentifier UINavigationController-aaa-aa-aaa
+info UIStoryboardVersion 1
+info UIViewControllerIdentifiersToNibNames {}
+info UIViewControllerIdentifiersToNibNames/UINavigationController-aaa-aa-aaa UINavigationController-aaa-aa-aaa
+nib UINavigationController-aaa-aa-aaa
+nib bbb-bb-bbb-view-vbb-bb-bbb

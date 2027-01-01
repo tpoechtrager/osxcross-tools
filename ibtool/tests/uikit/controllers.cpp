@@ -15,8 +15,8 @@
 #include "nib/builder.h"
 #include "nib/class-rules.h"
 #include "test-framework/test.h"
-#include "uikit/controllers.h"
 #include "uikit/elements.h"
+#include "uikit/storyboard.h"
 
 TEST("the NIBs of a controller and of its view have no objects of each other") {
   document::Problems problems;
@@ -40,9 +40,14 @@ TEST("the NIBs of a controller and of its view have no objects of each other") {
   const document::Node &view = *document.find("vw0-00-001");
   const document::Node &image = *document.find("img-00-001");
   const document::Node &constraint = *document.find("con-00-001");
-  const nib::Part outer = uikit::makeControllerPart(controller, view);
-  const nib::Part inner = {{&view}, {}};
-  nib::Builder first(pass, outer), second(pass, inner);
+  uikit::Storyboard storyboard;
+  REQUIRE(uikit::readStoryboard(document, problems, storyboard));
+  const uikit::Archive *outer =
+      storyboard.findArchive(uikit::Archive::CONTROLLER, 0);
+  const uikit::Archive *inner =
+      storyboard.findArchive(uikit::Archive::VIEW, 0);
+  REQUIRE(outer && inner);
+  nib::Builder first(pass, outer->part), second(pass, inner->part);
 
   CHECK(first.getObject(controller));
   CHECK(!first.getObject(view));

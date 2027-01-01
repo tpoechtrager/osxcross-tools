@@ -1,6 +1,6 @@
 /***********************************************************************
  *  OSXCross tools                                                     *
- *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  Copyright (C) 2027 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
  *  SPDX-License-Identifier: GPL-2.0-only                              *
@@ -11,30 +11,23 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_IBTOOL_UIKIT_SCENE_H
-#define OSXCROSS_IBTOOL_UIKIT_SCENE_H
+#ifndef OSXCROSS_IBTOOL_TESTS_HARNESS_MODEL_LINES_H
+#define OSXCROSS_IBTOOL_TESTS_HARNESS_MODEL_LINES_H
 
-// The one scene of a launch screen: a view controller and its view.
+// What the model of a storyboard says about its compiled form, as text that
+// tools/storyboard-model.py also makes of Apple's products.
 
-#include "common/base/plist/plist.h"
-#include "document/document.h"
-#include "document/head.h"
-#include "document/problems.h"
+#include <string>
+#include <vector>
 
-namespace uikit {
+#include "uikit/storyboard.h"
 
-struct Scene {
-  Scene() : controller(nullptr), view(nullptr) {}
+namespace harness {
 
-  const document::Node *controller;
-  const document::Node *view;
-};
+// One line for each NIB ("nib <name>") and for each value of Info.plist
+// ("info <key> <value>"), sorted.
+std::vector<std::string> describeModel(const uikit::Storyboard &storyboard);
 
-bool readScene(const document::Document &document, const document::Head &head,
-               document::Problems &problems, Scene &scene);
+} // namespace harness
 
-plist::Value makeStoryboardInfo(const std::string &controllerNib);
-
-} // namespace uikit
-
-#endif // OSXCROSS_IBTOOL_UIKIT_SCENE_H
+#endif // OSXCROSS_IBTOOL_TESTS_HARNESS_MODEL_LINES_H

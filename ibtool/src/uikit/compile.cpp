@@ -30,8 +30,8 @@
 #include "uikit/layout.h"
 #include "uikit/proxies.h"
 #include "uikit/runtime-attributes.h"
-#include "uikit/scene.h"
 #include "uikit/size-classes.h"
+#include "uikit/storyboard.h"
 #include "uikit/views.h"
 #include "uikit/walk.h"
 
@@ -77,18 +77,16 @@ resources::Object *makeRoot(resources::Graph &graph,
 }
 
 // The NIB of the view controller, which loads the NIB of its view.
-bool makeControllerNib(const nib::Pass &pass, const Scene &scene,
+bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
                        util::Bytes &data) {
-  const nib::Part part =
-      makeControllerPart(*scene.controller, *scene.view);
-  nib::Builder builder(pass, part);
+  nib::Builder builder(pass, archive.part);
   resources::Graph &graph = builder.getGraph();
 
   resources::Object *owner = makeProxy(graph, "IBFilesOwner");
   resources::Object *responder = makeProxy(graph, "IBFirstResponder");
   resources::Object *storyboard =
       makeProxy(graph, "UIStoryboardPlaceholder");
-  resources::Object *controller = builder.compile(*scene.controller);
+  resources::Object *controller = builder.compile(*archive.principal);
   if (!controller)
     return false;
 
@@ -176,6 +174,97 @@ bool makeViewNib(const nib::Pass &pass,
                 unlessEmpty(traitStorages), unlessEmpty(pairs),
                 unlessEmpty(accessibility)),
       data);
+}
+
+void readFirstResponder(const document::Node &node,
+                        document::Problems &problems) {
+  document::Reader reader(node, problems);
+  reader.expect("placeholderIdentifier", "IBFirstResponder");
+  reader.expect("sceneMemberID", "firstResponder");
+  if (reader.has("customClass"))
+    reader.expect("customClass", "UIResponder");
+  reader.requireID();
+}
+
+// The top and the bottom layout guide, which only a document without safe
+// areas has.
+void readLayoutGuides(document::Reader &controller,
+                      const document::Head &head,
+                      document::Problems &problems) {
+  const document::Node *list = controller.child("layoutGuides", "");
+  if (head.safeAreas == (list != nullptr)) {
+    controller.refuseElement("needs layout guides if and only if the "
+                             "document does not use safe areas");
+    return;
+  }
+  if (!list)
+    return;
+  document::Reader all(*list, problems);
+  const std::vector<const document::Node *> &guides = list->getChildren();
+  const char *const types[] = {"top", "bottom"};
+  if (guides.size() != 2 ||
+      guides[0]->getName() != "viewControllerLayoutGuide" ||
+      guides[1]->getName() != "viewControllerLayoutGuide") {
+    all.refuseElement("has to have the top and the bottom guide");
+    return;
+  }
+  for (size_t i = 0; i < 2; ++i) {
+    document::Reader guide(*guides[i], problems);
+    guide.expect("type", types[i]);
+    guide.requireID();
+  }
+}
+
+void readController(const document::Node &node, const document::Head &head,
+                    document::Problems &problems) {
+  document::Reader reader(node, problems);
+  reader.expect("sceneMemberID", "viewController");
+  if (node.getID().empty())
+    reader.refuseElement("without an id is not supported");
+  readLayoutGuides(reader, head, problems);
+  const document::Node *view = reader.child("view", "view");
+  if (!view || view->getID().empty())
+    reader.refuseElement("without a view with an id is not supported");
+}
+
+// What can be compiled of a storyboard is a launch screen: one scene with the
+// initial view controller, its view and the First Responder.
+bool checkLaunchScene(const Storyboard &storyboard,
+                      const document::Document &document,
+                      const document::Head &head,
+                      document::Problems &problems) {
+  if (storyboard.scenes.size() != 1) {
+    problems.add("Only storyboards with one scene are supported.");
+    return false;
+  }
+  const Scene &scene = storyboard.scenes[0];
+  const Controller *controller = nullptr;
+  if (scene.controller != NoController)
+    controller = &storyboard.controllers[scene.controller];
+  if (controller && controller->node->getName() == "viewController")
+    readController(*controller->node, head, problems);
+  else if (controller)
+    document::Reader(*controller->node, problems)
+        .refuseElement("is not supported in this scene");
+  if (scene.firstResponder)
+    readFirstResponder(*scene.firstResponder, problems);
+  for (const auto *objects : {&scene.exits, &scene.others})
+    for (const document::Node *object : *objects)
+      document::Reader(*object, problems)
+          .refuseElement("is not supported in this scene");
+  if (!controller || controller->node->getName() != "viewController" ||
+      !scene.firstResponder) {
+    problems.add("Only storyboards whose scene has a view controller and a "
+                 "First Responder are supported.");
+    return false;
+  }
+
+  document::Reader root(document.getRoot(), problems);
+  if (root.reference("initialViewController") != controller->node)
+    problems.add("The view controller has to be the initial one.");
+  return problems.empty() && controller->view &&
+         storyboard.findArchive(Archive::CONTROLLER, scene.controller) &&
+         storyboard.findArchive(Archive::VIEW, scene.controller);
 }
 
 // The frames of all views, which are those of the document.
@@ -336,29 +425,32 @@ bool compile(const document::Document &document, const target::Target &target,
     result.nibs.push_back(nib::Nib{std::string(), std::move(data)});
     return true;
   }
-  Scene scene;
-  if (!readScene(document, head, problems, scene))
+  Storyboard storyboard;
+  if (!readStoryboard(document, problems, storyboard) ||
+      !checkLaunchScene(storyboard, document, head, problems))
     return false;
+  const size_t only = storyboard.scenes[0].controller;
+  const Archive &controllerArchive =
+      *storyboard.findArchive(Archive::CONTROLLER, only);
+  const Archive &viewArchive = *storyboard.findArchive(Archive::VIEW, only);
 
   nib::Frames frames;
-  layOut(document, target, *scene.view, problems, frames);
+  layOut(document, target, *viewArchive.principal, problems, frames);
   const nib::Pass pass = {document,     head,
                           target,       rules,
                           resources::NIB_UIKIT,
                           Elements,     ElementCount,
                           problems,     frames};
-  const std::string controllerName =
-      "UIViewController-" + scene.controller->getID();
-  const std::string viewName =
-      getViewNibName(*scene.controller, *scene.view);
   util::Bytes controller, view;
-  if (!makeViewNib(pass, {scene.view}, true, view) || !problems.empty() ||
-      !makeControllerNib(pass, scene, controller))
+  if (!makeViewNib(pass, viewArchive.part.roots, true, view) ||
+      !problems.empty() ||
+      !makeControllerNib(pass, controllerArchive, controller))
     return false;
 
-  result.nibs.push_back(nib::Nib{controllerName, std::move(controller)});
-  result.nibs.push_back(nib::Nib{viewName, std::move(view)});
-  result.info = makeStoryboardInfo(controllerName);
+  result.nibs.push_back(
+      nib::Nib{controllerArchive.name, std::move(controller)});
+  result.nibs.push_back(nib::Nib{viewArchive.name, std::move(view)});
+  result.info = storyboard.makeInfo();
   return true;
 }
 

@@ -1,0 +1,122 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2027 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_IBTOOL_UIKIT_STORYBOARD_H
+#define OSXCROSS_IBTOOL_UIKIT_STORYBOARD_H
+
+// A storyboard of iOS as Apple's ibtool sees it: its scenes, which controllers
+// get a NIB, and which objects and connections each NIB has. The model is read
+// once before any NIB is made. It has no resource objects, and it does not
+// count anything as read: what a compiler does not support stays unread.
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include "common/base/plist/plist.h"
+#include "document/document.h"
+#include "document/problems.h"
+#include "nib/builder.h"
+
+namespace uikit {
+
+const size_t NoController = static_cast<size_t>(-1);
+
+struct Scene {
+  const document::Node *node;
+  size_t controller; // NoController if it has none
+  const document::Node *firstResponder; // or null
+  std::vector<const document::Node *> exits;
+  // The other objects beside the controller, in the order of the document.
+  std::vector<const document::Node *> others;
+};
+
+struct Controller {
+  const document::Node *node;
+  size_t scene;
+  const document::Node *view; // the child with the key "view", or null
+  const document::Node *refreshControl; // or null
+  // The name of its NIB, also of a controller that has none.
+  std::string name;
+  bool reachable; // from the initial one or one with a storyboard identifier
+  bool ownNib;    // reachable and has a NIB of its own
+  bool inlined;   // written in the NIB of a parent
+  bool external;  // a reference to another storyboard, reachable
+  std::vector<size_t> children; // by relationship segues, in their order
+};
+
+// A <segue> with a destination. Relationship segues make children and no
+// template.
+struct Segue {
+  const document::Node *node;
+  const document::Node *source; // the element with the <connections>
+  size_t scene;
+  const document::Node *destination; // a controller or an exit
+  bool relationship;
+};
+
+// An entry of <connections> that a NIB records.
+struct Connection {
+  enum Kind { OUTLET, COLLECTION, ACTION, SEGUE };
+  Kind kind;
+  const document::Node *node; // the <outlet>, <action> or <segue> itself
+  const document::Node *source;
+  // For a segue, the <segue> itself, which stands for its template.
+  const document::Node *destination;
+};
+
+struct TopObject {
+  enum Kind {
+    CHILD_PLACEHOLDER, // a proxy for the storyboard of a child
+    FILES_OWNER,
+    FIRST_RESPONDER,
+    STORYBOARD,
+    OBJECT
+  };
+  Kind kind;
+  const document::Node *node; // of an OBJECT, or the child of a placeholder
+};
+
+// One NIB of the compiled storyboard.
+struct Archive {
+  enum Kind { CONTROLLER, VIEW };
+  Kind kind;
+  std::string name; // without ".nib"
+  size_t controller;
+  nib::Part part; // its roots and what below them belongs to other NIBs
+  const document::Node *principal;
+  std::vector<TopObject> topLevel;
+  std::vector<Connection> connections;
+  // Objects of other NIBs that the connections name, in no particular order.
+  std::vector<const document::Node *> outside;
+};
+
+struct Storyboard {
+  std::vector<Scene> scenes;
+  std::vector<Controller> controllers;
+  std::vector<Segue> segues;
+  std::vector<Archive> archives;
+  size_t initial = NoController;
+
+  // The archive of this kind of the controller, or null.
+  const Archive *findArchive(Archive::Kind kind, size_t controller) const;
+  plist::Value makeInfo() const; // Info.plist
+};
+
+// False without <scenes>; anything else that is wrong is only a problem.
+bool readStoryboard(const document::Document &document,
+                    document::Problems &problems, Storyboard &storyboard);
+
+} // namespace uikit
+
+#endif // OSXCROSS_IBTOOL_UIKIT_STORYBOARD_H

@@ -86,10 +86,10 @@ LIB_SRCS = \
   uikit/layout.cpp \
   uikit/proxies.cpp \
   uikit/runtime-attributes.cpp \
-  uikit/scene.cpp \
   uikit/scroll-views.cpp \
   uikit/size-classes.cpp \
   uikit/stack-views.cpp \
+  uikit/storyboard.cpp \
   uikit/table-views.cpp \
   uikit/text-fields.cpp \
   uikit/text-input.cpp \

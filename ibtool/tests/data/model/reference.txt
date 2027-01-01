@@ -1,0 +1,14 @@
+info UIStoryboardDesignatedEntryPointIdentifier UITabBarController-aaa-aa-aaa
+info UIStoryboardVersion 1
+info UIViewControllerIdentifiersToExternalStoryboardReferences {}
+info UIViewControllerIdentifiersToExternalStoryboardReferences/UIViewController-bbb-bb-bbb {}
+info UIViewControllerIdentifiersToExternalStoryboardReferences/UIViewController-bbb-bb-bbb/UIReferencedControllerIdentifier Item
+info UIViewControllerIdentifiersToExternalStoryboardReferences/UIViewController-bbb-bb-bbb/UIReferencedStoryboardName Other
+info UIViewControllerIdentifiersToExternalStoryboardReferences/UIViewController-ddd-dd-ddd {}
+info UIViewControllerIdentifiersToExternalStoryboardReferences/UIViewController-ddd-dd-ddd/UIReferencedStoryboardName Other
+info UIViewControllerIdentifiersToNibNames {}
+info UIViewControllerIdentifiersToNibNames/UITabBarController-aaa-aa-aaa UITabBarController-aaa-aa-aaa
+info UIViewControllerIdentifiersToNibNames/UIViewController-ddd-dd-ddd UIViewController-ddd-dd-ddd
+nib UITabBarController-aaa-aa-aaa
+nib UIViewController-ddd-dd-ddd
+nib ccc-cc-ccc-view-vcc-cc-ccc

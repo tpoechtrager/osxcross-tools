@@ -1,6 +1,7 @@
 # Builds the tests of ibtool.
 #
-#   make              builds obj/unit-tests, obj/nib-compare and obj/nib-text
+#   make              builds obj/unit-tests, obj/nib-compare, obj/nib-text and
+#                     obj/storyboard-model
 #   make check        builds and runs everything
 #   make clean
 #
@@ -26,7 +27,8 @@ TEST_SRCS := $(filter-out $(HERE)tools/%, \
                $(wildcard $(HERE)*.cpp $(HERE)*/*.cpp $(HERE)*/*/*.cpp))
 include $(ROOT)/../common/tool-tests.mk
 
-TOOLS = $(OBJ_ROOT)/nib-compare $(OBJ_ROOT)/nib-text
+TOOLS = $(OBJ_ROOT)/nib-compare $(OBJ_ROOT)/nib-text \
+  $(OBJ_ROOT)/storyboard-model
 TOOL_OBJS = $(OBJ)/test/harness/nib-model.o $(OBJ)/test/harness/nib-text.o \
   $(TEST_LIB_OBJS)
 TOOL_LINK = $(TEST_LINK_START)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ \
@@ -46,4 +48,10 @@ $(OBJ_ROOT)/nib-text: $(OBJ)/test/tools/nib-text.o \
 	$(call show,LD  $(notdir $@))
 	$(Q)$(TOOL_LINK)
 
--include $(OBJ)/test/tools/nib-compare.d $(OBJ)/test/tools/nib-text.d
+$(OBJ_ROOT)/storyboard-model: $(OBJ)/test/tools/storyboard-model.o \
+  $(OBJ)/test/harness/model-lines.o $(TEST_LIB_OBJS) $(TEST_LIBS)
+	$(call show,LD  $(notdir $@))
+	$(Q)$(TOOL_LINK)
+
+-include $(OBJ)/test/tools/nib-compare.d $(OBJ)/test/tools/nib-text.d \
+  $(OBJ)/test/tools/storyboard-model.d

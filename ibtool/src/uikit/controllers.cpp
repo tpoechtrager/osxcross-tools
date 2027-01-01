@@ -15,17 +15,35 @@
 
 namespace uikit {
 
+namespace {
+
+const struct {
+  const char *element, *className;
+} Controllers[] = {
+    {"avPlayerViewController", "AVPlayerViewController"},
+    {"collectionViewController", "UICollectionViewController"},
+    {"hostingController", "UIHostingController"},
+    {"navigationController", "UINavigationController"},
+    {"pageViewController", "UIPageViewController"},
+    {"splitViewController", "UISplitViewController"},
+    {"tabBarController", "UITabBarController"},
+    {"tableViewController", "UITableViewController"},
+    {"viewController", "UIViewController"},
+    {"viewControllerPlaceholder", "UIViewController"},
+};
+
+} // unnamed namespace
+
+const char *getControllerClass(const std::string &element) {
+  for (const auto &entry : Controllers)
+    if (element == entry.element)
+      return entry.className;
+  return nullptr;
+}
+
 std::string getViewNibName(const document::Node &controller,
                            const document::Node &view) {
   return controller.getID() + "-view-" + view.getID();
-}
-
-nib::Part makeControllerPart(const document::Node &controller,
-                             const document::Node &view) {
-  nib::Part part;
-  part.roots.push_back(&controller);
-  part.excluded.push_back(&view);
-  return part;
 }
 
 resources::Object *makeController(document::Reader & /*reader*/,

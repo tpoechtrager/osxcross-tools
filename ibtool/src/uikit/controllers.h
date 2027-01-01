@@ -20,14 +20,14 @@
 
 namespace uikit {
 
+// The UIKit class of a controller element, which its NIB name begins with, or
+// null for an element that is no controller. The reference of a storyboard is
+// a view controller there.
+const char *getControllerClass(const std::string &element);
+
 // The name of the NIB that has the view of a controller.
 std::string getViewNibName(const document::Node &controller,
                            const document::Node &view);
-
-// The elements of the NIB of a controller: its view and everything below
-// have their own.
-nib::Part makeControllerPart(const document::Node &controller,
-                             const document::Node &view);
 
 // The create and fill functions of <viewController>.
 resources::Object *makeController(document::Reader &reader,
