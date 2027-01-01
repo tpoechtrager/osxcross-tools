@@ -23,10 +23,10 @@
 
 #include "helper.h"
 
-/* The access of a SIGSEGV or SIGBUS: 1 read, 2 write, 0 not known. x86_64: bit
- * 1 of the page fault error code (uc_mcontext.gregs[REG_ERR]); aarch64: WnR
- * (bit 6) of the ESR in the esr_context record (magic 0x45535201) of
- * uc_mcontext.__reserved. */
+/* The access of a SIGSEGV or SIGBUS: 1 read, 2 write, 3 instruction fetch, 0
+ * not known. x86_64: bit 1 of the page fault error code
+ * (uc_mcontext.gregs[REG_ERR]); aarch64: the class and WnR (bit 6) of the ESR
+ * in the esr_context record (magic 0x45535201) of uc_mcontext.__reserved. */
 static u64 fault_access(int sig, void *uc) {
   if (sig != SIGSEGV && sig != 7) /* SIGBUS */
     return 0;
@@ -35,8 +35,14 @@ static u64 fault_access(int sig, void *uc) {
 #elif defined(__aarch64__)
   for (char *p = (char *)uc + 0x1d0, *e = p + 4096; p + 16 <= e && *(u32 *)p;
        p += *(u32 *)(p + 4))
-    if (*(u32 *)p == 0x45535201u)
-      return *(u64 *)(p + 8) & 0x40 ? 2 : 1;
+    if (*(u32 *)p == 0x45535201u) {
+      const u64 esr = *(u64 *)(p + 8);
+
+      /* class 0x20: instruction abort, which has no WnR */
+      if ((esr >> 26 & 0x3f) == 0x20)
+        return 3;
+      return esr & 0x40 ? 2 : 1;
+    }
   return 0;
 #else
   (void)uc;

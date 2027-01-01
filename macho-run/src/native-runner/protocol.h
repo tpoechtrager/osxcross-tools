@@ -123,7 +123,8 @@ enum TrapKind MRUN_U64 {
   TRAP_SLICE_END = 1,
   TRAP_THREAD_EXIT = 2, /* the thread ends */
   /* A fault of the program: the four u64 are the Linux signal, si_code,
-   * si_addr and the access (1 read, 2 write, 0 not known). */
+   * si_addr and the access (1 read, 2 write, 3 instruction fetch, 0 not
+   * known). */
   TRAP_FAULT = 3,
   /* The thread returns from a futex wait of its own and the loader wants it
    * stopped (Shared::stop). */

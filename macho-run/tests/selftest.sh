@@ -674,6 +674,9 @@ mmap-far-offset mmap-far-offset 0"
 # Where the reservation of an arm64 exclusive load ends. The native helper of arm64 emulates it where unaligned.
 TABLE="$TABLE
 exclusive-reservation exclusive-reservation 0 -- --timeout 60 --env UNALIGNED=$([ -z "$NATIVE_OPT" ] && [ "$EMULATOR" = --unicorn ] && echo 0 || echo 1) --env FOREIGN=$([ $REAL = 1 ] && [ "$EMULATOR" = --dynarmic ] && echo 0 || echo 1)$([ -n "$NATIVE_OPT" ] && echo " --env MACHO_RUN_PATCH=0")"
+# Instruction aborts of arm64.
+TABLE="$TABLE
+exec-fault exec-fault 0"
 # thread_suspend, signals and fork with threads that read the clock, yield or wake without a pause.
 TABLE="$TABLE
 thread-frequent-calls thread-frequent-calls 0 -- --timeout 120"

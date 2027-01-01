@@ -390,7 +390,8 @@ bool NativeCpu::fixFault(Channel &c) {
 
   if (sig == SIGBUS && code == BUS_ADRERR) {
     ok = coverTail(addr);
-  } else if (sig == SIGSEGV && code == SEGV_ACCERR && access != 1) {
+  } else if (sig == SIGSEGV && code == SEGV_ACCERR &&
+             (access == 0 || access == 2)) {
     // a write, or not known
     Region *r = find(addr);
 
