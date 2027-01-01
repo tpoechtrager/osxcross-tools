@@ -37,6 +37,10 @@ struct Note : nib::Note {
   bool unlisted = false;
   // Of a content view, whether it has constraints.
   bool constrained = false;
+  // Of a table view cell, once it was asked for: the ids of its
+  // detailTextLabel and its textLabel, or null.
+  bool hasLabelIds = false;
+  const std::string *labelIds[2] = {nullptr, nullptr};
   // What the walk takes in the place of the object. A safe area that the
   // constraints use is not listed; the list has a guide without a view, where
   // the walk first gets to either.

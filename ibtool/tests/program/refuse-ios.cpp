@@ -701,8 +701,21 @@ TEST("what was not measured about table view cells") {
                       "width=\"100\" height=\"44\"",
                       "width=\"1.7e308\" height=\"44\""),
       "this large");
-  checkRefused(make("style=\"IBUITableViewCellStyleSubtitle\"", "", ""),
+  checkRefused(make("style=\"IBUITableViewCellStyleValue3\"", "", ""),
                "\"style\"");
+  // A built-in label is one directly in the content view, and one of the two.
+  const std::string label = "<subviews><label id=\"l\">" +
+                            makeRect("0", "0", "50", "20") +
+                            "</label></subviews>";
+  CHECK_EQ(compileXib(make("textLabel=\"l\"", label, "")).status, 0);
+  checkRefused(make("textLabel=\"l\" detailTextLabel=\"l\"", label, ""),
+               "Label\"");
+  checkRefused(make("textLabel=\"l\"",
+                    "<subviews><view id=\"w\">" +
+                        makeRect("0", "0", "60", "30") + label +
+                        "</view></subviews>",
+                    ""),
+               "\"textLabel\"");
   checkRefused(
       make("",
            "<accessibility key=\"accessibilityConfiguration\" label=\"x\"/>",

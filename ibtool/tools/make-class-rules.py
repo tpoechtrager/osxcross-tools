@@ -272,6 +272,13 @@ MEASURED = {
         "UIModalPresentationStyle:i UIModalTransitionStyle:i",
 }
 
+# Classes that UIKit writes like the one that they are made from, such as the
+# built-in labels of table view cells. They get its keys and order too, since
+# the outputs do not have every key of them.
+SAME_KEYS = {
+    ("uikit", "UITableViewLabel"): ("uikit", "UILabel"),
+}
+
 # The keys with the class names of a class swapper come first in AppKit and last
 # in UIKit. Every rule gets them, since a swapper follows the rule of the class
 # that it stands for.
@@ -461,6 +468,11 @@ def collect(top):
             if previous:
                 order[rule][key].add(previous)
             previous = key
+
+    for rule, base in SAME_KEYS.items():
+        for key, before in order[base].items():
+            order[rule][key].update(before)
+            types[rule, key].update(types[base, key])
 
     return order, types, fallbacks, count
 

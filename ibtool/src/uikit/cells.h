@@ -45,6 +45,15 @@ void fillReusableView(document::Reader &reader, resources::Object &object,
 // the constraints and the safe area of such a cell are those of that view.
 const document::Node &getConstrainedView(const document::Node &node);
 
+// 0 for the view that 'cell', a <tableViewCell>, names as its detailTextLabel,
+// 1 for its textLabel and 2 for another view.
+size_t getLabelRank(const document::Node &cell, const document::Node &view,
+                    nib::Builder &builder);
+
+// Whether 'node' is a label that a <tableViewCell> names as its textLabel or
+// detailTextLabel. It is a UITableViewLabel.
+bool isCellLabel(const document::Node &node, nib::Builder &builder);
+
 // Whether 'node' is the content view of a cell, which has its cell around it.
 bool isContentView(const document::Node &node);
 

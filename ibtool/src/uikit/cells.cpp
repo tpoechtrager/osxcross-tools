@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -25,6 +26,7 @@
 #include "uikit/constraints.h"
 #include "uikit/guides.h"
 #include "uikit/size-classes.h"
+#include "uikit/variations.h"
 #include "uikit/views.h"
 #include "uikit/walk.h"
 
@@ -42,6 +44,16 @@ const document::Choice AccessoryTypes[] = {{"disclosureIndicator", 1},
                                            {nullptr, 0}};
 
 const document::Choice FocusStyles[] = {{"custom", 1}, {nullptr, 0}};
+
+const document::Choice CellStyles[] = {{"IBUITableViewCellStyleDefault", 0},
+                                       {"IBUITableViewCellStyleValue1", 1},
+                                       {"IBUITableViewCellStyleValue2", 2},
+                                       {"IBUITableViewCellStyleSubtitle", 3},
+                                       {nullptr, 0}};
+
+// The attributes of a cell that name its built-in labels. With both, Apple's
+// ibtool lists the detail label first.
+const char *const LabelAttributes[] = {"detailTextLabel", "textLabel"};
 
 // Whether 'owner' has constraints for Apple's ibtool, which counts
 // placeholders although they have no object.
@@ -131,6 +143,9 @@ void setCellAttributes(document::Reader &reader, resources::Object &cell,
   setReuseIdentifier(reader, cell, builder);
   if (reader.yes("showsReorderControl"))
     cell.setBoolean("UIShowsReorderControl", true);
+  // Apple's ibtool writes no key for the default style.
+  if (const int64_t style = reader.choice("style", CellStyles, 0))
+    cell.setInteger("UITableViewCellStyle", style);
   if (const int64_t level = reader.integer("indentationLevel", 0))
     cell.setInteger("UIIndentationLevel", level);
   if (const int64_t type =
@@ -150,11 +165,53 @@ void setCellAttributes(document::Reader &reader, resources::Object &cell,
   reader.flag("shouldIndentWhileEditing", true);
   reader.flag("hidesAccessoryWhenEditing", true);
   reader.number("rowHeight", 0);
-  if (reader.has("style"))
-    reader.expect("style", "IBUITableViewCellStyleDefault");
+}
+
+// The labels that the attributes of LabelAttributes name, or null. Apple's
+// ibtool drops a label that is not directly in the content view, and crashes
+// for one that both name, so that is refused.
+void readCellLabels(document::Reader &reader,
+                    const document::Node *(&labels)[2],
+                    nib::Builder &builder) {
+  for (size_t i = 0; i < 2; ++i) {
+    labels[i] = reader.reference(LabelAttributes[i]);
+    if (labels[i] && (!isCellLabel(*labels[i], builder) ||
+                      labels[i]->getParent()->getParent()->getParent() !=
+                          &reader.getNode() ||
+                      (i == 1 && labels[1] == labels[0])))
+      reader.refuse(LabelAttributes[i]);
+  }
 }
 
 } // unnamed namespace
+
+size_t getLabelRank(const document::Node &cell, const document::Node &view,
+                    nib::Builder &builder) {
+  Note &note = getNote(cell, builder);
+  if (!note.hasLabelIds) {
+    for (size_t i = 0; i < 2; ++i)
+      note.labelIds[i] = document::findValue(cell, LabelAttributes[i]);
+    note.hasLabelIds = true;
+  }
+  for (size_t i = 0; i < 2; ++i)
+    if (note.labelIds[i] && *note.labelIds[i] == view.getID())
+      return i;
+  return 2;
+}
+
+bool isCellLabel(const document::Node &node, nib::Builder &builder) {
+  if (node.getName() != "label" || node.getID().empty())
+    return false;
+  const document::Node *list = node.getParent();
+  if (!list || list->getName() != "subviews")
+    return false;
+  const document::Node *content = list->getParent();
+  if (!content || content->getName() != "tableViewCellContentView" ||
+      !content->getParent() ||
+      content->getParent()->getName() != "tableViewCell")
+    return false;
+  return getLabelRank(*content->getParent(), node, builder) < 2;
+}
 
 const document::Node &getConstrainedView(const document::Node &node) {
   if (node.getName() == "collectionViewCell")
@@ -219,6 +276,20 @@ void fillTableViewCell(document::Reader &reader, resources::Object &object,
                          "supported");
   Note &note = getNote(node, builder);
   note.references.push_back(view);
+  const document::Node *labels[2];
+  readCellLabels(reader, labels, builder);
+  resources::Object *texts[2] = {nullptr, nullptr};
+  for (size_t i = 0; i < 2; ++i) {
+    if (!labels[i])
+      continue;
+    texts[i] = builder.findObject(*labels[i]);
+    // Neither is measured.
+    if (isUninstalled(*labels[i], builder) ||
+        !findChildren(node, "viewLayoutGuide").empty())
+      reader.refuse(LabelAttributes[i]);
+    if (texts[i])
+      note.references.push_back(texts[i]);
+  }
   // A safe area of the cell is listed as a guide without a view. Constraints to
   // it were not measured; Apple's ibtool drops one of the content view.
   if (const document::Node *guide =
@@ -247,8 +318,8 @@ void fillTableViewCell(document::Reader &reader, resources::Object &object,
                      makeList(builder, installed));
 
   object.setObject("UIContentView", view);
-  object.setObject("UITextLabel", nullptr);
-  object.setObject("UIDetailTextLabel", nullptr);
+  object.setObject("UITextLabel", texts[1]);
+  object.setObject("UIDetailTextLabel", texts[0]);
   object.setObject("UIImageView", nullptr);
   object.setObject(
       "UISubviews",
@@ -417,7 +488,18 @@ void fillContentView(document::Reader &reader, resources::Object &object,
       reader.refuseElement("with accessibility values is not supported");
   if (!setViewValues(reader, object, builder, Usual()))
     return;
-  const Content content = compileContent(reader, builder);
+  Content content = compileContent(reader, builder);
+  // Apple's ibtool puts the built-in labels of a cell before the other
+  // subviews, in the order of the document.
+  std::set<const resources::Object *> labels;
+  for (const document::Node *list : findChildren(node, "subviews"))
+    for (const document::Node *child : list->getChildren())
+      if (isCellLabel(*child, builder))
+        labels.insert(builder.findObject(*child));
+  std::stable_partition(content.children.begin(), content.children.end(),
+                        [&](const resources::Object *view) {
+                          return labels.count(view) != 0;
+                        });
   setContent(node, object, content, Additions(), builder);
   Note &note = getNote(node, builder);
   note.children = content.children;

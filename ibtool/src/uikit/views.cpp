@@ -493,9 +493,13 @@ resources::Object *makeViewObject(document::Reader &reader,
                                   const nib::Element &element,
                                   nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
+  // The keys of a built-in label of a cell are those of a label.
+  const char *const className = isCellLabel(reader.getNode(), builder)
+                                    ? "UITableViewLabel"
+                                    : element.className;
   if (!reader.has("customClass") && !reader.has("customModule") &&
       !reader.has("customModuleProvider"))
-    return graph.make(element.className, element.className);
+    return graph.make(className, element.className);
   const nib::ClassAttributes attributes = nib::readClass(reader);
   if (attributes.name.empty()) {
     reader.refuseElement("needs the name of its custom class");
@@ -511,7 +515,7 @@ resources::Object *makeViewObject(document::Reader &reader,
                                         builder.getPass().target)
                      .name));
   object->setObject("UIOriginalClassName",
-                    graph.text("NSString", element.className));
+                    graph.text("NSString", className));
   return object;
 }
 
