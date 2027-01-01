@@ -54,6 +54,30 @@ static void check(int flags, off_t off, size_t size, int fixed) {
   }
 }
 
+// A private mapping of the last page below 16 TiB and of the one behind it, in a file that ends there: the second
+// page faults. Only some file systems of the host take such a file, such as that of /dev/shm.
+static void check_end(void) {
+  char name[64];
+  snprintf(name, sizeof name, "/dev/shm/mmap-far-offset.%d", (int)getpid());
+  int big = open(name, O_RDWR | O_CREAT | O_TRUNC, 0600);
+
+  if (big < 0)
+    return;
+
+  unlink(name);
+
+  if (!ftruncate(big, (off_t)FAR)) {
+    char *p = mmap(0, 2 * page, PROT_READ, MAP_PRIVATE, big, (off_t)(FAR - page));
+
+    if (p == MAP_FAILED || peek(p) != 0 || peek(p + page) != -1) {
+      fprintf(stderr, "mmap-far-offset: the end of a file of 16 TiB: %p, errno %d\n", p, errno);
+      fails++;
+    }
+  }
+
+  close(big);
+}
+
 int main(void) {
   signal(SIGBUS, on_fault);
   signal(SIGSEGV, on_fault);
@@ -75,6 +99,7 @@ int main(void) {
     }
   }
 
+  check_end();
   unlink("mmap-far-offset.bin");
 
   if (fails)

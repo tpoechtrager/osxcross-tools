@@ -105,13 +105,22 @@ bool AddressSpace::mapPrivate(uint64_t addr, uint64_t size, int prot, int fd,
     return true;
   }
 
-  // The pages behind the end of the file fault until it grows.
-  uint64_t copied = roundup(filebytes, machine.arch().page);
+  // The pages behind the end of the file fault until it grows. Their mapping
+  // starts with the last page of the file where its own offset would be one
+  // that the CPU does not take (fileOffsetFits).
+  const uint64_t page = machine.arch().page, whole = roundup(filebytes, page);
+  uint64_t copied = whole;
+
+  if (whole && whole < size && !m.fileOffsetFits(off + whole))
+    copied -= page;
+
   const bool behind =
       copied < size && !(prot & MEM_X) &&
       m.mapPrivateFile(addr + copied, size - copied, prot, fd, off + copied);
 
-  if (!behind)
+  if (behind)
+    filebytes = std::min(filebytes, copied);
+  else
     copied = size;
 
   const uint64_t chunk = 1 << 20;
