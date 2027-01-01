@@ -21,160 +21,16 @@
 #include "document/head.h"
 #include "nib/builder.h"
 #include "nib/class-rules.h"
-#include "uikit/accessibility.h"
+#include "uikit/archives.h"
 #include "uikit/cells.h"
-#include "uikit/connections.h"
-#include "uikit/constraints.h"
 #include "uikit/controllers.h"
 #include "uikit/elements.h"
 #include "uikit/layout.h"
-#include "uikit/proxies.h"
-#include "uikit/runtime-attributes.h"
-#include "uikit/size-classes.h"
 #include "uikit/storyboard.h"
-#include "uikit/views.h"
-#include "uikit/walk.h"
 
 namespace uikit {
 
 namespace {
-
-resources::Object *makeOutlet(resources::Graph &graph, const char *label,
-                              resources::Object &source,
-                              resources::Object &destination) {
-  resources::Object *outlet = graph.make("UIRuntimeOutletConnection",
-                                         "UIRuntimeOutletConnection");
-  outlet->setObject("UILabel", graph.text("NSString", label));
-  outlet->setObject("UISource", &source);
-  outlet->setObject("UIDestination", &destination);
-  return outlet;
-}
-
-// The object at the top of a NIB. All its empty lists are one object.
-// The lists after 'objects' may be null.
-resources::Object *makeRoot(resources::Graph &graph,
-                            resources::Object &topLevel,
-                            resources::Object &objects,
-                            resources::Object *connections,
-                            resources::Object *traitStorages,
-                            resources::Object *keyValuePairs,
-                            resources::Object *accessibility) {
-  resources::Object *root = graph.make("NSObject", "NSObject");
-  resources::Object *nothing = graph.list("NSArray");
-  root->setObject("UINibTopLevelObjectsKey", &topLevel);
-  root->setObject("UINibObjectsKey", &objects);
-  root->setObject("UINibConnectionsKey",
-                  connections ? connections : nothing);
-  root->setObject("UINibVisibleWindowsKey", nothing);
-  root->setObject("UINibAccessibilityConfigurationsKey",
-                  accessibility ? accessibility : nothing);
-  root->setObject("UINibTraitStorageListsKey",
-                  traitStorages ? traitStorages : nothing);
-  root->setObject("UINibKeyValuePairsKey",
-                  keyValuePairs ? keyValuePairs : nothing);
-  root->setInteger("IBUINibLNEVersionKey", 1);
-  return root;
-}
-
-// The NIB of the view controller, which loads the NIB of its view.
-bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
-                       util::Bytes &data) {
-  nib::Builder builder(pass, archive.part);
-  resources::Graph &graph = builder.getGraph();
-
-  resources::Object *owner = makeProxy(graph, "IBFilesOwner");
-  resources::Object *responder = makeProxy(graph, "IBFirstResponder");
-  resources::Object *storyboard =
-      makeProxy(graph, "UIStoryboardPlaceholder");
-  resources::Object *controller = builder.compile(*archive.principal);
-  if (!controller)
-    return false;
-
-  resources::Object *topLevel = graph.list("NSArray");
-  resources::Object *objects = graph.list("NSArray");
-  for (resources::Object *object :
-       {owner, responder, storyboard, controller}) {
-    topLevel->append(object);
-    objects->append(object);
-  }
-  resources::Object *connections = graph.list("NSArray");
-  connections->append(
-      makeOutlet(graph, "storyboard", *controller, *storyboard));
-  connections->append(
-      makeOutlet(graph, "sceneViewController", *owner, *controller));
-  return builder.finish(
-      *makeRoot(graph, *topLevel, *objects, connections, nullptr, nullptr,
-                nullptr),
-      data);
-}
-
-// A safe area that no constraint uses is not in the NIB.
-void leaveOutGuides(const document::Node &node, nib::Builder &builder) {
-  if (node.getName() == "viewLayoutGuide" && builder.contains(node) &&
-      !builder.findObject(node))
-    builder.leaveOut(node);
-  for (const document::Node *child : node.getChildren())
-    leaveOutGuides(*child, builder);
-}
-
-resources::Object *unlessEmpty(resources::Object *list) {
-  return list && !list->getItems().empty() ? list : nullptr;
-}
-
-// The NIB of these objects: all of a XIB, or the view of a controller, whose
-// proxies and outlet are not in the document.
-bool makeViewNib(const nib::Pass &pass,
-                 const std::vector<const document::Node *> &roots,
-                 bool ofController, util::Bytes &data) {
-  nib::Part part;
-  part.roots = roots;
-  nib::Builder builder(pass, part);
-  resources::Graph &graph = builder.getGraph();
-  resources::Object *traitStorages = graph.list("NSArray");
-  builder.getNamed(TraitStoragesName) = traitStorages;
-
-  std::vector<resources::Object *> top;
-  if (ofController)
-    top = {makeProxy(graph, "IBFilesOwner"),
-           makeProxy(graph, "IBFirstResponder")};
-  for (const document::Node *root : roots) {
-    readSizeClasses(*root, ofController, builder);
-    findConstrained(*root, builder);
-  }
-  for (const document::Node *root : roots)
-    if (resources::Object *compiled = builder.compile(*root))
-      top.push_back(compiled);
-    else if (ofController)
-      return false;
-  for (const document::Node *root : roots)
-    leaveOutGuides(*root, builder);
-
-  // What a XIB says about connections, accessibility and runtime attributes
-  // was not measured for the view of a controller.
-  resources::Object *connections = nullptr, *accessibility = nullptr;
-  if (ofController) {
-    connections = graph.list("NSArray");
-    connections->append(makeOutlet(graph, "view", *top[0], *top[2]));
-  } else {
-    connections = makeConnections(builder);
-    accessibility = makeAccessibility(builder);
-  }
-  addSizeClasses(roots, builder, *traitStorages);
-  resources::Object *topLevel = graph.list("NSArray");
-  for (resources::Object *object : top)
-    topLevel->append(object);
-  const std::vector<resources::Object *> all = listObjects(top, builder);
-  resources::Object *listed = graph.list("NSArray");
-  for (resources::Object *object : all)
-    listed->append(object);
-  resources::Object *pairs =
-      ofController ? nullptr : makeKeyValuePairs(all, builder);
-  return builder.finish(
-      *makeRoot(graph, *topLevel, *listed, unlessEmpty(connections),
-                unlessEmpty(traitStorages), unlessEmpty(pairs),
-                unlessEmpty(accessibility)),
-      data);
-}
 
 void readFirstResponder(const document::Node &node,
                         document::Problems &problems) {
@@ -420,7 +276,7 @@ bool compile(const document::Document &document, const target::Target &target,
                             Elements,     ElementCount,
                             problems,     frames};
     util::Bytes data;
-    if (!makeViewNib(pass, objects, false, data))
+    if (!makeXibNib(pass, objects, data))
       return false;
     result.nibs.push_back(nib::Nib{std::string(), std::move(data)});
     return true;
@@ -435,14 +291,17 @@ bool compile(const document::Document &document, const target::Target &target,
   const Archive &viewArchive = *storyboard.findArchive(Archive::VIEW, only);
 
   nib::Frames frames;
-  layOut(document, target, *viewArchive.principal, problems, frames);
+  for (const document::Node *root : viewArchive.part.roots)
+    readFrames(*root, problems, frames);
+  sizeControllerView(document, target, *viewArchive.principal, problems,
+                     frames);
   const nib::Pass pass = {document,     head,
                           target,       rules,
                           resources::NIB_UIKIT,
                           Elements,     ElementCount,
                           problems,     frames};
   util::Bytes controller, view;
-  if (!makeViewNib(pass, viewArchive.part.roots, true, view) ||
+  if (!makeViewNib(pass, viewArchive, view) ||
       !problems.empty() ||
       !makeControllerNib(pass, controllerArchive, controller))
     return false;

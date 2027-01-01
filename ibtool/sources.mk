@@ -67,6 +67,7 @@ LIB_SRCS = \
   target/class-names.cpp \
   target/target.cpp \
   uikit/accessibility.cpp \
+  uikit/archives.cpp \
   uikit/buttons.cpp \
   uikit/cells.cpp \
   uikit/collection-views.cpp \

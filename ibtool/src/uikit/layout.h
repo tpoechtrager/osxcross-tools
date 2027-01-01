@@ -26,11 +26,12 @@ namespace uikit {
 // the one that was measured.
 void readAdaptation(document::Reader &device, document::Problems &problems);
 
-// Fills 'frames' for the view of a controller and its subviews. The view gets
-// the size of the screen; the subviews stay as in the document.
-void layOut(const document::Document &document, const target::Target &target,
-            const document::Node &view, document::Problems &problems,
-            nib::Frames &frames);
+// Gives the view of a controller the size of the screen in 'frames'; the views
+// in it keep their frames.
+void sizeControllerView(const document::Document &document,
+                        const target::Target &target,
+                        const document::Node &view,
+                        document::Problems &problems, nib::Frames &frames);
 
 // A view at the top of a XIB keeps its own size from iOS 17.0 on. Before that
 // it gets the size of the screen, unless the document gives it a size of its
