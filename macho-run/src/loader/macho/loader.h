@@ -16,6 +16,7 @@
 
 #include "image.h"
 #include <array>
+#include <set>
 
 // Positive ordinals index LC_LOAD_DYLIB commands, starting at one.
 enum SpecialOrdinal : int64_t {
@@ -185,6 +186,13 @@ private:
   void threadedFixups(Image *img, uint64_t segi, uint64_t off,
                       const std::vector<uint64_t> &targets);
   void relocationFixups(Image *img);
+  bool classicSymbol(Image *img, uint32_t sym, uint64_t &out,
+                     std::vector<std::string> &missing);
+  std::set<uint64_t> localRelocations(Image *img, uint64_t base);
+  void indirectSymbols(Image *img, const std::set<uint64_t> &rebased,
+                       std::vector<std::string> &missing);
+  void externalRelocations(Image *img, uint64_t base,
+                           std::vector<std::string> &missing);
   void rebase(Image *img, uint64_t off, uint64_t size);
   void undefined(Image *img, const std::vector<std::string> &missing);
   uint64_t rd(Image *img, uint64_t addr, int n);

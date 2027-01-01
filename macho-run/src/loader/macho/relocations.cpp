@@ -90,57 +90,44 @@ std::vector<ClassicSection> classicSections(const Image *img) {
 
 } // namespace
 
-void DynLoader::relocationFixups(Image *img) {
+// The address of the undefined symbol SYM of the symbol table; false when it
+// is missing, which MISSING records unless the symbol is weak.
+bool DynLoader::classicSymbol(Image *img, uint32_t sym, uint64_t &out,
+                              std::vector<std::string> &missing) {
+  const Bytes &d = img->d;
+  const uint64_t nlistSize = img->wide ? 16 : 12;
+
+  if (!img->hasSymtab || sym >= img->symtab[1]) {
+    throw Fail(EXIT_BAD_IMAGE,
+               fmt("%s: symbol index %u out of range", img->path.c_str(), sym));
+  }
+
+  uint64_t n = img->symtab[0] + (uint64_t)sym * nlistSize;
+  std::string name = cstrAt(d, img->symtab[2] + get<uint32_t>(d, n));
+  uint16_t desc = get<uint16_t>(d, n + 6);
+  int64_t ordinal = (desc >> 8) & 0xff;
+
+  // DYNAMIC_LOOKUP_ORDINAL
+  if (!(img->flags & MhTwolevel) || ordinal == 0xfe)
+    ordinal = SpecialOrdinal::FLAT_LOOKUP;
+  else if (ordinal == 0xff) // EXECUTABLE_ORDINAL
+    ordinal = SpecialOrdinal::MAIN_EXECUTABLE;
+
+  if (lookup(img, ordinal, name, out))
+    return true;
+
+  out = 0;
+
+  if (!(desc & NWeakRef) && !missingDylib(img, ordinal))
+    missing.push_back(name);
+
+  return false;
+}
+
+std::set<uint64_t> DynLoader::localRelocations(Image *img, uint64_t base) {
   const Bytes &d = img->d;
   const uint32_t *dy = img->dysymtab;
   const uint64_t w = img->w, mask = w == 8 ? ~0ull : 0xffffffffull;
-  const uint64_t nlistSize = img->wide ? 16 : 12;
-  std::vector<std::string> missing;
-
-  // The address of the undefined symbol SYM of the symbol table; false when it
-  // is missing.
-  auto resolve = [&](uint32_t sym, uint64_t &out) {
-    if (!img->hasSymtab || sym >= img->symtab[1]) {
-      throw Fail(EXIT_BAD_IMAGE, fmt("%s: symbol index %u out of range",
-                                     img->path.c_str(), sym));
-    }
-
-    uint64_t n = img->symtab[0] + (uint64_t)sym * nlistSize;
-    std::string name = cstrAt(d, img->symtab[2] + get<uint32_t>(d, n));
-    uint16_t desc = get<uint16_t>(d, n + 6);
-    int64_t ordinal = (desc >> 8) & 0xff;
-
-    // DYNAMIC_LOOKUP_ORDINAL
-    if (!(img->flags & MhTwolevel) || ordinal == 0xfe)
-      ordinal = SpecialOrdinal::FLAT_LOOKUP;
-    else if (ordinal == 0xff) // EXECUTABLE_ORDINAL
-      ordinal = SpecialOrdinal::MAIN_EXECUTABLE;
-
-    if (lookup(img, ordinal, name, out))
-      return true;
-
-    out = 0;
-
-    if (!(desc & NWeakRef) && !missingDylib(img, ordinal))
-      missing.push_back(name);
-
-    return false;
-  };
-
-  // dyld's relocation base: the first segment, or on x86_64 the first writable
-  // one.
-  uint64_t base = 0;
-
-  for (const SegCmd &s : img->segs) {
-    if (img->cpu == CpuTypeX64 ? (s.initprot & 2) != 0 : true) {
-      base = s.vmaddr + img->slide;
-      break;
-    }
-  }
-
-  // Local relocations first, as dyld does: pointers into the image itself,
-  // which the binds below may replace. A local symbol pointer of the indirect
-  // symbol table is rebased there unless one of them covers it.
   std::set<uint64_t> rebased;
 
   for (uint32_t k = 0; img->slide && k < dy[17]; k++) {
@@ -176,8 +163,17 @@ void DynLoader::relocationFixups(Image *img) {
     rebased.insert(base + addr);
   }
 
-  // The symbol pointers and the jump table: one entry of the indirect symbol
-  // table each.
+  return rebased;
+}
+
+// The symbol pointers and the jump table: one entry of the indirect symbol
+// table each. REBASED: what localRelocations has moved already.
+void DynLoader::indirectSymbols(Image *img, const std::set<uint64_t> &rebased,
+                                std::vector<std::string> &missing) {
+  const Bytes &d = img->d;
+  const uint32_t *dy = img->dysymtab;
+  const uint64_t w = img->w, mask = w == 8 ? ~0ull : 0xffffffffull;
+
   for (const ClassicSection &s : classicSections(img)) {
     uint32_t type = s.flags & SECTION_TYPE_MASK;
     bool jumps = type == SYMBOL_STUBS && (s.flags & SELF_MODIFYING_CODE);
@@ -214,7 +210,7 @@ void DynLoader::relocationFixups(Image *img) {
         continue;
       }
 
-      resolve(sym, v);
+      classicSymbol(img, sym, v, missing);
 
       if (jumps) { // jmp rel32
         uint8_t j[5] = {0xe9};
@@ -226,8 +222,15 @@ void DynLoader::relocationFixups(Image *img) {
       }
     }
   }
+}
 
-  // external relocations: a symbol plus the addend in place
+// External relocations: a symbol plus the addend in place.
+void DynLoader::externalRelocations(Image *img, uint64_t base,
+                                    std::vector<std::string> &missing) {
+  const Bytes &d = img->d;
+  const uint32_t *dy = img->dysymtab;
+  const uint64_t w = img->w, mask = w == 8 ? ~0ull : 0xffffffffull;
+
   for (uint32_t k = 0; k < dy[15]; k++) {
     uint64_t r = dy[14] + 8 * (uint64_t)k;
     uint32_t addr = get<uint32_t>(d, r), info = get<uint32_t>(d, r + 4);
@@ -242,9 +245,31 @@ void DynLoader::relocationFixups(Image *img) {
     }
 
     uint64_t v;
-    resolve(sym, v);
+    classicSymbol(img, sym, v, missing);
     wr(img, base + addr, (rd(img, base + addr, (int)w) + v) & mask, (int)w);
   }
+}
+
+void DynLoader::relocationFixups(Image *img) {
+  std::vector<std::string> missing;
+
+  // dyld's relocation base: the first segment, or on x86_64 the first writable
+  // one.
+  uint64_t base = 0;
+
+  for (const SegCmd &s : img->segs) {
+    if (img->cpu == CpuTypeX64 ? (s.initprot & 2) != 0 : true) {
+      base = s.vmaddr + img->slide;
+      break;
+    }
+  }
+
+  // Local relocations first, as dyld does: pointers into the image itself,
+  // which the binds below may replace. A local symbol pointer of the indirect
+  // symbol table is rebased there unless one of them covers it.
+  const std::set<uint64_t> rebased = localRelocations(img, base);
+  indirectSymbols(img, rebased, missing);
+  externalRelocations(img, base, missing);
 
   if (!missing.empty())
     undefined(img, missing);
