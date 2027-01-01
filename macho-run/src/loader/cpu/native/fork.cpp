@@ -333,8 +333,8 @@ void NativeCpu::becomeChild(Channel &ch, int table) {
     ch.suspended = ch.inspected = 0;
     ch.newState.clear();
     new (&ch.cv) std::condition_variable;
-    new (&endCv) std::condition_variable;
-    new (&goneCv) std::condition_variable;
+    new (&threadEndCv) std::condition_variable;
+    new (&helperGoneCv) std::condition_variable;
     hostWaits = 0;
     watched = helperGone = false;
 

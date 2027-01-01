@@ -622,7 +622,7 @@ private:
   std::vector<std::string> guestArgv; // the program and its arguments
   // real threads: the lock of the loader state
   std::mutex lock;
-  std::condition_variable endCv; // the program ended, or a thread ended
+  std::condition_variable threadEndCv; // the program ended, or a thread ended
   // threads of the program that have not ended
   int live = 1;
   // threads in a host call that can block (hostWait)
@@ -631,7 +631,7 @@ private:
   int watchFd = -1;     // its pidfd, open until the process ends
   // the helper has ended, and its thread waits for hostWaits
   bool helperGone = false;
-  std::condition_variable goneCv; // for that
+  std::condition_variable helperGoneCv; // for that
   // the thread that sets it keeps the lock and ends the process (finish)
   bool ended = false;
   bool exited = false; // by exit or abort

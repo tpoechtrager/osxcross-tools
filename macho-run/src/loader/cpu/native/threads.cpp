@@ -78,7 +78,7 @@ void NativeCpu::hostWait(bool begin) {
     hostWaits++;
 
     if (helperGone)
-      goneCv.notify_one();
+      helperGoneCv.notify_one();
 
     currentLock->unlock();
   } else {
@@ -115,7 +115,7 @@ void NativeCpu::watchProgram() {
 
       std::unique_lock<std::mutex> l(lock);
       helperGone = true;
-      goneCv.wait(l, [this] { return ended || hostWaits > 0; });
+      helperGoneCv.wait(l, [this] { return ended || hostWaits > 0; });
 
       if (ended)
         return;
@@ -145,8 +145,8 @@ void NativeCpu::endProgram(std::exception_ptr e) {
 }
 
 void NativeCpu::wakeAll() {
-  endCv.notify_all();
-  goneCv.notify_all();
+  threadEndCv.notify_all();
+  helperGoneCv.notify_all();
   wakeVforks();
 
   for (auto &kv : channels)
@@ -173,7 +173,7 @@ void NativeCpu::threadEnded(Channel &ch) {
 
   freeRecords.push_back(ch.record);
   ch.cv.notify_all();
-  endCv.notify_all();
+  threadEndCv.notify_all();
 }
 
 // The thread asks the loader after a futex wait when it is held or has
@@ -484,9 +484,9 @@ void NativeCpu::awaitEnd(std::unique_lock<std::mutex> &l) {
         return;
       }
 
-      endCv.wait_for(l, std::chrono::duration<double>(left));
+      threadEndCv.wait_for(l, std::chrono::duration<double>(left));
     } else {
-      endCv.wait(l);
+      threadEndCv.wait(l);
     }
   }
 }
