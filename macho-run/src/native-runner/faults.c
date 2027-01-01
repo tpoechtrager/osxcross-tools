@@ -86,6 +86,12 @@ static int do_unaligned(struct helper_thread *t, u32 insn, void *info,
   struct mrun_state state = emulation_state(t, uc);
   uint64_t where;
 
+  /* The handler of SIGBUS has it blocked, and an access behind the end of a
+   * file raises it again: blocked, that ends the helper. */
+  static const u64 bus = 1ull << (7 /* SIGBUS */ - 1);
+
+  sc(NR_sigprocmask, 1 /* SIG_UNBLOCK */, (long)&bus, 0, 8, 0, 0);
+
   switch (emulate_unaligned(insn, &state, &t->exclusive, &where)) {
   case MRUN_DONE:
     UC_REGS(uc)

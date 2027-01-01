@@ -752,6 +752,11 @@ if [ $KIND = arm64 ] && { [ -n "$NATIVE_OPT" ] || [ "$EMULATOR" != --unicorn ]; 
   TABLE="$TABLE
 unaligned-atomics unaligned-atomics 0 -- --timeout 60$([ -n "$NATIVE_OPT" ] || echo " --env NOBORDER=1")"
 fi
+# An unaligned access that ends in SIGBUS. The native helper of arm64 emulates it where the CPU has no LSE2.
+if [ $KIND = arm64 ]; then
+  TABLE="$TABLE
+sigbus-unaligned sigbus-unaligned 0"
+fi
 # MAP_SHARED memory of a parent and its children; the copy that a child gets; fork with threads and signals.
 TABLE="$TABLE
 fork-shared-memory fork-shared-memory 0 -- --timeout 60
