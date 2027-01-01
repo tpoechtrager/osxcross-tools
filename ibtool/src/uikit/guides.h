@@ -14,6 +14,7 @@
 #ifndef OSXCROSS_IBTOOL_UIKIT_GUIDES_H
 #define OSXCROSS_IBTOOL_UIKIT_GUIDES_H
 
+#include <string>
 #include <vector>
 
 #include "nib/builder.h"
@@ -48,6 +49,10 @@ void fillLayoutGuide(document::Reader &reader, resources::Object &object,
 // objects.
 resources::Object *makeEmptyGuide(nib::Builder &builder);
 
+// builder.getNamed() of this is the object of 'guide', a
+// <viewControllerLayoutGuide>.
+std::string getGuideName(const document::Node &guide);
+
 // The top and bottom layout guides of the view of a controller, which a
 // document without safe areas has. Their constraints to the view are appended
 // to 'constraints'.
@@ -55,6 +60,11 @@ std::vector<resources::Object *>
 makeSupportGuides(resources::Object &view,
                   std::vector<resources::Object *> &constraints,
                   nib::Builder &builder);
+
+// Lets the constraints find them by the <layoutGuides> of their controller.
+void nameSupportGuides(const document::Node &controller,
+                       const std::vector<resources::Object *> &guides,
+                       nib::Builder &builder);
 
 } // namespace uikit
 

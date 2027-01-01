@@ -44,6 +44,10 @@ struct Entry {
   bool measured;
 };
 
+// The view of the controller of 'item' if that is a
+// <viewControllerLayoutGuide>, else null.
+const document::Node *getGuideView(const document::Node &item);
+
 // The lowest view that both items are in, or are.
 const document::Node *findCommonView(const document::Node &first,
                                      const document::Node &second);

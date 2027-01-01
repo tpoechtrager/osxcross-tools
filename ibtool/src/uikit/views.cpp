@@ -582,13 +582,16 @@ void fillView(document::Reader &reader, resources::Object &object,
     reader.refuseElement("needs a safe area if and only if the document uses "
                          "safe areas");
 
-  const Content content = compileContent(reader, builder);
-
   Additions additions;
-  addSafeArea(guide, object, content, additions, builder);
-  if (controllerView && !builder.getPass().head.safeAreas)
+  // Constraints of the content can name them.
+  if (controllerView && !builder.getPass().head.safeAreas) {
     additions.supports =
         makeSupportGuides(object, additions.supportConstraints, builder);
+    nameSupportGuides(*parent, additions.supports, builder);
+  }
+
+  const Content content = compileContent(reader, builder);
+  addSafeArea(guide, object, content, additions, builder);
   setContent(node, object, content, additions, builder);
 }
 

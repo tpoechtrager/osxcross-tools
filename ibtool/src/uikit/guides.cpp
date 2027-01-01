@@ -143,6 +143,10 @@ resources::Object *makeEmptyGuide(nib::Builder &builder) {
   return guide;
 }
 
+std::string getGuideName(const document::Node &guide) {
+  return "layout guide " + guide.getID();
+}
+
 std::vector<resources::Object *>
 makeSupportGuides(resources::Object &view,
                   std::vector<resources::Object *> &constraints,
@@ -189,6 +193,17 @@ makeSupportGuides(resources::Object &view,
     guides.push_back(guide);
   }
   return guides;
+}
+
+void nameSupportGuides(const document::Node &controller,
+                       const std::vector<resources::Object *> &guides,
+                       nib::Builder &builder) {
+  if (const document::Node *list =
+          document::findChild(controller, "layoutGuides", "")) {
+    const std::vector<const document::Node *> &named = list->getChildren();
+    for (size_t i = 0; i < named.size() && i < guides.size(); ++i)
+      builder.getNamed(getGuideName(*named[i])) = guides[i];
+  }
 }
 
 } // namespace uikit

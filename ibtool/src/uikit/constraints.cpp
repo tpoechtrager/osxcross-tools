@@ -20,6 +20,7 @@
 #include "shared/constraints.h"
 #include "uikit/cells.h"
 #include "uikit/constraint-order.h"
+#include "uikit/guides.h"
 #include "uikit/walk.h"
 
 namespace uikit {
@@ -91,6 +92,9 @@ bool getMargin(const document::Node &item, shared::Attribute attribute,
 }
 
 bool isItem(const document::Node &item, const nib::Builder &builder) {
+  // A layout guide is in the NIB of the view of its controller.
+  if (const document::Node *view = getGuideView(item))
+    return builder.contains(*view);
   if (!builder.contains(item))
     return false;
   if (item.getName() == "viewLayoutGuide")
@@ -122,6 +126,21 @@ bool isDimension(shared::Attribute attribute) {
   return attribute == shared::WIDTH || attribute == shared::HEIGHT;
 }
 
+// Of a layout guide, only its edges were measured.
+bool isGuideSupported(const document::Node *item,
+                      shared::Attribute attribute) {
+  return !item || !getGuideView(*item) || attribute == shared::TOP ||
+         attribute == shared::BOTTOM;
+}
+
+// The object of an item. The layout guides are made with the view of the
+// controller, under their ids.
+resources::Object *compileItem(const document::Node &item,
+                               nib::Builder &builder) {
+  return getGuideView(item) ? builder.getNamed(getGuideName(item))
+                            : builder.compile(item);
+}
+
 // False if the constraint is refused or left out.
 bool readEntry(const document::Node &node, const document::Node &holder,
                nib::Builder &builder, Entry &entry) {
@@ -150,7 +169,9 @@ bool readEntry(const document::Node &node, const document::Node &holder,
       (entry.second ? isDimension(constraint.firstAttribute) !=
                           isDimension(constraint.secondAttribute)
                     : !isDimension(constraint.firstAttribute)) ||
-      isMixed(constraint.firstAttribute, constraint.secondAttribute)) {
+      isMixed(constraint.firstAttribute, constraint.secondAttribute) ||
+      !isGuideSupported(entry.first, constraint.firstAttribute) ||
+      !isGuideSupported(entry.second, constraint.secondAttribute)) {
     reader.refuseElement("is not of a supported kind");
     return false;
   }
@@ -199,8 +220,9 @@ resources::Object *makeConstraint(Entry &entry, nib::Builder &builder) {
     return nullptr;
   }
   // The safe area is made when a constraint needs it.
-  constraint.first = builder.compile(*entry.first);
-  constraint.second = entry.second ? builder.compile(*entry.second) : nullptr;
+  constraint.first = compileItem(*entry.first, builder);
+  constraint.second =
+      entry.second ? compileItem(*entry.second, builder) : nullptr;
   resources::Object *object =
       constraint.first && (!entry.second || constraint.second)
           ? builder.compile(*entry.node)

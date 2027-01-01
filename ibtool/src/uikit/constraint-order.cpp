@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 #include <string>
 
 #include "uikit/cells.h"
@@ -147,6 +148,8 @@ const document::Node *getItemView(const document::Node &item) {
 const document::Node *getItemParent(const document::Node &item) {
   if (item.getName() == "viewLayoutGuide")
     return &getConstrainedView(*item.getParent());
+  if (const document::Node *view = getGuideView(item))
+    return view;
   if (isContentView(item))
     return item.getParent();
   const document::Node *list = item.getParent();
@@ -161,6 +164,15 @@ bool isInside(const document::Node &item, const document::Node &view) {
 }
 
 } // unnamed namespace
+
+const document::Node *getGuideView(const document::Node &item) {
+  if (item.getName() != "viewControllerLayoutGuide")
+    return nullptr;
+  const document::Node *list = item.getParent();
+  const document::Node *controller = list ? list->getParent() : nullptr;
+  return controller ? document::findChild(*controller, "view", "view")
+                    : nullptr;
+}
 
 // The lowest view that both items are in, or are.
 const document::Node *findCommonView(const document::Node &first,
@@ -189,6 +201,16 @@ bool isIdBefore(const std::string &a, const std::string &b) {
 bool getPlace(const document::Node &item, const document::Node &view,
               const nib::Builder &builder, double &x, double &y) {
   x = y = 0;
+  // The top guide is at the origin of the view of the controller and the
+  // bottom one at its lower edge, as measured by the order of the groups.
+  if (const document::Node *root = getGuideView(item)) {
+    const std::string *type = document::findValue(item, "type");
+    const nib::Rect *frame = builder.getPass().frames.find(*root);
+    if (root != &view || !type || !frame)
+      return false;
+    y = *type == "bottom" ? frame->height : 0;
+    return true;
+  }
   for (const document::Node *at = getItemView(item); at && at != &view;
        at = getItemParent(*at)) {
     const nib::Rect *frame = builder.getPass().frames.find(*at);
@@ -259,6 +281,8 @@ bool getItemFrame(const document::Node &item, const document::Node &view,
   rect = nib::Rect();
   if (!getPlace(item, view, builder, rect.x, rect.y))
     return false;
+  if (getGuideView(item))
+    return false; // not measured
   if (item.getName() == "viewLayoutGuide") {
     return item.getKey() == "safeArea" && item.getChildren().empty();
   }
@@ -458,9 +482,9 @@ void sortEntries(std::vector<Entry> &entries, const nib::Builder &builder) {
                      return isIdBefore(a.node->getID(), b.node->getID());
                    });
   std::vector<const document::Node *> groups;
+  std::set<const document::Node *> seen;
   for (const Entry &entry : entries)
-    if (entry.group && std::find(groups.begin(), groups.end(),
-                                 entry.group) == groups.end())
+    if (entry.group && seen.insert(entry.group).second)
       groups.push_back(entry.group);
 
   // The comparison of two groups has a frame of its own, so it can go round

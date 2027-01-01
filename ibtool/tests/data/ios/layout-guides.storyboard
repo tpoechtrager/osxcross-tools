@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" colorMatched="YES" initialViewController="vc0">
+<device id="retina6_12" orientation="portrait" appearance="light"/>
+<dependencies>
+<deployment identifier="iOS"/>
+<plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+<capability name="collection view cell content view" minToolsVersion="11.0"/>
+</dependencies>
+<scenes>
+<scene sceneID="sc0">
+<objects>
+<viewController id="vc0" sceneMemberID="viewController" >
+<layoutGuides>
+<viewControllerLayoutGuide type="top" id="tg"/>
+<viewControllerLayoutGuide type="bottom" id="bg"/>
+</layoutGuides>
+<view key="view" contentMode="scaleToFill" id="v0">
+<rect key="frame" x="0" y="0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="l1" translatesAutoresizingMaskIntoConstraints="NO" id="l1">
+<rect key="frame" x="20" y="0" width="100" height="20"/>
+</label>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="l2" translatesAutoresizingMaskIntoConstraints="NO" id="l2">
+<rect key="frame" x="20" y="300" width="100" height="20"/>
+</label>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="l3" translatesAutoresizingMaskIntoConstraints="NO" id="l3">
+<rect key="frame" x="20" y="900" width="100" height="20"/>
+</label>
+</subviews>
+<constraints>
+<constraint firstItem="l1" firstAttribute="top" secondItem="tg" secondAttribute="bottom" constant="1" id="c1"/>
+<constraint firstItem="l2" firstAttribute="top" secondItem="tg" secondAttribute="bottom" constant="2" id="c2"/>
+<constraint firstItem="l3" firstAttribute="top" secondItem="tg" secondAttribute="bottom" constant="3" id="c3"/>
+<constraint firstItem="tg" firstAttribute="bottom" secondItem="l1" secondAttribute="centerY" constant="4" id="c4"/>
+<constraint firstItem="bg" firstAttribute="top" secondItem="l2" secondAttribute="bottom" constant="5" id="c5"/>
+<constraint firstItem="v0" firstAttribute="bottom" secondItem="bg" secondAttribute="top" constant="6" id="c6"/>
+<constraint firstItem="l3" firstAttribute="bottom" secondItem="bg" secondAttribute="top" constant="7" id="c7"/>
+<constraint firstItem="v0" firstAttribute="top" secondItem="tg" secondAttribute="top" constant="8" id="c8"/>
+</constraints>
+</view>
+</viewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="fr0" sceneMemberID="firstResponder"/>
+</objects>
+</scene>
+</scenes>
+</document>

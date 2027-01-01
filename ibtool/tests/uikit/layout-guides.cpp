@@ -1,0 +1,34 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2027 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see ibtool/COPYING.                         *
+ ***********************************************************************/
+
+// Constraints to the layout guides of a controller.
+
+#include <string>
+
+#include "harness/nib-query.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+TEST("only the edges of a layout guide can be constrained") {
+  std::string text = harness::readData("ios/layout-guides.storyboard");
+  const std::string edge = "secondAttribute=\"bottom\"";
+  const size_t at = text.find(edge, text.find("secondItem=\"tg\""));
+  REQUIRE(at != std::string::npos);
+  text.replace(at, edge.size(), "secondAttribute=\"centerY\"");
+  const harness::Result result = harness::compile(
+      "x.storyboard", text,
+      {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+  ut::Context context(result.out);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "is not of a supported kind");
+}
