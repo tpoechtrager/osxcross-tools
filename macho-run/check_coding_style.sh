@@ -58,7 +58,7 @@ src/loader/core/execute.cpp execute
 src/loader/core/old-runtime-fixup.cpp installProcessStubs
 src/loader/core/program.cpp prepareProgram
 src/loader/cpu/dynarmic/threads.cpp localCall
-src/loader/cpu/native/fork.cpp copyMemory
+src/loader/cpu/native/fork-memory.cpp copyMemory
 src/loader/cpu/native/fork.cpp copyProcess
 src/loader/driver/options.cpp parseOptions
 src/loader/guest/darwin-errors.h fileError

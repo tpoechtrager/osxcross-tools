@@ -532,8 +532,31 @@ private:
 
   double limitOf(const Chan &c) const { return &c == primary ? limit : 0; }
 
-  // fork.cpp
-  struct ForkMemory;
+  // fork.cpp and fork-memory.cpp
+  // A memfd that takes a part of the memory for the child, and the ranges to
+  // copy: source, its offset, offset here, size.
+  struct ForkMemory {
+    struct Range {
+      int fd;
+      uint64_t from, to, size;
+    };
+
+    // [START, END) of the program is at OFF of TARGET.
+    struct Part {
+      uint64_t start, end, off;
+      size_t target;
+    };
+
+    struct Target {
+      std::shared_ptr<Backing> mem;
+      std::vector<Range> ranges;
+      uint64_t used = 0;
+      int error = 0;
+    };
+
+    std::vector<Part> parts;
+    std::vector<Target> targets;
+  };
   int copyMemory(ForkMemory &f);
   struct Vfork;
   pid_t copyProcess(const std::function<pid_t()> &hostFork, Vfork *share);
