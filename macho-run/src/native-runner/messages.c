@@ -59,8 +59,6 @@ static void start_real_threads(struct helper_thread *t, const u64 *op,
                                const int **fd) {
   long r;
 
-  if (!*fd)
-    die(121);
   r = sc(NR_mmap, (long)shared_table, sizeof shared_table, 3,
          0x11 /* MAP_SHARED | MAP_FIXED */, **fd, 0);
   sc(NR_close, *(*fd)++, 0, 0, 0, 0, 0);
@@ -75,16 +73,12 @@ static void start_real_threads(struct helper_thread *t, const u64 *op,
 }
 
 /* FORK_LIFE: keep the descriptor for the child that the next FORK starts. */
-static void keep_fork_life(const int **fd) {
-  if (!*fd)
-    die(121);
-  fork_life = *(*fd)++;
-}
+static void keep_fork_life(const int **fd) { fork_life = *(*fd)++; }
 
 /* FORK. Returns 1 in the child, where the message of the parent is not to be
  * applied further, 0 in this process. */
 static int fork_process(struct helper_thread *t, const int **fd) {
-  if (!*fd || fork_life < 0)
+  if (fork_life < 0)
     die(121);
   int life = fork_life;
 
@@ -134,8 +128,6 @@ static void patch_text(const u64 *op) {
 static void map_insn_counts(const int **fd) {
   long r;
 
-  if (!*fd)
-    die(121);
   r = sc(NR_mmap, 0, sizeof *patch_counters, 3, 1 /* MAP_SHARED */, **fd, 0);
   sc(NR_close, *(*fd)++, 0, 0, 0, 0, 0);
   if (r > 0 || r <= -4096)
@@ -174,7 +166,7 @@ static void map_file_again(const u64 *op) {
 
 /* CTX_SAVE, CTX_RESTORE and SET_SLICE. */
 static void context_operation(struct helper_thread *t, const u64 *op) {
-  if (!t->cur_uc || (op[0] < SET_SLICE && op[1] >= CONTEXT_SLOTS))
+  if (!t->cur_uc || (op[0] != SET_SLICE && op[1] >= CONTEXT_SLOTS))
     die(121);
 #if defined(__aarch64__)
   /* a signal handler of the program starts and returns without one */
@@ -210,8 +202,6 @@ static void change_mapping(const u64 *op, const int **fd) {
   if (op[0] == MAP_SHARED_PAGES || op[0] == MAP_PRIVATE_PAGES) {
     long flags = (op[0] == MAP_SHARED_PAGES ? 0x01 : 0x02) | 0x10;
 
-    if (!*fd)
-      die(121);
 #if defined(__arm__) || defined(__i386__)
     /* mmap2: pages */
     r = sc(NR_mmap, op[1], op[2], op[3] & 0xff, flags, **fd,
@@ -232,6 +222,76 @@ static void change_mapping(const u64 *op, const int **fd) {
     die(121);
 }
 
+/* Ends the helper for an operation that it does not know or that lacks its
+ * second part, and when the message has more or fewer descriptors than its
+ * operations take (nfds). */
+static void check_operations(const u64 *op, u64 nops, u64 nfds) {
+  u64 take = 0;
+
+  for (u64 i = 0; i < nops; i++, op += 4) {
+    switch (op[0]) {
+    case MAP_SHARED_PAGES:
+    case MAP_PRIVATE_PAGES:
+    case FORK_LIFE:
+#if defined(__aarch64__)
+    case INSN_COUNTS:
+#endif
+      take++;
+      break;
+    case FORK:
+      if (i + 1 != nops)
+        die(121);
+      take++;
+      break;
+    case REAL_THREADS:
+      if (op[1] >> 8 >= SHARED_COUNT)
+        die(121);
+      take++;
+      break;
+    case SPAWN:
+      /* the next operation is SPAWN_ARGS, with the record number last */
+      if (i + 1 >= nops || op[4] != SPAWN_ARGS || op[7] >= SHARED_COUNT)
+        die(121);
+      take++;
+      i++;
+      op += 4;
+      break;
+    case PROTECT:
+    case UNMAP:
+    case CTX_SAVE:
+    case CTX_RESTORE:
+    case SET_SLICE:
+    case SET_NAME:
+    case ADDR32:
+    case MAP_SHM:
+    case SET_GROUP:
+    case PTRAUTH_OFF:
+#if defined(__aarch64__)
+    case PATCH_TEXT:
+#endif
+    case FILE_AGAIN:
+    case CONFIRM:
+      break;
+    default:
+      die(121);
+    }
+  }
+
+  if (take != nfds)
+    die(121);
+}
+
+/* The number of descriptors of the message in mh. */
+static u64 descriptor_count(const struct msghdr *mh) {
+  const struct cmsghdr *c = mh->control;
+
+  /* SOL_SOCKET, SCM_RIGHTS; the length does not count the padding */
+  if (mh->controllen < sizeof *c || c->level != 1 || c->type != 1)
+    return 0;
+
+  return (c->len - sizeof *c) / sizeof(int);
+}
+
 /* Applies the nops operations at op; fd has the descriptors of the message.
  * Returns 0 in the child of a FORK. */
 static int apply_operations(struct helper_thread *t, const u64 *op, u64 nops,
@@ -240,8 +300,6 @@ static int apply_operations(struct helper_thread *t, const u64 *op, u64 nops,
     if (op[0] == REAL_THREADS) {
       start_real_threads(t, op, &fd);
     } else if (op[0] == SPAWN) {
-      if (!fd || i + 1 >= nops)
-        die(121);
       int sock = *fd++;
 
       t->spawn_failed |= spawn(sock, op[1], op[2], op[5], op[6], op[7]);
@@ -273,7 +331,8 @@ static int apply_operations(struct helper_thread *t, const u64 *op, u64 nops,
       map_shm(op);
     } else if (op[0] == FILE_AGAIN) {
       map_file_again(op);
-    } else if (op[0] >= CTX_SAVE) {
+    } else if (op[0] == CTX_SAVE || op[0] == CTX_RESTORE ||
+               op[0] == SET_SLICE) {
       context_operation(t, op);
     } else {
       change_mapping(op, &fd);
@@ -344,17 +403,18 @@ int receive_message(struct helper_thread *t) {
   u64 nops = ((u64 *)message)[0], run = ((u64 *)message)[1],
       seq = ((u64 *)message)[2];
 
-  if (nops > MAX_OPS)
+  /* MSG_TRUNC: longer than the buffer */
+  if (nops > MAX_OPS || mh.flags & 0x20 ||
+      n != (long)(24 + sizeof t->report.regs + nops * 32))
     die(120);
   /* no descriptor left for one of the message */
   if (mh.flags & 8 /* MSG_CTRUNC */)
     die(117);
   const u64 *op = (const u64 *)(message + 24 + sizeof t->report.regs);
-  const int *fd = 0;
+  /* behind the header, which is a multiple of the size of a word */
+  const int *fd = (const int *)(control + sizeof(struct cmsghdr));
 
-  if (mh.controllen >= sizeof(struct cmsghdr))
-    fd = (const int *)(control + (sizeof(struct cmsghdr) + sizeof(uptr) - 1) /
-                                     sizeof(uptr) * sizeof(uptr));
+  check_operations(op, nops, descriptor_count(&mh));
   if (seq)
     wait_turn(seq);
   if (!apply_operations(t, op, nops, fd))

@@ -82,9 +82,12 @@ void ctx_restore(void *uc, u64 slot) {
   u32 size;
   char *fp = fp_area(uc, &size);
 
+  /* a slot that was never saved, or not a context of this CPU state */
+  if (size != c->fp_size)
+    die(125);
   copy(UC_REGS(uc), c->regs, sizeof c->regs);
   CURRENT_THREAD()->pstate_bits = c->pstate_bits;
-  if (fp && size == c->fp_size)
+  if (fp)
     copy(fp, c->fp, size);
 #if defined(__x86_64__)
   sc(NR_arch_prctl, 0x1001, (long)c->gsbase, 0, 0, 0, 0); /* ARCH_SET_GS */
