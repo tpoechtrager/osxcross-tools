@@ -25,6 +25,13 @@ const std::vector<Attribute> AnyViewAttributes = {
 };
 
 const std::vector<Attribute> ControlAttributes = {
+    {"attributedString", "key", "x", NoOther},
+    {"fragment", "content", nullptr, "other"},
+    {"paragraphStyle", "key", "x", NoOther},
+    {"paragraphStyle", "alignment", "x", "justified"},
+    {"paragraphStyle", "lineBreakMode", "x", Removed},
+    {"paragraphStyle", "baseWritingDirection", "x", Removed},
+    {"paragraphStyle", "tighteningFactorForTruncation", "7", NoOther},
     {"numberFormatter", "key", "x", NoOther},
     {"numberFormatter", "formatterBehavior", "x", NoOther},
     {"numberFormatter", "numberStyle", "x", NoOther},

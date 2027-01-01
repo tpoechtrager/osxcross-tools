@@ -198,13 +198,14 @@ resources::Object *makeHeaderFont(nib::Builder &builder) {
 }
 
 resources::Object *readFont(document::Reader &reader, int standardFlags,
-                            nib::Builder &builder, int *lineHeight) {
+                            nib::Builder &builder, int *lineHeight,
+                            const char *key) {
   // Text styles and the font of the appearance were not measured.
   const auto measure = [lineHeight](const char *name, double size) {
     if (lineHeight)
       *lineHeight = getLineHeight(name, size);
   };
-  const document::Node *node = reader.child("font", "font");
+  const document::Node *node = reader.child("font", key);
   if (!node) {
     reader.refuseElement("without a font is not supported");
     return nullptr;

@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <string>
 
+#include "appkit/attributed-text.h"
 #include "appkit/colors.h"
 #include "appkit/flags.h"
 #include "appkit/views.h"
@@ -132,7 +133,9 @@ bool readSize(document::Reader &reader, const char *key, double &width,
   return true;
 }
 
-resources::Object *makeContainer(resources::Object &textView, double width,
+resources::Object *makeContainer(document::Reader &reader,
+                                 resources::Object &textView,
+                                 StoredText &stored, double width,
                                  bool nonContiguous,
                                  nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
@@ -141,7 +144,7 @@ resources::Object *makeContainer(resources::Object &textView, double width,
   resources::Object *manager =
       graph.make("NSLayoutManager", "NSLayoutManager");
   resources::Object *storage = graph.make("NSTextStorage", "NSTextStorage");
-  storage->setObject("NSString", graph.text("NSMutableString", ""));
+  stored = fillTextStorage(reader, *storage, builder);
   storage->setObject("NSDelegate", nullptr);
   resources::Object *containers = graph.list("NSMutableArray");
   containers->append(container);
@@ -344,9 +347,10 @@ void fillTextView(document::Reader &reader, resources::Object &object,
 
   const bool nonContiguous =
       reader.flag("allowsNonContiguousLayout", false);
+  StoredText stored = {std::string(), true};
   object.setObject("NSTextContainer",
-                   makeContainer(object, frame->width, nonContiguous,
-                                 builder));
+                   makeContainer(reader, object, stored, frame->width,
+                                 nonContiguous, builder));
   object.setObject("NSSharedData", makeSharedData(reader, builder));
   const bool horizontally = reader.flag("horizontallyResizable", false);
   Flags flags(TextViewAlways);
@@ -357,6 +361,11 @@ void fillTextView(document::Reader &reader, resources::Object &object,
     reader.refuseElement("that is only horizontally resizable is not "
                          "supported");
   flags.set(VerticallyResizable, vertically);
+  if (!stored.text.empty() &&
+      (horizontally ||
+       (vertically && !surelyFits(stored, frame->width, frame->height))))
+    reader.refuseElement("with an attributed text that may not fit is not "
+                         "supported");
   object.setInteger("NSTVFlags", flags.value());
 
   setMaximumSize(reader, object, horizontally, vertically, builder);
@@ -364,7 +373,8 @@ void fillTextView(document::Reader &reader, resources::Object &object,
   resources::Object *color = readColor(reader, "textColor", builder);
   if (!color && hasSystemColors(reader, builder))
     color = makeSystemColor(reader, "textColor", builder);
-  if (color)
+  // A text has colors of its own.
+  if (color && stored.text.empty())
     object.setObject("NSTextViewTextColor", color);
 }
 

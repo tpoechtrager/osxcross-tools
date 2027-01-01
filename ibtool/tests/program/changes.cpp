@@ -374,6 +374,14 @@ bool hasToFit(const std::string &document, const xml::Element &element,
       document == "windows/tablefractions.xib")
     return element.name == "tableColumnResizingMask" &&
            attribute == "resizeWithTable";
+  // The fonts of an attributed text are the measured ones, and its paragraphs
+  // have one style. A view that is not vertically resizable has the height of
+  // its scroll view, which a border changes.
+  if (document == "windows/attributedtext.xib")
+    return attribute == "borderType" || (element.name == "font" &&
+            (has(element, "key", "NSFont") ||
+             has(element, "key", "NSOriginalFont"))) ||
+           element.name == "paragraphStyle";
   // The title of a field with a formatter has to be a number that it writes.
   if (document == "windows/formatters.xib")
     return element.name == "textFieldCell" && attribute == "title";
