@@ -67,8 +67,9 @@ if [ ! -f "$RT/libsystem" ] || { [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] && [ ! -f "
   exit 1
 fi
 # The tests of the table run in three groups, one after the other: those that are in no list below many at a time, the
-# ones in TIMED_TESTS a few at a time and the ones in ALONE_TESTS one at a time (see the loop over the rows). A list may
-# name a test that only other architectures have. When in doubt, a test belongs into a later group.
+# ones in TIMED_TESTS a few at a time and the ones in ALONE_TESTS one at a time (see the loop over the rows), also the
+# repeated runs of MACHO_RUN_REPEAT. A list may name a test that only other architectures have. When in doubt, a test
+# belongs into a later group.
 #
 # What these tests measure or use up is shared by all processes.
 ALONE_TESTS=(
@@ -1323,7 +1324,9 @@ stress() { # id mode name want opts row
   local JOBDIR=$JOBDIR/stress$6
   mkdir "$JOBDIR" || { fail=$((fail+1)); return; }
   for ((i = 1; i <= MACHO_RUN_REPEAT; i++)); do keys[$((i-1))]=$i; JOB_LABEL[$i]="$id $mode run $i"; done
-  run_jobs "${MACHO_RUN_JOBS:-6}" stress_run "${keys[@]}" || exit 1
+  local jobs=${MACHO_RUN_JOBS:-6}
+  case " ${ALONE_TESTS[*]} " in *" $id "*) jobs=1;; esac # not beside a copy of itself either
+  run_jobs "$jobs" stress_run "${keys[@]}" || exit 1
   bad=$fail; n=1; fail=0
   [ $bad = 0 ] && echo "stress $id $mode: $MACHO_RUN_REPEAT runs ok" || fail=1
 }
