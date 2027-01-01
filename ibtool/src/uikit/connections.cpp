@@ -18,6 +18,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "uikit/walk.h"
@@ -89,6 +90,8 @@ struct Collection {
 
 struct Connections {
   std::vector<Collection> collections;
+  // Where in 'collections' the one of a source and a label is.
+  std::map<std::pair<const document::Node *, std::string>, size_t> groups;
   std::vector<Entry> outlets, actions;
   // The places of the views in the NIB of a view of a storyboard, else empty.
   std::map<const document::Node *, int64_t> viewPlaces;
@@ -179,10 +182,10 @@ void readConnection(const Connection &read, const Surroundings &surroundings,
     if (entry.yes("appends") &&
         (label != "gestureRecognizers" || !className.empty()))
       entry.refuse("appends");
-    Collection *group = nullptr;
-    for (Collection &other : connections.collections)
-      if (other.source == &source && other.label == label)
-        group = &other;
+    const auto at = connections.groups.emplace(
+        std::make_pair(&source, label), connections.collections.size());
+    Collection *group =
+        at.second ? nullptr : &connections.collections[at.first->second];
     if (!group) {
       connections.collections.push_back(
           Collection{&source, label, className, {}, {}});
