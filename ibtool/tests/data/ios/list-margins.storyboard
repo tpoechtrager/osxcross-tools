@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="c1">
+<device id="retina6_12" orientation="portrait" appearance="light"/>
+<dependencies>
+<deployment identifier="iOS"/>
+<plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+<capability name="Safe area layout guides" minToolsVersion="9.0"/>
+</dependencies>
+<scenes>
+<scene sceneID="sc1">
+<objects>
+<tableViewController id="c1" sceneMemberID="viewController">
+<tableView key="view" clipsSubviews="YES" contentMode="scaleToFill" style="plain" separatorStyle="default" id="tv" preservesSuperviewLayoutMargins="YES" insetsLayoutMarginsFromSafeArea="NO">
+<rect key="frame" x="0" y="0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+</tableView>
+<connections>
+<segue destination="c2" kind="show" id="sg"/>
+</connections>
+</tableViewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="fr1" sceneMemberID="firstResponder"/>
+</objects>
+</scene>
+<scene sceneID="sc2">
+<objects>
+<collectionViewController id="c2" sceneMemberID="viewController">
+<collectionView key="view" clipsSubviews="YES" contentMode="scaleToFill" dataMode="prototypes" id="cv" preservesSuperviewLayoutMargins="YES">
+<rect key="frame" x="0" y="0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<collectionViewFlowLayout key="collectionViewLayout" id="fl">
+<size key="itemSize" width="50" height="50"/>
+</collectionViewFlowLayout>
+<cells/>
+</collectionView>
+</collectionViewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="fr2" sceneMemberID="firstResponder"/>
+</objects>
+</scene>
+</scenes>
+</document>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="c1">
+<device id="retina6_12" orientation="portrait" appearance="light"/>
+<dependencies>
+<deployment identifier="iOS"/>
+<plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+<capability name="Safe area layout guides" minToolsVersion="9.0"/>
+</dependencies>
+<scenes>
+<scene sceneID="sc1">
+<objects>
+<viewController id="c1" sceneMemberID="viewController">
+<view key="view" contentMode="scaleToFill" id="v" >
+<rect key="frame" x="0" y="0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews>
+<tableView clipsSubviews="YES" contentMode="scaleToFill" style="plain" separatorStyle="default" id="t" preservesSuperviewLayoutMargins="YES" insetsLayoutMarginsFromSafeArea="NO" translatesAutoresizingMaskIntoConstraints="NO">
+<rect key="frame" x="0" y="0" width="393" height="852"/>
+</tableView>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Label a" adjustsFontForContentSizeCategory="YES" translatesAutoresizingMaskIntoConstraints="NO" id="a">
+<rect key="frame" x="20" y="20" width="200" height="21"/>
+<fontDescription key="fontDescription" style="UICTFontTextStyleBody"/>
+<nil key="textColor"/>
+<nil key="highlightedColor"/>
+</label>
+</subviews>
+<viewLayoutGuide key="safeArea" id="sa"/>
+<constraints>
+<constraint firstItem="t" firstAttribute="leading" secondItem="v" secondAttribute="leading" id="tleading"/>
+<constraint firstItem="t" firstAttribute="top" secondItem="v" secondAttribute="top" id="ttop"/>
+<constraint firstItem="t" firstAttribute="trailing" secondItem="v" secondAttribute="trailing" id="ttrailing"/>
+<constraint firstItem="t" firstAttribute="bottom" secondItem="v" secondAttribute="bottom" id="tbottom"/>
+<constraint firstItem="a" firstAttribute="leading" secondItem="t" secondAttribute="leadingMargin" id="m1"/>
+<constraint firstItem="a" firstAttribute="top" secondItem="t" secondAttribute="topMargin" id="m2"/>
+</constraints>
+</view>
+</viewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="fr1" sceneMemberID="firstResponder"/>
+</objects>
+</scene>
+</scenes>
+</document>

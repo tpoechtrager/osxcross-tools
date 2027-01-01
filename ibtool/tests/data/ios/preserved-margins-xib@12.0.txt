@@ -1,0 +1,55 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 8
+  UINibConnectionsKey object 9
+  UINibVisibleWindowsKey object 9
+  UINibAccessibilityConfigurationsKey object 9
+  UINibTraitStorageListsKey object 9
+  UINibKeyValuePairsKey object 9
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UICollectionView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIClipsToBounds true
+  UIViewPreservesSuperviewMargins true
+  UIViewPreservesSpecificSuperviewMargins int8 15
+  UIViewInsetsLayoutMarginsFromSafeArea int8 0
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIScrollViewIndicatorInsetAdjustmentBehavior int8 1
+  UIBouncesZoom true
+  UIDelegate nil
+  UIScrollViewContentInsetAdjustmentBehavior int8 0
+  UICollectionLayout object 7
+  UIAllowsUserInitiatedMultipleSelection true
+  UICollectionViewPrefetchingEnabled true
+7 UICollectionViewFlowLayout
+  UIInteritemSpacing float 0
+  UILineSpacing float 0
+8 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 7
+9 NSArray
+  NSInlinedValue true

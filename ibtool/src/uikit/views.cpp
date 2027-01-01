@@ -152,7 +152,11 @@ void setMargins(document::Reader &reader, resources::Object &view,
                          "supported");
   setUsualMargins(reader.getNode(), builder, readable, directional, note);
   const document::Node *insets = plain ? plain : directional;
-  if (!supported && (insets || preserves || readable))
+  // Of table and collection views only preserved margins were measured, also
+  // beside constraints to the margins of a table view.
+  const std::string &element = reader.getNode().getName();
+  const bool list = element == "tableView" || element == "collectionView";
+  if (!supported && (insets || readable || (preserves && !list)))
     reader.refuseElement("with layout margins is not supported");
   if (!insets)
     return;
