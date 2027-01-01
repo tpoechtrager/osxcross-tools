@@ -285,7 +285,12 @@ void setAutoresizingMask(document::Reader &reader, resources::Object &view,
     document::Reader flags(*mask, builder.getPass().problems);
     bits = shared::readAutoresizingBits(flags);
   }
-  if (!translates && isAtTop(reader.getNode()))
+  // In a storyboard, Apple's ibtool also drops it for a view below that says
+  // it does not translate it (see setTranslation).
+  if (!translates &&
+      (isAtTop(reader.getNode()) ||
+       (builder.getPass().head.storyboard &&
+        builder.isConstrained(reader.getNode()))))
     bits = 36;
   if (bits)
     view.setInteger("UIAutoresizingMask", bits);
