@@ -105,3 +105,6 @@ c66dac5b3a47477ced14d2db059e6d4b4c544e63
 
 # [macho-run] Refactor: Move the copies of fork to fork-memory.cpp
 692728fba072b3fd44c2c743f33f6577d102c39d
+
+# [macho-run] Refactor: Split dynarmic.cpp and threads.cpp by topic
+0183e3a96d444af22e04780fe236ef6f4dd9f43b
