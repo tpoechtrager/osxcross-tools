@@ -27,7 +27,10 @@ namespace uikit {
 
 // An entry of <connections> that a NIB records.
 struct Connection {
-  enum Kind { OUTLET, COLLECTION, ACTION, SEGUE };
+  enum Kind { OUTLET, COLLECTION, ACTION, SEGUE, EMBED };
+  // SEGUE is the action that triggers a segue. EMBED is the outlet
+  // "containerView" of the template of an embed segue, whose source and
+  // destination are both the <containerView>.
   Kind kind;
   const document::Node *node; // the <outlet>, <action> or <segue> itself
   const document::Node *source;

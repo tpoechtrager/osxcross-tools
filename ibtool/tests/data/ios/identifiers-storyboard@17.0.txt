@@ -7,12 +7,24 @@
 	<string>UIViewController-c01-aa-aaa</string>
 	<key>UIStoryboardVersion</key>
 	<integer>1</integer>
+	<key>UIViewControllerIdentifiersToExternalStoryboardReferences</key>
+	<dict>
+		<key>UIViewController-c03-aa-aaa</key>
+		<dict>
+			<key>UIReferencedControllerIdentifier</key>
+			<string></string>
+			<key>UIReferencedStoryboardName</key>
+			<string>Other</string>
+		</dict>
+	</dict>
 	<key>UIViewControllerIdentifiersToNibNames</key>
 	<dict>
 		<key>UIViewController-c01-aa-aaa</key>
 		<string>UIViewController-c01-aa-aaa</string>
 		<key>UIViewController-c02-aa-aaa</key>
 		<string>UIViewController-c02-aa-aaa</string>
+		<key>UIViewController-c03-aa-aaa</key>
+		<string>UIViewController-c03-aa-aaa</string>
 	</dict>
 </dict>
 </plist>
@@ -20,12 +32,12 @@
 trailer
 0 NSObject
   UINibTopLevelObjectsKey object 1
-  UINibObjectsKey object 20
-  UINibConnectionsKey object 21
-  UINibVisibleWindowsKey object 29
-  UINibAccessibilityConfigurationsKey object 29
-  UINibTraitStorageListsKey object 29
-  UINibKeyValuePairsKey object 29
+  UINibObjectsKey object 21
+  UINibConnectionsKey object 22
+  UINibVisibleWindowsKey object 30
+  UINibAccessibilityConfigurationsKey object 30
+  UINibTraitStorageListsKey object 30
+  UINibKeyValuePairsKey object 30
   IBUINibLNEVersionKey int8 1
 1 NSArray
   NSInlinedValue true
@@ -49,8 +61,8 @@ trailer
   UIExternalObjectsTableForViewLoading object 9
   UINibName object 15
   UIStoryboardSegueTemplates object 16
-  UIClassName object 18
-  UIOriginalClassName object 19
+  UIClassName object 19
+  UIOriginalClassName object 20
 9 NSDictionary
   NSInlinedValue true
   UINibEncoderEmptyKey object 10
@@ -75,13 +87,15 @@ trailer
   UINibEncoderEmptyKey object 11
 17 UIStoryboardShowSegueTemplate
   UIIdentifier object 12
-  UIDestinationViewControllerIdentifier object 13
+  UIDestinationViewControllerIdentifier object 18
   UIActionName object 14
 18 NSString
-  NS.bytes data "_TtC3App3Ctl"
+  NS.bytes data "UIViewController-c03-aa-aaa"
 19 NSString
+  NS.bytes data "_TtC3App3Ctl"
+20 NSString
   NS.bytes data "UIViewController"
-20 NSArray
+21 NSArray
   NSInlinedValue true
   UINibEncoderEmptyKey object 2
   UINibEncoderEmptyKey object 4
@@ -89,35 +103,35 @@ trailer
   UINibEncoderEmptyKey object 8
   UINibEncoderEmptyKey object 17
   UINibEncoderEmptyKey object 11
-21 NSArray
+22 NSArray
   NSInlinedValue true
-  UINibEncoderEmptyKey object 22
-  UINibEncoderEmptyKey object 24
-  UINibEncoderEmptyKey object 26
-  UINibEncoderEmptyKey object 28
-22 UIRuntimeOutletConnection
-  UILabel object 23
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 29
+23 UIRuntimeOutletConnection
+  UILabel object 24
   UISource object 8
   UIDestination object 6
-23 NSString
+24 NSString
   NS.bytes data "storyboard"
-24 UIRuntimeOutletConnection
-  UILabel object 25
+25 UIRuntimeOutletConnection
+  UILabel object 26
   UISource object 2
   UIDestination object 8
-25 NSString
+26 NSString
   NS.bytes data "sceneViewController"
-26 UIRuntimeOutletConnection
-  UILabel object 27
+27 UIRuntimeOutletConnection
+  UILabel object 28
   UISource object 11
   UIDestination object 8
-27 NSString
+28 NSString
   NS.bytes data "viewController"
-28 UIRuntimeOutletConnection
-  UILabel object 27
+29 UIRuntimeOutletConnection
+  UILabel object 28
   UISource object 17
   UIDestination object 8
-29 NSArray
+30 NSArray
   NSInlinedValue true
 == identifiers.storyboardc/UIViewController-c02-aa-aaa.nib
 trailer
@@ -178,6 +192,56 @@ trailer
 16 NSString
   NS.bytes data "sceneViewController"
 17 NSArray
+  NSInlinedValue true
+== identifiers.storyboardc/UIViewController-c03-aa-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 10
+  UINibConnectionsKey object 11
+  UINibVisibleWindowsKey object 14
+  UINibAccessibilityConfigurationsKey object 14
+  UINibTraitStorageListsKey object 14
+  UINibKeyValuePairsKey object 14
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+8 UIStoryboardViewControllerPlaceholder
+  UIStoryboardIdentifier object 9
+9 NSString
+  NS.bytes data "UIViewController-c03-aa-aaa"
+10 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+11 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 12
+12 UIRuntimeOutletConnection
+  UILabel object 13
+  UISource object 2
+  UIDestination object 8
+13 NSString
+  NS.bytes data "sceneViewController"
+14 NSArray
   NSInlinedValue true
 == identifiers.storyboardc/c01-aa-aaa-view-v01-aa-aaa.nib
 trailer

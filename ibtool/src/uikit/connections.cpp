@@ -193,6 +193,20 @@ int64_t getEvents(const document::Node &node) {
 // The place of an outlet or an action in its list.
 Entry makeEntry(const Connection &read, const Surroundings &surroundings,
                 const nib::Pass &pass, const Connections &connections) {
+  if (read.kind == Connection::EMBED) {
+    const End from = describeEnd(*read.node, surroundings, pass);
+    const End to = describeEnd(*read.destination, surroundings, pass);
+    return Entry{OTHER,
+                 0,
+                 "containerView",
+                 from.builderClass,
+                 to.builderClass,
+                 from.place,
+                 to.place,
+                 nullptr,
+                 from.outside,
+                 false};
+  }
   const document::Node &source = *read.source;
   const bool action = read.kind == Connection::ACTION;
   const bool segue = read.kind == Connection::SEGUE;
@@ -246,6 +260,23 @@ void readConnection(const Connection &read, const Surroundings &surroundings,
   const nib::Pass &pass = builder.getPass();
   resources::Graph &graph = builder.getGraph();
   const bool action = read.kind == Connection::ACTION;
+  if (read.kind == Connection::EMBED) {
+    resources::Object *source =
+        findObject(*read.node, surroundings, builder);
+    resources::Object *destination =
+        findObject(*read.destination, surroundings, builder);
+    if (!source || !destination)
+      return;
+    Entry connection = makeEntry(read, surroundings, pass, connections);
+    connection.connector = graph.make("UIRuntimeOutletConnection",
+                                      "UIRuntimeOutletConnection");
+    connection.connector->setObject("UILabel",
+                                    graph.text("NSString", connection.label));
+    connection.connector->setObject("UISource", source);
+    connection.connector->setObject("UIDestination", destination);
+    connections.outlets.push_back(connection);
+    return;
+  }
   // The template reads the <segue>.
   if (read.kind == Connection::SEGUE) {
     resources::Object *destination =
@@ -460,8 +491,9 @@ numberOutside(const Archive &archive, const nib::Pass &pass) {
         collection.outside.push_back(outside);
       continue;
     }
-    (read.kind == Connection::OUTLET ? connections.outlets
-                                     : connections.actions)
+    (read.kind == Connection::OUTLET || read.kind == Connection::EMBED
+         ? connections.outlets
+         : connections.actions)
         .push_back(makeEntry(read, surroundings, pass, connections));
   }
   sortEntries(connections);
@@ -514,11 +546,12 @@ makeConnections(const std::vector<Connection> &read,
     const End to = describeEnd(*surroundings.controller, surroundings, pass);
     resources::Object &controller =
         *findObject(*surroundings.controller, surroundings, builder);
-    // The storyboard is a proxy that no connection of the document names.
-    connections.outlets.push_back(makeOwnOutlet(
-        STORYBOARD, "storyboard", controller, to.builderClass,
-        to.place, *surroundings.storyboard, "IBProxyObject", OwnerPlace,
-        graph));
+    // The storyboard is a proxy that no connection of the document names. A
+    // reference to another storyboard does not have it.
+    if (surroundings.controller->getName() != "viewControllerPlaceholder")
+      connections.outlets.push_back(makeOwnOutlet(
+          STORYBOARD, "storyboard", controller, to.builderClass, to.place,
+          *surroundings.storyboard, "IBProxyObject", OwnerPlace, graph));
     connections.outlets.push_back(makeOwnOutlet(
         OTHER, "sceneViewController", *surroundings.owner, "IBProxyObject",
         OwnerPlace, controller, to.builderClass, to.place, graph));

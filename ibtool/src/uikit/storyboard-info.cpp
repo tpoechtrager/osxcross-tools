@@ -44,11 +44,11 @@ plist::Value Storyboard::makeInfo() const {
     reference.set(
         "UIReferencedStoryboardName",
         plist::makeString(getAttribute(*controller.node, "storyboardName")));
-    const std::string identifier =
-        getAttribute(*controller.node, "referencedIdentifier");
-    if (!identifier.empty())
+    // Also an empty one is written.
+    if (const std::string *identifier =
+            document::findValue(*controller.node, "referencedIdentifier"))
       reference.set("UIReferencedControllerIdentifier",
-                    plist::makeString(identifier));
+                    plist::makeString(*identifier));
     references.set(controller.name, reference);
   }
   plist::Value info = plist::makeDict();

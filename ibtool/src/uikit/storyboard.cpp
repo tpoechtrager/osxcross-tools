@@ -352,8 +352,12 @@ void Model::makeControllerArchive(size_t index) {
   for (size_t i : storyboard.scenes[controllers[index].scene].segues) {
     const Segue &segue = storyboard.segues[i];
     const size_t destination = findController(segue.destination);
-    if (!segue.relationship && destination != NoController)
-      archive.segues.emplace_back(segue.node, &controllers[destination].name);
+    // The destination of an unwind segue is an <exit>, which has no NIB.
+    if (!segue.relationship)
+      archive.segues.emplace_back(segue.node,
+                                  destination == NoController
+                                      ? nullptr
+                                      : &controllers[destination].name);
   }
   for (size_t i : controllers[index].incoming)
     if (document::findValue(*storyboard.segues[i].node,
@@ -377,13 +381,16 @@ void Model::readList(const document::Node &source,
                      const document::Node &list) {
   for (const document::Node *child : list.getChildren()) {
     // Relationship segues make children, a segue of a controller is only a
-    // template, and a preview segue has no destination.
+    // template, and a preview segue has no destination. An embed segue has no
+    // trigger, but an outlet from its template.
     if (child->getName() == "segue" &&
         !getAttribute(*child, "destination").empty() &&
         getAttribute(*child, "kind") != "relationship" &&
         !getControllerClass(source.getName()))
       connections.push_back(
-          Connection{Connection::SEGUE, child, &source, child});
+          getAttribute(*child, "kind") == "embed"
+              ? Connection{Connection::EMBED, child, &source, &source}
+              : Connection{Connection::SEGUE, child, &source, child});
   }
   const size_t first = connections.size();
   readConnectionList(source, list, document, problems, connections);
@@ -505,8 +512,9 @@ void Model::assignConnections() {
       archive.connections.push_back(connection);
       // The template of a segue belongs to the controller.
       const document::Node *segueTemplate =
-          connection.kind == Connection::SEGUE && view
-              ? connection.destination
+          view && (connection.kind == Connection::SEGUE ||
+                   connection.kind == Connection::EMBED)
+              ? connection.node
               : nullptr;
       for (const document::Node *end :
            {source ? nullptr : connection.source,

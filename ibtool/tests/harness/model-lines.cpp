@@ -36,7 +36,8 @@ void addValues(const std::string &name, const plist::Value &value,
 }
 
 const char *getKind(uikit::Connection::Kind kind) {
-  const char *const kinds[] = {"outlet", "collection", "action", "segue"};
+  const char *const kinds[] = {"outlet", "collection", "action", "segue",
+                               "embed"};
   return kinds[kind];
 }
 

@@ -528,6 +528,14 @@ resources::Object *makeList(nib::Builder &builder,
   return list;
 }
 
+void fillContainerView(document::Reader &reader, resources::Object &object,
+                       nib::Builder &builder) {
+  // In a XIB it was not measured; Interface Builder does not offer it there.
+  if (!builder.getPass().head.storyboard)
+    reader.refuseElement("outside of a storyboard is not supported");
+  fillView(reader, object, builder);
+}
+
 void fillView(document::Reader &reader, resources::Object &object,
               nib::Builder &builder) {
   if (isContentView(reader.getNode())) {

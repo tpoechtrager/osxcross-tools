@@ -45,9 +45,9 @@ std::string getSegueTemplatesName(const document::Node &controller);
 void checkSegues(const Storyboard &storyboard, document::Problems &problems);
 
 // The template of 'segue'. 'destination' is the NSString with the name of the
-// NIB of its destination.
+// NIB of its destination, or null for an unwind segue.
 resources::Object *makeSegueTemplate(const document::Node &segue,
-                                     resources::Object &destination,
+                                     resources::Object *destination,
                                      nib::Builder &builder);
 
 } // namespace uikit

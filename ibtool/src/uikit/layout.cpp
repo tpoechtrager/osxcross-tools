@@ -168,6 +168,7 @@ void readAdaptation(document::Reader &device, document::Problems &problems) {
 void sizeControllerView(const document::Document &document,
                         const target::Target &target,
                         const document::Node &view,
+                        const document::Node *container,
                         document::Problems &problems, nib::Frames &frames) {
   const nib::Rect *own = frames.find(view);
   if (!own)
@@ -177,6 +178,15 @@ void sizeControllerView(const document::Document &document,
         .refuseElement("away from the origin is not supported");
   Size size = getViewSize(Size{own->width, own->height}, document, target,
                           problems);
+  if (container) {
+    const nib::Rect *frame = frames.find(*container);
+    // Without a device it was not measured.
+    if (!frame || !document::findChild(document.getRoot(), "device", ""))
+      document::Reader(view, problems)
+          .refuseElement("in a container is not supported here");
+    else
+      size = Size{frame->width, frame->height};
+  }
   // A size that the controller has of its own goes before that of the screen,
   // but without a device from iOS 17.0 on the view keeps its own.
   Size other = {0, 0};

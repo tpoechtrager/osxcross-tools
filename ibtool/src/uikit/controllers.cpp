@@ -160,6 +160,21 @@ std::string getViewNibName(const document::Node &controller,
   return controller.getID() + "-view-" + view.getID();
 }
 
+void fillControllerReference(document::Reader &reader,
+                             resources::Object &object,
+                             nib::Builder &builder) {
+  reader.expect("sceneMemberID", "viewController");
+  // Info.plist has both.
+  if (reader.text("storyboardName", "").empty())
+    reader.refuseElement("needs the name of its storyboard");
+  reader.text("referencedIdentifier", "");
+  if (reader.requireID())
+    object.setObject("UIStoryboardIdentifier",
+                     builder.getGraph().text(
+                         "NSString",
+                         "UIViewController-" + reader.getNode().getID()));
+}
+
 resources::Object *makeController(document::Reader &reader,
                                   const nib::Element &element,
                                   nib::Builder &builder) {

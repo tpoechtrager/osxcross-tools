@@ -105,7 +105,8 @@ std::string getUpstreamName(size_t number) {
 void checkConnection(const Connection &connection,
                      document::Problems &problems) {
   // Apple's ibtool crashes on an outlet of an object to itself.
-  if (connection.source == connection.destination)
+  if (connection.source == connection.destination &&
+      connection.kind != Connection::EMBED)
     problems.add(*connection.node,
                  document::describe(*connection.node) +
                      " connects an object to itself, which is not supported.");
@@ -268,10 +269,10 @@ bool makeControllerNib(const nib::Pass &pass, const Archive &archive,
     std::map<const std::string *, resources::Object *> destinations;
     for (const auto &segue : archive.segues) {
       resources::Object *&destination = destinations[segue.second];
-      if (!destination)
+      if (!destination && segue.second)
         destination = graph.text("NSString", *segue.second);
       resources::Object *object =
-          makeSegueTemplate(*segue.first, *destination, builder);
+          makeSegueTemplate(*segue.first, destination, builder);
       if (!object)
         return false;
       templates->append(object);

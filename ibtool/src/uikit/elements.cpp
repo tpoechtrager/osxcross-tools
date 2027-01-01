@@ -52,6 +52,8 @@ const nib::Element Elements[] = {
      "viewController/view collectionViewCell/contentView "
      "visualEffectView/contentView",
      "subviews"},
+    {"containerView", "UIView", makeViewObject, fillContainerView, View,
+     nullptr, nullptr},
     {"imageView", "UIImageView", makeViewObject, fillImageView,
      View, nullptr, nullptr},
     {"tapGestureRecognizer", "UITapGestureRecognizer", makeViewObject,
@@ -117,6 +119,8 @@ const nib::Element Elements[] = {
      fillReusableView, nib::AsObject | nib::IsView, nullptr, "subviews"},
     {"viewController", "UIViewController", makeController, fillController,
      nib::AsObject, nullptr, nullptr},
+    {"viewControllerPlaceholder", "UIStoryboardViewControllerPlaceholder",
+     makeViewObject, fillControllerReference, nib::AsObject, nullptr, nullptr},
 };
 
 const size_t ElementCount = sizeof(Elements) / sizeof(Elements[0]);

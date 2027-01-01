@@ -147,6 +147,9 @@ resources::Object *makeView(document::Reader &reader,
                             const nib::Element &element,
                             nib::Builder &builder);
 
+// A <containerView>, which is a plain view.
+void fillContainerView(document::Reader &reader, resources::Object &object,
+                       nib::Builder &builder);
 // The fill function of <view>.
 void fillView(document::Reader &reader, resources::Object &object,
               nib::Builder &builder);

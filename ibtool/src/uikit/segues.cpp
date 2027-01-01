@@ -31,6 +31,8 @@ const struct {
     {"showDetail", "UIStoryboardShowSegueTemplate",
      "showDetailViewController:sender:"},
     {"presentation", "UIStoryboardPresentationSegueTemplate", nullptr},
+    {"embed", "UIStoryboardEmbedSegueTemplate", nullptr},
+    {"unwind", "UIStoryboardUnwindSegueTemplate", nullptr},
 };
 
 const document::Choice PresentationStyles[] = {
@@ -102,6 +104,30 @@ void checkSegues(const Storyboard &storyboard, document::Problems &problems) {
       problems.add(*segue.node, what + " of this kind is not supported.");
       continue;
     }
+    // A reference gets no list of templates, which a segue of it would need.
+    if (source.getName() == "viewControllerPlaceholder") {
+      problems.add(*segue.node,
+                   what + " of a storyboard reference is not supported.");
+      continue;
+    }
+    // The <containerView> triggers its embed segue and no other one.
+    const bool container = source.getName() == "containerView";
+    if (container != (getAttribute(*segue.node, "kind") == "embed")) {
+      problems.add(*segue.node, what + " of a <" + source.getName() +
+                                    "> is not supported.");
+      continue;
+    }
+    if (container) {
+      const size_t controller = storyboard.scenes[segue.scene].controller;
+      if (controller != NoController &&
+          segue.destination == storyboard.controllers[controller].node)
+        problems.add(*segue.node, what + " of a view controller into itself "
+                                         "is not supported.");
+      else if (!triggers.insert(&source).second)
+        problems.add(*segue.node, what + " is a second segue of one element, "
+                                         "which is not supported.");
+      continue;
+    }
     if (getControllerClass(source.getName())) {
       // Apple's ibtool fails with such a segue.
       if (segue.destination == &source)
@@ -123,7 +149,7 @@ void checkSegues(const Storyboard &storyboard, document::Problems &problems) {
 }
 
 resources::Object *makeSegueTemplate(const document::Node &segue,
-                                     resources::Object &destination,
+                                     resources::Object *destination,
                                      nib::Builder &builder) {
   const nib::Pass &pass = builder.getPass();
   resources::Graph &graph = builder.getGraph();
@@ -149,8 +175,10 @@ resources::Object *makeSegueTemplate(const document::Node &segue,
   if (reader.has("identifier"))
     object->setObject("UIIdentifier",
                       graph.text("NSString", reader.text("identifier", "")));
-  if (reader.has("customClass") || reader.has("customModule") ||
-      reader.has("customModuleProvider")) {
+  // Apple's ibtool drops the custom class of an embed segue.
+  if (kind != "embed" &&
+      (reader.has("customClass") || reader.has("customModule") ||
+       reader.has("customModuleProvider"))) {
     const nib::ClassAttributes attributes = nib::readClass(reader);
     if (attributes.name.empty())
       reader.refuseElement("needs the name of its custom class");
@@ -161,12 +189,26 @@ resources::Object *makeSegueTemplate(const document::Node &segue,
                                    attributes.targetProvider, pass.target)
                                    .name));
   }
-  object->setObject("UIDestinationViewControllerIdentifier", &destination);
+  // An unwind segue has no destination, but the action that is looked for.
+  object->setObject("UIDestinationViewControllerIdentifier", destination);
+  if (kind == "unwind") {
+    const std::string unwind = reader.text("unwindAction", "");
+    if (unwind.empty())
+      reader.refuseElement("needs an action to unwind to");
+    object->setObject("UIAction", graph.text("NSString", unwind));
+    return object;
+  }
+  if (kind == "embed")
+    object->setBoolean("UIPerformOnViewLoad", true);
   // Also an empty one is written.
   if (reader.has("destinationCreationSelector"))
     object->setObject(
         "UICustomPrepareForChildViewControllersSegueName",
         graph.text("NSString", reader.text("destinationCreationSelector", "")));
+  if (kind == "embed") {
+    object->setObject("UIContainerView", nullptr);
+    return object;
+  }
   if (action) {
     object->setObject("UIActionName", graph.text("NSString", action));
     return object;

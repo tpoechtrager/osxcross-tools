@@ -341,7 +341,9 @@ TEST("common attributes of views are no internal error on any view") {
   size_t views = 0;
   for (size_t i = 0; i < uikit::ElementCount; ++i) {
     const nib::Element &element = uikit::Elements[i];
-    if (!(element.roles & nib::IsView))
+    // A container is a <view> that a XIB does not have.
+    if (!(element.roles & nib::IsView) ||
+        std::string(element.name) == "containerView")
       continue;
     ++views;
     const std::string name = element.name;
@@ -1007,7 +1009,7 @@ TEST("segues that are not supported") {
     CHECK_EQ(result.status, 1);
     CHECK_CONTAINS(result.out, message);
   };
-  for (const char *kind : {"popover", "modal", "push", "unwind", "embed"})
+  for (const char *kind : {"popover", "modal", "push", "custom"})
     check("kind=\"showDetail\"", std::string("kind=\"") + kind + "\"",
           "is not supported");
   // Apple's ibtool drops these segues.
@@ -1037,6 +1039,75 @@ TEST("segues that are not supported") {
         "modalTransitionStyle=\"other\"", "\"other\"");
   check("identifier=\"later\"", "identifier=\"later\" animates=\"NO\"",
         "\"animates\"");
+}
+
+TEST("a container in a XIB") {
+  checkRefused(makeXib(Proxies + std::string("<containerView id=\"c\">") +
+                       makeRect("0", "0", "10", "10") + "</containerView>"),
+               "outside of a storyboard");
+}
+
+TEST("containers, unwind segues and references that are not supported") {
+  const std::string text = harness::readData("ios/containers.storyboard");
+  const auto check = [&](const std::string &from, const std::string &to,
+                         const char *message) {
+    ut::Context context(message);
+    const harness::Result result = harness::compile(
+        "x.storyboard", harness::change(text, from, to),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, message);
+  };
+  // A controller without a view, also one that only a segue leads to.
+  const size_t start = text.find("<view key=\"view\"", text.find("sc3"));
+  const size_t end = text.find("</view>", start) + 7;
+  check(text.substr(start, end - start), "",
+        "<viewController> without a view with an id is not supported");
+  // The size of an embedded view changes from run to run with these.
+  {
+    ut::Context context("two containers of other sizes");
+    const harness::Result result = harness::compile(
+        "x.storyboard",
+        harness::change(
+            harness::change(text, "destination=\"c02-aa-aaa\" kind=\"embed\"",
+                            "destination=\"c03-aa-aaa\" kind=\"embed\""),
+            "id=\"c02-aa-aaa\"",
+            "id=\"c02-aa-aaa\" storyboardIdentifier=\"two\""),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "in containers of several sizes");
+  }
+  check("destination=\"c04-aa-aaa\" kind=\"show\"",
+        "destination=\"c03-aa-aaa\" kind=\"show\"",
+        "the destination of another segue");
+  check("destination=\"c03-aa-aaa\" kind=\"embed\"",
+        "destination=\"c01-aa-aaa\" kind=\"embed\"", "into itself");
+  check("kind=\"presentation\"", "kind=\"embed\"", "of a <button>");
+  check("kind=\"embed\"  id=\"e3-aa-aaa\"",
+        "kind=\"show\"  id=\"e3-aa-aaa\"",
+        "of a <containerView>");
+  check("id=\"e3-aa-aaa\"/>",
+        "id=\"e3-aa-aaa\"/><segue destination=\"c06-aa-aaa\" kind=\"embed\" "
+        "id=\"e4-aa-aaa\"/>",
+        "is a second segue of one element");
+  check("unwindAction=\"tapped:\"", "", "needs an action to unwind to");
+  check("storyboardName=\"Other\" referencedIdentifier",
+        "storyboardName=\"Other\" storyboardIdentifier=\"own\" "
+        "referencedIdentifier",
+        "\"storyboardIdentifier\"");
+  check("storyboardName=\"Other\" id=\"c06-aa-aaa\"", "id=\"c06-aa-aaa\"",
+        "needs the name of its storyboard");
+  check("id=\"c05-aa-aaa\" sceneMemberID=\"viewController\"/>",
+        "id=\"c05-aa-aaa\" sceneMemberID=\"viewController\"><connections>"
+        "<segue destination=\"c04-aa-aaa\" kind=\"show\" id=\"next\"/>"
+        "</connections></viewControllerPlaceholder>",
+        "of a storyboard reference is not supported");
+  // A storyboard has no variations, also none that take a view with a segue
+  // away by default.
+  check("</subviews>",
+        "</subviews><variation key=\"default\"><mask key=\"subviews\"/>"
+        "</variation>",
+        "in a storyboard is not supported");
 }
 
 TEST("a view controller as an object of a XIB") {

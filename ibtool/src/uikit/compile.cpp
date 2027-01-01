@@ -35,6 +35,13 @@ namespace uikit {
 
 namespace {
 
+// Where the unwind segues of the scene lead to.
+void readExit(const document::Node &node, document::Problems &problems) {
+  document::Reader reader(node, problems);
+  reader.expect("sceneMemberID", "exit");
+  reader.requireID();
+}
+
 void readFirstResponder(const document::Node &node,
                         document::Problems &problems) {
   document::Reader reader(node, problems);
@@ -59,27 +66,37 @@ void checkOther(const document::Node &node, document::Problems &problems) {
         .refuseElement("is not supported in this scene");
 }
 
-// A scene can have a view controller, its view, the First Responder and
-// gesture recognizers.
+// A scene can have a view controller, its view, the First Responder, an exit
+// and gesture recognizers, or a reference to a controller of another
+// storyboard and the First Responder.
 void checkScene(const Storyboard &storyboard, const Scene &scene,
                 const document::Head &head, document::Problems &problems) {
   const Controller *controller = nullptr;
   if (scene.controller != NoController)
     controller = &storyboard.controllers[scene.controller];
-  if (controller && controller->node->getName() == "viewController")
+  const std::string kind =
+      controller ? controller->node->getName() : std::string();
+  const bool reference = kind == "viewControllerPlaceholder";
+  if (kind == "viewController")
     checkController(*controller->node, head, problems);
-  else if (controller)
+  else if (controller && !reference)
     document::Reader(*controller->node, problems)
         .refuseElement("is not supported in this scene");
   if (scene.firstResponder)
     readFirstResponder(*scene.firstResponder, problems);
   for (const document::Node *exit : scene.exits)
-    document::Reader(*exit, problems)
-        .refuseElement("is not supported in this scene");
+    if (reference)
+      document::Reader(*exit, problems)
+          .refuseElement("is not supported in this scene");
+    else
+      readExit(*exit, problems);
   for (const document::Node *other : scene.others)
-    checkOther(*other, problems);
-  if (!controller || controller->node->getName() != "viewController" ||
-      !scene.firstResponder)
+    if (reference)
+      document::Reader(*other, problems)
+          .refuseElement("is not supported in this scene");
+    else
+      checkOther(*other, problems);
+  if ((kind != "viewController" && !reference) || !scene.firstResponder)
     problems.add("Only storyboards whose scenes have a view controller and a "
                  "First Responder are supported.");
   // Without a reachable controller there is no NIB, which was not built.
@@ -115,6 +132,41 @@ void readFrames(const document::Node &node, document::Problems &problems,
     frames.set(node, nib::Rect{0, 0, 1000, 1000});
   for (const document::Node *child : node.getChildren())
     readFrames(*child, problems, frames);
+}
+
+// The <containerView> that an embed segue puts the controller into, or null.
+// Apple's ibtool gives its view the size of that. With containers of several
+// sizes, or another segue to the controller, it gives it another size from run
+// to run, unless the controller has a size of its own.
+const document::Node *findContainer(const Storyboard &storyboard,
+                                    const Controller &controller,
+                                    const nib::Frames &frames,
+                                    document::Problems &problems) {
+  const document::Node *found = nullptr, *other = nullptr;
+  bool several = false;
+  for (size_t i : controller.incoming) {
+    const Segue &segue = storyboard.segues[i];
+    const std::string *kind = document::findValue(*segue.node, "kind");
+    if (!kind)
+      continue;
+    if (*kind != "embed") {
+      other = segue.node;
+      continue;
+    }
+    if (found) {
+      const nib::Rect *size = frames.find(*found);
+      const nib::Rect *frame = frames.find(*segue.source);
+      several = several || !size || !frame || frame->width != size->width ||
+                frame->height != size->height;
+    }
+    found = segue.source;
+  }
+  if (found && (several || other) &&
+      !document::findChild(*controller.node, "size", "freeformSize"))
+    problems.add(*controller.node,
+                 "A view controller in containers of several sizes, or in one "
+                 "and the destination of another segue, is not supported.");
+  return found;
 }
 
 // The sizes that the editor got from designable views, which change nothing.
@@ -270,13 +322,17 @@ bool compile(const document::Document &document, const target::Target &target,
     return false;
 
   nib::Frames frames;
-  for (const Archive &archive : storyboard.archives) {
-    if (archive.kind != Archive::VIEW)
-      continue;
-    for (const document::Node *root : archive.part.roots)
-      readFrames(*root, problems, frames);
-    sizeControllerView(document, target, *archive.principal, problems, frames);
-  }
+  for (const Archive &archive : storyboard.archives)
+    if (archive.kind == Archive::VIEW)
+      for (const document::Node *root : archive.part.roots)
+        readFrames(*root, problems, frames);
+  for (const Archive &archive : storyboard.archives)
+    if (archive.kind == Archive::VIEW)
+      sizeControllerView(
+          document, target, *archive.principal,
+          findContainer(storyboard, storyboard.controllers[archive.controller],
+                        frames, problems),
+          problems, frames);
   const nib::Pass pass = {
       document, head,         target,   rules, resources::NIB_UIKIT,
       Elements, ElementCount, problems, frames};

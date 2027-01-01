@@ -99,8 +99,9 @@ struct Archive {
   // order of the proxies for them.
   std::vector<const document::Node *> outside;
   // Of a controller NIB, the <segue>s that have a template, each with the name
-  // of the NIB of its destination. The name is that of the Controller, which
-  // a storyboard can make long and many segues can lead to.
+  // of the NIB of its destination, which is null for an unwind segue. The name
+  // is that of the Controller, which a storyboard can make long and many segues
+  // can lead to.
   std::vector<std::pair<const document::Node *, const std::string *>> segues;
   // Of a controller NIB, whether a segue with a destinationCreationSelector
   // leads to the controller.

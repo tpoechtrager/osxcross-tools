@@ -36,12 +36,14 @@ bool readFreeformSize(const document::Node &controller,
                       document::Problems &problems, double &width,
                       double &height);
 
-// Gives the view of a controller the size of the screen in 'frames'. The views
-// in it keep their frames, and one that Apple's ibtool would move or resize is
-// a problem.
+// Gives the view of a controller the size of the screen in 'frames', or that
+// of 'container', the <containerView> that the controller is embedded in. The
+// views in it keep their frames, and one that Apple's ibtool would move or
+// resize is a problem.
 void sizeControllerView(const document::Document &document,
                         const target::Target &target,
                         const document::Node &view,
+                        const document::Node *container,
                         document::Problems &problems, nib::Frames &frames);
 
 // A view at the top of a XIB keeps its own size from iOS 17.0 on. Before that
