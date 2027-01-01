@@ -43,6 +43,7 @@ void execFailed() {}
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fcntl.h>
 #include <mutex>
 #include <pthread.h>
@@ -93,6 +94,50 @@ std::set<dev_t> reported;
 std::mutex mutex;
 bool nativeMode = false;
 std::atomic<pid_t> helper(0);
+
+const int FatalSignals[] = {SIGHUP,  SIGINT,    SIGQUIT, SIGTERM,
+                            SIGUSR1, SIGUSR2,   SIGALRM, SIGXCPU,
+                            SIGXFSZ, SIGVTALRM, SIGPROF};
+const int StopSignals[] = {SIGTSTP, SIGTTIN, SIGTTOU};
+
+// threads that are taking and saving settings
+std::atomic<int> saving(0);
+
+// A message is gone from the socket once it is received. Until its settings are
+// saved, the signals whose handlers call restore() or suspend() wait in this
+// thread, and the handlers of other threads wait in awaitSaved().
+class SaveSection {
+public:
+  SaveSection() {
+    sigset_t held;
+    sigemptyset(&held);
+
+    for (int hs : FatalSignals)
+      sigaddset(&held, hs);
+
+    for (int hs : StopSignals)
+      sigaddset(&held, hs);
+
+    pthread_sigmask(SIG_BLOCK, &held, &old);
+    saving++;
+  }
+
+  ~SaveSection() {
+    saving--;
+    pthread_sigmask(SIG_SETMASK, &old, nullptr);
+  }
+
+private:
+  sigset_t old;
+};
+
+// Async-signal-safe: nanosleep. Bounded, for a fault inside a SaveSection.
+void awaitSaved() {
+  const timespec pause = {0, 1000000};
+
+  for (int i = 0; i < 1000 && saving; i++)
+    nanosleep(&pause, nullptr);
+}
 
 // The controlling terminal of this process, 0 without one. Async-signal-safe.
 dev_t controllingTerminal() {
@@ -227,6 +272,8 @@ void save(dev_t dev, const termios &original) {
 void drain() {
   if (sock < 0)
     return;
+
+  SaveSection section;
 
   for (;;) {
     Message m;
@@ -383,11 +430,6 @@ void onStop(int hs) {
   errno = e;
 }
 
-const int FatalSignals[] = {SIGHUP,  SIGINT,    SIGQUIT, SIGTERM,
-                            SIGUSR1, SIGUSR2,   SIGALRM, SIGXCPU,
-                            SIGXFSZ, SIGVTALRM, SIGPROF};
-const int StopSignals[] = {SIGTSTP, SIGTTIN, SIGTTOU};
-
 } // namespace
 
 // The functions of terminal-settings.h.
@@ -478,6 +520,7 @@ void forked() {
 
   reported.clear();
   new (&mutex) std::mutex;
+  saving = 0;
 }
 
 void willChange(int fd) {
@@ -491,6 +534,7 @@ void willChange(int fd) {
     return;
 
   if (outermost) {
+    SaveSection section;
     drain(); // an earlier change of another run comes first
     save(m.dev, m.original);
 
@@ -513,6 +557,7 @@ void restore() {
 
   int e = errno;
   drain();
+  awaitSaved();
 
   for (int i = 0; i < count; i++) {
     const Terminal &t = terminals[i];
@@ -536,6 +581,7 @@ void suspend() {
     return;
 
   drain();
+  awaitSaved();
 
   for (int i = 0; i < count; i++) {
     Terminal &t = terminals[i];
