@@ -13,6 +13,8 @@
 
 #include "uikit/symbol-images.h"
 
+#include <cmath>
+#include <cstdio>
 #include <memory>
 #include <string>
 
@@ -109,9 +111,20 @@ std::unique_ptr<double> readVariableValue(document::Reader &reader) {
   if (!reader.has("variableValue"))
     return nullptr;
   const double value = reader.number("variableValue", 0);
-  if (value < 0 || value > 1)
+  // Apple writes 0 or -0 for the image that 0 and -0 share, so -0 is refused.
+  if (std::signbit(value) || value > 1)
     reader.refuse("variableValue");
   return std::unique_ptr<double>(new double(value));
+}
+
+// Apple's ibtool keeps values apart that differ as doubles, so the text has
+// every digit.
+std::string getValueKey(const std::unique_ptr<double> &variableValue) {
+  if (!variableValue)
+    return "-";
+  char text[32];
+  std::snprintf(text, sizeof text, "%.17g", *variableValue);
+  return text;
 }
 
 // The placeholder of a symbol. 'renderingMode' and 'scale', that of the
@@ -123,8 +136,7 @@ resources::Object *makeSymbol(const std::string &name, int64_t renderingMode,
                               nib::Builder &builder) {
   resources::Object *&image = builder.getNamed(
       "symbol " + std::to_string(renderingMode) + " " + std::to_string(scale) +
-      " " + (variableValue ? std::to_string(*variableValue) : "-") + " " +
-      name);
+      " " + getValueKey(variableValue) + " " + name);
   if (image)
     return image;
   resources::Graph &graph = builder.getGraph();

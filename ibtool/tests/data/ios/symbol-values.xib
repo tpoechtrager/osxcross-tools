@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="23000" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" colorMatched="YES">
+<device id="retina6_12" orientation="portrait" appearance="light"/>
+<dependencies><plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23000"/><capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/></dependencies>
+<objects>
+<placeholder placeholderIdentifier="IBFilesOwner" id="-1"/>
+<placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+<view contentMode="scaleToFill" id="vie-ww-000"><rect key="frame" x="0" y="0" width="393" height="852"/><subviews>
+<imageView id="val-iv-000"><rect key="frame" x="10" y="10" width="40" height="40"/><imageReference key="image" image="shuffle" catalog="system" variableValue="0.12345671"/></imageView>
+<imageView id="val-iv-001"><rect key="frame" x="10" y="60" width="40" height="40"/><imageReference key="image" image="shuffle" catalog="system" variableValue="0.12345674"/></imageView>
+<imageView id="val-iv-002"><rect key="frame" x="10" y="110" width="40" height="40"/><imageReference key="image" image="shuffle" catalog="system" variableValue="0.5"/></imageView>
+<imageView id="val-iv-003"><rect key="frame" x="10" y="160" width="40" height="40"/><imageReference key="image" image="shuffle" catalog="system" variableValue="0.50000000001"/></imageView>
+<imageView id="val-iv-004"><rect key="frame" x="10" y="210" width="40" height="40"/><imageReference key="image" image="shuffle" catalog="system" variableValue="1"/></imageView>
+<imageView id="val-iv-005"><rect key="frame" x="10" y="260" width="40" height="40"/><imageReference key="image" image="shuffle" catalog="system" variableValue="0"/></imageView>
+</subviews></view>
+</objects>
+<resources><image name="shuffle" catalog="system" width="128" height="95"/></resources>
+</document>

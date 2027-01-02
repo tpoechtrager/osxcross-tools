@@ -49,7 +49,8 @@ std::string makeImageView() {
 
 // 14.0 is the first target without a second NIB.
 TEST("symbols in image views and buttons give Apple's output") {
-  for (const std::string name : {"symbol-images", "symbol-configurations"})
+  for (const std::string name :
+       {"symbol-images", "symbol-configurations", "symbol-values"})
     for (const std::string target : {"14.0", "17.0"}) {
       CHECK_EQ(compileAt(harness::readData("ios/" + name + ".xib"),
                          target.c_str())
@@ -103,6 +104,10 @@ TEST("what was not measured about symbols") {
         "\"weight\"", "17.0");
   check(harness::change(document, "symbolScale=\"medium\"",
                         "variableValue=\"2\""),
+        "\"variableValue\"", "17.0");
+  // Apple writes 0 or -0 for the image that 0 and -0 share.
+  check(harness::change(document, "symbolScale=\"medium\"",
+                        "variableValue=\"-0\""),
         "\"variableValue\"", "17.0");
   check(harness::change(document, "UICTFontTextStyleFootnote", "x"),
         "\"style\"", "17.0");

@@ -178,8 +178,7 @@ void fillButton(document::Reader &reader, resources::Object &object,
   // supported. An info button with a configuration was not measured.
   const bool untitled = type == InfoLightType || type == CloseType;
   if (untitled && !configuration) {
-    if (document::findChild(node, "state", "normal") ||
-        !document::findValue(node, "buttonType"))
+    if (document::findChild(node, "state", "normal"))
       reader.refuse("buttonType");
     if (type == InfoLightType) {
       for (const char *attribute :

@@ -1,0 +1,165 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 21
+  UINibConnectionsKey object 22
+  UINibVisibleWindowsKey object 22
+  UINibAccessibilityConfigurationsKey object 22
+  UINibTraitStorageListsKey object 22
+  UINibKeyValuePairsKey object 22
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00x@\x00\x00\x00\x00\x00 Š@"
+  UICenter data "\x07\x00\x00\x00\x00\x00h@\x00\x00\x00\x00\x00 z@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 19
+8 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00\x00>@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+9 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UIImageVariableValue double 0.12345671
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+10 NSString
+  NS.bytes data "shuffle"
+11 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00\x00T@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 12
+12 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UIImageVariableValue double 0.12345674
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+13 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00@`@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 14
+14 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UIImageVariableValue double 0.5
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+15 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00€f@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 16
+16 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UIImageVariableValue double 0.50000000001
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+17 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00Àl@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 18
+18 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UIImageVariableValue double 1
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+19 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00€q@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 20
+20 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UIImageVariableValue double 0
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+21 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 11
+  UINibEncoderEmptyKey object 13
+  UINibEncoderEmptyKey object 15
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 19
+22 NSArray
+  NSInlinedValue true

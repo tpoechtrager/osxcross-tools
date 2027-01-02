@@ -183,6 +183,8 @@ void fillBar(document::Reader &reader, resources::Object &object,
     return;
   if (const document::Node *guide = document::findChild(
           reader.getNode(), "viewLayoutGuide", "safeArea")) {
+    // The guide is not in the NIB, but without this call the guide of the bar
+    // of a navigation controller is refused as left out.
     builder.compile(*guide);
     if (reader.child("constraints", ""))
       reader.refuseElement("with constraints is not supported");
