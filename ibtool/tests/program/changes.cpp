@@ -350,16 +350,27 @@ const xml::Element *findPlainView(const xml::Element &element) {
   return nullptr;
 }
 
+// Whether 'mask' is the resizing mask of the table column with 'id'.
+bool isMaskOf(const xml::Element &element, const xml::Element &mask,
+              const std::string &id) {
+  const bool column = element.name == "tableColumn" && has(element, "id", id);
+  for (const xml::Element &child : element.children)
+    if ((column && &child == &mask) || isMaskOf(child, mask, id))
+      return true;
+  return false;
+}
+
 // Whether another value makes a view or columns not fit, which is refused: the
 // border and the scrollers of a scroll view with a plain view of just its size,
-// the columns of tablefill.xib that are stretched, the columns of
+// the columns of tablefill.xib, tableborderless.xib and tableexact.xib that a
+// change would leave without a fit, the columns of
 // tableresize.xib and tablefractions.xib that follow their table, the resizing
 // of the view in controller-unresized.storyboard, whose size is not that of the
 // screen, the frames of constraintlines.xib, whose views have to stay in line,
 // and the sizes of the views in the stack views of stacked.xib and areas.xib,
 // which have to be those of their constraints.
-bool hasToFit(const std::string &document, const xml::Element &element,
-              const std::string &attribute) {
+bool hasToFit(const std::string &document, const xml::Element &root,
+              const xml::Element &element, const std::string &attribute) {
   if (document == "ios/controller-unresized.storyboard")
     return attribute == "autoresizesSubviews";
   // A window controller has only the outlet of its window.
@@ -379,17 +390,22 @@ bool hasToFit(const std::string &document, const xml::Element &element,
            (attribute == "width" || attribute == "height") &&
            has(element, "width", "30");
   }
-  // Stretched columns get the same widths whatever they were before.
+  // The only column that follows its table gets its width from the others.
   if (document == "windows/tablefill.xib")
-    return (element.name == "tableColumn" && attribute == "width") ||
-           (element.name == "tableColumnResizingMask" &&
+    return (has(element, "id", "col-31") && attribute == "width") ||
+           (isMaskOf(root, element, "col-31") &&
             attribute == "resizeWithTable");
-  // Without a border, columns that fill their table are not fitted again.
+  // Without a border, columns that fill their table are not fitted again: the
+  // border and the resizing of these two tables were not measured otherwise,
+  // and the second column of one of them has to keep the fit.
   if (document == "windows/tableborderless.xib")
-    return attribute == "borderType" || attribute == "columnResizing" ||
-           attribute == "columnAutoresizingStyle" ||
-           attribute == "resizeWithTable" ||
-           (element.name == "tableColumn" && attribute == "width");
+    return attribute == "borderType" ||
+           ((has(element, "id", "tbl-1-0") || has(element, "id", "tbl-1-1")) &&
+            (attribute == "columnResizing" ||
+             attribute == "columnAutoresizingStyle")) ||
+           (has(element, "id", "col-2-1") && attribute == "width") ||
+           (isMaskOf(root, element, "col-2-1") &&
+            attribute == "resizeWithTable");
   // No column follows the table, so they have to fit it as they are.
   if (document == "windows/tableexact.xib")
     return element.name == "tableColumn" && attribute == "width";
@@ -965,7 +981,7 @@ void checkChangedValues(size_t part) {
             checkRefused(root);
             element.attributes[i].second = value;
           }
-          if (hasToFit(document.path, element, attribute) ||
+          if (hasToFit(document.path, root, element, attribute) ||
               isWithoutEffect(element, attribute))
             continue;
           const bool ifLaidOut =
