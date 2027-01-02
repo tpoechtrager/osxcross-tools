@@ -205,7 +205,7 @@ uint32_t readColumnFit(document::Reader &reader,
   const bool shrinks = table.width < table.before;
   if (stretched || excess == 0 || (automatic && excess == room - spacing)) {
     // Nothing changes in the usual case.
-    if (!stretched && excess == 0 && table.width == table.before && !automatic)
+    if (excess == 0 && table.width == table.before && !automatic)
       return 2;
     if (shrinks || columnStyle != UniformStyle)
       return refuse();

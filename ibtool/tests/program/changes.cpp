@@ -390,6 +390,9 @@ bool hasToFit(const std::string &document, const xml::Element &element,
            attribute == "columnAutoresizingStyle" ||
            attribute == "resizeWithTable" ||
            (element.name == "tableColumn" && attribute == "width");
+  // No column follows the table, so they have to fit it as they are.
+  if (document == "windows/tableexact.xib")
+    return element.name == "tableColumn" && attribute == "width";
   if (document == "windows/tableresize.xib" ||
       document == "windows/tablefractions.xib")
     return element.name == "tableColumnResizingMask" &&
