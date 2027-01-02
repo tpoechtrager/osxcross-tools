@@ -220,6 +220,13 @@ void fillScrollerKeys(document::Reader &reader, resources::Object &object,
   object.setInteger("NSControlSendActionMask", 4);
 }
 
+bool isPlacedByConstraints(const document::Node &view) {
+  const std::string *translates =
+      document::findValue(view, "translatesAutoresizingMaskIntoConstraints");
+  const std::string *fixed = document::findValue(view, "fixedFrame");
+  return translates && *translates == "NO" && !(fixed && *fixed == "YES");
+}
+
 } // unnamed namespace
 
 // Apple's ibtool places the content view inside of the border and gives the
@@ -351,6 +358,16 @@ void fillScrollView(document::Reader &reader, resources::Object &object,
     if (const auto *note =
             static_cast<const RowNote *>(builder.findNote(*table)))
       line = note->line;
+  // From macOS 15.0 on, Apple's ibtool may keep the line amounts of the
+  // document of a table without a header view. It did for a scroll view that
+  // constraints place (measured at 15.0 and 26.0), and with a fixed frame that
+  // depended on the layout of the columns, which is not known here.
+  if (table && !header && builder.getViewTarget() >= target::Version(15, 0) &&
+      isPlacedByConstraints(reader.getNode()) &&
+      (reader.number("horizontalLineScroll", UsualScrollAmount) != line ||
+       reader.number("verticalLineScroll", UsualScrollAmount) != line))
+    reader.refuseElement("with a table that constraints place has line scroll "
+                         "amounts that are not known");
   setScrollAmounts(reader, table ? &line : nullptr, object);
   object.setNumber("NSMinMagnification", 0.25);
   object.setNumber("NSMaxMagnification", 4);

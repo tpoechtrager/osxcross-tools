@@ -1266,6 +1266,23 @@ TEST("a scroll view without a size is refused") {
   }
 }
 
+TEST("line amounts of a table that constraints place are refused from 15.0") {
+  // The second scroll view of the document has a table without a header view.
+  const std::string document = harness::change(
+      harness::readData("windows/tables.xib"),
+      "<scrollView fixedFrame=\"YES\"  borderType=\"none\"",
+      "<scrollView borderType=\"none\"");
+  for (const char *target : {"14.0", "15.0"}) {
+    ut::Context context(target);
+    const harness::Result result = harness::compile(
+        "tables.xib", document,
+        {"--target-device", "mac", "--minimum-deployment-target", target});
+    CHECK_EQ(result.status, std::string(target) == "14.0" ? 0 : 1);
+    if (result.status)
+      CHECK_CONTAINS(result.out, "line scroll amounts that are not known");
+  }
+}
+
 TEST("views that do not fill their split view are refused") {
   xml::Element root = load("windows/splits.xib");
   REQUIRE(isAccepted(compileAll(root)));
