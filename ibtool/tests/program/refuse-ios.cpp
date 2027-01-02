@@ -1385,3 +1385,22 @@ TEST("equal connections of objects of a view that are not views") {
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.out, "of equal objects that are not views");
 }
+
+TEST("font files that Apple's order or failure is not known for") {
+  const std::string document = harness::readData("ios/custom-fonts.xib");
+  const auto check = [&document](const char *from, const char *to,
+                                 const char *message) {
+    const harness::Result result = harness::compile(
+        "x.xib", harness::change(document, from, to),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, message);
+  };
+  check("</customFonts>",
+        "<array key=\"a.ttf\"><string>A</string></array></customFonts>",
+        "Several font files");
+  check("<string>Georgia</string></array>", "</array>",
+        "without a name or without fonts");
+  check("<array key=\"Georgia.ttf\">", "<array key=\"\">",
+        "without a name or without fonts");
+}

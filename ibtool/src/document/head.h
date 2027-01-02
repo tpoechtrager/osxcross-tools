@@ -16,6 +16,8 @@
 
 // The attributes of <document> and its <dependencies>.
 
+#include <string>
+
 #include "document/document.h"
 #include "document/problems.h"
 
@@ -35,6 +37,8 @@ struct Head {
   bool safeAreas;    // of iOS: useSafeAreas="YES"
   bool colorMatched; // of iOS
   bool launchScreen; // of iOS
+  // The font file in <customFonts> of an iOS document; empty without one.
+  std::string customFont;
   // The version of Xcode's Interface Builder of a macOS document: its first
   // number, and whether others follow it.
   bool hasToolsVersion;

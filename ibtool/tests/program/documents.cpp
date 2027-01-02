@@ -317,6 +317,9 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/table-styles.storyboard", "ios/table-styles-storyboard", true, true},
     {"ios/split-tables.storyboard", "ios/split-tables-storyboard", true, true},
     {"ios/child-order.storyboard", "ios/child-order-storyboard", true, true},
+    {"ios/custom-fonts.xib", "ios/custom-fonts-xib", false, true},
+    {"ios/custom-fonts.storyboard", "ios/custom-fonts-storyboard", true,
+     true},
     {"ios/custom-text-view.storyboard", "ios/custom-text-view-storyboard", true,
      true},
 };

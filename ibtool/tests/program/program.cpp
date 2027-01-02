@@ -142,6 +142,21 @@ TEST("a failed run removes the products of an earlier one") {
   CHECK(!ut::pathExists(ut::tmpDir() + "/out/partial.plist"));
 }
 
+TEST("the partial Info.plist lists the font file of the document") {
+  const std::string document = readData("ios/custom-fonts.xib");
+  const std::string path = ut::tmpDir() + "/out/partial.plist";
+  std::vector<std::string> options = {"--minimum-deployment-target", "17.0",
+                                      "--target-device", "iphone",
+                                      "--output-partial-info-plist", path};
+  REQUIRE(compile("x.xib", document, options).status == 0);
+  CHECK(readPlist(path)["UIAppFonts"].type == plist::Value::NONE);
+  options.push_back("--auto-activate-custom-fonts");
+  REQUIRE(compile("x.xib", document, options).status == 0);
+  const plist::Value info = readPlist(path);
+  CHECK_EQ(info["UIAppFonts"].size(), 1u);
+  CHECK_EQ(info["UIAppFonts"][0].string, "Georgia.ttf");
+}
+
 TEST("a folder that is not a compiled storyboard stays") {
   const std::string folder = ut::tmpDir() + "/out/main.storyboardc";
   REQUIRE(ut::writeFile(folder + "/keep.txt", "mine"));

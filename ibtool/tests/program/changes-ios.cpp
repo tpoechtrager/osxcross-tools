@@ -19,6 +19,9 @@
 const std::vector<Attribute> IosAttributes = {
     // The editor's device and the classes of what stands for the File's Owner
     // and the First Responder change nothing.
+    // The file goes into the partial Info.plist, and the name into nothing.
+    {"customFonts", "key", "x", NoOther},
+    {"array", "key", nullptr, NoOther},
     {"color", "cocoaTouchSystemColor", "x", "darkTextColor"},
     {"color", "xcode11CocoaTouchSystemColor", "x", "darkTextColor"},
     {"device", "id", nullptr, NoOther},

@@ -66,10 +66,17 @@ makePublisher(const std::vector<std::string> &inputs,
   return publisher;
 }
 
-util::Publisher::File makePartialPlist(const Options &options) {
-  return util::Publisher::File{
-      getAbsolute(options.partialPlist),
-      util::toBytes(plist::writeXML(plist::makeDict()))};
+// 'font' is the file that --auto-activate-custom-fonts adds, or empty.
+util::Publisher::File makePartialPlist(const Options &options,
+                                       const std::string &font) {
+  plist::Value info = plist::makeDict();
+  if (options.activateCustomFonts && !font.empty()) {
+    plist::Value fonts = plist::makeArray();
+    fonts.append(plist::makeString(font));
+    info.set("UIAppFonts", fonts);
+  }
+  return util::Publisher::File{getAbsolute(options.partialPlist),
+                               util::toBytes(plist::writeXML(info))};
 }
 
 void publish(const util::Publisher &publisher,
@@ -225,7 +232,7 @@ void writeProducts(const Options &options, const document::Head &head,
         util::Publisher::File{"StringsFiles.plist", list});
   }
   if (!options.partialPlist.empty()) {
-    files.push_back(makePartialPlist(options));
+    files.push_back(makePartialPlist(options, head.customFont));
     fits = fits && budget.take(files.back().data.size());
   }
   if (!fits) {
@@ -323,7 +330,7 @@ void linkStoryboards(const Options &options, Messages &messages) {
   }
 
   if (!options.partialPlist.empty())
-    linked.files.push_back(makePartialPlist(options));
+    linked.files.push_back(makePartialPlist(options, std::string()));
   for (const auto &folder : linked.folders)
     util::makeDirectories(util::getDirName(folder.path));
   for (const auto &file : linked.files)

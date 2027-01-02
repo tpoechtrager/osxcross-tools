@@ -28,7 +28,7 @@ enum Format { XML_FORMAT, BINARY_FORMAT, HUMAN_FORMAT };
 struct Options {
   Options()
       : format(XML_FORMAT), version(false), errors(false), warnings(false),
-        notices(false) {}
+        notices(false), activateCustomFonts(false) {}
 
   Format format;
   bool version, errors, warnings, notices;
@@ -36,6 +36,7 @@ struct Options {
   std::string compilationDirectory; // for the folder of a storyboard
   std::string link;                 // the folder that --link copies into
   std::string partialPlist;
+  bool activateCustomFonts; // --auto-activate-custom-fonts
   std::string module;
   std::string deployment; // as given
   std::vector<std::string> devices;

@@ -117,6 +117,37 @@ void readToolsVersion(Reader &reader, Head &head) {
   head.toolsMinorVersion = parts > 1;
 }
 
+// The fonts of the project that the editor has seen: an <array> of names for
+// each file. --auto-activate-custom-fonts lists the files in the partial
+// Info.plist. For several files Apple's order does not follow from the
+// document.
+void readCustomFonts(const Node &node, Problems &problems, Head &head) {
+  Reader fonts(node, problems);
+  bool first = true;
+  for (const Node *file : node.getChildren()) {
+    if (file->getName() != "array")
+      continue;
+    Reader array(*file, problems);
+    if (!first) {
+      array.refuseElement("Several font files in <customFonts> are not "
+                          "supported.");
+      return;
+    }
+    first = false;
+    head.customFont = array.text("key", "");
+    bool named = false;
+    for (const Node *name : file->getChildren())
+      if (name->getName() == "string") {
+        Reader(*name, problems).content();
+        named = true;
+      }
+    // Apple fails on a file without a font.
+    if (head.customFont.empty() || !named)
+      array.refuseElement("A font file without a name or without fonts is not "
+                          "supported.");
+  }
+}
+
 void readIos(Reader &reader, Problems &problems, Head &head) {
   reader.expect("version", "3.0");
   reader.expect("targetRuntime", "iOS.CocoaTouch");
@@ -131,6 +162,8 @@ void readIos(Reader &reader, Problems &problems, Head &head) {
   head.colorMatched = reader.flag("colorMatched", false);
   if (const Node *dependencies = reader.child("dependencies", ""))
     readDependencies(*dependencies, problems, /*ios=*/true);
+  if (const Node *fonts = reader.child("customFonts", "customFonts"))
+    readCustomFonts(*fonts, problems, head);
 }
 
 } // unnamed namespace

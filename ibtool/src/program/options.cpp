@@ -28,6 +28,7 @@ enum Option {
   COMPILATION_DIRECTORY,
   LINK,
   PARTIAL_PLIST,
+  CUSTOM_FONTS,
   MODULE,
   DEPLOYMENT_TARGET,
   DEVICE,
@@ -60,8 +61,7 @@ const Definition Definitions[] = {
     {"--output-format", OUTPUT_FORMAT, true},
     {"--platform", PLATFORM, true},
     {"--flatten", FLATTEN, true},
-    // For documents with fonts of their own, which are refused.
-    {"--auto-activate-custom-fonts", IGNORED, false},
+    {"--auto-activate-custom-fonts", CUSTOM_FONTS, false},
 };
 
 const Definition *findDefinition(const std::string &name) {
@@ -142,6 +142,9 @@ bool apply(Option option, const std::string &value, Options &options,
     }
     options.platform = value;
     break;
+  case CUSTOM_FONTS:
+    options.activateCustomFonts = true;
+    return true;
   case FLATTEN:
     if (value != "YES") {
       error = "'--flatten " + value + "' is not supported.";
