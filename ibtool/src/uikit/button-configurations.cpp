@@ -21,6 +21,7 @@
 #include <string>
 
 #include "nib/localized-text.h"
+#include "uikit/attributed-text.h"
 #include "uikit/colors.h"
 #include "uikit/fonts.h"
 #include "uikit/image-views.h"
@@ -126,22 +127,6 @@ resources::Object *makeStyleColor(int64_t style, nib::Builder &builder) {
   }
 }
 
-// The NSAttributes of a title: its font, if the document names one. Equal ones
-// of a NIB are one object.
-resources::Object *makeAttributes(resources::Object *font,
-                                  nib::Builder &builder) {
-  resources::Object *&attributes = builder.getNamed(
-      "title attributes " +
-      std::to_string(reinterpret_cast<std::uintptr_t>(font)));
-  if (attributes)
-    return attributes;
-  resources::Graph &graph = builder.getGraph();
-  attributes = graph.dictionary("NSDictionary");
-  if (font)
-    attributes->append(graph.text("NSString", "NSFont"), font);
-  return attributes;
-}
-
 // The title or subtitle: 'key' names it, 'fontKey' its font.
 resources::Object *makeTitle(document::Reader &configuration,
                              const char *key, const char *fontKey,
@@ -161,7 +146,7 @@ resources::Object *makeTitle(document::Reader &configuration,
                                           std::string("configuration.") + key,
                                           text));
   if (!text.empty())
-    title->setObject("NSAttributes", makeAttributes(font, builder));
+    title->setObject("NSAttributes", makeTitleAttributes(font, builder));
   return title;
 }
 

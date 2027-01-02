@@ -17,6 +17,7 @@
 #include "uikit/attributed-text.h"
 
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -359,6 +360,7 @@ bool makeText(document::Reader &reader, const char *key, bool label,
   }
   std::string text;
   std::vector<resources::Object *> styles;
+  std::map<resources::Object *, size_t> indices; // into styles
   std::vector<Run> runs;
   Shared shared;
   for (const Fragment &fragment : fragments) {
@@ -370,11 +372,10 @@ bool makeText(document::Reader &reader, const char *key, bool label,
     resources::Object *attributes =
         makeAttributes(fragment.style, several, label ? lineBreak : -1,
                        shared, builder);
-    size_t index = 0;
-    while (index < styles.size() && styles[index] != attributes)
-      ++index;
-    if (index == styles.size())
+    const auto found = indices.emplace(attributes, styles.size());
+    if (found.second)
       styles.push_back(attributes);
+    const size_t index = found.first->second;
     const size_t units = countUnits(fragment.text);
     if (!runs.empty() && runs.back().style == index)
       runs.back().length += units;
@@ -427,6 +428,14 @@ bool makeLabelText(document::Reader &reader, int64_t lineBreakMode,
                    nib::Builder &builder, AttributedText &result) {
   return makeText(reader, "attributedText", true, lineBreakMode, builder,
                   result);
+}
+
+resources::Object *makeTitleAttributes(resources::Object *font,
+                                       nib::Builder &builder) {
+  Style style;
+  style.font = font;
+  Shared shared;
+  return makeAttributes(style, false, -1, shared, builder);
 }
 
 bool makeButtonTitle(document::Reader &state, nib::Builder &builder,

@@ -60,6 +60,11 @@ TEST("the states and the font of a configured button change nothing") {
     compareData("ios/button-configuration-states.xib", "iphone", target);
 }
 
+TEST("a font of a title without text changes nothing") {
+  for (const char *target : {"15.0", "17.0", "26.0"})
+    compareData("ios/button-configuration-untitled.xib", "iphone", target);
+}
+
 TEST("what was not measured about button configurations") {
   const std::string plain = "style=\"plain\"";
   checkRefused(makeButton(plain, ""), "from iOS 15.0 on", "14.0");

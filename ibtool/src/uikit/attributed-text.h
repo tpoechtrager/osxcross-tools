@@ -41,6 +41,11 @@ bool makeLabelText(document::Reader &reader, int64_t lineBreakMode,
 bool makeButtonTitle(document::Reader &state, nib::Builder &builder,
                      AttributedText &result);
 
+// The attributes of a title that only has a font, or none for null: equal ones
+// of a NIB are one object, those of attributed strings too.
+resources::Object *makeTitleAttributes(resources::Object *font,
+                                       nib::Builder &builder);
+
 } // namespace uikit
 
 #endif // OSXCROSS_IBTOOL_UIKIT_ATTRIBUTED_TEXT_H
