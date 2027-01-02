@@ -75,8 +75,8 @@ Not supported:
 
 Supported:
 
-- **Views:** views, image views, stack views, scroll views, visual effect views, table and collection  
-  views without cells
+- **Views:** views, container views, image views, stack views, scroll views, visual effect views,  
+  table and collection views without cells
 - **Controls:** buttons (with a configuration from iOS 15.0), switches, sliders, progress views,  
   activity indicators
 - **Text:** labels, text fields, text views, and simple attributed text in labels and button titles
