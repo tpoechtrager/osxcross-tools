@@ -89,6 +89,7 @@ Not supported:
 - Attributed text in text fields and text views, most paragraph settings, other fonts than the  
   system font in it
 - Most custom fonts
+- Documents without the Cocoa Touch plug-in or with an old one
 - The image view that a table view cell brings along
 - Some combinations of constraints
 

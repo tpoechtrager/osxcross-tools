@@ -16,6 +16,7 @@
 #include <string>
 
 #include "harness/nib-query.h"
+#include "harness/run.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -29,7 +30,7 @@ size_t countHidden(const std::string &attributes) {
       "<document type=\"com.apple.InterfaceBuilder3.CocoaTouch.XIB\" "
       "version=\"3.0\" targetRuntime=\"iOS.CocoaTouch\" "
       "propertyAccessControl=\"none\" useAutolayout=\"YES\" "
-      "useTraitCollections=\"YES\"><objects>"
+      "useTraitCollections=\"YES\">" IOS_DEPENDENCIES "<objects>"
       "<placeholder placeholderIdentifier=\"IBFilesOwner\" id=\"-1\"/>"
       "<placeholder placeholderIdentifier=\"IBFirstResponder\" id=\"-2\"/>"
       "<activityIndicatorView id=\"a\" style=\"medium\" " +

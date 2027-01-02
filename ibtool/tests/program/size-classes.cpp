@@ -16,6 +16,7 @@
 #include <string>
 
 #include "harness/nib-query.h"
+#include "harness/run.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -35,7 +36,7 @@ std::string makeXib(const std::string &constraints,
          "version=\"3.0\" targetRuntime=\"iOS.CocoaTouch\" "
          "propertyAccessControl=\"none\" useAutolayout=\"YES\" "
          "useTraitCollections=\"YES\" useSafeAreas=\"YES\" "
-         "colorMatched=\"YES\">\n<objects>"
+         "colorMatched=\"YES\">\n" IOS_DEPENDENCIES "<objects>"
          "<placeholder placeholderIdentifier=\"IBFilesOwner\" id=\"-1\"/>"
          "<placeholder placeholderIdentifier=\"IBFirstResponder\" "
          "id=\"-2\"/><view id=\"root\">"

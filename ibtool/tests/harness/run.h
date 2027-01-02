@@ -19,6 +19,12 @@
 #include <string>
 #include <vector>
 
+// The editor of a document of iOS, without which ibtool refuses it.
+#define IOS_DEPENDENCIES                                                       \
+  "<dependencies><plugIn identifier="                                          \
+  "\"com.apple.InterfaceBuilder.IBCocoaTouchPlugin\" version=\"24063\"/>"      \
+  "</dependencies>"
+
 namespace harness {
 
 struct Result {

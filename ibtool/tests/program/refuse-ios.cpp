@@ -19,6 +19,7 @@
 #include "common/base/util/file.h"
 #include "harness/compare.h"
 #include "harness/nib-query.h"
+#include "harness/run.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 #include "uikit/elements.h"
@@ -46,7 +47,7 @@ std::string makeXib(const std::string &objects) {
          "propertyAccessControl=\"none\" useAutolayout=\"YES\" "
          "useTraitCollections=\"YES\" "
          "useSafeAreas=\"YES\" colorMatched=\"YES\">\n"
-         "<objects>" +
+         IOS_DEPENDENCIES "<objects>" +
          objects + "</objects>\n</document>\n";
 }
 

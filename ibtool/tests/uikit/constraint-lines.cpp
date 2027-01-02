@@ -18,6 +18,7 @@
 
 #include "compare-data.h"
 #include "harness/nib-query.h"
+#include "harness/run.h"
 #include "test-framework/test.h"
 
 // Lines as long from places apart, alignments that the frames do not meet,
@@ -43,7 +44,7 @@ std::string makeTree(const std::string &subviews,
          "<document type=\"com.apple.InterfaceBuilder3.CocoaTouch.XIB\" "
          "version=\"3.0\" targetRuntime=\"iOS.CocoaTouch\" "
          "propertyAccessControl=\"none\" useAutolayout=\"YES\" "
-         "useSafeAreas=\"YES\"><objects>"
+         "useSafeAreas=\"YES\">" IOS_DEPENDENCIES "<objects>"
          "<placeholder placeholderIdentifier=\"IBFilesOwner\" id=\"-1\"/>"
          "<placeholder placeholderIdentifier=\"IBFirstResponder\" "
          "id=\"-2\"/>"

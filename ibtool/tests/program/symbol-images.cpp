@@ -18,6 +18,7 @@
 
 #include "harness/compare.h"
 #include "harness/nib-query.h"
+#include "harness/run.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -34,6 +35,7 @@ std::string makeImageView() {
          "<document type=\"com.apple.InterfaceBuilder3.CocoaTouch.XIB\" "
          "version=\"3.0\" targetRuntime=\"iOS.CocoaTouch\" "
          "propertyAccessControl=\"none\" useAutolayout=\"YES\">"
+         IOS_DEPENDENCIES
          "<objects><placeholder placeholderIdentifier=\"IBFilesOwner\" "
          "id=\"-1\"/><placeholder "
          "placeholderIdentifier=\"IBFirstResponder\" id=\"-2\"/>"
