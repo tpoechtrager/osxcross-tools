@@ -127,6 +127,12 @@ MEASURED = {
     ("appkit", "NSSplitView"): IDENTIFIED,
     ("appkit", "NSStepper"): NAMED,
     ("appkit", "NSTabView"): IDENTIFIED,
+    # Apple writes both for a constraint with a priority and an identifier,
+    # which no output of the reference has.
+    ("appkit", "NSLayoutConstraint"):
+        "NSShouldBeArchived:b NSPriority:i NSLayoutIdentifier:r NSConstant:d",
+    ("uikit", "NSLayoutConstraint"):
+        "NSShouldBeArchived:b NSPriority:i NSLayoutIdentifier:r NSConstant:d",
     ("uikit", "UIButton"): VIEW_KEYS + """ UIHighlighted:b UISelected:b
         UIDisabled:b UIContentVerticalAlignment:i
         UIContentVerticalAlignment2:i UIContentHorizontalAlignment:i

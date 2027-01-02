@@ -249,7 +249,7 @@ const char *const AppKitClassRules[] = {
     "NSFirstItem:r NSFirstAttributeV2:i NSFirstAttribute:i NSMultiplier:d "
     "NSRelation:i NSSecondItem:r NSSecondAttributeV2:i NSSecondAttribute:i "
     "NSConstantV2:d NSSymbolicConstant:r NSShouldBeArchived:b NSPriority:i "
-    "NSConstant:d",
+    "NSLayoutIdentifier:r NSConstant:d",
     "NSLayoutGuide\t-\t-\tNSClassName:r NSOriginalClassName:r "
     "NSLayoutGuideIdentifier:r NSShouldBeArchived:b "
     "NSLayoutGuideNegativeSize:b NSLayoutGuideLockedToOwningView:b "

@@ -160,6 +160,8 @@ bool readEntry(const document::Node &node, const document::Node &holder,
       reader, Attributes, constraint,
       shared::keepsAllDigits(builder.getPass().target, builder.isEmbedded()));
   entry.symbolic = reader.yes("symbolic");
+  // Written by makeConstraint(), also for an empty one.
+  reader.text("identifier", "");
 
   if (!supported || !entry.first || !isItem(*entry.first, builder) ||
       (entry.second && !isItem(*entry.second, builder)) ||
@@ -249,6 +251,15 @@ resources::Object *makeConstraint(Entry &entry, nib::Builder &builder) {
   const shared::Legacy legacy = {getEdge(first), getEdge(second),
                                  legacyConstant};
   shared::setConstraint(*object, constraint, true, &legacy);
+  // Equal identifiers of one NIB are one string.
+  if (const std::string *identifier =
+          document::findValue(*entry.node, "identifier")) {
+    resources::Object *&string =
+        builder.getNamed("constraint identifier " + *identifier);
+    if (!string)
+      string = builder.getGraph().text("NSString", *identifier);
+    object->setObject("NSLayoutIdentifier", string);
+  }
   Note &note = getNote(*entry.node, builder);
   note.references.push_back(constraint.first);
   if (constraint.second)

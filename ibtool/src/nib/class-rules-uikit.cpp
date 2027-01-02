@@ -23,8 +23,8 @@ const char *const UIKitClassRules[] = {
     "NSLayoutConstraint\t-\t-\tNSFirstItem:r NSFirstAttributeV2:i "
     "NSFirstAttribute:i NSRelation:i NSMultiplier:d NSSecondItem:r "
     "NSSecondAttributeV2:i NSSecondAttribute:i NSConstantV2:d "
-    "NSSymbolicConstant:r NSShouldBeArchived:b NSLayoutIdentifier:r "
-    "NSPriority:i NSConstant:d UIClassName:r UIOriginalClassName:r",
+    "NSSymbolicConstant:r NSShouldBeArchived:b NSPriority:i "
+    "NSLayoutIdentifier:r NSConstant:d UIClassName:r UIOriginalClassName:r",
     "NSLocalizableString\t-\tshared\tNS.bytes:D NSKey:r NSDev:r "
     "UIClassName:r UIOriginalClassName:r",
     "NSMutableAttributedString\t-\t-\tNSString:r NSAttributes:r "
