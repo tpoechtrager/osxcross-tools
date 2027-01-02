@@ -6,6 +6,9 @@
 # these comments are printed. A file can start with a comment of its own, such
 # as a revision id, before the one with the license.
 #
+# Our own notice does not count: the LICENSE of the runtime covers it. A file
+# that has no other one is left out.
+#
 # Usage: source-notices.sh <directory>
 
 set -eu
@@ -47,5 +50,9 @@ while IFS= read -r f; do
       }
       text = text $0 "\n"
     }
-    END { if (text ~ /Copyright/) printf "==== %s ====\n%s\n", file, text }' "$f"
+    END {
+      others = text
+      gsub(/Copyright \(C\) [0-9]+ by Thomas Poechtrager/, "", others)
+      if (others ~ /Copyright/) printf "==== %s ====\n%s\n", file, text
+    }' "$f"
 done <"$list"
