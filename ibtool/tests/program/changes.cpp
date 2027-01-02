@@ -1315,8 +1315,8 @@ TEST("table columns that were not measured to fill their table are refused") {
   const struct {
     const char *what, *from, *to;
   } rows[] = {
-      {"a content view narrower than the table",
-       "x=\"0\" y=\"0\" width=\"389\"", "x=\"0\" y=\"0\" width=\"411\""},
+      {"a content view of another width than its table",
+       "x=\"1\" y=\"24\" width=\"389\"", "x=\"1\" y=\"24\" width=\"390\""},
       {"a largest width on the way", "maxWidth=\"1000\"",
        "maxWidth=\"190\""},
   };

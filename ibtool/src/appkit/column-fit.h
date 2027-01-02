@@ -33,10 +33,11 @@ const int64_t FirstColumnOnly = 5;
 const int64_t RegularHighlight = 0;
 const int64_t SourceListHighlight = 1;
 
-// The widths of a table: in the document, and that of the content view, which
-// it gets. With the spacing of its columns.
+// The widths of a table and of its content view in the document, and that of
+// the content view in the NIB, which the table gets. With the spacing of its
+// columns.
 struct ColumnRoom {
-  double before, width, spacing;
+  double before, shown, width, spacing;
 };
 
 // The bits of NSTvFlags that say how the columns fit into the table: 1

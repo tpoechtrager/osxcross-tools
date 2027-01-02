@@ -161,10 +161,19 @@ uint32_t readColumnFit(document::Reader &reader,
   // that of the full width.
   const bool automatic =
       style == AutomaticStyle && highlight != SourceListHighlight;
-  const double excess = sum() + room - table.before;
-  const bool shrinks = table.width < table.before;
   const bool stretched =
       !resizing && columnStyle == UniformStyle && columns.size() > 1;
+  // Where the document gives the table and its content view different widths,
+  // only columns that need less than both were measured.
+  if (table.shown != table.before) {
+    const double needed = sum() + room;
+    return !stretched && needed <= std::min(table.shown, table.before) &&
+                   needed < table.width
+               ? 1
+               : refuse();
+  }
+  const double excess = sum() + room - table.before;
+  const bool shrinks = table.width < table.before;
   if (stretched || excess == 0 || (automatic && excess == room - spacing)) {
     // Nothing changes in the usual case.
     if (!stretched && excess == 0 && table.width == table.before && !automatic)

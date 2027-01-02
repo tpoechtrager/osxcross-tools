@@ -335,9 +335,12 @@ void fillTableView(document::Reader &reader, resources::Object &object,
       sizes.push_back(readColumn(*given->getChildren()[i], i, builder));
   const nib::Rect *frame = builder.findFrame(node);
   const nib::Rect *own = pass.frames.find(node);
+  const nib::Rect *shown = clipView ? pass.frames.find(*clipView) : nullptr;
   const double width = frame ? frame->width : 0;
+  const double before = own ? own->width : width;
   const uint32_t fit = readColumnFit(
-      reader, sizes, ColumnRoom{own ? own->width : width, width, spacingWidth},
+      reader, sizes,
+      ColumnRoom{before, shown ? shown->width : before, width, spacingWidth},
       style, highlight, columnStyle, resizing);
   // As the columns will be, for the views in them.
   ColumnLayout layout{sizes, spacingWidth, spacingHeight, style};
