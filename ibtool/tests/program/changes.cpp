@@ -1266,19 +1266,30 @@ TEST("a scroll view without a size is refused") {
   }
 }
 
-TEST("line amounts of a table that constraints place are refused from 15.0") {
-  // The second scroll view of the document has a table without a header view.
-  const std::string document = harness::change(
-      harness::readData("windows/tables.xib"),
-      "<scrollView fixedFrame=\"YES\"  borderType=\"none\"",
-      "<scrollView borderType=\"none\"");
-  for (const char *target : {"14.0", "15.0"}) {
-    ut::Context context(target);
+TEST("unknown line amounts of a table without a header view are refused") {
+  // The second scroll view of the document has such a table, whose columns are
+  // 146 points wide with their spacing, in a clip view of 202.
+  const std::string document = harness::readData("windows/tables.xib");
+  const std::string filling = harness::change(
+      document, "<tableColumn width=\"80\"", "<tableColumn width=\"136\"");
+  const std::string styled = harness::change(
+      document, "<tableView tableStyle=\"plain\" rowSizeStyle=\"medium\"",
+      "<tableView rowSizeStyle=\"medium\"");
+  const struct {
+    const std::string &document;
+    const char *target;
+    int status;
+  } rows[] = {{document, "15.0", 0},
+              {filling, "14.0", 0},
+              {filling, "15.0", 1},
+              {styled, "15.0", 1}};
+  for (const auto &row : rows) {
+    ut::Context context(row.target);
     const harness::Result result = harness::compile(
-        "tables.xib", document,
-        {"--target-device", "mac", "--minimum-deployment-target", target});
-    CHECK_EQ(result.status, std::string(target) == "14.0" ? 0 : 1);
-    if (result.status)
+        "tables.xib", row.document,
+        {"--target-device", "mac", "--minimum-deployment-target", row.target});
+    CHECK_EQ(result.status, row.status);
+    if (row.status)
       CHECK_CONTAINS(result.out, "line scroll amounts that are not known");
   }
 }

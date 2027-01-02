@@ -15,6 +15,7 @@
 
 #include "appkit/elements.h"
 
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -220,11 +221,38 @@ void fillScrollerKeys(document::Reader &reader, resources::Object &object,
   object.setInteger("NSControlSendActionMask", 4);
 }
 
-bool isPlacedByConstraints(const document::Node &view) {
-  const std::string *translates =
-      document::findValue(view, "translatesAutoresizingMaskIntoConstraints");
-  const std::string *fixed = document::findValue(view, "fixedFrame");
-  return translates && *translates == "NO" && !(fixed && *fixed == "YES");
+bool findWhole(const document::Node &node, const char *name, double &value) {
+  const std::string *text = document::findValue(node, name);
+  return text && document::parseNumber(*text, value) &&
+         value == std::floor(value);
+}
+
+// From macOS 15.0 on, Apple's ibtool keeps the line amounts of the document of
+// a table without a header view where its columns fill the clip view, and
+// writes the height of a row otherwise. Measured for a plain table without the
+// source list highlight: the columns and their spacing fill it if they are as
+// wide as it, in whole points. What the other styles add is not known.
+bool missesClipView(const document::Node &table, double width) {
+  const auto is = [&](const char *name, const char *value) {
+    const std::string *given = document::findValue(table, name);
+    return given && *given == value;
+  };
+  const document::Node *size =
+      document::findChild(table, "size", "intercellSpacing");
+  const document::Node *list = document::findChild(table, "tableColumns", "");
+  double spacing = 0, sum = 0;
+  if (!is("tableStyle", "plain") ||
+      is("selectionHighlightStyle", "sourceList") || !size || !list ||
+      list->getChildren().empty() || !findWhole(*size, "width", spacing))
+    return false;
+  for (const auto &column : list->getChildren()) {
+    double one = 0;
+    const std::string *hidden = document::findValue(*column, "hidden");
+    if ((hidden && *hidden == "YES") || !findWhole(*column, "width", one))
+      return false;
+    sum += one + spacing;
+  }
+  return width == std::floor(width) && sum != width;
 }
 
 } // unnamed namespace
@@ -358,15 +386,11 @@ void fillScrollView(document::Reader &reader, resources::Object &object,
     if (const auto *note =
             static_cast<const RowNote *>(builder.findNote(*table)))
       line = note->line;
-  // From macOS 15.0 on, Apple's ibtool may keep the line amounts of the
-  // document of a table without a header view. It did for a scroll view that
-  // constraints place (measured at 15.0 and 26.0), and with a fixed frame that
-  // depended on the layout of the columns, which is not known here.
   if (table && !header && builder.getViewTarget() >= target::Version(15, 0) &&
-      isPlacedByConstraints(reader.getNode()) &&
       (reader.number("horizontalLineScroll", UsualScrollAmount) != line ||
-       reader.number("verticalLineScroll", UsualScrollAmount) != line))
-    reader.refuseElement("with a table that constraints place has line scroll "
+       reader.number("verticalLineScroll", UsualScrollAmount) != line) &&
+      !(inner && missesClipView(*table, inner->width)))
+    reader.refuseElement("with a table without a header view has line scroll "
                          "amounts that are not known");
   setScrollAmounts(reader, table ? &line : nullptr, object);
   object.setNumber("NSMinMagnification", 0.25);
