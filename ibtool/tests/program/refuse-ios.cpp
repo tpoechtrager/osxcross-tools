@@ -1453,6 +1453,18 @@ TEST("outlet collections whose numbers were not measured or change") {
         "</connections></tapGestureRecognizer>");
 }
 
+TEST("a safe area of a controller view without layout guides") {
+  const harness::Result result = harness::compile(
+      "x.storyboard",
+      harness::change(harness::readData("ios/no-layout-guides.storyboard"),
+                      "</subviews></view></viewController>",
+                      "</subviews><viewLayoutGuide key=\"safeArea\" "
+                      "id=\"saf-aa-001\"/></view></viewController>"),
+      {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "needs a safe area if and only if");
+}
+
 TEST("constraints of another view that were not measured") {
   const std::string document =
       harness::readData("ios/constraint-owners.xib");

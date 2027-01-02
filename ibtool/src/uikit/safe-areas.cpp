@@ -23,6 +23,22 @@
 
 namespace uikit {
 
+namespace {
+
+// Whether 'node' is the view of a controller without <layoutGuides>. Apple's
+// ibtool writes no guide for the safe area of such a view in a document
+// without safe areas.
+bool lacksLayoutGuides(const document::Node &node) {
+  if (node.getKey() != "view" || !node.getParent())
+    return false;
+  for (const document::Node *child : node.getParent()->getChildren())
+    if (child->getName() == "layoutGuides")
+      return false;
+  return true;
+}
+
+} // unnamed namespace
+
 const document::Node *readSafeArea(document::Reader &reader,
                                    nib::Builder &builder) {
   const document::Node *guide = reader.child("viewLayoutGuide", "safeArea");
@@ -34,7 +50,8 @@ const document::Node *readSafeArea(document::Reader &reader,
   // used by constraints of the view or by none). Other views were not.
   const document::Node &node = reader.getNode();
   if (!builder.getPass().head.safeAreas &&
-      (node.getName() != "view" || isContentView(node)))
+      (node.getName() != "view" || isContentView(node) ||
+       lacksLayoutGuides(node)))
     reader.refuseElement("needs a safe area if and only if the document uses "
                          "safe areas");
   return guide;
