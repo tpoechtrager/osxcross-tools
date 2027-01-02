@@ -35,7 +35,8 @@ Supported:
   controls, image views, progress indicators
 - **Text:** text fields, search fields, secure text fields, combo boxes, token fields, text views  
   (also with simple attributed text)
-- **Tables:** table and outline views, cell based or with simple views as cells
+- **Tables:** table and outline views, cell based (text, combo box, image and check box cells)  
+  or with simple views as cells
 - **Connections:** outlets, actions, bindings
 - **Other:** Auto Layout constraints, runtime attributes, accessibility, number formatters (decimal,  
   simple cases)
