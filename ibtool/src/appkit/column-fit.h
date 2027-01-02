@@ -1,6 +1,6 @@
 /***********************************************************************
  *  OSXCross tools                                                     *
- *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  Copyright (C) 2027 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
  *  SPDX-License-Identifier: GPL-2.0-only                              *
@@ -33,14 +33,19 @@ const int64_t FirstColumnOnly = 5;
 const int64_t RegularHighlight = 0;
 const int64_t SourceListHighlight = 1;
 
+// The widths of a table: in the document, and that of the content view, which
+// it gets. With the spacing of its columns.
+struct ColumnRoom {
+  double before, width, spacing;
+};
+
 // The bits of NSTvFlags that say how the columns fit into the table: 1
-// narrower, 2 exactly. Notes in 'columns' how much narrower Apple's ibtool
-// makes them, and refuses what was not measured. 'placed' says that the
-// document does not give the table the width of the content view.
+// narrower, 2 exactly. Notes in 'columns' how much narrower (negative: wider)
+// Apple's ibtool makes them, and refuses what was not measured.
 uint32_t readColumnFit(document::Reader &reader,
-                       std::vector<ColumnNote> &columns, double width,
-                       double spacing, int64_t style, int64_t highlight,
-                       int64_t columnStyle, bool resizing, bool placed);
+                       std::vector<ColumnNote> &columns,
+                       const ColumnRoom &table, int64_t style,
+                       int64_t highlight, int64_t columnStyle, bool resizing);
 
 } // namespace appkit
 

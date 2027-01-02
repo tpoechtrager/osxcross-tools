@@ -1,6 +1,6 @@
 /***********************************************************************
  *  OSXCross tools                                                     *
- *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  Copyright (C) 2027 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
  *  SPDX-License-Identifier: GPL-2.0-only                              *
@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see ibtool/COPYING.                         *
  ***********************************************************************/
 
-// Which columns of a table Apple's ibtool makes narrower.
+// Which columns of a table Apple's ibtool makes narrower or wider.
 
 #include "appkit/column-fit.h"
 
@@ -81,18 +81,61 @@ bool narrowColumns(std::vector<ColumnNote> &columns, int64_t columnStyle,
 
 } // unnamed namespace
 
-// The bits 21 and 22 of NSTvFlags say whether the columns fit into a table of
-// 'width': 1 narrower, 2 exactly. Narrower columns keep their widths, except
-// with "uniform" in a table with "columnResizing" off, which stretches them.
-// Columns that fit with the plain style and not with another one get narrower
-// by the difference. That was measured where the document gives the table the
-// width of the content view; 'placed' says that it does not. For columns that
-// stay too wide, Apple's ibtool makes the table wider and shows the horizontal
-// scroller, which is refused.
+// Whether the columns whose width changed are between their limits.
+bool isWithinLimits(const std::vector<ColumnNote> &columns) {
+  for (const ColumnNote &column : columns) {
+    if (column.narrower == 0)
+      continue;
+    for (const double width : {column.width - column.narrower,
+                               column.written - column.narrower})
+      if (!(width > column.least && width < column.most))
+        return false;
+  }
+  return true;
+}
+
+// Gives the columns that follow their table 'amount' points more, or less if
+// it is negative: each the same, and the first ones one more. Unequal parts of
+// fewer points, or among more than two columns, come out differently in
+// Apple's ibtool, and so does a width at a limit: false for those.
+bool widenColumns(std::vector<ColumnNote> &columns, double amount) {
+  std::vector<ColumnNote *> following;
+  for (ColumnNote &column : columns)
+    if (column.resizing & FollowsTable)
+      following.push_back(&column);
+  if (following.empty() || amount != std::floor(amount))
+    return false;
+  const double count = static_cast<double>(following.size());
+  const double share = std::floor(amount / count);
+  double rest = amount - share * count;
+  if (rest != 0 && (count > 2 || (amount < 0 && count > 1)))
+    return false;
+  for (ColumnNote *column : following) {
+    column->narrower -= share + (rest > 0 ? 1 : 0);
+    rest -= 1;
+  }
+  return isWithinLimits(columns);
+}
+
+// The bits 21 and 22 of NSTvFlags say whether the columns fit into the table:
+// 1 narrower, 2 exactly. Apple's ibtool first fits them into the width that the
+// document gives the table, then into that of the content view:
+//  - Columns that are too wide with the room of the style, and not with the
+//    plain style, get narrower by the difference.
+//  - Columns that then fill the table of the document exactly are stretched to
+//    the content view with "uniform". Without a style, the room there is that
+//    of the full width.
+//  - With "columnResizing" off and "uniform", two or more columns are stretched
+//    or narrowed to fill both.
+//  - Other columns keep their widths.
+// A content view that is narrower than the table of the document was measured
+// only for columns that keep their widths. For columns that stay too wide,
+// Apple's ibtool makes the table wider and shows the horizontal scroller, which
+// is refused.
 uint32_t readColumnFit(document::Reader &reader,
-                       std::vector<ColumnNote> &columns, double width,
-                       double spacing, int64_t style, int64_t highlight,
-                       int64_t columnStyle, bool resizing, bool placed) {
+                       std::vector<ColumnNote> &columns,
+                       const ColumnRoom &table, int64_t style,
+                       int64_t highlight, int64_t columnStyle, bool resizing) {
   if (columns.empty()) {
     reader.refuseElement("without a column is not supported");
     return 0;
@@ -102,6 +145,7 @@ uint32_t readColumnFit(document::Reader &reader,
                          "supported");
     return 0u;
   };
+  const double spacing = table.spacing;
   const auto sum = [&columns, spacing]() {
     double total = 0;
     for (const ColumnNote &column : columns)
@@ -117,23 +161,38 @@ uint32_t readColumnFit(document::Reader &reader,
   // that of the full width.
   const bool automatic =
       style == AutomaticStyle && highlight != SourceListHighlight;
-  const double excess = sum() + room - width;
-  if (excess < 0) {
-    if (!resizing && columnStyle == UniformStyle)
+  const double excess = sum() + room - table.before;
+  const bool shrinks = table.width < table.before;
+  const bool stretched =
+      !resizing && columnStyle == UniformStyle && columns.size() > 1;
+  if (stretched || excess == 0 || (automatic && excess == room - spacing)) {
+    // Nothing changes in the usual case.
+    if (!stretched && excess == 0 && table.width == table.before && !automatic)
+      return 2;
+    if (shrinks || columnStyle != UniformStyle)
       return refuse();
-    return 1;
+    const bool fits = stretched
+                          ? widenColumns(columns, -excess)
+                          : narrowColumns(columns, columnStyle, excess) &&
+                                isWithinLimits(columns);
+    const double last = automatic ? StyleRoom : room;
+    if (!fits || !widenColumns(columns, table.width - last - sum()))
+      return refuse();
+    return 2;
   }
-  if (excess == 0)
-    return automatic ? refuse() : 2;
+  if (excess < 0)
+    return table.width == table.before ||
+                   sum() + room < std::min(table.width, table.before)
+               ? 1
+               : refuse();
   // The columns need the plain style to fit and another style not to.
-  if (placed || (!resizing && columnStyle == UniformStyle) ||
-      sum() + spacing > width ||
+  if (table.width != table.before || sum() + spacing > table.width ||
       !narrowColumns(columns, columnStyle, room - spacing))
     return refuse();
   const double needed = sum() + room;
-  if (needed > width || (automatic && needed == width))
+  if (needed > table.width || (automatic && needed == table.width))
     return refuse();
-  return needed == width ? 2 : 1;
+  return needed == table.width ? 2 : 1;
 }
 
 } // namespace appkit

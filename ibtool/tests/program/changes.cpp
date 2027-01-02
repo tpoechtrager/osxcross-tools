@@ -350,14 +350,14 @@ const xml::Element *findPlainView(const xml::Element &element) {
   return nullptr;
 }
 
-// Whether another value makes a view or columns not fit, which is refused:
-// the border and the scrollers of a scroll view with a plain view of just its
-// size, the columns of tableresize.xib and tablefractions.xib that follow
-// their table, the resizing of the view in controller-unresized.storyboard,
-// whose size is not that of the screen, the frames of constraintlines.xib,
-// whose views have to stay in line, and the sizes of the views in the stack
-// views of stacked.xib and areas.xib, which have to be those of their
-// constraints.
+// Whether another value makes a view or columns not fit, which is refused: the
+// border and the scrollers of a scroll view with a plain view of just its size,
+// the columns of tablefill.xib that are stretched, the columns of
+// tableresize.xib and tablefractions.xib that follow their table, the resizing
+// of the view in controller-unresized.storyboard, whose size is not that of the
+// screen, the frames of constraintlines.xib, whose views have to stay in line,
+// and the sizes of the views in the stack views of stacked.xib and areas.xib,
+// which have to be those of their constraints.
 bool hasToFit(const std::string &document, const xml::Element &element,
               const std::string &attribute) {
   if (document == "ios/controller-unresized.storyboard")
@@ -379,6 +379,11 @@ bool hasToFit(const std::string &document, const xml::Element &element,
            (attribute == "width" || attribute == "height") &&
            has(element, "width", "30");
   }
+  // Stretched columns get the same widths whatever they were before.
+  if (document == "windows/tablefill.xib")
+    return (element.name == "tableColumn" && attribute == "width") ||
+           (element.name == "tableColumnResizingMask" &&
+            attribute == "resizeWithTable");
   if (document == "windows/tableresize.xib" ||
       document == "windows/tablefractions.xib")
     return element.name == "tableColumnResizingMask" &&
@@ -1300,6 +1305,28 @@ TEST("unknown line amounts of a table without a header view are refused") {
     CHECK_EQ(result.status, row.status);
     if (row.status)
       CHECK_CONTAINS(result.out, "line scroll amounts that are not known");
+  }
+}
+
+// Columns that Apple's ibtool stretches or narrows to another table than the
+// measured ones are refused.
+TEST("table columns that were not measured to fill their table are refused") {
+  const std::string document = harness::readData("windows/tablefill.xib");
+  const struct {
+    const char *what, *from, *to;
+  } rows[] = {
+      {"a content view narrower than the table",
+       "x=\"0\" y=\"0\" width=\"389\"", "x=\"0\" y=\"0\" width=\"411\""},
+      {"a largest width on the way", "maxWidth=\"1000\"",
+       "maxWidth=\"190\""},
+  };
+  for (const auto &row : rows) {
+    ut::Context context(row.what);
+    const harness::Result result = harness::compile(
+        "tablefill.xib", harness::change(document, row.from, row.to),
+        {"--target-device", "mac", "--minimum-deployment-target", "14.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "whose columns Apple's ibtool would resize");
   }
 }
 

@@ -38,6 +38,7 @@ void compare(const TestDocument &row,
       std::string(row.path) == "windows/tablewidths.xib" ||
       std::string(row.path) == "windows/tablefractions.xib" ||
       std::string(row.path) == "windows/tableresize.xib" ||
+      std::string(row.path) == "windows/tablefill.xib" ||
       std::string(row.path) == "windows/prototypestyles.xib" ||
       std::string(row.path) == "windows/outlines.xib")
     targets.erase(targets.begin());

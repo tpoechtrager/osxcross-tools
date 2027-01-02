@@ -192,7 +192,8 @@ void fillTableColumn(document::Reader &reader, resources::Object &object,
   const double width =
       (rounded ? note->width : note->written) - note->narrower;
   // Apple's ibtool writes 10 for a smaller width.
-  if (note->width - note->narrower < note->least || width < 10)
+  if (note->width - note->narrower < note->least || width < 10 ||
+      (note->narrower < 0 && width > note->most))
     reader.refuse("width");
   object.setNumber("NSWidth", width);
   // Apple's ibtool leaves out a smallest width of 0.

@@ -335,10 +335,10 @@ void fillTableView(document::Reader &reader, resources::Object &object,
       sizes.push_back(readColumn(*given->getChildren()[i], i, builder));
   const nib::Rect *frame = builder.findFrame(node);
   const nib::Rect *own = pass.frames.find(node);
-  const bool placed = frame && own && own->width != frame->width;
-  const uint32_t fit =
-      readColumnFit(reader, sizes, frame ? frame->width : 0, spacingWidth,
-                    style, highlight, columnStyle, resizing, placed);
+  const double width = frame ? frame->width : 0;
+  const uint32_t fit = readColumnFit(
+      reader, sizes, ColumnRoom{own ? own->width : width, width, spacingWidth},
+      style, highlight, columnStyle, resizing);
   // As the columns will be, for the views in them.
   ColumnLayout layout{sizes, spacingWidth, spacingHeight, style};
   // The prototype views of a source list are further in, whatever says so.

@@ -409,17 +409,11 @@ TEST("views in scroll views that were not measured are refused") {
 
 TEST("tables that were not measured are refused") {
   const char *const tables = "windows/tables.xib";
-  const char *const styles = "windows/tablestyles.xib";
   check({
       // Apple's ibtool changes the widths of columns that do not fit, and of
       // stretched ones.
       {tables,
        {{"width=\"94\" minWidth", "width=\"95\" minWidth"}},
-       "Apple's ibtool would resize"},
-      {tables,
-       {{"columnAutoresizingStyle=\"lastColumnOnly\"",
-         "columnAutoresizingStyle=\"uniform\" columnResizing=\"NO\""},
-        {"width=\"94\" minWidth", "width=\"93\" minWidth"}},
        "Apple's ibtool would resize"},
       // A last column that does not follow its table is not made narrower.
       {"windows/tablewidths.xib",
@@ -427,13 +421,6 @@ TEST("tables that were not measured are refused") {
          "resizeWithTable=\"YES\"/>",
          "<tableColumnResizingMask key=\"resizingMask\" "
          "userResizable=\"YES\"/>"}},
-       "Apple's ibtool would resize"},
-      // Without a style, a full table keeps its columns only with the
-      // highlight of a source list.
-      {styles,
-       {{"selectionHighlightStyle=\"sourceList\" "
-         "tableStyle=\"automatic\"",
-         "tableStyle=\"automatic\""}},
        "Apple's ibtool would resize"},
       {tables,
        {{"width=\"94\" minWidth=\"40\"", "width=\"94\" minWidth=\"95\""}},

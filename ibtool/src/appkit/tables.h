@@ -43,7 +43,7 @@ const uint32_t UserResizable = 2;
 // What a table and its column need of a <tableColumn>, read once by the table.
 // The layout takes 'width', a whole number; the NIB can have 'written', the
 // width of the document. Apple's ibtool can make the column narrower than
-// that, by 'narrower'.
+// that, by 'narrower', or wider where that is negative.
 struct ColumnNote : nib::Note {
   std::string identifier;
   double width = 0;
