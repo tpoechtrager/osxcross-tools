@@ -8,7 +8,9 @@ LIB_SRCS = \
   appkit/boxes.cpp \
   appkit/colors.cpp \
   appkit/compile.cpp \
+  appkit/constraint-line.cpp \
   appkit/constraint-order.cpp \
+  appkit/constraint-ties.cpp \
   appkit/constraints.cpp \
   appkit/connections.cpp \
   appkit/formatters.cpp \

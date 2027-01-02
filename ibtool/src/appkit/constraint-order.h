@@ -34,9 +34,36 @@ bool holdsViews(const std::string &name);
 bool getPath(const document::Node &view, const document::Node &item,
              std::vector<const document::Node *> &path);
 
-// -1 or 1 for the order of two constraints of 'view', 0 if it is not known.
-int compareConstraints(const Entry &a, const Entry &b,
-                       const document::Node &view, const nib::Frames &frames);
+// Whether 'attribute' is a place or a size from left to right.
+// How many views are above 'item' up to 'view'.
+int getDepth(const document::Node &view, const document::Node &item);
+bool isHorizontal(shared::Attribute attribute);
+// Opposite edges, as for a space between items.
+bool isSpace(shared::Attribute a, shared::Attribute b);
+
+// Whether 'attribute' is an edge, not a center, baseline or size.
+bool isEdge(shared::Attribute attribute);
+
+// Sets the line of a constraint of 'view' between two of its items, where it
+// is known.
+void measureLine(Entry &entry, const document::Node &view,
+                 const nib::Frames &frames);
+
+// The square of the distance of the start of the line from the origin.
+double getDistance(const Entry &entry);
+
+// Whether nothing but the ids differs.
+bool isRepeat(const Entry &a, const Entry &b);
+
+// Whether the order of sorted constraints is known where their lines decide
+// it; 'where' gets a constraint of which it is not.
+bool hasKnownTies(const std::vector<Entry> &entries,
+                  const document::Node *&where);
+
+// Sorts the constraints of 'view' as the archive has them; false, with a
+// problem, if the order is not known.
+bool sortEntries(std::vector<Entry> &entries, const document::Node &view,
+                 const nib::Frames &frames, document::Problems &problems);
 
 } // namespace appkit
 

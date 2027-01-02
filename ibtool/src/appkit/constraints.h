@@ -26,6 +26,23 @@
 
 namespace appkit {
 
+// The line that Apple's editor draws for a constraint, which orders two
+// constraints with one key: its length, and where it starts in the view that
+// owns the constraint, with the origin at the top left. 'other' is the frame
+// of the second item there. 'measured' and 'placed' are false where the length
+// or the start is not known, 'rough' where the length is a sum of fractions
+// that Apple's tool can round apart from another one that it meets here.
+struct Line {
+  double length, x, y;
+  nib::Rect other;
+  bool measured, placed, rough;
+  // The line goes from anchor to anchor; else it spans both items.
+  bool anchored;
+  // Whether the start is free of rounding, and whether its place across is
+  // computed from the first item alone.
+  bool exactStart, startOfFirst;
+};
+
 // A constraint of the document.
 struct Entry {
   const document::Node *node;
@@ -38,6 +55,7 @@ struct Entry {
   bool placeholder, symbolic;
   // In the group.
   std::tuple<int, int, int, int, int> order;
+  Line line; // of a constraint between two items other than the view
 };
 
 // What the <constraints> lists of the views say, by the position of the view

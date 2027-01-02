@@ -140,7 +140,8 @@ TEST("views in line with a view have the order of their distances") {
   CHECK_EQ(compile(putInto(makeLines(rows[0]), "customView", "")).status, 0);
 }
 
-TEST("views in line that were not measured have no order") {
+TEST("views in line that differ in size or place have an order") {
+  // Apple's ibtool gave the same files (compared 2027-01-02).
   const struct {
     const char *what;
     Lines lines;
@@ -156,8 +157,6 @@ TEST("views in line that were not measured have no order") {
       {"a multiplier",
        {Common, Left, Right, "width", "multiplier=\"2\""}},
       {"a constant", {Common, Left, Right, "width", "constant=\"1\""}},
-      {"a symbolic constant",
-       {Common, Left, Right, "top", "symbolic=\"YES\""}},
       {"a column with one distance",
        {Common, {"200", "20", "80", "30"}, {"200", "180", "80", "30"},
         "height", ""}},
@@ -174,17 +173,17 @@ TEST("views in line that were not measured have no order") {
   };
   for (const auto &row : rows) {
     ut::Context context(row.what);
-    checkUnknown(makeLines(row.lines));
+    CHECK_EQ(compile(makeLines(row.lines)).status, 0);
   }
+  const std::string document = makeLines({Common, Left, Right, "width", ""});
+  CHECK_EQ(compile(putInto(document, "visualEffectView", "")).status, 0);
 }
 
-TEST("views in line have no order in a stack view or another owner") {
-  const std::string document =
-      makeLines({Common, Left, Right, "width", ""});
-  for (const char *element : {"visualEffectView", "stackView"}) {
-    ut::Context context(element);
-    checkUnknown(putInto(document, element, ""));
-  }
+TEST("views in line that were not measured have no order") {
+  checkUnknown(
+      makeLines({Common, Left, Right, "top", "symbolic=\"YES\""}));
+  const std::string document = makeLines({Common, Left, Right, "width", ""});
+  checkUnknown(putInto(document, "stackView", ""));
   // Another element than a custom view.
   std::string other = document;
   const size_t at = other.rfind("<customView", other.find("id=\"v-2\""));

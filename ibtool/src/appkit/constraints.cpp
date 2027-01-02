@@ -212,7 +212,12 @@ bool readEntry(const document::Node &node, const document::Node &view,
   const int relation = constraint.relation == -1  ? 0
                        : constraint.relation == 1 ? 1
                                                   : 2;
-  entry.order = std::make_tuple(entry.group ? itemClass : 0, rank,
+  // Of items deeper than the one of the group, the deeper one comes first,
+  // whatever the attributes are. The content view of a box is a level too.
+  const int place = !entry.group         ? 0
+                    : itemClass == DEEPER ? -getDepth(view, *item)
+                                          : static_cast<int>(itemClass);
+  entry.order = std::make_tuple(place, rank,
                                 getSecondRank(other), constraint.priority,
                                 relation);
   return true;
@@ -452,17 +457,13 @@ void readList(const document::Node &view, const document::Node &list,
   builder.setLaidOut(view);
 
   const nib::Frames &frames = builder.getPass().frames;
-  for (size_t i = 0; i < entries.size(); ++i)
-    for (size_t j = 0; j < i; ++j)
-      if (!compareConstraints(entries[i], entries[j], view, frames)) {
-        problems.add(*entries[i].node,
-                     "The order of two constraints is not known.");
-        return;
-      }
-  std::sort(entries.begin(), entries.end(),
-            [&](const Entry &a, const Entry &b) {
-              return compareConstraints(a, b, view, frames) < 0;
-            });
+  // The lines of constraints of the view itself do not count.
+  for (Entry &entry : entries)
+    if (entry.group && entry.second && entry.first != &view &&
+        entry.second != &view)
+      measureLine(entry, view, frames);
+  if (!sortEntries(entries, view, frames, problems))
+    return;
   result.views[view.getIndex()] = ViewList{&view, entries};
 }
 

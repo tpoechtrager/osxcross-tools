@@ -86,6 +86,13 @@ TEST("documents that need a later iOS give Apple's output") {
            true, true});
 }
 
+TEST("orders of constraints between two views give Apple's output") {
+  // Not in TestDocuments: it is made of random probes, whose frames and
+  // attributes mostly change nothing or only the place of a view.
+  compare({"windows/constraintties.xib", "windows/constraintties-xib", false,
+           false});
+}
+
 TEST("views in storyboards of macOS give Apple's output") {
   // Not in TestDocuments: they repeat the views of the XIBs there.
   compare({"windows/view-fields.storyboard",
