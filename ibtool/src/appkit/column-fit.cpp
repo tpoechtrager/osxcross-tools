@@ -117,14 +117,41 @@ bool widenColumns(std::vector<ColumnNote> &columns, double amount) {
   return isWithinLimits(columns);
 }
 
+// Fits columns that already fit the table of the document to the content view:
+// they get 'amount' points wider, or narrower if it is negative, by their
+// resizing style. False where that was not measured.
+bool fitColumns(std::vector<ColumnNote> &columns, int64_t columnStyle,
+                double amount) {
+  if (columnStyle == UniformStyle && amount >= 0)
+    return widenColumns(columns, amount);
+  if (columnStyle != UniformStyle && columnStyle != FirstColumnOnly &&
+      columnStyle != LastColumnOnly)
+    return false;
+  if (amount < 0)
+    return narrowColumns(columns, columnStyle, -amount) &&
+           isWithinLimits(columns);
+  ColumnNote *follower = nullptr;
+  for (ColumnNote &column : columns)
+    if ((column.resizing & FollowsTable) &&
+        (!follower || columnStyle == LastColumnOnly))
+      follower = &column;
+  if (!follower || amount != std::floor(amount))
+    return false;
+  follower->narrower -= amount;
+  return isWithinLimits(columns);
+}
+
 // The bits 21 and 22 of NSTvFlags say whether the columns fit into the table:
 // 1 narrower, 2 exactly. Apple's ibtool first fits them into the width that the
 // document gives the table, then into that of the content view:
 //  - Columns that are too wide with the room of the style, and not with the
 //    plain style, get narrower by the difference.
-//  - Columns that then fill the table of the document exactly are stretched to
-//    the content view with "uniform". Without a style, the room there is that
-//    of the full width.
+//  - Columns that then fill the table of the document exactly are fitted to the
+//    content view by their resizing style. Without a style, that is done with
+//    "uniform" only.
+//  - Narrowed columns that are still too wide for the content view are fitted
+//    to it as well. Without a style, the room of the content view is in both
+//    cases that of the full width.
 //  - With "columnResizing" off and "uniform", two or more columns are stretched
 //    or narrowed to fill both.
 //  - Other columns keep their widths.
@@ -195,13 +222,30 @@ uint32_t readColumnFit(document::Reader &reader,
                ? 1
                : refuse();
   // The columns need the plain style to fit and another style not to.
-  if (table.width != table.before || sum() + spacing > table.width ||
+  if (sum() + spacing > table.before ||
       !narrowColumns(columns, columnStyle, room - spacing))
     return refuse();
   const double needed = sum() + room;
-  if (needed > table.width || (automatic && needed == table.width))
+  if (needed > table.before || (automatic && needed == table.before))
     return refuse();
-  return needed == table.width ? 2 : 1;
+  if (table.width == table.before)
+    return needed == table.width ? 2 : 1;
+  // Only with columns that the user can resize.
+  if (!resizing)
+    return refuse();
+  if (needed != table.before && needed < table.width)
+    return 1;
+  const double last = automatic ? StyleRoom : room;
+  const double wider = table.width - last - sum();
+  // For columns that stayed too wide, Apple's ibtool splits an uneven amount,
+  // and any amount among more than two columns, otherwise than above.
+  size_t followers = 0;
+  for (const ColumnNote &column : columns)
+    followers += (column.resizing & FollowsTable) != 0;
+  if (needed != table.before && columnStyle == UniformStyle &&
+      followers > 1 && (followers > 2 || std::fmod(wider, 2) != 0))
+    return refuse();
+  return fitColumns(columns, columnStyle, wider) ? 2 : refuse();
 }
 
 } // namespace appkit

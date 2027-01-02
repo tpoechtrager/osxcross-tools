@@ -1319,6 +1319,8 @@ TEST("table columns that were not measured to fill their table are refused") {
        "x=\"1\" y=\"24\" width=\"389\"", "x=\"1\" y=\"24\" width=\"390\""},
       {"a largest width on the way", "maxWidth=\"1000\"",
        "maxWidth=\"190\""},
+      {"too wide columns that get narrower in turn", "headerView=\"hdr-5\"",
+       "headerView=\"hdr-5\" columnAutoresizingStyle=\"sequential\""},
   };
   for (const auto &row : rows) {
     ut::Context context(row.what);
