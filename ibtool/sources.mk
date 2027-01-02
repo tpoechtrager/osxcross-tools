@@ -7,6 +7,7 @@ LIB_SRCS = \
   appkit/bindings.cpp \
   appkit/boxes.cpp \
   appkit/colors.cpp \
+  appkit/column-fit.cpp \
   appkit/compile.cpp \
   appkit/constraint-line.cpp \
   appkit/constraint-order.cpp \
