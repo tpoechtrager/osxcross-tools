@@ -527,8 +527,13 @@ TEST("what was not measured about buttons") {
   };
   check("buttonType=\"detailDisclosure\"", "", "buttonType");
   check("buttonType=\"contactAdd\"", "", "buttonType");
-  check("buttonType=\"close\"", "<state key=\"normal\" title=\"A\"/>",
-        "buttonType");
+  // Apple's ibtool drops the titles of every state.
+  for (const char *type : {"close", "infoLight"})
+    for (const char *state :
+         {"normal", "highlighted", "disabled", "selected", "focused"})
+      check("buttonType=\"" + std::string(type) + "\"",
+            "<state key=\"" + std::string(state) + "\" title=\"A\"/>",
+            "buttonType");
   check("buttonType=\"infoLight\" verticalHuggingPriority=\"251\"", "",
         "verticalHuggingPriority");
   check("hasAttributedTitle=\"YES\"", "", "hasAttributedTitle");
@@ -544,6 +549,20 @@ TEST("what was not measured about buttons") {
         "key=\"preferredSymbolConfiguration\" scale=\"large\"/></state>",
         "preferredSymbolConfiguration");
   check("", "<state key=\"application\" title=\"A\"/>", "state");
+}
+
+TEST("a close button before iOS 13.0") {
+  // Below iOS 17.0 the view at the top has the size of the screen.
+  const std::string document = harness::change(
+      makeXib(Proxies + std::string("<view id=\"root\">") +
+              makeRect("0", "0", "393", "852") +
+              "<subviews><button id=\"b\" buttonType=\"close\">" +
+              makeRect("0", "0", "50", "30") + "</button></subviews></view>"),
+      "<objects>",
+      "<device id=\"retina6_12\" orientation=\"portrait\" "
+      "appearance=\"light\"/><objects>");
+  checkRefused(document, "buttonType", "12.4");
+  CHECK_EQ(compileXib(document, "13.0").status, 0);
 }
 
 TEST("a smallest size beside a text style that UIKit does not have") {

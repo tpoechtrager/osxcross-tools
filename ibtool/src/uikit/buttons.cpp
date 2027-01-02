@@ -173,13 +173,18 @@ void fillButton(document::Reader &reader, resources::Object &object,
   const int64_t type = reader.choice("buttonType", Types, 0);
   if (type)
     object.setInteger("UIButtonType", type);
+  // Apple's ibtool refuses a close button before iOS 13.0.
+  if (type == CloseType &&
+      builder.getPass().target.deployment < target::Version(13, 0))
+    reader.refuse("buttonType");
   // A close or info button has no title: Apple's ibtool writes no font for it
   // without a configuration, and drops the titles of its states, which is not
   // supported. An info button with a configuration was not measured.
   const bool untitled = type == InfoLightType || type == CloseType;
   if (untitled && !configuration) {
-    if (document::findChild(node, "state", "normal"))
-      reader.refuse("buttonType");
+    for (const document::Node *child : node.getChildren())
+      if (child->getName() == "state")
+        reader.refuse("buttonType");
     if (type == InfoLightType) {
       for (const char *attribute :
            {"horizontalHuggingPriority", "verticalHuggingPriority"})
