@@ -235,10 +235,19 @@ static void dumpTable(NSTableView *table, int depth, NSMutableString *out) {
                     depth * 2, "", table.rowHeight,
                     NSStringFromSize(table.intercellSpacing),
                     (long)table.style, (long)table.rowSizeStyle];
-  for (NSTableColumn *column in table.tableColumns)
+  for (NSTableColumn *column in table.tableColumns) {
     [out appendFormat:@"%*s column %@ %g %g %g %@ '%@'\n", depth * 2, "",
                       column.identifier, column.width, column.minWidth,
                       column.maxWidth, describe(column.dataCell), column.title];
+    // The header cells are in no view.
+    NSTableHeaderCell *header = column.headerCell;
+    [out appendFormat:@"%*s header textColor=%@ drawsBackground=%d "
+                      @"backgroundColor=%@ font=%@\n",
+                      depth * 2, "", describeValue(header.textColor),
+                      header.drawsBackground,
+                      describeValue(header.backgroundColor),
+                      describeValue(header.font)];
+  }
   if ([table isKindOfClass:[NSOutlineView class]]) {
     NSOutlineView *outline = (NSOutlineView *)table;
     [out appendFormat:@"%*s outline column %@ indentation %g follows %d "
@@ -284,8 +293,9 @@ static void dump(id object, int depth, NSMutableString *out) {
   NSString *frames = @"";
   if ([object isKindOfClass:[NSView class]]) {
     NSRect now = [object frame];
+    // AppKit gives a clip view an origin of -0 in one run and 0 in another.
     frames = [NSString stringWithFormat:@"\t%.17g %.17g %.17g %.17g",
-                                        now.origin.x, now.origin.y,
+                                        now.origin.x + 0.0, now.origin.y + 0.0,
                                         now.size.width, now.size.height];
   }
   if ([object isKindOfClass:[NSMenuItem class]]) {
