@@ -35,9 +35,10 @@ const int64_t SourceListHighlight = 1;
 
 // The widths of a table and of its content view in the document, and that of
 // the content view in the NIB, which the table gets. With the spacing of its
-// columns.
+// columns, and whether the scroll view has a border.
 struct ColumnRoom {
   double before, shown, width, spacing;
+  bool bordered;
 };
 
 // The bits of NSTvFlags that say how the columns fit into the table: 1

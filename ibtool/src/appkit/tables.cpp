@@ -341,10 +341,14 @@ void fillTableView(document::Reader &reader, resources::Object &object,
   const nib::Rect *shown = clipView ? pass.frames.find(*clipView) : nullptr;
   const double width = frame ? frame->width : 0;
   const double before = own ? own->width : width;
-  const uint32_t fit = readColumnFit(
-      reader, sizes,
-      ColumnRoom{before, shown ? shown->width : before, width, spacingWidth},
-      style, highlight, columnStyle, resizing);
+  const document::Node *scrollView =
+      clipView ? clipView->getParent() : nullptr;
+  const std::string *border =
+      scrollView ? document::findValue(*scrollView, "borderType") : nullptr;
+  const ColumnRoom room = {before, shown ? shown->width : before, width,
+                           spacingWidth, !border || *border != "none"};
+  const uint32_t fit = readColumnFit(reader, sizes, room, style, highlight,
+                                     columnStyle, resizing);
   // As the columns will be, for the views in them.
   ColumnLayout layout{sizes, spacingWidth, spacingHeight, style};
   // The prototype views of a source list are further in, whatever says so.

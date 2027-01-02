@@ -384,6 +384,12 @@ bool hasToFit(const std::string &document, const xml::Element &element,
     return (element.name == "tableColumn" && attribute == "width") ||
            (element.name == "tableColumnResizingMask" &&
             attribute == "resizeWithTable");
+  // Without a border, columns that fill their table are not fitted again.
+  if (document == "windows/tableborderless.xib")
+    return attribute == "borderType" || attribute == "columnResizing" ||
+           attribute == "columnAutoresizingStyle" ||
+           attribute == "resizeWithTable" ||
+           (element.name == "tableColumn" && attribute == "width");
   if (document == "windows/tableresize.xib" ||
       document == "windows/tablefractions.xib")
     return element.name == "tableColumnResizingMask" &&

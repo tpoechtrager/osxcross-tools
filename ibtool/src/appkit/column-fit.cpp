@@ -149,6 +149,8 @@ bool fitColumns(std::vector<ColumnNote> &columns, int64_t columnStyle,
 //  - Columns that then fill the table of the document exactly are fitted to the
 //    content view by their resizing style. Without a style, that is done with
 //    "uniform" only.
+//    Without a border, the scroll view does not resize its content view, and
+//    the room stays that of the style.
 //  - Narrowed columns that are still too wide for the content view are fitted
 //    to it as well. Without a style, the room of the content view is in both
 //    cases that of the full width.
@@ -211,7 +213,7 @@ uint32_t readColumnFit(document::Reader &reader,
                           ? widenColumns(columns, -excess)
                           : narrowColumns(columns, columnStyle, excess) &&
                                 isWithinLimits(columns);
-    const double last = automatic ? StyleRoom : room;
+    const double last = automatic && table.bordered ? StyleRoom : room;
     if (!fits || !widenColumns(columns, table.width - last - sum()))
       return refuse();
     return 2;
@@ -235,7 +237,7 @@ uint32_t readColumnFit(document::Reader &reader,
     return refuse();
   if (needed != table.before && needed < table.width)
     return 1;
-  const double last = automatic ? StyleRoom : room;
+  const double last = automatic && table.bordered ? StyleRoom : room;
   const double wider = table.width - last - sum();
   // For columns that stayed too wide, Apple's ibtool splits an uneven amount,
   // and any amount among more than two columns, otherwise than above.
