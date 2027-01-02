@@ -88,6 +88,7 @@ LIB_SRCS = \
   uikit/compile.cpp \
   uikit/connection-assignment.cpp \
   uikit/connection-list.cpp \
+  uikit/connection-numbers.cpp \
   uikit/connections.cpp \
   uikit/constraint-line.cpp \
   uikit/constraint-order.cpp \
