@@ -1,0 +1,624 @@
+== unmatched-colors.storyboardc/Info.plist
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIStoryboardDesignatedEntryPointIdentifier</key>
+	<string>UIViewController-ctl-aa-aaa</string>
+	<key>UIStoryboardVersion</key>
+	<integer>1</integer>
+	<key>UIViewControllerIdentifiersToNibNames</key>
+	<dict>
+		<key>UIViewController-ctl-aa-aaa</key>
+		<string>UIViewController-ctl-aa-aaa</string>
+	</dict>
+</dict>
+</plist>
+== unmatched-colors.storyboardc/UIViewController-ctl-aa-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 12
+  UINibConnectionsKey object 13
+  UINibVisibleWindowsKey object 18
+  UINibAccessibilityConfigurationsKey object 18
+  UINibTraitStorageListsKey object 18
+  UINibKeyValuePairsKey object 18
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIProxyObject
+  UIProxiedObjectIdentifier object 7
+7 NSString
+  NS.bytes data "UIStoryboardPlaceholder"
+8 UIClassSwapper
+  UIExternalObjectsTableForViewLoading object 9
+  UINibName object 10
+  UIClassName object 11
+  UIOriginalClassName object 11
+9 NSDictionary
+  NSInlinedValue true
+10 NSString
+  NS.bytes data "ctl-aa-aaa-view-vie-ww-aaa"
+11 NSString
+  NS.bytes data "UIViewController"
+12 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+13 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 16
+14 UIRuntimeOutletConnection
+  UILabel object 15
+  UISource object 8
+  UIDestination object 6
+15 NSString
+  NS.bytes data "storyboard"
+16 UIRuntimeOutletConnection
+  UILabel object 17
+  UISource object 2
+  UIDestination object 8
+17 NSString
+  NS.bytes data "sceneViewController"
+18 NSArray
+  NSInlinedValue true
+== unmatched-colors.storyboardc/ctl-aa-aaa-view-vie-ww-aaa.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 76
+  UINibConnectionsKey object 77
+  UINibVisibleWindowsKey object 80
+  UINibAccessibilityConfigurationsKey object 80
+  UINibTraitStorageListsKey object 80
+  UINibKeyValuePairsKey object 80
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00x@\x00\x00\x00\x00\x00 Š@"
+  UICenter data "\x07\x00\x00\x00\x00\x00h@\x00\x00\x00\x00\x00 z@"
+  UISubviews object 7
+  UIBackgroundColor object 74
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 18
+  UIViewAutolayoutConstraints object 75
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 31
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 43
+  UINibEncoderEmptyKey object 48
+  UINibEncoderEmptyKey object 53
+  UINibEncoderEmptyKey object 58
+  UINibEncoderEmptyKey object 66
+8 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00€K@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 9
+  UIFont object 12
+  UITextColor object 20
+  UIHighlightedColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+9 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 10
+  NSDev object 11
+10 NSString
+  NS.bytes data "unm-lb-000.text"
+11 NSString
+  NS.bytes data "a"
+12 UIFont NSFont
+  UIFontName object 13
+  UIFontDescriptor object 14
+  UIFontPointSize double 17
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 13
+  NSSize double 17
+13 NSString
+  NS.bytes data ".SFUI-Regular"
+14 UIFontDescriptor
+  UIFontDescriptorAttributes object 15
+  UIFontDescriptorOptions int64 2147517444
+15 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 17
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 19
+16 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+17 NSString
+  NS.bytes data "CTFontRegularUsage"
+18 NSString
+  NS.bytes data "NSFontSizeAttribute"
+19 NSNumber
+  NS.dblval double 17
+20 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 1
+  UIGreen float 1
+  UIBlue float 1
+  UIAlpha float 1
+  NSRGB data "1 1 1"
+  NSColorSpace int8 2
+21 UIColor NSColor
+  UISystemColorName object 22
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+22 NSString
+  NS.bytes data "blackColor"
+23 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00€V@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 24
+  UIFont object 12
+  UITextColor object 26
+  UIHighlightedColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+24 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 25
+  NSDev object 11
+25 NSString
+  NS.bytes data "unm-lb-001.text"
+26 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.3333333432674408
+  UIRed-Double double 0.33333334329999997
+  UIGreen float 0.3333333432674408
+  UIGreen-Double double 0.33333334329999997
+  UIBlue float 0.3333333432674408
+  UIBlue-Double double 0.33333334329999997
+  UIAlpha float 1
+  NSRGB data "0.333 0.333 0.333"
+  NSColorSpace int8 2
+27 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00@_@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 28
+  UIFont object 12
+  UITextColor object 30
+  UIHighlightedColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+28 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 29
+  NSDev object 11
+29 NSString
+  NS.bytes data "unm-lb-002.text"
+30 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.30000001192092896
+  UIRed-Double double 0.30000001189999997
+  UIGreen float 0.30000001192092896
+  UIGreen-Double double 0.30000001189999997
+  UIBlue float 0.30000001192092896
+  UIBlue-Double double 0.30000001189999997
+  UIAlpha float 0.30000001192092896
+  UIAlpha-Double double 0.29999999999999999
+  NSRGB data "0.3 0.3 0.3 0.3"
+  NSColorSpace int8 2
+31 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00\x00d@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 32
+  UIFont object 12
+  UITextColor object 34
+  UIHighlightedColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+32 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 33
+  NSDev object 11
+33 NSString
+  NS.bytes data "unm-lb-003.text"
+34 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.69999998807907104
+  UIRed-Double double 0.69999998809999997
+  UIGreen float 0.69999998807907104
+  UIGreen-Double double 0.69999998809999997
+  UIBlue float 0.69999998807907104
+  UIBlue-Double double 0.69999998809999997
+  UIAlpha float 1
+  NSRGB data "0.7 0.7 0.7"
+  NSColorSpace int8 2
+35 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00`h@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 36
+  UIFont object 12
+  UITextColor object 38
+  UIHighlightedColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+36 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 37
+  NSDev object 11
+37 NSString
+  NS.bytes data "unm-lb-004.text"
+38 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.20000000298023224
+  UIRed-Double double 0.20000000000000001
+  UIGreen float 0.40000000596046448
+  UIGreen-Double double 0.40000000000000002
+  UIBlue float 0.60000002384185791
+  UIBlue-Double double 0.59999999999999998
+  UIAlpha float 1
+  NSRGB data "0.2 0.4 0.6"
+  NSColorSpace int8 2
+39 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00Àl@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 40
+  UIFont object 12
+  UITextColor object 42
+  UIHighlightedColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+40 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 41
+  NSDev object 11
+41 NSString
+  NS.bytes data "unm-lb-005.text"
+42 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.20000000298023224
+  UIRed-Double double 0.20000000000000001
+  UIGreen float 0.40000000596046448
+  UIGreen-Double double 0.40000000000000002
+  UIBlue float 0.60000002384185791
+  UIBlue-Double double 0.59999999999999998
+  UIAlpha float 0.5
+  NSRGB data "0.2 0.4 0.6 0.5"
+  NSColorSpace int8 2
+43 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00p@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 44
+  UIFont object 12
+  UITextColor object 46
+  UIHighlightedColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+44 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 45
+  NSDev object 11
+45 NSString
+  NS.bytes data "unm-lb-006.text"
+46 UIColor NSColor
+  UISystemColorName object 47
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+47 NSString
+  NS.bytes data "labelColor"
+48 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00Àr@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 49
+  UIFont object 12
+  UITextColor object 51
+  UIHighlightedColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+49 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 50
+  NSDev object 11
+50 NSString
+  NS.bytes data "unm-lb-007.text"
+51 UIColor NSColor
+  UISystemColorName object 52
+  UIColorComponentCount int8 4
+  UIRed float 1
+  UIGreen float 0.21960784494876862
+  UIGreen-Double double 0.21960784310000001
+  UIBlue float 0.23529411852359772
+  UIBlue-Double double 0.23529411759999999
+  UIAlpha float 1
+  NSRGB data "1 0.22 0.235"
+  NSColorSpace int8 2
+52 NSString
+  NS.bytes data "systemRedColor"
+53 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00ðt@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 54
+  UIFont object 12
+  UITextColor object 56
+  UIHighlightedColor object 21
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ð¿"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+54 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 55
+  NSDev object 11
+55 NSString
+  NS.bytes data "unm-lb-008.text"
+56 UIColor NSColor
+  UISystemColorName object 57
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+57 NSString
+  NS.bytes data "darkTextColor"
+58 _UILayoutGuide UIView
+  UIDeepDrawRect true
+  UIOpaque true
+  UIHidden true
+  UIAutoresizeSubviews true
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewAutolayoutConstraints object 59
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  _UILayoutGuideIdentifier object 61
+  _UILayoutGuideConstraintsToRemove object 62
+59 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 60
+60 _UILayoutSupportConstraint NSLayoutConstraint
+  NSFirstItem object 58
+  NSFirstAttributeV2 int8 7
+  NSFirstAttribute int8 7
+  NSShouldBeArchived true
+  NSPriority int16 999
+61 NSString
+  NS.bytes data "_UIViewControllerTop"
+62 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 63
+  UINibEncoderEmptyKey object 64
+  UINibEncoderEmptyKey object 65
+63 NSLayoutConstraint
+  NSFirstItem object 58
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+64 NSLayoutConstraint
+  NSFirstItem object 58
+  NSFirstAttributeV2 int8 3
+  NSFirstAttribute int8 3
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 3
+  NSSecondAttribute int8 3
+  NSShouldBeArchived true
+65 NSLayoutConstraint
+  NSFirstItem object 58
+  NSFirstAttributeV2 int8 8
+  NSFirstAttribute int8 8
+  NSShouldBeArchived true
+66 _UILayoutGuide UIView
+  UIDeepDrawRect true
+  UIOpaque true
+  UIHidden true
+  UIAutoresizeSubviews true
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewAutolayoutConstraints object 67
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  _UILayoutGuideIdentifier object 69
+  _UILayoutGuideConstraintsToRemove object 70
+67 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 68
+68 _UILayoutSupportConstraint NSLayoutConstraint
+  NSFirstItem object 66
+  NSFirstAttributeV2 int8 7
+  NSFirstAttribute int8 7
+  NSShouldBeArchived true
+  NSPriority int16 999
+69 NSString
+  NS.bytes data "_UIViewControllerBottom"
+70 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 71
+  UINibEncoderEmptyKey object 72
+  UINibEncoderEmptyKey object 73
+71 NSLayoutConstraint
+  NSFirstItem object 66
+  NSFirstAttributeV2 int8 5
+  NSFirstAttribute int8 5
+  NSSecondItem object 6
+  NSSecondAttributeV2 int8 5
+  NSSecondAttribute int8 5
+  NSShouldBeArchived true
+72 NSLayoutConstraint
+  NSFirstItem object 66
+  NSFirstAttributeV2 int8 8
+  NSFirstAttribute int8 8
+  NSShouldBeArchived true
+73 NSLayoutConstraint
+  NSFirstItem object 6
+  NSFirstAttributeV2 int8 4
+  NSFirstAttribute int8 4
+  NSSecondItem object 66
+  NSSecondAttributeV2 int8 4
+  NSSecondAttribute int8 4
+  NSShouldBeArchived true
+74 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.3333333432674408
+  UIRed-Double double 0.33333334329999997
+  UIGreen float 0.3333333432674408
+  UIGreen-Double double 0.33333334329999997
+  UIBlue float 0.3333333432674408
+  UIBlue-Double double 0.33333334329999997
+  UIAlpha float 0.10000000149011612
+  UIAlpha-Double double 0.10000000000000001
+  NSRGB data "0.333 0.333 0.333 0.1"
+  NSColorSpace int8 2
+75 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 63
+  UINibEncoderEmptyKey object 64
+  UINibEncoderEmptyKey object 65
+  UINibEncoderEmptyKey object 71
+  UINibEncoderEmptyKey object 72
+  UINibEncoderEmptyKey object 73
+76 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 58
+  UINibEncoderEmptyKey object 66
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 31
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 39
+  UINibEncoderEmptyKey object 43
+  UINibEncoderEmptyKey object 48
+  UINibEncoderEmptyKey object 53
+77 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 78
+78 UIRuntimeOutletConnection
+  UILabel object 79
+  UISource object 2
+  UIDestination object 6
+79 NSString
+  NS.bytes data "view"
+80 NSArray
+  NSInlinedValue true

@@ -127,16 +127,25 @@ bool readValues(document::Reader &reader, bool matched, bool full,
   const bool calibrated = space == "calibratedWhite";
 
   if (!matched) {
-    // A document from before Xcode 8. Only black is measured.
-    if (!calibrated || !readWhite(reader, full, color) ||
-        color.value[0] != 0 || color.alpha != 1) {
-      reader.refuseElement("of a document that is not colorMatched is only "
-                           "supported in calibrated black");
-      return false;
+    // Apple's ibtool takes calibrated components as they are, a gray as its
+    // RGB. It converts the other spaces in a way that is not known.
+    if (calibrated || custom == "calibratedWhite") {
+      if (!readWhite(reader, full, color))
+        return false;
+      // The three are floats, unlike the alpha and the components of RGB,
+      // and in a storyboard the float counts to ten digits.
+      color.gray = false;
+      color.value[0] = static_cast<float>(color.value[0]);
+      if (!full)
+        color.value[0] = roundToDigits(color.value[0]);
+      color.value[1] = color.value[2] = color.value[0];
+      return true;
     }
-    color.gray = false;
-    color.value[1] = color.value[2] = 0;
-    return true;
+    if (space == "calibratedRGB" || custom == "calibratedRGB")
+      return readRgb(reader, full, color);
+    reader.refuseElement("of a document that is not colorMatched is only "
+                         "supported in calibrated gray or RGB");
+    return false;
   }
   if (custom == "sRGB")
     return readRgb(reader, full, color);
@@ -351,11 +360,7 @@ const SystemColor *readSystemColor(const nib::Pass &pass,
   const bool late = legacy && (name == "whiteColor" || name == "blackColor" ||
                                name == "clearColor") &&
                     pass.target.deployment < target::Version(17, 0);
-  // In documents that are not colorMatched, only the background color is
-  // measured as systemColor.
-  if ((system->cocoaTouchOnly && !legacy) || late ||
-      (!legacy && name != "systemBackgroundColor" &&
-       !pass.head.colorMatched)) {
+  if ((system->cocoaTouchOnly && !legacy) || late) {
     reader.refuse(attribute);
     return nullptr;
   }

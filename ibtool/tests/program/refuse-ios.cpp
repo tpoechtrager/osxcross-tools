@@ -684,10 +684,22 @@ TEST("colors that are not measured") {
                "\"cocoaTouchSystemColor\"");
   const std::string labelColor = make("systemColor=\"labelColor\"");
   CHECK_EQ(compileXib(labelColor).status, 0);
+  // Without colorMatched, Apple's ibtool converts the other spaces in a way
+  // that is not known.
+  for (const char *space :
+       {"sRGB", "displayP3", "genericGamma22GrayColorSpace"})
+    checkRefused(
+        harness::change(make("white=\"1\" red=\"1\" green=\"1\" blue=\"1\" "
+                             "alpha=\"1\" colorSpace=\"custom\" "
+                             "customColorSpace=\"" +
+                             std::string(space) + "\""),
+                        "colorMatched=\"YES\"", "colorMatched=\"NO\""),
+        "only supported in calibrated gray or RGB");
   checkRefused(
-      harness::change(labelColor, "colorMatched=\"YES\"",
-                      "colorMatched=\"NO\""),
-      "\"systemColor\"");
+      harness::change(make("red=\"1\" green=\"1\" blue=\"1\" alpha=\"1\" "
+                           "colorSpace=\"deviceRGB\""),
+                      "colorMatched=\"YES\"", "colorMatched=\"NO\""),
+      "only supported in calibrated gray or RGB");
   // The values of the resource do not count, but have to be a color.
   const auto resource = [&](const std::string &color) {
     return harness::change(
