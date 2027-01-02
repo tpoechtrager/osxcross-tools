@@ -160,12 +160,15 @@ resources::Object *makeCornerView(nib::Builder &builder) {
 }
 
 // The height that most prototype views have, the larger one of two that are
-// as frequent: Apple's ibtool gives it to the rows of automatic size.
+// as frequent, without those of no height: Apple's ibtool gives it to the rows
+// of automatic size.
 double getCommonHeight(const std::vector<ReusableView> &prototypes) {
   std::map<double, size_t> counts;
   for (const ReusableView &prototype : prototypes)
-    ++counts[prototype.frames.back().second.height];
-  std::pair<double, size_t> common(0, 0);
+    if (prototype.frames.back().second.height != 0)
+      ++counts[prototype.frames.back().second.height];
+  // Apple's ibtool gives rows 17 points where no view has a height.
+  std::pair<double, size_t> common(17, 0);
   for (const auto &height : counts)
     if (height.second >= common.second)
       common = height;
