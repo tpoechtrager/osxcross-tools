@@ -17,6 +17,7 @@
 #include <limits>
 
 #include "nib/localized-text.h"
+#include "uikit/attributed-text.h"
 #include "uikit/colors.h"
 #include "uikit/fonts.h"
 #include "uikit/text-input.h"
@@ -106,16 +107,20 @@ resources::Object *readColor(document::Reader &reader, const char *key,
   return node ? makeForegroundColor(*node, builder) : nullptr;
 }
 
+// 'attributed' is the color of the attributed text, or null.
 void setColors(document::Reader &reader, resources::Object &label,
-               nib::Builder &builder) {
+               const AttributedText *attributed, nib::Builder &builder) {
   // A <nil> says that the label has the usual color, which follows the
   // appearance. Without it, the color stays.
   const bool usual = isNil(reader, "textColor", builder);
   resources::Object *color =
       usual ? nullptr : readColor(reader, "textColor", builder);
+  if (attributed)
+    color = attributed->color;
   label.setObject("UITextColor",
                   color ? color : makeSystemColor("labelColor", builder));
-  label.setBoolean("UIDisableUpdateTextColorOnTraitCollectionChange", !usual);
+  label.setBoolean("UIDisableUpdateTextColorOnTraitCollectionChange",
+                   !usual && !attributed);
 
   if (isNil(reader, "highlightedColor", builder))
     return;
@@ -126,11 +131,12 @@ void setColors(document::Reader &reader, resources::Object &label,
 
 } // unnamed namespace
 
-void setLineBreakMode(document::Reader &reader, resources::Object &object,
-                      int64_t usual) {
+int64_t setLineBreakMode(document::Reader &reader, resources::Object &object,
+                         int64_t usual) {
   const int64_t mode = reader.choice("lineBreakMode", LineBreaks, usual);
   if (mode != usual)
     object.setInteger("UILineBreakMode", mode);
+  return mode;
 }
 
 void setShadowOffset(document::Reader &reader, resources::Object &object,
@@ -152,15 +158,36 @@ void fillLabel(document::Reader &reader, resources::Object &object,
   if (!setViewValues(reader, object, builder, Usual()))
     return;
 
-  setText(reader, object, builder);
-  const Font font = makeFont(reader, "fontDescription", LabelFontSize, builder);
+  const bool attributed = reader.yes("usesAttributedText");
+  AttributedText text;
+  Font font = makeFont(reader, "fontDescription", LabelFontSize, builder);
+  int64_t alignment = readTextAlignment(reader);
+  const int64_t lineBreak =
+      setLineBreakMode(reader, object, /*usual=*/4); // tailTruncation
+  if (attributed) {
+    // Its text, font, colors and alignment are those of the attributed
+    // string; what the label has of these changes nothing.
+    reader.string("text", "");
+    if (!makeLabelText(reader, lineBreak, builder, text))
+      reader.refuse("usesAttributedText");
+    if (reader.child("size", "shadowOffset") || reader.has("enabled"))
+      reader.refuseElement("with attributed text has a shadow offset or "
+                           "enabled, which is not supported");
+    object.setObject("UIText", text.string);
+    object.setObject("UIAttributedText", text.attributed);
+    font = text.font
+               ? Font{text.font, text.fontSize}
+               : Font{makeEmptyTextFont(LabelFontSize, builder),
+                      LabelFontSize};
+    alignment = text.alignment;
+  } else {
+    setText(reader, object, builder);
+  }
   object.setObject("UIFont", font.object);
-  setColors(reader, object, builder);
+  setColors(reader, object, attributed ? &text : nullptr, builder);
   setShadowOffset(reader, object, "shadowOffset", "UIShadowOffset", -1,
                   builder);
-  object.setInteger("UITextAlignment",
-                    readTextAlignment(reader));
-  setLineBreakMode(reader, object, /*usual=*/4); // tailTruncation
+  object.setInteger("UITextAlignment", alignment);
   const int64_t lines = reader.integer("numberOfLines", 1);
   if (lines < 0)
     reader.refuse("numberOfLines");

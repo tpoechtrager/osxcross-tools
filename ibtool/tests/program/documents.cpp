@@ -147,6 +147,7 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/buttons.xib", "ios/buttons-xib", false, true},
     {"ios/calibrated-colors.xib",
      "ios/calibrated-colors-xib", false, true},
+    {"ios/attributed-text.xib", "ios/attributed-text-xib", false, true},
     {"ios/button-configurations.xib", "ios/button-configurations-xib", false,
      true},
     {"ios/constraint-identifiers.xib", "ios/constraint-identifiers-xib", false,

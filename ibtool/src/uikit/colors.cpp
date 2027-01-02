@@ -466,7 +466,7 @@ resources::Object *makeOwnColor(double red, double green, double blue,
 }
 
 resources::Object *copyColorValues(const document::Node &node,
-                                   nib::Builder &builder) {
+                                   nib::Builder &builder, double tintAlpha) {
   const nib::Pass &pass = builder.getPass();
   document::Reader reader(node, pass.problems);
   Color::Kind kind = Color::VALUES;
@@ -475,14 +475,35 @@ resources::Object *copyColorValues(const document::Node &node,
   Components components;
   if (!readColor(pass, reader, kind, name, system, components))
     return nullptr;
-  // Not measured: the copy of a named color, and of a gray that has a name.
+  // Not measured: the copy of a named color, and of a gray that has a name as
+  // a background.
+  const bool tint = tintAlpha >= 0;
   const double white = components.value[0];
   if (kind == Color::NAMED ||
-      (components.gray && (white == 0 || white == 1))) {
-    reader.refuseElement("is not supported as the background of a button");
+      (!tint && components.gray && (white == 0 || white == 1))) {
+    reader.refuseElement(std::string("is not supported as the ") +
+                         (tint ? "tint color" : "background") +
+                         " of a button");
     return nullptr;
   }
+  if (tint)
+    components.alpha = tintAlpha;
   return makeOwnColor(components, builder);
+}
+
+resources::Object *makeCatalogColor(const std::string &name,
+                                    nib::Builder &builder) {
+  // What Apple's ibtool writes for these colors of AppKit, which are floats.
+  Components color;
+  color.alpha = 1;
+  if (name == "systemBlueColor") {
+    color.value[0] = static_cast<float>(-9.9484350357670337e-07);
+    color.value[1] = static_cast<float>(0.533333420753479);
+    color.value[2] = static_cast<float>(1.0000001192092896);
+  } else if (name != "textColor") {
+    return nullptr;
+  }
+  return makeUIColor(color, "", "", builder);
 }
 
 resources::Object *makeGrayColor(const std::string &name, double white,
@@ -492,24 +513,6 @@ resources::Object *makeGrayColor(const std::string &name, double white,
   gray.value[0] = white;
   gray.alpha = alpha;
   return makeUIColor(gray, name, "", builder);
-}
-
-resources::Object *copyTintValues(const document::Node &node, double alpha,
-                                  nib::Builder &builder) {
-  const nib::Pass &pass = builder.getPass();
-  document::Reader reader(node, pass.problems);
-  Color::Kind kind = Color::VALUES;
-  std::string name;
-  const SystemColor *system = nullptr;
-  Components components;
-  if (!readColor(pass, reader, kind, name, system, components))
-    return nullptr;
-  if (kind == Color::NAMED) {
-    reader.refuseElement("is not supported as the tint color of a button");
-    return nullptr;
-  }
-  components.alpha = alpha;
-  return makeOwnColor(components, builder);
 }
 
 bool isInheritedTint(const document::Node &color) {

@@ -46,6 +46,14 @@ const TextStyle *findTextStyle(const std::string &name);
 Font makeFont(document::Reader &reader, const char *key, int missing,
               nib::Builder &builder);
 
+// The UIFont of the system font of this weight ("bold" and so on, null for the
+// regular one) and size.
+resources::Object *makeSystemFontObject(const char *weight, double size,
+                                        nib::Builder &builder);
+
+// The system font that a label with an empty attributed string has.
+resources::Object *makeEmptyTextFont(double size, nib::Builder &builder);
+
 } // namespace uikit
 
 #endif // OSXCROSS_IBTOOL_UIKIT_FONTS_H

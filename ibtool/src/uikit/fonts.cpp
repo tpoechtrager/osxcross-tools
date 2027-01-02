@@ -69,7 +69,7 @@ const TextStyle TextStyles[] = {
 
 resources::Object *makeDescriptor(const Weight &weight,
                                   resources::Object *name, double size,
-                                  nib::Builder &builder) {
+                                  int64_t options, nib::Builder &builder) {
   resources::Graph &graph = builder.getGraph();
   // A bold font also names the usage that it stands in for.
   const bool bold =
@@ -98,18 +98,19 @@ resources::Object *makeDescriptor(const Weight &weight,
   resources::Object *descriptor =
       graph.make("UIFontDescriptor", "UIFontDescriptor");
   descriptor->setObject("UIFontDescriptorAttributes", attributes);
-  descriptor->setInteger("UIFontDescriptorOptions",
-                         weight.usage ? 2147517444 : 2147483648);
+  descriptor->setInteger("UIFontDescriptorOptions", options);
   return descriptor;
 }
 
 // Equal fonts of one NIB are one object. 'style' is null for a font with a
-// size in points.
+// size in points. 'plain' is the font of a label with an empty attributed
+// string, whose descriptor has no options.
 resources::Object *getFont(const Weight &weight, double size,
-                           const char *style, nib::Builder &builder) {
+                           const char *style, nib::Builder &builder,
+                           bool plain = false) {
   char key[128];
-  std::snprintf(key, sizeof(key), "font %s %a %s", weight.name, size,
-                style ? style : "");
+  std::snprintf(key, sizeof(key), "font %s %a %s%s", weight.name, size,
+                style ? style : "", plain ? " plain" : "");
   resources::Object *&font = builder.getNamed(key);
   if (font)
     return font;
@@ -121,7 +122,11 @@ resources::Object *getFont(const Weight &weight, double size,
     font->setObject("UIIBTextStyle", graph.text("NSString", style));
   else
     font->setObject("UIFontDescriptor",
-                    makeDescriptor(weight, name, size, builder));
+                    makeDescriptor(weight, name, size,
+                                   plain            ? 0
+                                   : weight.usage ? 2147517444
+                                                  : 2147483648,
+                                   builder));
   font->setNumber("UIFontPointSize", style ? 0 : size);
   font->setObject("UIFontTextStyleForScaling", nullptr);
   font->setNumber("UIFontPointSizeForScaling", 0);
@@ -134,6 +139,20 @@ resources::Object *getFont(const Weight &weight, double size,
 }
 
 } // unnamed namespace
+
+resources::Object *makeSystemFontObject(const char *weight, double size,
+                                        nib::Builder &builder) {
+  const std::string name = weight ? weight : "";
+  for (const Weight &entry : Weights)
+    if (std::string(entry.type) == "system" &&
+        name == (entry.weight ? entry.weight : ""))
+      return getFont(entry, size, nullptr, builder);
+  return nullptr;
+}
+
+resources::Object *makeEmptyTextFont(double size, nib::Builder &builder) {
+  return getFont(Weights[0], size, nullptr, builder, true);
+}
 
 const TextStyle *findTextStyle(const std::string &name) {
   for (const TextStyle &style : TextStyles)

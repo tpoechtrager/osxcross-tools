@@ -63,15 +63,17 @@ resources::Object *makeForegroundColor(const document::Node &node,
 resources::Object *makeOwnColor(double red, double green, double blue,
                                 double alpha, nib::Builder &builder);
 
-// The values of a <color> in such a UIColor. Null, with a problem, for a
-// named color and for a black, white or clear gray.
+// The values of a <color> in such a UIColor, with 'tintAlpha' in place of its
+// alpha if that is not negative. Null, with a problem, for a named color, and
+// without 'tintAlpha' for a black, white or clear gray.
 resources::Object *copyColorValues(const document::Node &node,
-                                   nib::Builder &builder);
+                                   nib::Builder &builder,
+                                   double tintAlpha = -1);
 
-// The values of a <color> with this alpha in place of its own, in such a
-// UIColor. Null, with a problem, for a named color.
-resources::Object *copyTintValues(const document::Node &node, double alpha,
-                                  nib::Builder &builder);
+// The color of the catalog "System" of this name, or null for one that was not
+// measured.
+resources::Object *makeCatalogColor(const std::string &name,
+                                    nib::Builder &builder);
 
 // Whether a tintColor is the system color of that name. Apple's ibtool takes a
 // view with it for one without a tint color.

@@ -78,7 +78,7 @@ Supported:
   views without cells
 - **Controls:** buttons (with a configuration from iOS 15.0), switches, sliders, progress views,  
   activity indicators
-- **Text:** labels, text fields, text views
+- **Text:** labels, text fields, text views, and simple attributed text in labels and button titles
 - **Cells:** table view cells, collection view cells, reusable views
 - **Connections:** outlets, outlet collections, actions, gesture recognizers
 - **Other:** Auto Layout constraints, size classes, system symbols (from iOS 14.0), runtime attributes,  
@@ -86,7 +86,8 @@ Supported:
 
 Not supported:
 
-- Attributed text
+- Attributed text in text fields and text views, most paragraph settings, other fonts than the  
+  system font in it
 - Most custom fonts
 - The image view that a table view cell brings along
 - Some combinations of constraints

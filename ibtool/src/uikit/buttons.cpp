@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "nib/localized-text.h"
+#include "uikit/attributed-text.h"
 #include "uikit/button-configurations.h"
 #include "uikit/colors.h"
 #include "uikit/controls.h"
@@ -53,13 +54,23 @@ const struct {
 
 // The content of the <state> of this key; null if it has none.
 resources::Object *makeContent(document::Reader &button, const char *key,
-                               nib::Builder &builder) {
+                               bool &attributed, nib::Builder &builder) {
   const document::Node *node = button.child("state", key);
   if (!node)
     return nullptr;
   document::Reader state(*node, builder.getPass().problems);
   std::vector<std::pair<const char *, resources::Object *>> values;
-  if (state.has("title") || state.child("string", "title"))
+  const bool hasTitle = state.has("title") || state.child("string", "title");
+  AttributedText title;
+  if (makeButtonTitle(state, builder, title)) {
+    attributed = true;
+    // What Apple's ibtool writes for both cannot be read.
+    if (hasTitle)
+      state.refuseElement("with a title and an attributed title is not "
+                          "supported");
+    values.emplace_back("UIAttributedTitle", title.attributed);
+  }
+  if (hasTitle)
     values.emplace_back(
         "UITitle", nib::makeLocalizedText(builder, button.getNode(),
                                           std::string(key) + "Title",
@@ -87,12 +98,15 @@ resources::Object *makeContent(document::Reader &button, const char *key,
   return content;
 }
 
-void setStates(document::Reader &reader, resources::Object &button,
+// True if a state has an attributed title.
+bool setStates(document::Reader &reader, resources::Object &button,
                nib::Builder &builder) {
+  bool attributed = false;
   resources::Graph &graph = builder.getGraph();
   resources::Object *states = nullptr;
   for (const auto &entry : States) {
-    resources::Object *content = makeContent(reader, entry.key, builder);
+    resources::Object *content =
+        makeContent(reader, entry.key, attributed, builder);
     if (!content)
       continue;
     if (!states) {
@@ -101,6 +115,7 @@ void setStates(document::Reader &reader, resources::Object &button,
     }
     states->append(graph.integer(entry.state), content);
   }
+  return attributed;
 }
 
 // <inset>, written only if it is not zero.
@@ -149,9 +164,7 @@ void fillButton(document::Reader &reader, resources::Object &object,
   setFlags(reader, object);
   const document::Node *configuration =
       reader.child("buttonConfiguration", "configuration");
-  // The title of a button with a configuration is in another place.
-  if (reader.yes("hasAttributedTitle"))
-    reader.refuse("hasAttributedTitle");
+  const bool hasAttributedTitle = reader.yes("hasAttributedTitle");
   const int64_t type = reader.choice("buttonType", Types, 0);
   if (type)
     object.setInteger("UIButtonType", type);
@@ -167,8 +180,11 @@ void fillButton(document::Reader &reader, resources::Object &object,
   if (const int64_t behavior =
           reader.choice("preferredBehavioralStyle", Behaviors, 0))
     object.setInteger("UIBehavioralStyle", behavior);
-  if (!configuration)
-    setStates(reader, object, builder);
+  // An attributed title of a button with a configuration was not measured.
+  const bool attributed =
+      !configuration && setStates(reader, object, builder);
+  if (attributed != hasAttributedTitle)
+    reader.refuse("hasAttributedTitle");
   setInsets(reader, "contentEdgeInsets", "UIContentEdgeInsets", object,
             builder);
   setInsets(reader, "titleEdgeInsets", "UITitleEdgeInsets", object, builder);

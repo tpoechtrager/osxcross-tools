@@ -192,7 +192,7 @@ resources::Object *makeBackground(document::Reader &configuration,
   // A tint color of the button wins over the style and over a
   // baseBackgroundColor.
   result->setObject("backgroundColor",
-                    tint        ? copyTintValues(*tint, 0.18, builder)
+                    tint        ? copyColorValues(*tint, builder, 0.18)
                     : baseColor ? copyColorValues(*baseColor, builder)
                                 : makeStyleColor(style, builder));
   setCustomized("backgroundColor", false);

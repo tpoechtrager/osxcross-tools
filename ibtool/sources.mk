@@ -74,6 +74,7 @@ LIB_SRCS = \
   target/target.cpp \
   uikit/accessibility.cpp \
   uikit/archives.cpp \
+  uikit/attributed-text.cpp \
   uikit/bar-items.cpp \
   uikit/bars.cpp \
   uikit/button-configurations.cpp \

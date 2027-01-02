@@ -26,8 +26,8 @@ namespace uikit {
 const int LabelFontSize = 17;
 
 // The lineBreakMode of 'reader'. 'usual' is that of the class, which is not
-// written, as the missing attribute.
-void setLineBreakMode(document::Reader &reader, resources::Object &object,
+// written, as the missing attribute. Returns the mode.
+int64_t setLineBreakMode(document::Reader &reader, resources::Object &object,
                       int64_t usual);
 
 // The <size> of 'reader' with the key 'key', written as 'archiveKey' unless
