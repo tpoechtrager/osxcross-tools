@@ -446,11 +446,6 @@ TEST("tables that were not measured are refused") {
       // A number that no float holds.
       {tables, {{"width=\"94\" minWidth", "width=\"1e100\" minWidth"}},
        "\"width\""},
-      // Below macOS 15.0, a fraction moves the prototype views of a table
-      // without a style.
-      {"windows/prototypestyles.xib",
-       {{"width=\"80\" minWidth", "width=\"80.5\" minWidth"}},
-       "a column width that has a fraction"},
       // Rounded, a width can leave its range.
       {tables,
        {{"width=\"60\" minWidth=\"40\"",

@@ -83,14 +83,22 @@ std::vector<ReusableView> placePrototypes(const document::Node &table,
   document::Problems &problems = builder.getPass().problems;
   const bool plain = layout.style == PlainStyle;
   const double extra = plain ? 0 : StyleRoom - layout.spacingWidth;
-  const double inset = plain || layout.style == FullWidthStyle ? 0 : StyleInset;
-  double x = std::floor(layout.spacingWidth / 2) + inset;
   // Below macOS 15.0 and without a style, the NIB of the table has only the
   // views of the first column further in. The NIBs of the prototypes have all
-  // of them further in.
-  const bool first =
-      layout.style == AutomaticStyle &&
-      builder.getViewTarget() < target::Version(15, 0);
+  // of them further in. With a column width that has a fraction, no view is.
+  const bool automatic = layout.style == AutomaticStyle &&
+                         builder.getViewTarget() < target::Version(15, 0);
+  const bool fraction =
+      std::any_of(layout.columns.begin(), layout.columns.end(),
+                  [](const ColumnNote &note) {
+                    return note.written != note.width;
+                  });
+  const bool first = automatic && !fraction;
+  const double inset =
+      plain || layout.style == FullWidthStyle || (automatic && fraction)
+          ? 0
+          : StyleInset;
+  double x = std::floor(layout.spacingWidth / 2) + inset;
   std::set<std::string> identifiers;
   for (size_t i = 0; i < columns->getChildren().size(); ++i) {
     const document::Node &column = *columns->getChildren()[i];
@@ -111,14 +119,6 @@ std::vector<ReusableView> placePrototypes(const document::Node &table,
           reader.refuseElement("is not supported as a prototype view");
           continue;
         }
-        // Apple's ibtool then gives the views another place.
-        if (first && std::any_of(layout.columns.begin(), layout.columns.end(),
-                                 [](const ColumnNote &note) {
-                                   return note.written != note.width;
-                                 }))
-          reader.refuseElement("in a table without a style and with a column "
-                               "width that has a fraction is not supported "
-                               "below macOS 15.0");
         if (frame->height != std::floor(frame->height) ||
             width != std::floor(width))
           reader.refuseElement("with such a size is not supported");
