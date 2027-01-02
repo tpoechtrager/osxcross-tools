@@ -213,6 +213,7 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/view-attributes.xib", "ios/view-attributes-xib", false, true},
     {"ios/stack-views.xib",
      "ios/stack-views-xib", false, true},
+    {"ios/stack-margins.xib", "ios/stack-margins-xib", false, true},
     {"ios/views.xib",
      "ios/views-xib", false, true},
     {"ios/connections.xib",

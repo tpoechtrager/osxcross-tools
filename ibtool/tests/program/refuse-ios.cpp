@@ -554,6 +554,18 @@ TEST("a smallest size beside a text style that UIKit does not have") {
         attribute);
 }
 
+TEST("a stack view with two kinds of layout margins") {
+  checkRefused(
+      makeTree("<stackView id=\"s\">" + makeRect("0", "0", "50", "30") +
+                   "<directionalEdgeInsets key=\"directionalLayoutMargins\" "
+                   "top=\"1\" leading=\"1\" bottom=\"1\" "
+                   "trailing=\"1\"/><edgeInsets key=\"layoutMargins\" "
+                   "top=\"1\" left=\"1\" bottom=\"1\" right=\"1\"/>"
+                   "</stackView>",
+               ""),
+      "two kinds of layout margins");
+}
+
 TEST("what was not measured about scroll views") {
   const auto check = [](const std::string &attributes,
                         const std::string &content, const char *message) {

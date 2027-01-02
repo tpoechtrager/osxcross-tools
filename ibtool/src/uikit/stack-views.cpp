@@ -83,14 +83,18 @@ void fillStackView(document::Reader &reader, resources::Object &object,
   object.setBoolean("UIStackViewBaselineRelative",
                     reader.yes("baselineRelativeArrangement"));
 
-  // With margins of its own, it arranges its views inside of them.
-  const bool relative =
+  // With margins of its own, it arranges its views inside of them. The
+  // directional ones are those of any view.
+  const bool directional = reader.child("directionalEdgeInsets",
+                                        "directionalLayoutMargins") != nullptr;
+  const bool absolute =
       reader.child("edgeInsets", "layoutMargins") != nullptr;
-  object.setBoolean("UIStackViewLayoutMarginsRelative", relative);
-  if (!relative)
+  object.setBoolean("UIStackViewLayoutMarginsRelative",
+                    directional || absolute);
+  if (!directional && !absolute)
     object.setData("UIViewLayoutMargins", packDoubles({0, 0, 0, 0}));
-  if (reader.child("directionalEdgeInsets", "directionalLayoutMargins"))
-    reader.refuseElement("with directional layout margins is not supported");
+  if (directional && absolute)
+    reader.refuseElement("with two kinds of layout margins is not supported");
 }
 
 } // namespace uikit
