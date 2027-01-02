@@ -90,12 +90,47 @@ TEST("what was not measured about button configurations") {
                         "alpha=\"1\" colorSpace=\"custom\" "
                         "customColorSpace=\"genericGamma22GrayColorSpace\"/>"),
       "as the background of a button");
-  checkRefused(makeButton(plain, "",
-                          "<color key=\"tintColor\" name=\"a\"/>"),
-               "tint");
+  std::string named =
+      makeButton(plain, "", "<color key=\"tintColor\" name=\"a\"/>");
+  named.replace(named.find("</resources>"), 0,
+                "<namedColor name=\"a\"><color red=\"1\" green=\"0\" "
+                "blue=\"0\" alpha=\"1\" colorSpace=\"custom\" "
+                "customColorSpace=\"sRGB\"/></namedColor>");
+  checkRefused(named, "not supported as the tint color");
   checkRefused(
       makeButton(plain, "<preferredSymbolConfiguration "
                         "key=\"preferredSymbolConfigurationForImage\" "
                         "scale=\"large\"/>"),
       "symbol configuration");
+}
+
+TEST("what a button configuration cannot hold is refused") {
+  const std::string plain = "style=\"plain\"";
+  for (const char *key : {"imagePadding", "titlePadding"})
+    checkRefused(makeButton(plain + " " + key + "=\"1e100\"", ""),
+                 "UIButtonConfiguration");
+  // The symbol configuration of the image itself.
+  const std::string font =
+      "<preferredSymbolConfiguration key=\"preferredSymbolConfiguration\" "
+      "configurationType=\"font\"><fontDescription key=\"fontDescription\" "
+      "style=\"UICTFontTextStyleBody\"/></preferredSymbolConfiguration>";
+  const std::string heart = plain + " image=\"heart\" catalog=\"system\"";
+  checkRefused(makeButton(heart, font), "symbol configuration");
+  checkRefused(makeButton(plain, "<backgroundConfiguration key=\"background\" "
+                                 "image=\"heart\" catalog=\"system\">" +
+                                     font + "</backgroundConfiguration>"),
+               "symbol configuration");
+}
+
+TEST("the states of a configured button are checked like those of any") {
+  const std::string plain = "style=\"plain\"";
+  checkRefused(makeButton(plain, "",
+                          "<state key=\"normal\" catalog=\"unknown\"/>"),
+               "catalog");
+  checkRefused(makeButton(plain, "",
+                          "<state key=\"normal\"><color key=\"titleColor\" "
+                          "white=\"0\" alpha=\"1\" colorSpace=\"custom\" "
+                          "customColorSpace=\"genericGamma22GrayColorSpace\" "
+                          "unsupported=\"YES\"/></state>"),
+               "unsupported");
 }

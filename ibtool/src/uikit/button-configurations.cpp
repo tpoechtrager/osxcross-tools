@@ -20,10 +20,10 @@
 #include <cstdint>
 #include <string>
 
-#include "document/resources.h"
 #include "nib/localized-text.h"
 #include "uikit/colors.h"
 #include "uikit/fonts.h"
+#include "uikit/image-views.h"
 #include "uikit/symbol-images.h"
 
 namespace uikit {
@@ -71,7 +71,19 @@ const document::Choice MacIdioms[] = {{"automatic", 0},
 const char *const States[] = {"normal", "highlighted", "disabled", "selected",
                               "focused"};
 
-// The states and the font of the button change nothing.
+// The image of the configuration or of its background. A symbol configuration
+// of the image itself, which makes Apple's ibtool write more, was not measured
+// here.
+resources::Object *makeImageAlone(document::Reader &reader,
+                                  nib::Builder &builder) {
+  const StateImage image = makeStateImage(reader, builder);
+  if (image.configuration)
+    reader.refuseElement("has a symbol configuration that is not supported");
+  return image.image;
+}
+
+// The states and the font of the button change nothing. What they have is
+// checked like in any button.
 void readStates(document::Reader &button, nib::Builder &builder) {
   for (const char *key : States) {
     const document::Node *node = button.child("state", key);
@@ -79,19 +91,14 @@ void readStates(document::Reader &button, nib::Builder &builder) {
       continue;
     document::Reader state(*node, builder.getPass().problems);
     state.string("title", "");
-    state.text("catalog", "");
-    // Their resources are used by nothing, and change nothing.
-    for (const char *attribute : {"image", "backgroundImage"}) {
-      const std::string name = state.text(attribute, "");
-      if (!name.empty())
-        document::findResource(builder.getPass().document, "image", name,
-                               builder.getPass().problems);
-    }
+    makeImageAlone(state, builder);
+    if (state.has("backgroundImage"))
+      makeImage(state, "backgroundImage", builder);
     for (const char *color : {"titleColor", "titleShadowColor"})
       if (const document::Node *child = state.child("color", color))
-        document::Reader(*child, builder.getPass().problems).skip();
+        makeForegroundColor(*child, builder);
   }
-  // Checked like that of any button, and not written.
+  // Not written.
   makeFont(button, "fontDescription", 15, builder);
 }
 
@@ -174,7 +181,7 @@ resources::Object *makeBackground(document::Reader &configuration,
   if (const document::Node *node =
           configuration.child("backgroundConfiguration", "background")) {
     document::Reader background(*node, problems);
-    image = makeStateImage(background, builder).image;
+    image = makeImageAlone(background, builder);
   }
 
   resources::Graph &graph = builder.getGraph();
@@ -273,14 +280,14 @@ resources::Object *makeButtonConfiguration(document::Reader &button,
   result->setObject("UIButtonConfigurationBaseForegroundColor",
                     makeBaseColor(foreground, builder));
 
-  const StateImage image = makeStateImage(reader, builder);
-  result->setObject("UIButtonConfigurationImage", image.image);
+  resources::Object *image = makeImageAlone(reader, builder);
+  result->setObject("UIButtonConfigurationImage", image);
   resources::Object *symbols = nullptr;
   const char *const configurationKey = "preferredSymbolConfigurationForImage";
   if (const document::Node *preferred =
           reader.child("preferredSymbolConfiguration", configurationKey)) {
     // Only a scale was measured.
-    if (!image.image || document::findValue(*preferred, "configurationType"))
+    if (!image || document::findValue(*preferred, "configurationType"))
       reader.refuseElement("has a symbol configuration that is not supported");
     symbols = makeImageConfiguration(*preferred, builder);
   }
@@ -298,9 +305,9 @@ resources::Object *makeButtonConfiguration(document::Reader &button,
   result->setInteger("UIButtonConfigurationImagePlacement",
                      reader.choice("imagePlacement", Placements, 2));
   result->setNumber("UIButtonConfigurationImagePadding",
-                    static_cast<float>(reader.number("imagePadding", 0)));
+                    reader.number("imagePadding", 0));
   result->setNumber("UIButtonConfigurationTitlePadding",
-                    static_cast<float>(reader.number("titlePadding", 1)));
+                    reader.number("titlePadding", 1));
   result->setInteger("UIButtonConfigurationTitleAlignment",
                      reader.choice("titleAlignment", Alignments, 0));
   return result;
