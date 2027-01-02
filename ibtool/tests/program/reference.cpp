@@ -40,6 +40,7 @@ void compare(const TestDocument &row,
       std::string(row.path) == "windows/tableresize.xib" ||
       std::string(row.path) == "windows/tablefill.xib" ||
       std::string(row.path) == "windows/tableborderless.xib" ||
+      std::string(row.path) == "windows/tablescrollers.xib" ||
       std::string(row.path) == "windows/prototypestyles.xib" ||
       std::string(row.path) == "windows/prototypefractions.xib" ||
       std::string(row.path) == "windows/prototypeheights.xib" ||

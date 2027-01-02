@@ -131,7 +131,8 @@ const document::Node *compilePart(document::Reader &reader,
 // Apple's ibtool hides the scrollers of a table scroll view or shows them,
 // whatever they say: with "autohidesScrollers" none is needed, as a table
 // without rows is not too high and one that is too wide is refused. A shown
-// one gets its place, a hidden one keeps the frame of the document. 'inner' is
+// one gets its place, a hidden one keeps the frame of the document, or gets an
+// empty one where the document has none. 'inner' is
 // the frame of the content view and 'header' the height of the table header.
 void placeScroller(document::Reader &reader, const char *key, bool present,
                    bool shown, const nib::Rect &inner, double header,
@@ -144,6 +145,8 @@ void placeScroller(document::Reader &reader, const char *key, bool present,
   const std::string *value = document::findValue(*node, "hidden");
   const bool hidden = value && *value == "YES";
   document::Reader scroller(*node, builder.getPass().problems);
+  if (!shown && !builder.findFrame(*node))
+    builder.setFrame(*node, nib::Rect{0, 0, 0, 0});
   // What one that the scroll view does not have gets was not measured.
   if (!present) {
     if (!hidden)
