@@ -1358,9 +1358,9 @@ TEST("objects beside a controller that were not measured") {
         "property=\"view\" destination=\"vie-ww-aaa\" id=\"o5a-aa-aaa\"",
         "Connections \"view\" that differ only in the object outside");
   check("<action selector=\"toggle:\"",
-        "<outletCollection property=\"gestureRecognizers\" "
-        "destination=\"ges-aa-aaa\" appends=\"YES\" id=\"c1b-aa-aaa\"/>"
-        "<action selector=\"toggle:\"",
+        "<outletCollection property=\"others\" "
+        "destination=\"ges-aa-aaa\" collectionClass=\"NSMutableArray\" "
+        "id=\"c1b-aa-aaa\"/><action selector=\"toggle:\"",
         "Several outlet collections that name different objects");
 }
 
@@ -1403,4 +1403,24 @@ TEST("font files that Apple's order or failure is not known for") {
         "without a name or without fonts");
   check("<array key=\"Georgia.ttf\">", "<array key=\"\">",
         "without a name or without fonts");
+}
+
+TEST("outlet collections whose numbers were not measured or change") {
+  const std::string document =
+      harness::readData("ios/collection-numbers.storyboard");
+  const auto check = [&document](const char *from, const char *to) {
+    const harness::Result result = harness::compile(
+        "x.storyboard", harness::change(document, from, to),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "not supported in this arrangement");
+  };
+  // Only some labels of the controller are below that of the views.
+  check("property=\"dividerViews\" destination=\"vie-ww-003n1\"",
+        "property=\"textViews\" destination=\"vie-ww-003n1\"");
+  // A second label among the views.
+  check("property=\"gestureRecognizers\" destination=\"rec-aa-002\" "
+        "appends=\"YES\"",
+        "property=\"others\" destination=\"rec-aa-002\" "
+        "collectionClass=\"NSMutableArray\"");
 }

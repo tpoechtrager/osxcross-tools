@@ -13,12 +13,84 @@
 
 #include "uikit/connection-numbers.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <map>
 #include <set>
+#include <string>
+#include <utility>
 
 #include "uikit/static-cells.h"
+#include "uikit/view-places.h"
 
 namespace uikit {
+
+namespace {
+
+// The collections that name objects outside of the NIB, in the order in which
+// Apple's ibtool numbers these. False where that order was not measured or
+// changes from run to run.
+//
+// The collections of views need one label. Their views count in the order of
+// placeViews() for a prototype, whatever the list has. Beside them only one
+// object outside, the controller, may be the source of collections, and these
+// may name no other object outside. It comes first if the label of its first
+// collection in the document is below that of the views, and last if all its
+// labels are above. Its number changes from run to run if only some of them
+// are below.
+bool sortCollections(const Connections &connections,
+                     const document::Node &view,
+                     std::vector<const Collection *> &sorted) {
+  if (hasStaticCells(view))
+    return false;
+  const auto places = placeViews(view, false, true);
+  std::vector<std::pair<int64_t, const Collection *>> ofViews;
+  std::vector<const Collection *> ofOutside;
+  for (const Collection &collection : connections.collections) {
+    if (collection.outside.empty())
+      continue;
+    if (collection.outside.front() == collection.source) {
+      if (collection.outside.size() > 1 ||
+          (!ofOutside.empty() &&
+           ofOutside.front()->source != collection.source))
+        return false;
+      ofOutside.push_back(&collection);
+      continue;
+    }
+    const auto place = places.find(collection.source);
+    if (place == places.end() ||
+        (!ofViews.empty() &&
+         ofViews.front().second->label != collection.label))
+      return false;
+    ofViews.emplace_back(place->second, &collection);
+  }
+  if (ofViews.empty())
+    return false;
+  std::sort(ofViews.begin(), ofViews.end());
+  for (const auto &entry : ofViews)
+    sorted.push_back(entry.second);
+  if (ofOutside.empty())
+    return true;
+
+  // Measured with labels that differ in their first letter, in lower case.
+  const char initial = ofViews.front().second->label[0];
+  size_t below = 0;
+  for (const Collection *collection : ofOutside) {
+    const char own = collection->label[0];
+    if (own == initial || own < 'a' || own > 'z' || initial < 'a' ||
+        initial > 'z')
+      return false;
+    below += own < initial;
+  }
+  const bool first = ofOutside.front()->label[0] < initial;
+  if (!first && below)
+    return false;
+  sorted.insert(first ? sorted.begin() : sorted.end(), ofOutside.front());
+  return true;
+}
+
+} // unnamed namespace
 
 std::vector<const document::Node *>
 orderOutside(const Connections &connections, const document::Node &view,
@@ -31,19 +103,23 @@ orderOutside(const Connections &connections, const document::Node &view,
       order.push_back(node);
   };
 
-  // Apple's ibtool does not number several collections in the order of their
-  // labels or of the document.
   std::set<const document::Node *> collected;
-  size_t collections = 0;
+  std::vector<const Collection *> collections;
   for (const Collection &collection : connections.collections) {
-    collections += !collection.outside.empty();
+    if (!collection.outside.empty())
+      collections.push_back(&collection);
     collected.insert(collection.outside.begin(), collection.outside.end());
   }
-  if (collections > 1 && collected.size() > 1)
-    problems.add(view, "Several outlet collections that name different "
-                       "objects outside of the view are not supported.");
-  for (const Collection &collection : connections.collections)
-    for (const document::Node *node : collection.outside)
+  // One collection or one object needs no order of the collections.
+  if (collections.size() > 1 && collected.size() > 1) {
+    collections.clear();
+    if (!sortCollections(connections, view, collections))
+      problems.add(view, "Several outlet collections that name different "
+                         "objects outside of the view are not supported in "
+                         "this arrangement.");
+  }
+  for (const Collection *collection : collections)
+    for (const document::Node *node : collection->outside)
       number(node);
 
   // Of connections that only their places tell apart, Apple's ibtool does not
