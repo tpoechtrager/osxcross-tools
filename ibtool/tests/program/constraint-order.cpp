@@ -68,6 +68,33 @@ void checkUnknown(const std::string &document) {
   CHECK_CONTAINS(result.out, "The order of two constraints is not known");
 }
 
+// The identifiers of the second items of the constraints of the only view that
+// has some, in the order of the archive.
+std::string readOrder() {
+  const resources::NibArchive archive = harness::readNib("menu.nib");
+  const auto find = [&](size_t object, const std::string &key) {
+    for (const auto &value : archive.objects[object].values)
+      if (archive.keys[value.key] == key)
+        return &value;
+    return static_cast<const resources::NibArchive::Value *>(nullptr);
+  };
+  std::string order;
+  for (size_t i = 0; i < archive.objects.size(); ++i) {
+    const auto *list = find(i, "NSViewConstraints");
+    if (!list)
+      continue;
+    for (const auto &item : archive.objects[list->integer].values) {
+      if (item.type != resources::NibArchive::OBJECT)
+        continue;
+      const auto *second = find(item.integer, "NSSecondItem");
+      REQUIRE(second);
+      order += harness::get(archive, second->integer, "NSReuseIdentifierKey") +
+               " ";
+    }
+  }
+  return order;
+}
+
 struct Box {
   const char *x, *y, *width, *height;
 };
@@ -185,42 +212,57 @@ TEST("views in line with a view have the order of their distances") {
 }
 
 TEST("views in line that differ in size or place have an order") {
-  // Apple's ibtool gave the same files (compared 2027-01-02).
+  // Apple's ibtool 27.3 gave the same files, with the orders here.
   const struct {
     const char *what;
     Lines lines;
+    const char *order;
   } rows[] = {
       {"a higher common view",
-       {{"200", "100", "80", "31"}, Left, Right, "width", ""}},
+       {{"200", "100", "80", "31"}, Left, Right, "width", ""},
+       "v-2 v-1 "},
       {"a wider other view",
-       {Common, {"20", "100", "81", "30"}, Right, "width", ""}},
+       {Common, {"20", "100", "81", "30"}, Right, "width", ""},
+       "v-2 v-1 "},
       {"not in a row",
-       {Common, {"20", "101", "80", "30"}, Right, "width", ""}},
-      {"a column for the width", {Common, Below, Above, "width", ""}},
-      {"a row for the height", {Common, Left, Right, "height", ""}},
+       {Common, {"20", "101", "80", "30"}, Right, "width", ""},
+       "v-2 v-1 "},
+      {"a column for the width", {Common, Below, Above, "width", ""},
+       "v-2 v-1 "},
+      {"a row for the height", {Common, Left, Right, "height", ""},
+       "v-2 v-1 "},
       {"a multiplier",
-       {Common, Left, Right, "width", "multiplier=\"2\""}},
-      {"a constant", {Common, Left, Right, "width", "constant=\"1\""}},
+       {Common, Left, Right, "width", "multiplier=\"2\""},
+       "v-2 v-1 "},
+      {"a constant", {Common, Left, Right, "width", "constant=\"1\""},
+       "v-2 v-1 "},
       {"a column with one distance",
        {Common, {"200", "20", "80", "30"}, {"200", "180", "80", "30"},
-        "height", ""}},
+        "height", ""},
+       "v-1 v-2 "},
       {"fractions around a view in the middle",
        {{"200.1", "100", "80", "30"}, {"100.1", "100", "80", "30"},
-        {"300.1", "100", "80", "30"}, "width", ""}},
+        {"300.1", "100", "80", "30"}, "width", ""},
+       "v-2 v-1 "},
       {"distances less than a point apart",
        {Common, {"100", "100", "80", "30"}, {"300.5", "100", "80", "30"},
-        "width", ""}},
+        "width", ""},
+       "v-2 v-1 "},
       {"a view at the place of the common one",
-       {Common, Common, Right, "width", ""}},
+       {Common, Common, Right, "width", ""},
+       "v-2 v-1 "},
       {"a view less than a point from it",
-       {Common, {"200.5", "100", "80", "30"}, Right, "width", ""}},
+       {Common, {"200.5", "100", "80", "30"}, Right, "width", ""},
+       "v-2 v-1 "},
   };
   for (const auto &row : rows) {
     ut::Context context(row.what);
     CHECK_EQ(compile(makeLines(row.lines)).status, 0);
+    CHECK_EQ(readOrder(), row.order);
   }
   const std::string document = makeLines({Common, Left, Right, "width", ""});
   CHECK_EQ(compile(putInto(document, "visualEffectView", "")).status, 0);
+  CHECK_EQ(readOrder(), "v-2 v-1 ");
 }
 
 TEST("views in line that were not measured have no order") {
@@ -241,6 +283,42 @@ TEST("a symbolic constant that Apple's ibtool fails on is refused") {
       makeLines({Common, Left, Right, "top", "symbolic=\"YES\""}));
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.out, "is not of a supported kind");
+}
+
+TEST("numbers too large for exact sums have no order") {
+  // A place that is not a number: two sums that overflow against each other.
+  const std::string nested =
+      "<customView translatesAutoresizingMaskIntoConstraints=\"NO\" "
+      "id=\"n\"><rect key=\"frame\" x=\"0\" y=\"1e308\" width=\"400\" "
+      "height=\"1e308\"/><subviews>" +
+      makeView("a", "10", "-1e308", "5", "10") + "</subviews></customView>" +
+      "<customView translatesAutoresizingMaskIntoConstraints=\"NO\" "
+      "id=\"m\"><rect key=\"frame\" x=\"0\" y=\"0\" width=\"400\" "
+      "height=\"400\"/><subviews>" +
+      makeView("b", "20", "10", "5", "10") +
+      makeView("e", "30", "40", "5", "10") + "</subviews></customView>" +
+      makeView("o", "50", "50", "100", "10");
+  std::string spaces;
+  for (const char *item : {"a", "b", "e"})
+    spaces += std::string("<constraint firstItem=\"o\" "
+                          "firstAttribute=\"leading\" secondItem=\"") +
+              item + "\" secondAttribute=\"trailing\" id=\"c-" + item +
+              "\"/>";
+  checkUnknown(makeDocument(nested, spaces));
+  // Distances whose squares are infinite.
+  const std::string width =
+      "<constraint firstItem=\"v-1\" firstAttribute=\"width\" "
+      "constant=\"1\" id=\"c-1\"/><constraint firstItem=\"v-2\" "
+      "firstAttribute=\"width\" constant=\"1\" id=\"c-2\"/>";
+  checkUnknown(makeDocument(makeView("v-1", "0", "-2e155", "5", "10") +
+                                makeView("v-2", "0", "-1e155", "5", "10"),
+                            width));
+  // Starts whose squared distances round to one number.
+  checkUnknown(makeLines({{"0", "0", "5", "10"},
+                          {"134217728", "490", "5", "10"},
+                          {"134217728", "489", "5", "10"},
+                          "top",
+                          ""}));
 }
 
 TEST("views whose distances differ too little have no order in either way") {

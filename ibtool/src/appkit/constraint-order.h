@@ -16,6 +16,7 @@
 
 // The order of the constraints of a view in the archive.
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -34,10 +35,17 @@ bool holdsViews(const std::string &name);
 bool getPath(const document::Node &view, const document::Node &item,
              std::vector<const document::Node *> &path);
 
-// Whether 'attribute' is a place or a size from left to right.
 // How many views are above 'item' up to 'view'.
 int getDepth(const document::Node &view, const document::Node &item);
+
+// Whether 'attribute' is a place or a size from left to right.
 bool isHorizontal(shared::Attribute attribute);
+
+// A coordinate or size, or a sum of them, that an order depends on is at most
+// this far from 0. Multiples of 1/512 up to twice that have exact sums, and
+// exact sums of two squares, in a double.
+inline bool isBounded(double value) { return std::fabs(value) <= 65536; }
+
 // Opposite edges, as for a space between items.
 bool isSpace(shared::Attribute a, shared::Attribute b);
 

@@ -89,6 +89,8 @@ bool getItemFrame(const document::Node &item, const document::Node &view,
   const double inset = getInset(item);
   if (!own || inset < 0)
     return false;
+  if (!isBounded(own->width) || !isBounded(own->height))
+    return false;
   rect = nib::Rect{inset, 0, own->width - 2 * inset, own->height};
   place = {true, true};
   size = {isExact(own->width), isExact(own->height)};
@@ -97,10 +99,14 @@ bool getItemFrame(const document::Node &item, const document::Node &view,
     const nib::Rect *frame = frames.find(*at);
     const nib::Rect *outer = above ? frames.find(*above) : nullptr;
     // A box has its content view between it and its views.
-    if (!frame || !outer || !hasPlainFrames(*above, *at))
+    if (!frame || !outer || !hasPlainFrames(*above, *at) ||
+        !isBounded(frame->x) || !isBounded(frame->y) ||
+        !isBounded(frame->height) || !isBounded(outer->height))
       return false;
     rect.x += frame->x;
     rect.y += outer->height - frame->y - frame->height;
+    if (!isBounded(rect.x) || !isBounded(rect.y))
+      return false;
     place.x = place.x && isExact(frame->x);
     place.y = place.y && isExact(outer->height) && isExact(frame->y) &&
               isExact(frame->height);
@@ -232,6 +238,8 @@ void measureLine(Entry &entry, const document::Node &view,
   // A miss of any size moves the start.
   const bool meeting = known && from == to && alongA && alongB;
   const double height = horizontal ? 0 : frames.find(view)->height;
+  if (!isBounded(height))
+    return;
   const bool rounded = known && roundAnchor(from, alongA, height) &&
                        roundAnchor(to, alongB, height);
   if (anchored && !rounded)
