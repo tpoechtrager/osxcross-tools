@@ -50,8 +50,8 @@ std::string makeView(const std::string &id, const std::string &x,
                      const std::string &y, const std::string &width,
                      const std::string &height) {
   return "<customView fixedFrame=\"YES\" "
-         "translatesAutoresizingMaskIntoConstraints=\"NO\" id=\"" +
-         id + "\"><rect key=\"frame\" x=\"" + x + "\" y=\"" + y +
+         "translatesAutoresizingMaskIntoConstraints=\"NO\" identifier=\"" + id +
+         "\" id=\"" + id + "\"><rect key=\"frame\" x=\"" + x + "\" y=\"" + y +
          "\" width=\"" + width + "\" height=\"" + height +
          "\"/></customView>";
 }
@@ -118,6 +118,50 @@ std::string putInto(const std::string &document, const std::string &element,
 }
 
 } // unnamed namespace
+
+TEST("the identifier of a view comes before its mask flag") {
+  // The order of Apple's ibtool 27.3 for all views that have both.
+  const std::string document = makeDocument(
+      makeView("v", "10", "10", "80", "30") +
+          "<imageView identifier=\"i\" "
+          "translatesAutoresizingMaskIntoConstraints=\"NO\" id=\"i\">"
+          "<rect key=\"frame\" x=\"10\" y=\"50\" width=\"32\" "
+          "height=\"32\"/><imageCell key=\"cell\" "
+          "image=\"NSGoLeftTemplate\" id=\"ic\"/></imageView>"
+          "<progressIndicator identifier=\"p\" maxValue=\"100\" "
+          "style=\"bar\" translatesAutoresizingMaskIntoConstraints=\"NO\" "
+          "id=\"p\"><rect key=\"frame\" x=\"10\" y=\"100\" "
+          "width=\"100\" height=\"20\"/></progressIndicator>"
+          "<slider identifier=\"s\" "
+          "translatesAutoresizingMaskIntoConstraints=\"NO\" id=\"s\">"
+          "<rect key=\"frame\" x=\"10\" y=\"150\" width=\"100\" "
+          "height=\"19\"/><sliderCell key=\"cell\" maxValue=\"1\" "
+          "id=\"sc\"/></slider>",
+      "<constraint firstItem=\"v\" firstAttribute=\"width\" "
+      "constant=\"80\" id=\"c-1\"/><constraint firstItem=\"i\" "
+      "firstAttribute=\"width\" constant=\"32\" id=\"c-2\"/>"
+      "<constraint firstItem=\"p\" firstAttribute=\"width\" "
+      "constant=\"100\" id=\"c-3\"/><constraint firstItem=\"s\" "
+      "firstAttribute=\"width\" constant=\"100\" id=\"c-4\"/>");
+  CHECK_EQ(compile(document).status, 0);
+  const resources::NibArchive archive = harness::readNib("menu.nib");
+  size_t count = 0;
+  for (const auto &object : archive.objects) {
+    size_t identifier = 0, flag = 0;
+    for (size_t i = 0; i < object.values.size(); ++i) {
+      const std::string &key = archive.keys[object.values[i].key];
+      if (key == "NSReuseIdentifierKey")
+        identifier = i + 1;
+      if (key == "NSDoNotTranslateAutoresizingMask")
+        flag = i + 1;
+    }
+    if (identifier && flag) {
+      CHECK(identifier < flag);
+      ++count;
+    }
+  }
+  CHECK_EQ(count, static_cast<size_t>(4));
+}
 
 TEST("views in line with a view have the order of their distances") {
   const Lines rows[] = {

@@ -66,7 +66,8 @@ OLD = {"NSOutlineView", "NSTableView"}
 SWAPPERS = {"NSClassSwapper", "UIClassSwapper"}
 
 # Orders that were measured with own documents, for keys that the outputs of
-# the reference do not have together: what all views of iOS can have.
+# the reference do not have together: what all views of iOS can have. A "|"
+# in MEASURED separates orders that say nothing about each other.
 VIEW_KEYS = """UIBounds:D UICenter:D UISubviews:r UIBackgroundColor:r
     UIDeepDrawRect:b UIOpaque:b UIHidden:b UITag:i UIUserInteractionDisabled:b
     UIMultipleTouchEnabled:b UIAutoresizeSubviews:b UIAutoresizingMask:i
@@ -95,20 +96,37 @@ GESTURE_KEYS = """UIGestureRecognizer.disabled:b
         UIGestureRecognizer.delaysTouchesEnded:b
         UIGestureRecognizer.allowedTouchTypes:i
         UIGestureRecognizer.requiresExclusiveTouchType:b"""
+# The identifier and the mask flag of a view, and what follows them in a view
+# that has constraints or priorities.
+IDENTIFIED = "NSReuseIdentifierKey:r NSDoNotTranslateAutoresizingMask:b"
+NAMED = IDENTIFIED + " NSViewConstraints:r NSHuggingPriority:r"
+
 MEASURED = {
     # Fields in storyboards below macOS 15.0.
-    ("appkit", "NSComboBox"): "NSTextFieldAlignmentRectInsetsVersion:i "
+    ("appkit", "NSComboBox"): NAMED + " | "
+        "NSTextFieldAlignmentRectInsetsVersion:i "
         "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
         "NSAllowsWritingTools:b",
-    ("appkit", "NSSearchField"): "NSTextFieldAlignmentRectInsetsVersion:i "
+    ("appkit", "NSSearchField"): NAMED + " | "
+        "NSTextFieldAlignmentRectInsetsVersion:i "
         "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
         "NSAllowsWritingTools:b",
-    ("appkit", "NSSecureTextField"): "NSTextFieldAlignmentRectInsetsVersion:i "
+    ("appkit", "NSSecureTextField"): NAMED + " | "
+        "NSTextFieldAlignmentRectInsetsVersion:i "
         "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
         "NSAllowsWritingTools:b",
     ("appkit", "NSTokenField"): "NSTextFieldAlignmentRectInsetsVersion:i "
         "NSTextFieldLineBreakStrategyVersion:i NSLineBreakStrategy:i "
         "NSAllowsWritingTools:b",
+    ("appkit", "NSImageView"): NAMED,
+    ("appkit", "NSPopUpButton"): NAMED,
+    ("appkit", "NSProgressIndicator"): NAMED,
+    ("appkit", "NSScrollView"): NAMED,
+    ("appkit", "NSSegmentedControl"): NAMED,
+    ("appkit", "NSSlider"): NAMED,
+    ("appkit", "NSSplitView"): IDENTIFIED,
+    ("appkit", "NSStepper"): NAMED,
+    ("appkit", "NSTabView"): IDENTIFIED,
     ("uikit", "UIButton"): VIEW_KEYS + """ UIHighlighted:b UISelected:b
         UIDisabled:b UIContentVerticalAlignment:i
         UIContentVerticalAlignment2:i UIContentHorizontalAlignment:i
@@ -542,14 +560,15 @@ def collect(top):
                 order[rule][following[0]].add(previous[0])
 
     for rule, words in MEASURED.items():
-        previous = None
-        for word in words.split():
-            key, kind = word.split(":")
-            order[rule][key]
-            types[rule, key].add(kind)
-            if previous:
-                order[rule][key].add(previous)
-            previous = key
+        for chain in words.split("|"):
+            previous = None
+            for word in chain.split():
+                key, kind = word.split(":")
+                order[rule][key]
+                types[rule, key].add(kind)
+                if previous:
+                    order[rule][key].add(previous)
+                previous = key
 
     for rule, base in SAME_KEYS.items():
         for key, before in order[base].items():
