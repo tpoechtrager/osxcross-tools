@@ -47,7 +47,8 @@ bool needsFrame(const document::Node &node) {
   const std::string &name = node.getName();
   if (name == "view")
     return node.getKey() == "contentView";
-  return name == "tableViewCellContentView" || name == "refreshControl" ||
+  return name == "tableViewCellContentView" ||
+         name == "collectionViewCellContentView" || name == "refreshControl" ||
          name == "toolbar";
 }
 

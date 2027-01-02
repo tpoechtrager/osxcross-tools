@@ -1469,6 +1469,17 @@ TEST("a system color of an old storyboard is no color with components") {
   }
 }
 
+TEST("a content view without a rect of an old editor") {
+  const std::string document = harness::change(
+      makeXib(Proxies +
+              std::string("<collectionViewCell id=\"c\">") +
+              makeRect("0", "0", "100", "100") +
+              "<collectionViewCellContentView key=\"contentView\" "
+              "id=\"v\"/></collectionViewCell>"),
+      "toolsVersion=\"24128\"", "toolsVersion=\"10117\"");
+  checkRefused(document, "without a <rect>");
+}
+
 TEST("a safe area of a controller view without layout guides") {
   const harness::Result result = harness::compile(
       "x.storyboard",
