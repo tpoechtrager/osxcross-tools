@@ -1,0 +1,104 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 17
+  UINibConnectionsKey object 18
+  UINibVisibleWindowsKey object 18
+  UINibAccessibilityConfigurationsKey object 18
+  UINibTraitStorageListsKey object 18
+  UINibKeyValuePairsKey object 18
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00x@\x00\x00\x00\x00\x00 Š@"
+  UICenter data "\x07\x00\x00\x00\x00\x00h@\x00\x00\x00\x00\x00 z@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 14
+8 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00€K@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+9 UIClassSwapper
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00ÀW@"
+  UIBackgroundColor object 10
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIClassName object 12
+  UIOriginalClassName object 13
+10 UIColor NSColor
+  UISystemColorName object 11
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 0
+  NSWhite data "0 0"
+  NSColorSpace int8 4
+11 NSString
+  NS.bytes data "clearColor"
+12 NSString
+  NS.bytes data "Foo"
+13 NSString
+  NS.bytes data "UIView"
+14 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00€Q@\x00\x00\x00\x00\x00à`@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewDoesNotTranslateAutoresizingMaskIntoConstraints true
+  UIViewAutolayoutConstraints object 15
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+15 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 16
+16 NSLayoutConstraint
+  NSFirstItem object 14
+  NSFirstAttributeV2 int8 7
+  NSFirstAttribute int8 7
+  NSConstantV2 double 250
+  NSShouldBeArchived true
+  NSPriority int16 999
+  NSConstant double 250
+17 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 16
+18 NSArray
+  NSInlinedValue true

@@ -343,8 +343,7 @@ TEST("common attributes of views are no internal error on any view") {
   size_t views = 0;
   for (size_t i = 0; i < uikit::ElementCount; ++i) {
     const nib::Element &element = uikit::Elements[i];
-    // A container is a <view> that a XIB does not have, and a refresh control
-    // is of a controller.
+    // A container has no subviews, and a refresh control is of a controller.
     if (!(element.roles & nib::IsView) ||
         std::string(element.name) == "containerView" ||
         std::string(element.name) == "refreshControl")
@@ -1148,10 +1147,13 @@ TEST("split view controllers and toolbars that are not supported") {
         "<items>");
 }
 
-TEST("a container in a XIB") {
-  checkRefused(makeXib(Proxies + std::string("<containerView id=\"c\">") +
-                       makeRect("0", "0", "10", "10") + "</containerView>"),
-               "outside of a storyboard");
+TEST("a container with subviews") {
+  checkRefused(
+      makeXib(Proxies + std::string("<containerView id=\"c\">") +
+              makeRect("0", "0", "10", "10") + "<subviews><view id=\"v\">" +
+              makeRect("0", "0", "5", "5") +
+              "</view></subviews></containerView>"),
+      "<view> is not supported here");
 }
 
 TEST("containers, unwind segues and references that are not supported") {

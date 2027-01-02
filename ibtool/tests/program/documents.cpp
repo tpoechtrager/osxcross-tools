@@ -215,6 +215,7 @@ const std::vector<TestDocument> TestDocuments = {
      "ios/stack-views-xib", false, true},
     {"ios/stack-margins.xib", "ios/stack-margins-xib", false, true},
     {"ios/unmatched-colors.xib", "ios/unmatched-colors-xib", false, true},
+    {"ios/container-views.xib", "ios/container-views-xib", false, true},
     {"ios/bare-safe-areas.xib", "ios/bare-safe-areas-xib", false, true},
     {"ios/bare-safe-areas.storyboard",
      "ios/bare-safe-areas-storyboard", true, true},
