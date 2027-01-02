@@ -253,6 +253,13 @@ for f in musl/regcomp musl/regexec musl/tre-mem darwin; do
 done
 if [ "$MACHO_RUN_ARCH" = armv6 ]; then
   cc_obj "atomic8-armv6.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread/atomic8-armv6.c"
+else # the __atomic_* functions, one object each (libc/thread/atomic.c)
+  for op in load store exchange compare_exchange fetch_add fetch_sub fetch_and fetch_or fetch_xor; do
+    for size in 1 2 4 8; do
+      cc_obj "atomic-${op}_$size.o" clang $CL -ffreestanding -fno-builtin -DOP_$op -DSIZE=$size \
+        -c "$B/src/macho-runtime/libc/thread/atomic.c"
+    done
+  done
 fi
 if [ "$MACHO_RUN_ARCH$MACHO_RUN_PLATFORM" = x86_64macos ] || [ "$MACHO_RUN_ARCH$MACHO_RUN_PLATFORM" = x86_64macabi ] || [ $I386 = 1 ]; then # SDK of macOS
   cc_obj "macos-x86_64.o" clang $CF -c "$B/src/macho-runtime/libc/arch/macos-x86_64.c"

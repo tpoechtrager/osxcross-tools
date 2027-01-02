@@ -911,6 +911,9 @@ libc-sort-more libc-sort-more 0
 libc-err libc-err 0
 libc-bsd-helpers libc-bsd-helpers 0
 libc-getcap libc-getcap 0"
+# The __atomic_* functions of libSystem. iOS 4.2 (armv6) has none.
+[ $MACHO_RUN_ARCH != armv6 ] && TABLE="$TABLE
+atomic-library atomic-library 0 -- --timeout 120"
 # Calls that behave differently on Darwin and Linux, or that Darwin adds. The .expected files are the output on macOS 27.
 TABLE="$TABLE
 time-local time-local 0
@@ -1571,6 +1574,20 @@ for mode in $MODES; do
     [ $rc = 0 ] || { echo "FAIL libstdcxx $mode $opt: exit $rc: $(grep FAIL "$x.out" | tr '\n' ' ')$(tail -1 "$x.err")"; fail=$((fail+1)); }
   done
 done
+}
+atomic_library_check() {
+# The same __atomic_* functions in a program that links libSystem, not libc.a.
+[ $MACHO_RUN_ARCH = armv6 ] && return
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
+  "$CLANG_REF" -O2 -fuse-ld="$LD" $MACHO_RUN_LDFLAGS "$TS/atomic-library.c" -o "$OUT/atomic-library-dyn" > "$OUT/atomic-library-dyn.ld.log" 2>&1
+fi
+if [ -x "$OUT/atomic-library-dyn" ] || [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
+  n=$((n+1))
+  if [ ! -x "$OUT/atomic-library-dyn" ]; then echo "FAIL atomic-library-dyn: does not build"; fail=$((fail+1)); else
+    "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/atomic-library-dyn" > "$OUT/atomic-library-dyn.out" 2> "$OUT/atomic-library-dyn.err"; rc=$?
+    if [ $rc != 0 ]; then echo "FAIL atomic-library-dyn: exit $rc: $(head -3 "$OUT/atomic-library-dyn.out" | tr '\n' ' ')$(tail -1 "$OUT/atomic-library-dyn.err")"; fail=$((fail+1)); fi
+  fi
+fi
 }
 cxx_threads_check() {
 # Threads with libc++ (LIBCXX=1): std::thread, mutex and condition variable, exceptions and statics in several threads.
@@ -2316,6 +2333,7 @@ if [ -z "$MACHO_RUN_ONLY" ] || [[ exec-e2big =~ $MACHO_RUN_ONLY ]]; then exec_st
 if [ -z "$MACHO_RUN_ONLY" ] || [[ mem-backings =~ $MACHO_RUN_ONLY ]]; then backings_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ descriptor-limit =~ $MACHO_RUN_ONLY ]]; then descriptor_limit_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ thr-parallel =~ $MACHO_RUN_ONLY ]]; then parallel_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ atomic-library-dyn =~ $MACHO_RUN_ONLY ]]; then atomic_library_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ libstdcxx =~ $MACHO_RUN_ONLY ]]; then libstdcxx_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-cxx =~ $MACHO_RUN_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ dlfcn =~ $MACHO_RUN_ONLY ]]; then dlfcn_check; fi
@@ -2682,6 +2700,7 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
 fi
 [ -z "$MACHO_RUN_ONLY" ] && libstdcxx_check
 [ -z "$MACHO_RUN_ONLY" ] && cxx_threads_check
+[ -z "$MACHO_RUN_ONLY" ] && atomic_library_check
 [ -z "$MACHO_RUN_ONLY" ] && dlfcn_check
 [ -z "$MACHO_RUN_ONLY" ] && preflight_check
 [ -z "$MACHO_RUN_ONLY" ] && patch_check

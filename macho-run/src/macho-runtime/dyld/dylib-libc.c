@@ -51,16 +51,6 @@ int utime(const char* path, const struct mrun_utimbuf* t) {
                t ? (int64_t)t->modtime * 1000000000 : -1);
 }
 
-#if defined(__arm__) && __ARM_ARCH >= 7
-/* The 8-byte atomic load of libgcc (armv6 has it in atomic8-armv6.c). A plain ldrd is not atomic on every ARMv7
-   CPU, ldrexd is; Clang expands the builtin in place. */
-unsigned long long __atomic_load_8(const volatile void* p, int order) {
-  typedef unsigned long long __attribute__((aligned(8))) u64a; /* the type of Darwin ARM has 4 byte alignment */
-
-  return __atomic_load_n((const volatile u64a*)p, order);
-}
-#endif
-
 int getloadavg(double* l, int n) {
   extern int sysctlbyname(const char*, void*, size_t*, void*, size_t);
   struct {
