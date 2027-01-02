@@ -272,6 +272,7 @@ void Model::makeViewArchive(size_t index) {
   archive.kind = Archive::VIEW;
   archive.name = getViewNibName(*controller.node, *controller.view);
   archive.controller = index;
+  archive.controllerNode = controller.node;
   archive.principal = controller.view;
   archive.topLevel = {{TopObject::FILES_OWNER, nullptr},
                       {TopObject::FIRST_RESPONDER,

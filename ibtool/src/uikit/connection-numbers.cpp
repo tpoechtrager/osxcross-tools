@@ -33,14 +33,15 @@ namespace {
 // changes from run to run.
 //
 // The collections of views need one label. Their views count in the order of
-// placeViews() for a prototype, whatever the list has. Beside them only one
-// object outside, the controller, may be the source of collections, and these
-// may name no other object outside. It comes first if the label of its first
-// collection in the document is below that of the views, and last if all its
-// labels are above. Its number changes from run to run if only some of them
-// are below.
+// placeViews() for a prototype, whatever the list has. Beside them the
+// controller may be the source of collections, and these may name no other
+// object outside; other objects outside were not measured as sources. It
+// comes first if the label of its first collection in the document is below
+// that of the views, and last if all its labels are above. Its number changes
+// from run to run if only some of them are below.
 bool sortCollections(const Connections &connections,
                      const document::Node &view,
+                     const document::Node *controller,
                      std::vector<const Collection *> &sorted) {
   if (hasStaticCells(view))
     return false;
@@ -50,10 +51,9 @@ bool sortCollections(const Connections &connections,
   for (const Collection &collection : connections.collections) {
     if (collection.outside.empty())
       continue;
-    if (collection.outside.front() == collection.source) {
+    if (collection.source == controller) {
       if (collection.outside.size() > 1 ||
-          (!ofOutside.empty() &&
-           ofOutside.front()->source != collection.source))
+          collection.outside.front() != controller)
         return false;
       ofOutside.push_back(&collection);
       continue;
@@ -94,7 +94,7 @@ bool sortCollections(const Connections &connections,
 
 std::vector<const document::Node *>
 orderOutside(const Connections &connections, const document::Node &view,
-             document::Problems &problems) {
+             const document::Node *controller, document::Problems &problems) {
   std::vector<const document::Node *> order;
   std::set<const document::Node *> numbered;
   // Segue templates get the numbers after all other objects.
@@ -113,7 +113,7 @@ orderOutside(const Connections &connections, const document::Node &view,
   // One collection or one object needs no order of the collections.
   if (collections.size() > 1 && collected.size() > 1) {
     collections.clear();
-    if (!sortCollections(connections, view, collections))
+    if (!sortCollections(connections, view, controller, collections))
       problems.add(view, "Several outlet collections that name different "
                          "objects outside of the view are not supported in "
                          "this arrangement.");

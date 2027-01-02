@@ -110,6 +110,7 @@ struct Archive {
   Kind kind;
   std::string name; // without ".nib"
   size_t controller;
+  const document::Node *controllerNode = nullptr; // that one
   nib::Part part; // its roots and what below them belongs to other NIBs
   const document::Node *principal;
   std::vector<TopObject> topLevel;

@@ -24,12 +24,13 @@
 
 namespace uikit {
 
-// The objects outside of the NIB in the order in which the list first names
+// The objects outside of the NIB of 'view', which is of 'controller' or in
+// it, in the order in which the list first names
 // them, which numbers their proxies. Where the order of the list itself
 // depends on more than what was measured, two new objects are one too many.
 std::vector<const document::Node *>
 orderOutside(const Connections &connections, const document::Node &view,
-             document::Problems &problems);
+             const document::Node *controller, document::Problems &problems);
 
 } // namespace uikit
 

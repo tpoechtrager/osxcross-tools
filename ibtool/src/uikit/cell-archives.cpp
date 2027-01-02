@@ -45,6 +45,7 @@ void findCells(Archive &view, document::Problems &problems) {
       std::shared_ptr<Archive> cell = std::make_shared<Archive>();
       cell->kind = Archive::CELL;
       cell->controller = view.controller;
+      cell->controllerNode = view.controllerNode;
       cell->principal = prototype.node;
       cell->prototype = prototype;
       cell->host = host.second;

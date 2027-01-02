@@ -403,7 +403,8 @@ numberOutside(const Archive &archive, const nib::Pass &pass) {
                               "\" of equal objects that are not views are "
                               "not supported.");
   std::vector<const document::Node *> order =
-      orderOutside(connections, *archive.principal, pass.problems);
+      orderOutside(connections, *archive.principal,
+                   archive.controllerNode, pass.problems);
   if (hasStaticCells(*archive.principal))
     checkStaticCollections(archive, pass.problems);
   for (const document::Node *node : orderTemplates(archive, pass.problems))

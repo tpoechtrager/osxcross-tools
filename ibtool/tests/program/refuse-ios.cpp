@@ -1443,6 +1443,14 @@ TEST("outlet collections whose numbers were not measured or change") {
         "appends=\"YES\"",
         "property=\"others\" destination=\"rec-aa-002\" "
         "collectionClass=\"NSMutableArray\"");
+  // A collection of a recognizer, which only the controller may have.
+  check("<tapGestureRecognizer numberOfTapsRequired=\"1\" "
+        "id=\"rec-aa-001\"/>",
+        "<tapGestureRecognizer numberOfTapsRequired=\"1\" "
+        "id=\"rec-aa-001\"><connections><outletCollection "
+        "property=\"buttons\" destination=\"vie-ww-001\" "
+        "collectionClass=\"NSMutableArray\" id=\"oc9-001-001\"/>"
+        "</connections></tapGestureRecognizer>");
 }
 
 TEST("constraints of another view that were not measured") {
