@@ -56,12 +56,14 @@ const document::Choice CellStyles[] = {{"IBUITableViewCellStyleDefault", 0},
 const char *const LabelAttributes[] = {"detailTextLabel", "textLabel"};
 
 // Whether 'owner' has constraints for Apple's ibtool, which counts
-// placeholders although they have no object.
-bool hasConstraints(const document::Node &owner) {
+// placeholders although they have no object. One that a view below takes does
+// not count.
+bool hasConstraints(const document::Node &owner, nib::Builder &builder) {
   for (const document::Node *list : owner.getChildren())
     if (list->getName() == "constraints")
       for (const document::Node *constraint : list->getChildren())
-        if (constraint->getName() == "constraint")
+        if (constraint->getName() == "constraint" &&
+            !getNote(*constraint, builder).moved)
           return true;
   return false;
 }
@@ -389,7 +391,7 @@ void fillCollectionViewCell(document::Reader &reader,
         view->setObject("UIViewLayoutGuides", makeList(builder, {area}));
         additions.guides.push_back(area);
       }
-    constrained = hasConstraints(node);
+    constrained = hasConstraints(node, builder);
     setContent(*content, *view, all, additions, builder);
     // The walk takes them from the cell, the constraints last.
     if (empty)
@@ -520,7 +522,7 @@ void fillContentView(document::Reader &reader, resources::Object &object,
   setContent(node, object, content, Additions(), builder);
   Note &note = getNote(node, builder);
   note.children = content.children;
-  note.constrained = hasConstraints(node);
+  note.constrained = hasConstraints(node, builder);
 }
 
 } // namespace uikit
