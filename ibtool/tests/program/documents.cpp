@@ -319,6 +319,7 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/child-order.storyboard", "ios/child-order-storyboard", true, true},
     {"ios/collection-numbers.storyboard", "ios/collection-numbers-storyboard",
      true, true},
+    {"ios/constraint-owners.xib", "ios/constraint-owners-xib", false, true},
     {"ios/custom-fonts.xib", "ios/custom-fonts-xib", false, true},
     {"ios/custom-fonts.storyboard", "ios/custom-fonts-storyboard", true,
      true},

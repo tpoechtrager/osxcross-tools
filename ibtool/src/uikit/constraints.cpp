@@ -13,6 +13,7 @@
 
 #include "uikit/constraints.h"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -141,6 +142,67 @@ resources::Object *compileItem(const document::Node &item,
                             : builder.compile(item);
 }
 
+bool isGuide(const document::Node &item) {
+  return item.getName() == "viewLayoutGuide" ||
+         item.getName() == "viewControllerLayoutGuide";
+}
+
+bool hasVariations(const document::Node &node) {
+  for (const document::Node *child : node.getChildren())
+    if (child->getName() == "variation")
+      return true;
+  return false;
+}
+
+// Whether a mask of 'node' or below includes or excludes 'id'.
+bool isMasked(const document::Node &node, const std::string &id) {
+  if (node.getName() == "include" || node.getName() == "exclude") {
+    const std::string *reference = document::findValue(node, "reference");
+    return reference && *reference == id;
+  }
+  for (const document::Node *child : node.getChildren())
+    if (isMasked(*child, id))
+      return true;
+  return false;
+}
+
+// The element that a constraint of 'node' is about if its <constraints> are
+// of another: its items are one view, or one of them is in the other one,
+// which then gets the constraint. Siblings keep it where it is. Null if it
+// stays, or for a guide, size classes and what else was not measured.
+const document::Node *findNewHolder(const document::Node &node,
+                                    const document::Document &document) {
+  const document::Node *list = node.getParent();
+  if (!list || !list->getParent() || !document::findValue(node, "secondItem"))
+    return nullptr;
+  const document::Node &holder = getConstrainedView(*list->getParent());
+  const std::string *id = document::findValue(node, "firstItem");
+  const document::Node *first = id ? document.find(*id) : &holder;
+  const document::Node *second =
+      document.find(*document::findValue(node, "secondItem"));
+  if (!first || !second || isGuide(*first) || isGuide(*second))
+    return nullptr;
+  first = &getConstrainedView(*first);
+  second = &getConstrainedView(*second);
+  const document::Node *common = findCommonView(*first, *second);
+  if (!common || common == &holder || (common != first && common != second) ||
+      findCommonView(*common, holder) != &holder ||
+      hasVariations(node) ||
+      isMasked(holder, node.getID()) || isMasked(holder, first->getID()) ||
+      isMasked(holder, second->getID()))
+    return nullptr;
+  return common;
+}
+
+// Whether 'holder' keeps a constraint between two views of which neither is
+// in the other one, although both are in a view below it.
+bool isHeldAbove(const Entry &entry, const document::Node &common,
+                 const document::Node &holder) {
+  return entry.second && &common != entry.first && &common != entry.second &&
+         !isGuide(*entry.first) && !isGuide(*entry.second) &&
+         findCommonView(common, holder) == &holder;
+}
+
 // False if the constraint is refused or left out.
 bool readEntry(const document::Node &node, const document::Node &holder,
                nib::Builder &builder, Entry &entry) {
@@ -149,8 +211,12 @@ bool readEntry(const document::Node &node, const document::Node &holder,
   const bool placeholder = reader.yes("placeholder");
   entry.node = &node;
   shared::Constraint &constraint = entry.constraint;
-  entry.first = reader.has("firstItem") ? reader.reference("firstItem")
-                                        : &holder;
+  // A constraint that has moved names the view of its <constraints> by having
+  // no first item.
+  entry.first =
+      reader.has("firstItem")
+          ? reader.reference("firstItem")
+          : &getConstrainedView(*node.getParent()->getParent());
   entry.second = reader.reference("secondItem");
   if (entry.first)
     entry.first = &getConstrainedView(*entry.first);
@@ -182,8 +248,10 @@ bool readEntry(const document::Node &node, const document::Node &holder,
   // The number of a symbolic constraint is checked, and changes nothing.
   if (entry.symbolic)
     constraint.constant = 0;
-  if (findCommonView(*entry.first,
-                     entry.second ? *entry.second : *entry.first) != &holder) {
+  const document::Node *common = findCommonView(
+      *entry.first, entry.second ? *entry.second : *entry.first);
+  if (common != &holder &&
+      !(common && isHeldAbove(entry, *common, holder))) {
     reader.refuseElement("belongs to another view than the one of its items");
     return false;
   }
@@ -290,6 +358,13 @@ void findConstrained(const document::Node &node, nib::Builder &builder) {
       for (const document::Node *item : items)
         if (item)
           builder.setConstrained(*item);
+      if (const document::Node *holder = findNewHolder(node, document)) {
+        getNote(node, builder).moved = true;
+        std::vector<const document::Node *> &moved =
+            getNote(*holder, builder).movedHere;
+        if (std::find(moved.begin(), moved.end(), &node) == moved.end())
+          moved.push_back(&node);
+      }
     }
   }
   // A stack view constrains itself and the views that it arranges.
@@ -311,19 +386,23 @@ makeConstraints(const document::Node &holder, nib::Builder &builder,
   std::vector<resources::Object *> objects;
   document::Reader reader(listOwner ? *listOwner : holder,
                           builder.getPass().problems);
-  const document::Node *list = reader.child("constraints", "");
-  if (!list)
-    return objects;
-  document::Reader all(*list, builder.getPass().problems);
+  std::vector<const document::Node *> nodes =
+      getNote(holder, builder).movedHere;
+  if (const document::Node *list = reader.child("constraints", "")) {
+    document::Reader all(*list, builder.getPass().problems);
+    for (const document::Node *node : list->getChildren())
+      if (node->getName() == "constraint" && !getNote(*node, builder).moved)
+        nodes.push_back(node);
+  }
 
   std::vector<Entry> entries;
-  for (const document::Node *node : list->getChildren()) {
-    if (node->getName() != "constraint")
-      continue;
+  for (const document::Node *node : nodes) {
     Entry entry = Entry();
     if (readEntry(*node, holder, builder, entry))
       entries.push_back(entry);
   }
+  if (entries.empty())
+    return objects;
   sortEntries(entries, builder);
 
   for (Entry &entry : entries) {

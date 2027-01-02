@@ -1424,3 +1424,23 @@ TEST("outlet collections whose numbers were not measured or change") {
         "property=\"others\" destination=\"rec-aa-002\" "
         "collectionClass=\"NSMutableArray\"");
 }
+
+TEST("constraints of another view that were not measured") {
+  const std::string document =
+      harness::readData("ios/constraint-owners.xib");
+  const auto check = [&document](const char *from, const char *to) {
+    const harness::Result result = harness::compile(
+        "x.xib", harness::change(document, from, to),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "belongs to another view");
+  };
+  // A constraint of one view alone on a view above it.
+  check("firstItem=\"img-aa-001\" firstAttribute=\"width\" "
+        "secondItem=\"img-aa-001\" secondAttribute=\"height\"",
+        "firstItem=\"img-aa-001\" firstAttribute=\"width\"");
+  // Size classes of one that would move.
+  check("multiplier=\"4:3\" id=\"mv7-aa-001\"/>",
+        "multiplier=\"4:3\" id=\"mv7-aa-001\"><variation "
+        "key=\"heightClass=compact\" constant=\"1\"/></constraint>");
+}

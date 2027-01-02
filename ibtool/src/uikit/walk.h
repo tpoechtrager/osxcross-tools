@@ -63,6 +63,10 @@ struct Note : nib::Note {
   // the archive.
   std::vector<std::pair<const document::Node *, resources::Object *>>
       constraints;
+  // Constraints of elements above that Apple's ibtool gives to this view, and
+  // of a constraint that it is one of these.
+  std::vector<const document::Node *> movedHere;
+  bool moved = false;
 };
 
 // The note of 'node', which is made on first use.
