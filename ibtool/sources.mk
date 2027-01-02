@@ -95,6 +95,7 @@ LIB_SRCS = \
   uikit/constraints.cpp \
   uikit/containers.cpp \
   uikit/controllers.cpp \
+  uikit/editor-versions.cpp \
   uikit/segues.cpp \
   uikit/controls.cpp \
   uikit/elements.cpp \
