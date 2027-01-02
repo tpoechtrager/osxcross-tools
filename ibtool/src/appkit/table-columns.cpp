@@ -188,12 +188,16 @@ void fillTableColumn(document::Reader &reader, resources::Object &object,
   }
 
   object.setObject("NSIdentifier", graph.text("NSString", note->identifier));
-  if (note->width - note->narrower < note->least)
-    reader.refuse("width");
   const bool rounded = builder.getViewTarget() < WrittenWidths;
-  object.setNumber("NSWidth",
-                   (rounded ? note->width : note->written) - note->narrower);
-  object.setNumber("NSMinWidth", note->least);
+  const double width =
+      (rounded ? note->width : note->written) - note->narrower;
+  // Apple's ibtool writes 10 for a smaller width.
+  if (note->width - note->narrower < note->least || width < 10)
+    reader.refuse("width");
+  object.setNumber("NSWidth", width);
+  // Apple's ibtool leaves out a smallest width of 0.
+  if (note->least != 0)
+    object.setNumber("NSMinWidth", note->least);
   object.setNumber("NSMaxWidth", note->most);
   if (resources::Object *header = makeHeaderCell(reader, builder))
     object.setObject("NSHeaderCell", header);

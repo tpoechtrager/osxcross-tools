@@ -1303,6 +1303,31 @@ TEST("unknown line amounts of a table without a header view are refused") {
   }
 }
 
+// A smallest width of 0 is left out, and a column narrower than 10 points is
+// refused: Apple's ibtool writes 10 for it.
+TEST("small widths of table columns") {
+  const std::string document = harness::change(
+      harness::readData("windows/tables.xib"),
+      "<tableColumn width=\"80\" minWidth=\"40\"",
+      "<tableColumn width=\"80\" minWidth=\"0\"");
+  const struct {
+    const char *width;
+    int status;
+  } rows[] = {{"10", 0}, {"9", 1}, {"0", 1}};
+  for (const auto &row : rows) {
+    ut::Context context(row.width);
+    const harness::Result result = harness::compile(
+        "tables.xib",
+        harness::change(document, "<tableColumn width=\"80\"",
+                        "<tableColumn width=\"" + std::string(row.width) +
+                            "\""),
+        {"--target-device", "mac", "--minimum-deployment-target", "14.0"});
+    CHECK_EQ(result.status, row.status);
+    if (row.status)
+      CHECK_CONTAINS(result.out, "attribute \"width\"");
+  }
+}
+
 TEST("views that do not fill their split view are refused") {
   xml::Element root = load("windows/splits.xib");
   REQUIRE(isAccepted(compileAll(root)));
