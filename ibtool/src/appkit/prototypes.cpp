@@ -119,7 +119,7 @@ std::vector<ReusableView> placePrototypes(const document::Node &table,
           reader.refuseElement("in a table without a style and with a column "
                                "width that has a fraction is not supported "
                                "below macOS 15.0");
-        if (extra < 0 || frame->height != std::floor(frame->height) ||
+        if (frame->height != std::floor(frame->height) ||
             width != std::floor(width))
           reader.refuseElement("with such a size is not supported");
         ReusableView prototype;
