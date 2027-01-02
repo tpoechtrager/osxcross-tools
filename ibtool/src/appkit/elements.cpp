@@ -37,7 +37,8 @@ const nib::Element Elements[] = {
     {"button", "NSButton", nib::makeSwappable, fillButton,
      Control | Constrained, nullptr, nullptr},
     {"buttonCell", "NSButtonCell", nib::makeSwappable, fillButtonCell,
-     nib::SendsActions, "button/cell matrix/prototype column/", nullptr},
+     nib::SendsActions,
+     "button/cell matrix/prototype column/ tableColumn/dataCell", nullptr},
     {"clipView", "NSClipView", nib::makeSwappable, fillClipView, nib::IsView,
      "scrollView/contentView", "subviews"},
     // appkit/constraints.cpp compiles those of a view.

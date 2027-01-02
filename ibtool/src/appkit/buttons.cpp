@@ -132,8 +132,11 @@ void fillButtonCell(document::Reader &reader, resources::Object &object,
                                           reader.string("title", "")));
   object.setObject("NSSupport", readFont(reader, ButtonFontFlags, builder));
   // The cells of a matrix have none.
-  if (!inMatrix)
-    object.setObject("NSControlView", builder.getParent(node));
+  if (!inMatrix) {
+    // The data cell of a table column draws in the table.
+    resources::Object *const table = builder.getSuperview(node);
+    object.setObject("NSControlView", table ? table : builder.getParent(node));
+  }
   if (reader.has("image")) {
     // A symbol of the system says so on the cell.
     const bool symbol = reader.has("catalog");

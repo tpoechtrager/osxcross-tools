@@ -422,6 +422,10 @@ TEST("tables that were not measured are refused") {
          "<tableColumnResizingMask key=\"resizingMask\" "
          "userResizable=\"YES\"/>"}},
        "Apple's ibtool would resize"},
+      // Of the buttons, only check boxes were measured as cells of a column.
+      {"windows/tablecheckboxes.xib",
+       {{"type=\"check\"", "type=\"radio\""}},
+       "\"type\""},
       {tables,
        {{"width=\"94\" minWidth=\"40\"", "width=\"94\" minWidth=\"95\""}},
        "\"minWidth\""},

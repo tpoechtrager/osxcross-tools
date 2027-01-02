@@ -204,9 +204,16 @@ void fillTableColumn(document::Reader &reader, resources::Object &object,
     object.setObject("NSHeaderCell", header);
 
   const document::Node *cell = nullptr;
-  for (const char *kind : {"textFieldCell", "comboBoxCell", "imageCell"})
+  for (const char *kind :
+       {"textFieldCell", "comboBoxCell", "imageCell", "buttonCell"})
     if (!cell)
       cell = reader.child(kind, "dataCell");
+  // Of the buttons, only check boxes were measured.
+  if (cell && cell->getName() == "buttonCell") {
+    const std::string *type = document::findValue(*cell, "type");
+    if (!type || *type != "check")
+      document::Reader(*cell, builder.getPass().problems).refuse("type");
+  }
   if (cell) {
     builder.setParent(*cell, &object);
     builder.setSuperview(*cell, table);
@@ -217,8 +224,8 @@ void fillTableColumn(document::Reader &reader, resources::Object &object,
       object.setObject("NSDataCell", data);
     }
   } else {
-    reader.refuseElement("without a text field, combo box or image cell is "
-                         "not supported");
+    reader.refuseElement("without a text field, combo box, image or button "
+                         "cell is not supported");
   }
 
   // The table has placed them.

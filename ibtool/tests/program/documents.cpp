@@ -122,6 +122,8 @@ const std::vector<TestDocument> TestDocuments = {
      false},
     {"windows/prototypefractions.xib", "windows/prototypefractions-xib", false,
      false},
+    {"windows/tablecheckboxes.xib", "windows/tablecheckboxes-xib", false,
+     false},
     {"windows/tableborderless.xib", "windows/tableborderless-xib", false,
      false},
     {"windows/tablescrollers.xib", "windows/tablescrollers-xib", false, false},
