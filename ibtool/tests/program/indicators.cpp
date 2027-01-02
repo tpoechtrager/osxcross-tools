@@ -28,7 +28,7 @@ size_t countHidden(const std::string &attributes) {
       "x.xib",
       "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
       "<document type=\"com.apple.InterfaceBuilder3.CocoaTouch.XIB\" "
-      "version=\"3.0\" targetRuntime=\"iOS.CocoaTouch\" "
+      "version=\"3.0\" toolsVersion=\"24128\" targetRuntime=\"iOS.CocoaTouch\" "
       "propertyAccessControl=\"none\" useAutolayout=\"YES\" "
       "useTraitCollections=\"YES\">" IOS_DEPENDENCIES "<objects>"
       "<placeholder placeholderIdentifier=\"IBFilesOwner\" id=\"-1\"/>"

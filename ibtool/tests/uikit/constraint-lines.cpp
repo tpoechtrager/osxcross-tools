@@ -42,7 +42,8 @@ std::string makeTree(const std::string &subviews,
                      const std::string &constraints) {
   return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
          "<document type=\"com.apple.InterfaceBuilder3.CocoaTouch.XIB\" "
-         "version=\"3.0\" targetRuntime=\"iOS.CocoaTouch\" "
+         "version=\"3.0\" toolsVersion=\"24128\" "
+         "targetRuntime=\"iOS.CocoaTouch\" "
          "propertyAccessControl=\"none\" useAutolayout=\"YES\" "
          "useSafeAreas=\"YES\">" IOS_DEPENDENCIES "<objects>"
          "<placeholder placeholderIdentifier=\"IBFilesOwner\" id=\"-1\"/>"

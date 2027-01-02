@@ -33,7 +33,8 @@ std::string makeXib(const std::string &constraints,
                     const std::string &subview = std::string()) {
   return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
          "<document type=\"com.apple.InterfaceBuilder3.CocoaTouch.XIB\" "
-         "version=\"3.0\" targetRuntime=\"iOS.CocoaTouch\" "
+         "version=\"3.0\" toolsVersion=\"24128\" "
+         "targetRuntime=\"iOS.CocoaTouch\" "
          "propertyAccessControl=\"none\" useAutolayout=\"YES\" "
          "useTraitCollections=\"YES\" useSafeAreas=\"YES\" "
          "colorMatched=\"YES\">\n" IOS_DEPENDENCIES "<objects>"

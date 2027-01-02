@@ -33,7 +33,8 @@ harness::Result compileAt(const std::string &document, const char *target) {
 std::string makeImageView() {
   return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
          "<document type=\"com.apple.InterfaceBuilder3.CocoaTouch.XIB\" "
-         "version=\"3.0\" targetRuntime=\"iOS.CocoaTouch\" "
+         "version=\"3.0\" toolsVersion=\"24128\" "
+         "targetRuntime=\"iOS.CocoaTouch\" "
          "propertyAccessControl=\"none\" useAutolayout=\"YES\">"
          IOS_DEPENDENCIES
          "<objects><placeholder placeholderIdentifier=\"IBFilesOwner\" "

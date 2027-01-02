@@ -47,8 +47,32 @@ std::string makePlugIn(const std::string &version) {
          version + "\"/></dependencies>";
 }
 
+// A XIB with these objects beside the placeholders.
+std::string makeXib(const std::string &toolsVersion,
+                    const std::string &objects) {
+  std::string text = makeButtonXib(toolsVersion, makePlugIn("24063"), "");
+  const size_t begin = text.find("<button ");
+  const size_t end = text.find("</objects>");
+  return text.replace(begin, end - begin, objects);
+}
+
+// A storyboard whose document has this color.
+std::string makeStoryboard(const std::string &toolsVersion,
+                           const std::string &color) {
+  return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+         "<document type=\"com.apple.InterfaceBuilder3.CocoaTouch."
+         "Storyboard.XIB\" version=\"3.0\" toolsVersion=\"" +
+         toolsVersion +
+         "\" targetRuntime=\"iOS.CocoaTouch\" "
+         "propertyAccessControl=\"none\" useAutolayout=\"YES\" "
+         "colorMatched=\"YES\">" +
+         makePlugIn("24063") + "<scenes/>" + color + "</document>\n";
+}
+
 harness::Result compileXib(const std::string &document) {
-  return harness::compile("x.xib", document,
+  const bool storyboard =
+      document.find("Storyboard.XIB") != std::string::npos;
+  return harness::compile(storyboard ? "x.storyboard" : "x.xib", document,
                           {"--target-device", "iphone",
                            "--minimum-deployment-target", "17.0"});
 }
@@ -72,13 +96,62 @@ TEST("a document of iOS names a plugIn of a current editor") {
            0);
 }
 
-TEST("safe areas need a toolsVersion from 11200 on") {
+TEST("safe areas need a toolsVersion from 11050 on") {
   const std::string safeAreas = "useSafeAreas=\"YES\"";
-  checkRefused(makeButtonXib("11000", makePlugIn("24063"), safeAreas),
-               "below 11200");
-  CHECK_EQ(compileXib(makeButtonXib("11200", makePlugIn("24063"), safeAreas))
+  checkRefused(makeButtonXib("11001", makePlugIn("24063"), safeAreas),
+               "below 11050");
+  CHECK_EQ(compileXib(makeButtonXib("11050", makePlugIn("24063"), safeAreas))
                .status,
            0);
   CHECK_EQ(
-      compileXib(makeButtonXib("11000", makePlugIn("24063"), "")).status, 0);
+      compileXib(makeButtonXib("11001", makePlugIn("24063"), "")).status, 0);
+}
+
+TEST("a document of iOS has a toolsVersion") {
+  checkRefused(makeButtonXib("", makePlugIn("24063"), ""),
+               "without a toolsVersion");
+}
+
+TEST("views without a frame need a current toolsVersion") {
+  const char *const views[][2] = {
+      {"<view id=\"c\"><subviews>", "<toolbar id=\"t\"/></subviews></view>"},
+      {"<tableViewCell id=\"c\"><rect key=\"frame\" x=\"0\" y=\"0\" "
+       "width=\"320\" height=\"44\"/><tableViewCellContentView "
+       "key=\"contentView\" id=\"d\"/>",
+       "</tableViewCell>"},
+  };
+  for (const auto &view : views) {
+    const std::string content = std::string(view[0]) + view[1];
+    checkRefused(makeXib("11001", content), "without a <rect>");
+    CHECK_NOT_CONTAINS(compileXib(makeXib("11050", content)).out,
+                       "without a <rect>");
+  }
+}
+
+TEST("colors of storyboards need a current toolsVersion") {
+  const char *const kinds[] = {
+      "white=\"0.5\" alpha=\"1\" colorSpace=\"calibratedWhite\"",
+      "red=\"0\" green=\"0\" blue=\"1\" alpha=\"1\" "
+      "colorSpace=\"calibratedRGB\"",
+      "red=\"0\" green=\"0\" blue=\"1\" alpha=\"1\" "
+      "colorSpace=\"custom\" customColorSpace=\"displayP3\"",
+      "name=\"a\"",
+  };
+  for (const char *kind : kinds) {
+    const std::string color =
+        std::string("<color key=\"backgroundColor\" ") + kind + "/>";
+    checkRefused(makeStoryboard("11001", color), "of this kind");
+    CHECK_NOT_CONTAINS(compileXib(makeStoryboard("11050", color)).out,
+                       "of this kind");
+  }
+  for (const char *kind :
+       {"systemColor=\"labelColor\"",
+        "red=\"0\" green=\"0\" blue=\"1\" alpha=\"1\" "
+        "colorSpace=\"custom\" customColorSpace=\"sRGB\""})
+    CHECK_NOT_CONTAINS(
+        compileXib(makeStoryboard("11001", std::string("<color "
+                                                       "key=\"a\" ") +
+                                               kind + "/>"))
+            .out,
+        "of this kind");
 }
