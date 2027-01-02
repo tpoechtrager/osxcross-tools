@@ -16,7 +16,8 @@ enum {
   MRUN_RANK_VALUE = 30,
   MRUN_RANK_ENV = 40,
   MRUN_RANK_THREADS = 50,
-  MRUN_RANK_HEAP = 60
+  MRUN_RANK_HEAP = 60,
+  MRUN_RANK_ATOMIC = 70 /* of __atomic_*, which the force_lock of a malloc zone may call; nothing is called under them */
 };
 
 #define MRUN_FORK_LOCK(name, order)                                                                                    \

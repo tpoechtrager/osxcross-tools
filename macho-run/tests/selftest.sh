@@ -1588,6 +1588,20 @@ if [ -x "$OUT/atomic-library-dyn" ] || [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     if [ $rc != 0 ]; then echo "FAIL atomic-library-dyn: exit $rc: $(head -3 "$OUT/atomic-library-dyn.out" | tr '\n' ' ')$(tail -1 "$OUT/atomic-library-dyn.err")"; fail=$((fail+1)); fi
   fi
 fi
+# An interposed memcpy that uses the atomic that is being copied (selftest/atomic-interpose.c).
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
+  "$CLANG_REF" -O2 -fuse-ld="$LD" -dynamiclib -install_name @rpath/libatomicinterpose.dylib \
+    "$TS/atomic-interpose-lib.c" -o "$OUT/libatomicinterpose.dylib" > "$OUT/atomic-interpose.ld.log" 2>&1
+  "$CLANG_REF" -O2 -fuse-ld="$LD" $MACHO_RUN_LDFLAGS "$TS/atomic-interpose.c" "$OUT/libatomicinterpose.dylib" \
+    -Wl,-rpath,@loader_path -o "$OUT/atomic-interpose" >> "$OUT/atomic-interpose.ld.log" 2>&1
+fi
+if [ -x "$OUT/atomic-interpose" ] || [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
+  n=$((n+1))
+  if [ ! -x "$OUT/atomic-interpose" ]; then echo "FAIL atomic-interpose: does not build"; fail=$((fail+1)); else
+    "$MACHO_RUN_LOADER" $RUN_OPT --timeout 30 "$OUT/atomic-interpose" > "$OUT/atomic-interpose.out" 2> "$OUT/atomic-interpose.err"; rc=$?
+    if [ $rc != 0 ]; then echo "FAIL atomic-interpose: exit $rc: $(cat "$OUT/atomic-interpose.out")$(tail -1 "$OUT/atomic-interpose.err")"; fail=$((fail+1)); fi
+  fi
+fi
 # std::atomic of a large struct (LIBCXX=1). Clang refuses it for the iOS of armv7 and armv7s.
 case $MACHO_RUN_ARCH in armv7|armv7s) return;; esac
 [ -f "$RT/libc++.1.dylib" ] || return

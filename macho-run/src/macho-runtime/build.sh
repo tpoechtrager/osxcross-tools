@@ -393,6 +393,13 @@ for u in malloc calloc free malloc_zone_statistics mrun_heap_fork mrun_heap_afte
   par clang $UNIT_CL -DHEAP_CHECK -c "$O/src/$u.c" -o "$O/heapcheck/$u.o"
 done
 wait_jobs
+# Under their locks the __atomic_* functions call nothing else (libc/thread/atomic.c).
+if [ "$MACHO_RUN_ARCH" != armv6 ]; then
+  for op in load store exchange compare_exchange; do
+    calls=$(llvm-nm -u "$O/obj/atomic-$op.o" | awk '{ print $NF }' | grep -vxE '_mrun_(lock|unlock|atomic_locks)' || true)
+    [ -z "$calls" ] || { echo "build.sh: atomic-$op.o must not refer to" $calls >&2; exit 1; }
+  done
+fi
 if [ $I386 = 1 ]; then
   # The variant names of the functions ($UNIX2003 and the like) that the C library does not define itself.
   llvm-nm -m -g "$O"/obj/*.o >"$O/src/variants.nm"

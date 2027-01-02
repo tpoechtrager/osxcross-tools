@@ -28,15 +28,31 @@ extern volatile int mrun_atomic_locks[LOCKS];
 volatile int mrun_atomic_locks[LOCKS];
 
 /* fork takes them like the other locks of the library (mrun-fork.h). */
-#define ENTRY(i) {&mrun_atomic_locks[i], MRUN_RANK_VALUE}
+#define ENTRY(i) {&mrun_atomic_locks[i], MRUN_RANK_ATOMIC}
 #define ENTRIES(i) ENTRY(i), ENTRY(i + 1), ENTRY(i + 2), ENTRY(i + 3)
 __attribute__((used, section("__DATA,__mrun_forklock"))) static struct mrun_fork_lock fork_locks[LOCKS] = {
     ENTRIES(0), ENTRIES(4), ENTRIES(8), ENTRIES(12)};
 #else
+/* Only address bits below 12: memory that is mapped twice must have the same lock at both addresses, and they differ
+   by a multiple of the page size, which is at least 4096. */
 static inline volatile int* lock_of(const volatile void* p) {
   uintptr_t a = (uintptr_t)p;
 
-  return &mrun_atomic_locks[((a >> 4) ^ (a >> 12)) % LOCKS];
+  return &mrun_atomic_locks[((a >> 4) ^ (a >> 8)) % LOCKS];
+}
+
+/* Under a lock, memcpy would call foreign code: the program can define or interpose it, and the libsystem image calls
+   it through dyld/interposable.c, where a thread can be preempted and get signals. */
+typedef uintptr_t __attribute__((aligned(1), may_alias)) word;
+
+static void copy(void* to, const void* from, size_t n) {
+  unsigned char* d = to;
+  const unsigned char* s = from;
+
+  for (; n >= sizeof(word); n -= sizeof(word), d += sizeof(word), s += sizeof(word))
+    *(word*)d = *(const word*)s;
+  while (n--)
+    *d++ = *s++;
 }
 
 typedef uint64_t __attribute__((aligned(8))) aligned_uint64;
@@ -77,7 +93,7 @@ void atomic_load_any(size_t size, const volatile void* p, void* result, int orde
 
   volatile int* lock = lock_of(p);
   mrun_lock(lock);
-  __builtin_memcpy(result, (const void*)p, size);
+  copy(result, (const void*)p, size);
   mrun_unlock(lock);
 }
 #elif defined(OP_store)
@@ -96,7 +112,7 @@ void atomic_store_any(size_t size, volatile void* p, const void* desired, int or
 
   volatile int* lock = lock_of(p);
   mrun_lock(lock);
-  __builtin_memcpy((void*)p, desired, size);
+  copy((void*)p, desired, size);
   mrun_unlock(lock);
 }
 #elif defined(OP_exchange)
@@ -117,11 +133,24 @@ void atomic_exchange_any(size_t size, volatile void* p, const void* desired, voi
 
   volatile int* lock = lock_of(p);
   mrun_lock(lock);
-  __builtin_memcpy(result, (const void*)p, size);
-  __builtin_memcpy((void*)p, desired, size);
+  copy(result, (const void*)p, size);
+  copy((void*)p, desired, size);
   mrun_unlock(lock);
 }
 #elif defined(OP_compare_exchange)
+static bool equal_bytes(const void* a, const void* b, size_t n) {
+  const unsigned char* x = a;
+  const unsigned char* y = b;
+
+  for (; n >= sizeof(word); n -= sizeof(word), x += sizeof(word), y += sizeof(word))
+    if (*(const word*)x != *(const word*)y)
+      return false;
+  while (n--)
+    if (*x++ != *y++)
+      return false;
+  return true;
+}
+
 bool atomic_compare_exchange_any(size_t size, volatile void* p, void* expected, const void* desired, int success,
                                  int failure) __asm("___atomic_compare_exchange");
 
@@ -143,11 +172,11 @@ bool atomic_compare_exchange_any(size_t size, volatile void* p, void* expected, 
 
   volatile int* lock = lock_of(p);
   mrun_lock(lock);
-  bool equal = !__builtin_memcmp((const void*)p, expected, size);
+  bool equal = equal_bytes((const void*)p, expected, size);
   if (equal)
-    __builtin_memcpy((void*)p, desired, size);
+    copy((void*)p, desired, size);
   else
-    __builtin_memcpy(expected, (const void*)p, size);
+    copy(expected, (const void*)p, size);
   mrun_unlock(lock);
   return equal;
 }

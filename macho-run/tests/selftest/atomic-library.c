@@ -1,13 +1,17 @@
 // The __atomic_* functions of libSystem, called through their symbols so that the compiler cannot expand them in place:
 // their results, what compare_exchange writes, the bytes next to the object, threads that mix the calls with atomics
-// expanded in place on the same variable, and fork while other threads hold the locks. The same values as on macOS,
-// except that a child of fork hangs there if another thread held a lock.
+// expanded in place on the same variable, memory that is mapped twice, fork while other threads hold the locks, and a
+// malloc zone that uses them during fork. The same values as on macOS 27, except that there a child of fork hangs if
+// another thread held a lock, and the x86_64 library can tear an object that is mapped twice.
 #include <pthread.h>
+#include <malloc/malloc.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -226,38 +230,113 @@ static void threads(void) {
   CHECK(sum8 == (uint64_t)n * 0x100000001ull && sum8cas == sum8);
 }
 
-// Large, so that a thread holds the lock for most of its time.
-static struct large {
-  uint64_t f[2048];
-} large;
-static volatile int stop;
+// One memory object at two addresses a page apart, as processes that share memory have it: a thread for each mapping.
+static struct fields* mapped[2];
 
-static void* holder(void* arg) {
-  struct large mine;
+static void* mapper(void* arg) {
+  struct fields* const v = mapped[(uintptr_t)arg];
+  struct fields mine, seen;
 
-  memset(&mine, (int)(uintptr_t)arg, sizeof mine);
-  while (!__atomic_load_n(&stop, __ATOMIC_SEQ_CST))
-    exchange_any(sizeof large, &large, &mine, &mine, 5);
+  for (int i = 0; i < 20000 && !failed; i++) {
+    for (int k = 0; k < 5; k++)
+      mine.f[k] = (uintptr_t)arg * 100000 + i;
+    exchange_any(sizeof *v, v, &mine, &seen, 5);
+    CHECK(consistent(&seen));
+    load_any(sizeof *v, v, &seen, 5);
+    CHECK(consistent(&seen));
+  }
   return NULL;
 }
 
-// The child has only the forking thread, so a lock that another thread held at the fork would stay held. The library
-// does not deliver signals to a thread that waits for one of its locks: the parent kills a child that hangs.
+static void mappings(void) {
+  const size_t page = (size_t)getpagesize();
+  FILE* const file = tmpfile();
+  unsigned char* const area = mmap(NULL, 2 * page, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  pthread_t t[2];
+
+  CHECK(file && area != MAP_FAILED && ftruncate(fileno(file), page) == 0);
+  if (failed)
+    return;
+  for (int i = 0; i < 2; i++) {
+    unsigned char* const at = area + i * page;
+
+    CHECK(mmap(at, page, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fileno(file), 0) == at);
+    mapped[i] = (struct fields*)(at + 64);
+  }
+  if (failed)
+    return;
+  mapped[0]->f[4] = 1;
+  CHECK(mapped[1]->f[4] == 1);
+  mapped[0]->f[4] = 0;
+  for (int i = 0; i < 2; i++)
+    CHECK(pthread_create(&t[i], NULL, mapper, (void*)(uintptr_t)i) == 0);
+  for (int i = 0; i < 2; i++)
+    CHECK(pthread_join(t[i], NULL) == 0);
+  munmap(area, 2 * page);
+  fclose(file);
+}
+
+// For fork: object i starts 16 * i bytes behind a page boundary, so each has a lock of its own, and together they have
+// all 16 of them. They are large, so that the threads hold a lock for most of their time.
+enum { OBJECTS = 16, HELD = 4096 };
+static _Alignas(4096) struct {
+  unsigned char bytes[2 * HELD];
+} held[OBJECTS];
+static volatile int stop;
+
+static unsigned char* held_object(int i) {
+  return held[i].bytes + 16 * i;
+}
+
+// A byte that differs from the first one, or 0.
+static int torn(const unsigned char* v) {
+  for (int i = 1; i < HELD; i++)
+    if (v[i] != v[0])
+      return 1;
+  return 0;
+}
+
+static void* holder(void* arg) {
+  unsigned char mine[HELD], seen[HELD];
+
+  memset(mine, (int)(uintptr_t)arg + 1, sizeof mine);
+  for (int i = (int)(uintptr_t)arg; !__atomic_load_n(&stop, __ATOMIC_SEQ_CST); i++)
+    exchange_any(HELD, held_object(i % OBJECTS), mine, seen, 5);
+  return NULL;
+}
+
+static long milliseconds(void) {
+  struct timeval now;
+
+  gettimeofday(&now, NULL);
+  return now.tv_sec * 1000L + now.tv_usec / 1000;
+}
+
+// The child has only the forking thread, so a lock that another thread held at the fork would stay held. Nothing can
+// make sure that a fork happens while a particular lock is held: with real threads, many forks make it likely. Green
+// threads never switch inside the library, so there this only checks that the child can use the functions.
 static void forks(void) {
   pthread_t t[2];
-  struct large seen;
+  unsigned char seen[HELD];
 
   for (int i = 0; i < 2; i++)
-    CHECK(pthread_create(&t[i], NULL, holder, (void*)(uintptr_t)(i + 1)) == 0);
-  for (int i = 0; i < 20 && !failed; i++) {
+    CHECK(pthread_create(&t[i], NULL, holder, (void*)(uintptr_t)(i * 8)) == 0);
+  const long start = milliseconds();
+  for (int i = 0; i < 200 && (i < 5 || milliseconds() - start < 2000) && !failed; i++) {
     const pid_t child = fork();
 
     if (child == 0) {
-      load_any(sizeof large, &large, &seen, 5);
-      store_any(sizeof large, &large, &seen, 5);
-      _exit(seen.f[0] == seen.f[2047] ? 0 : 1);
+      for (int k = 0; k < OBJECTS; k++) {
+        load_any(HELD, held_object(k), seen, 5);
+        if (torn(seen))
+          _exit(1);
+        store_any(HELD, held_object(k), seen, 5);
+      }
+      _exit(0);
     }
     CHECK(child > 0);
+    // The library does not deliver signals to a thread that waits for one of its locks: the parent kills a child that
+    // hangs.
     int status = -1, waited = 0;
     while (child > 0 && waitpid(child, &status, WNOHANG) == 0 && waited++ < 1000)
       usleep(10000);
@@ -272,6 +351,39 @@ static void forks(void) {
     CHECK(pthread_join(t[i], NULL) == 0);
 }
 
+// fork calls the force_lock of each malloc zone, which may use atomics: the locks of those must not be taken yet.
+static void zone_lock(malloc_zone_t* z) {
+  unsigned char seen[HELD];
+
+  (void)z;
+  for (int i = 0; i < OBJECTS; i++)
+    load_any(HELD, held_object(i), seen, 5);
+}
+
+static void zone_unlock(malloc_zone_t* z) {
+  (void)z;
+}
+
+static size_t zone_size(malloc_zone_t* z, const void* p) {
+  (void)z;
+  (void)p;
+  return 0; // no block is from this zone
+}
+
+static void fork_with_zone(void) {
+  static struct malloc_introspection_t introspect = {
+      .force_lock = zone_lock, .force_unlock = zone_unlock, .reinit_lock = zone_unlock};
+  static malloc_zone_t zone = {.size = zone_size, .zone_name = "atomic-library", .introspect = &introspect, .version = 5};
+  int status = -1;
+
+  malloc_zone_register(&zone);
+  const pid_t child = fork();
+  if (child == 0)
+    _exit(0);
+  CHECK(child > 0 && waitpid(child, &status, 0) == child && status == 0);
+  malloc_zone_unregister(&zone);
+}
+
 int main(void) {
   sized1();
   sized2();
@@ -279,7 +391,9 @@ int main(void) {
   sized8();
   any_sizes();
   threads();
+  mappings();
   forks();
+  fork_with_zone();
   if (!failed)
     puts("atomic-library: ok");
   return failed;
