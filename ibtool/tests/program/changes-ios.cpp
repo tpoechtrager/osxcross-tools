@@ -684,6 +684,8 @@ const std::vector<Attribute> IosAttributes = {
     {"preferredSymbolConfiguration", "pointSize", "x", "9"},
     {"preferredSymbolConfiguration", "weight", "x", "thin"},
     {"imageReference", "variableValue", "x", "0.75"},
+    {"imageView", "adjustsImageSizeForAccessibilityContentSizeCategory", "x",
+     "NO"},
     {"constraint", "identifier", nullptr, "Other"},
     {"label", "fixedFrame", "x", NoOther}, // no effect
     {"connections", "key", "x", NoOther},

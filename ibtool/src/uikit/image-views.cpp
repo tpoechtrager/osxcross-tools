@@ -73,6 +73,11 @@ void fillImageView(document::Reader &reader, resources::Object &object,
   if (image.configuration)
     object.setObject("UIPreferredSymbolConfiguration", image.configuration);
 
+  if (reader.flag("adjustsImageSizeForAccessibilityContentSizeCategory",
+                  false))
+    object.setBoolean("UIAdjustsImageSizeForAccessibilityContentSizeCategory",
+                      true);
+
   setOwnConstraints(node, object, builder);
 }
 

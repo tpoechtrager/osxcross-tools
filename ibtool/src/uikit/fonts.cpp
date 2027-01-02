@@ -138,6 +138,32 @@ resources::Object *getFont(const Weight &weight, double size,
   return font;
 }
 
+// UIKit has no text style of this name (it calls it "Subhead"), but documents
+// do. Apple's ibtool writes a font without name and size for one, a new object
+// for each use. What it writes for a smallest size or factor then differs from
+// other fonts, so a label with one is refused (shrink size 0).
+const char *const UnknownStyle = "UICTFontTextStyleSubheadline";
+
+resources::Object *makeUnknownStyleFont(nib::Builder &builder) {
+  resources::Graph &graph = builder.getGraph();
+  resources::Object *descriptor =
+      graph.make("UIFontDescriptor", "UIFontDescriptor");
+  descriptor->setObject("UIFontDescriptorAttributes", nullptr);
+  descriptor->setInteger("UIFontDescriptorOptions", 0);
+  resources::Object *font = graph.make("UIFont", "UIFont");
+  font->setObject("UIFontName", nullptr);
+  font->setObject("UIFontDescriptor", descriptor);
+  font->setNumber("UIFontPointSize", 0);
+  font->setObject("UIFontTextStyleForScaling", nullptr);
+  font->setNumber("UIFontPointSizeForScaling", 0);
+  font->setNumber("UIFontMaximumPointSizeAfterScaling", 0);
+  font->setInteger("UIFontTraits", 0);
+  font->setBoolean("UISystemFont", false);
+  font->setObject("NSName", nullptr);
+  font->setNumber("NSSize", 0);
+  return font;
+}
+
 } // unnamed namespace
 
 resources::Object *makeSystemFontObject(const char *weight, double size,
@@ -171,6 +197,8 @@ Font makeFont(document::Reader &reader, const char *key, int missing,
 
   if (font.has("style")) {
     const std::string style = font.text("style", "");
+    if (style == UnknownStyle)
+      return Font{makeUnknownStyleFont(builder), 0};
     if (const TextStyle *entry = findTextStyle(style)) {
       // The semibold style has the font of that weight.
       const Weight &weight = Weights[entry->symbolWeight == 6 ? 6 : 0];

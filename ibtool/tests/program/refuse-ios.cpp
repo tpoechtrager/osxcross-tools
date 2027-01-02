@@ -543,6 +543,17 @@ TEST("what was not measured about buttons") {
   check("", "<state key=\"application\" title=\"A\"/>", "state");
 }
 
+TEST("a smallest size beside a text style that UIKit does not have") {
+  for (const char *attribute : {"minimumScaleFactor", "minimumFontSize"})
+    checkRefused(
+        makeTree("<label id=\"l\" text=\"a\" " + std::string(attribute) +
+                 "=\"1\">" + makeRect("0", "0", "50", "30") +
+                 "<fontDescription key=\"fontDescription\" "
+                 "style=\"UICTFontTextStyleSubheadline\"/></label>",
+                 ""),
+        attribute);
+}
+
 TEST("what was not measured about scroll views") {
   const auto check = [](const std::string &attributes,
                         const std::string &content, const char *message) {

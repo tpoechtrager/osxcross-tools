@@ -172,6 +172,7 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/converted-colors.xib",
      "ios/converted-colors-xib", false, true},
     {"ios/named-fonts.xib", "ios/named-fonts-xib", false, true},
+    {"ios/unknown-text-style.xib", "ios/unknown-text-style-xib", false, true},
     {"ios/inherited-tint.xib", "ios/inherited-tint-xib", false, true},
     {"ios/document-tint.xib", "ios/document-tint-xib", false, true},
     {"ios/cell-styles.xib", "ios/cell-styles-xib", false, true},
