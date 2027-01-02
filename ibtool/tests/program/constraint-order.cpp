@@ -370,3 +370,42 @@ TEST("views whose distances differ too little have no order in either way") {
   checkUnknown(makeDocument(views, one + two));
   checkUnknown(makeDocument(views, two + one));
 }
+
+TEST("a split view that constraints place without a size is refused") {
+  const std::string views =
+      "<splitView dividerStyle=\"thin\" vertical=\"YES\" "
+      "translatesAutoresizingMaskIntoConstraints=\"NO\" id=\"s\">"
+      "<rect key=\"frame\" x=\"20\" y=\"20\" width=\"201\" height=\"100\"/>"
+      "<subviews><customView id=\"p\"><rect key=\"frame\" x=\"0\" y=\"0\" "
+      "width=\"100\" height=\"100\"/></customView><customView id=\"q\">"
+      "<rect key=\"frame\" x=\"101\" y=\"0\" width=\"100\" height=\"100\"/>"
+      "</customView></subviews><holdingPriorities><real value=\"250\"/>"
+      "<real value=\"250\"/></holdingPriorities></splitView>";
+  const auto edge = [](const std::string &attribute, const std::string &value) {
+    return "<constraint firstItem=\"s\" firstAttribute=\"" + attribute +
+           "\" secondItem=\"vie-1\" secondAttribute=\"" + attribute +
+           "\" constant=\"" + value + "\" id=\"" + attribute + "\"/>";
+  };
+  const std::string one = edge("leading", "20");
+  const std::string width = "<constraint firstItem=\"s\" "
+                            "firstAttribute=\"width\" constant=\"201\" "
+                            "id=\"w\"/>";
+  const struct {
+    std::string constraints;
+    const char *target;
+    int status;
+  } rows[] = {{one, "14.0", 1},
+              {one, "15.0", 0},
+              {one + width, "14.0", 0},
+              {one + edge("trailing", "-479"), "14.0", 0},
+              {edge("top", "380"), "14.0", 0}};
+  for (const auto &row : rows) {
+    ut::Context context(row.constraints + " " + row.target);
+    const harness::Result result = harness::compile(
+        "lines.xib", makeDocument(views, row.constraints),
+        {"--target-device", "mac", "--minimum-deployment-target", row.target});
+    CHECK_EQ(result.status, row.status);
+    if (row.status)
+      CHECK_CONTAINS(result.out, "that do not give its size");
+  }
+}

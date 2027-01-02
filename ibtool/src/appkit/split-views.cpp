@@ -14,6 +14,8 @@
 // NSSplitView. Measured on macOS 27.3.
 
 #include <cmath>
+#include <set>
+#include <string>
 #include <vector>
 
 #include "appkit/elements.h"
@@ -72,6 +74,72 @@ bool fill(const document::Node &node,
     at += length + divider;
   }
   return at - divider == (vertical ? split->width : split->height);
+}
+
+// Whether the constraints of a split view place it along 'vertical', the axis
+// its dividers divide, without giving its size there. Apple's ibtool then
+// writes other masks for the panes below macOS 15.0, and after loading the
+// split view has no size. Only a size of its own, one taken from the view
+// above and both edges at that view are counted as giving it.
+bool isPlacedWithoutSize(const document::Node &split, bool vertical) {
+  const std::string *id = document::findValue(split, "id");
+  const document::Node *above = getViewAbove(split);
+  if (isTranslated(split) || !id || !above)
+    return false;
+  const std::string *aboveId = document::findValue(*above, "id");
+  const std::set<std::string> along =
+      vertical ? std::set<std::string>{"leading", "trailing", "left",
+                                       "right", "centerX", "width"}
+               : std::set<std::string>{"top", "bottom", "centerY", "height",
+                                       "baseline", "firstBaseline"};
+  const std::string size = vertical ? "width" : "height";
+  bool placed = false, sized = false;
+  std::set<std::string> edges;
+  for (const document::Node *owner = &split; owner;
+       owner = getViewAbove(*owner))
+    for (const document::Node *list : owner->getChildren()) {
+      if (list->getName() != "constraints")
+        continue;
+      for (const document::Node *constraint : list->getChildren()) {
+        const auto value = [&](const char *key, const std::string &absent) {
+          const std::string *found = document::findValue(*constraint, key);
+          return found ? *found : absent;
+        };
+        if (value("placeholder", "NO") == "YES")
+          continue;
+        const std::string own =
+            document::findValue(*owner, "id")
+                ? *document::findValue(*owner, "id")
+                : std::string();
+        const std::string first = value("firstItem", own);
+        const std::string second = value("secondItem", "");
+        const std::string firstAttribute = value("firstAttribute", "");
+        const std::string secondAttribute = value("secondAttribute", "");
+        const bool isFirst = first == *id, isSecond = second == *id;
+        if (!(isFirst && along.count(firstAttribute)) &&
+            !(isSecond && along.count(secondAttribute)))
+          continue;
+        placed = true;
+        if (value("relation", "equal") != "equal" ||
+            value("priority", "1000") != "1000")
+          continue;
+        const std::string &other = isFirst ? second : first;
+        if (isFirst && second.empty() && firstAttribute == size)
+          sized = true;
+        else if (aboveId && other == *aboveId &&
+                 firstAttribute == secondAttribute) {
+          if (firstAttribute == size)
+            sized = true;
+          else if (firstAttribute == "leading" || firstAttribute == "left" ||
+                   firstAttribute == "top")
+            edges.insert("start");
+          else if (firstAttribute == "trailing" || firstAttribute == "right" ||
+                   firstAttribute == "bottom")
+            edges.insert("end");
+        }
+      }
+    }
+  return placed && !sized && edges.size() < 2;
 }
 
 // The holding priorities other than the usual one, by the index of the pane.
@@ -147,6 +215,10 @@ void fillSplitView(document::Reader &reader, resources::Object &object,
   if (!fill(node, panes, vertical, getDividerWidth(style),
             builder.getPass().frames))
     reader.refuseElement("with views that do not fill it is not supported");
+  if (builder.getViewTarget() < target::Version(15, 0) &&
+      isPlacedWithoutSize(node, vertical))
+    reader.refuseElement("placed by constraints that do not give its size "
+                         "is not supported below macOS 15.0");
   for (const document::Node *pane : panes) {
     document::Reader given(*pane, builder.getPass().problems);
     if (!isPaneElement(pane->getName()))
