@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* mach_thread_self, which the Clang binaries link with LLVM_ENABLE_THREADS. */
 #include <errno.h>
 #include <stddef.h>

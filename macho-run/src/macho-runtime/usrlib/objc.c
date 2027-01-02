@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // /usr/lib/libobjc.A.dylib for the programs of macOS that import the Objective-C runtime without using it: the
 // linker of Xcode (ld) calls it for a JSON file that an option names, and for nothing in a normal link. There are no
 // classes: every message returns nil, and reference counting does nothing. MACHO_RUN_OBJC_TRACE=1 in the environment

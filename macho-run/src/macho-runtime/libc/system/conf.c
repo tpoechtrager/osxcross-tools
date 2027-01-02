@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* sysconf, pathconf, fpathconf and confstr with the values of macOS. The limits that depend on the system (open
    files, memory, CPUs) come from the loader. */
 #include <errno.h>

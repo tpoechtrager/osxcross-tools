@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // OpenCL.framework for a computer without a GPU: one can ask for platforms and devices, and there are none. No object can
 // be created, so every other function gets a handle that is not valid and fails with the error for it. This is the core
 // API of OpenCL 1.2.

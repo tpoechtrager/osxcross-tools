@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // ____chkstk_darwin (four underscores: what Apple's Clang calls on x86_64; ___chkstk_darwin with three is the same
 // function): the stack probe that Clang calls for a frame or an alloca of more than a page. The size is in
 // rax, and the caller subtracts it from rsp after the call. The function reads one word in every page between the

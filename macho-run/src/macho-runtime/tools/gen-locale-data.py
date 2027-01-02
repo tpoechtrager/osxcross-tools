@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 """Generates libc/locale/locale-data.h: the locale names of the emulator and the data of their LC_NUMERIC, LC_MONETARY,
 LC_TIME and LC_MESSAGES categories, which the C library serves through localeconv and nl_langinfo.
 

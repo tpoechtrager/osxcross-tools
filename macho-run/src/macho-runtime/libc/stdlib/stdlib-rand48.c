@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The 48-bit linear congruential generators of POSIX (drand48 and the others), as macOS has them. */
 #include <mrun-fork.h>
 #include <stddef.h>

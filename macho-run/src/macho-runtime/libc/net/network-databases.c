@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Ethernet addresses (with /etc/ethers of the host), the services and protocols of /etc/services, /etc/protocols and
    /etc/networks of the host, the lists of gethostent and getservent, which are empty. The parsing follows the BSD libc of
    Darwin, as measured on macOS 26: ether_aton takes six

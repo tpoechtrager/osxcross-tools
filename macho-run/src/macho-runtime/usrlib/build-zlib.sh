@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Sourced by build.sh unless ZLIB=0: build zlib as /usr/lib/libz.1.dylib. The sources are
 # zlib 1.3.1 from the fossils of zlib.net, checked against its SHA-256.
 # It uses the variables and functions of build.sh: O, CF, TMPDIR, par, wait_jobs, dylib_link, run, fetch_archive,

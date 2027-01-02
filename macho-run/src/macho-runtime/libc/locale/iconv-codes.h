@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The code sets of iconv.c beyond the Unicode forms and ASCII: the tables of iconv-tables.h (single and multibyte),
    ISO-2022-JP and -KR, and UTF-7. Included by iconv.c only. */
 #include <stdint.h>

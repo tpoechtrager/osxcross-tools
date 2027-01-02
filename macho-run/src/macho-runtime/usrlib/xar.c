@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // /usr/lib/libxar.1.dylib for ld-classic of the Command Line Tools, which strip and other tools start for objects
 // and archives. ld-classic links libxar for bitcode bundles only: no archive can be opened, so every call fails
 // (a null pointer or -1) and nothing is added.

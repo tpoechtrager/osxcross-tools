@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* finite, drem, gamma and significand: <math.h> declares them for macOS on Intel only. */
 #include <math.h>
 

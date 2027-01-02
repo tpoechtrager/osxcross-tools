@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # relink-system.sh: after a change of macho-runtime/cxx/cxx-libc64.c only: compile it again into libc.a of the
 # current platform (MACHO_RUN_ARCH=arm64, MACHO_RUN_PLATFORM) and link libsystem again.
 set -e

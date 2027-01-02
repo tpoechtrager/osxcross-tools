@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* mach_vm_region_recurse and vm_region_recurse_64: the mappings of the program as the loader sees them (with
    --native the mappings of the helper process that runs it, see src/loader/syscalls/memory/vm-region.cpp). There are no
    submaps and no shared cache: every region has depth 0. The counters of resident, shared and dirty pages are 0. */

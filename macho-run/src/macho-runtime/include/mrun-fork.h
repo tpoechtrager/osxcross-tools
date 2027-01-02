@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The locks of the C library that fork takes (libc/process/fork.c): only the calling thread exists in the child, so no other
    thread may hold one at that moment. A thread that holds a lock may take one of a higher rank, never one of its own
    or a lower rank. The locks of the malloc zones come right before MRUN_RANK_HEAP. The lock of dlopen (dyld/dlfcn.c)

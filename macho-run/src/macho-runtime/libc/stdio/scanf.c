@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The scanf family: sscanf, vsscanf, fscanf, vfscanf, scanf and vscanf over one engine. The input is read one
    character at a time with a single character of lookahead, so the engine works on strings and on unbuffered
    streams alike. The wide functions (libc/stdio/stdio-wide.c) use it with wide characters as input. */

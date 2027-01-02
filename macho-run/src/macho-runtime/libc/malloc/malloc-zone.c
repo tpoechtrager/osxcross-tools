@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The malloc zones of Darwin's libmalloc. Every zone that this file creates allocates from the one heap of malloc.c,
    so a block of any of them can be freed with free.  malloc_zones and malloc_num_zones are the exported list of
    registered zones, as in libmalloc: AddressSanitizer registers its own zone there and moves it to the front when

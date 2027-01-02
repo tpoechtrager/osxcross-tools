@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* fork: the loader copies the process with the calling thread only. As in Darwin's libSystem, the thread takes the locks
    of the C library and of the malloc zones before the fork, and both processes release them. */
 #include <mrun-fork.h>

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* CommonCryptor.h: AES, DES, 3DES and RC4 in ECB, CBC, CFB, CFB8, CTR and OFB mode, with PKCS7 padding for ECB and
    CBC. CAST, RC2 and Blowfish are not implemented (kCCUnimplemented). The behavior at the edges (how much output
    an update gives, the sizes that CCCryptorGetOutputLength reports, the error codes) follows libSystem of macOS 26,

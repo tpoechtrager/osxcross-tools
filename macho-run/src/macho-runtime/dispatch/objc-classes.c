@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The Objective-C classes of the objects of libSystem (see mrun-objc.h). The class of a dispatch object is the head of its
    vtable (_OS_OBJECT_CLASS_HEADER in os/object_private.h), as in Apple's build of libdispatch: the first word of the
    object serves both. */

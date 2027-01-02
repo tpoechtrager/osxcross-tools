@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // A Metal device that says it is none: it has a name and a registry ID, supports no family or feature, has no memory
 // for resources, and everything that would create an object fails. Methods with an NSError set it, and completion
 // handlers get it. Without this a program ends with an unknown selector at its first use of the device.

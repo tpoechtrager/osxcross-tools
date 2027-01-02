@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Filling memory with one byte: memset, and the padding of strncpy. */
 #ifndef MRUN_STRING_SET_H
 #define MRUN_STRING_SET_H

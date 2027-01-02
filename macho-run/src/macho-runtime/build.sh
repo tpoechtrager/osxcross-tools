@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Build crt1.o, libc.a and libhelpers.a with Clang into build/macho-runtime/<variant>.
 # libhelpers.a holds the compiler helpers (__udivsi3, __divdi3, ...) built from
 # compiler-rt. A GCC test replaces it with libgcc.

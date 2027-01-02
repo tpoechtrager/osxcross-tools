@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* devname and devname_r of <stdlib.h>: the name in /dev of a character or block device. As macOS 26 does, they
    return NULL for a device without an entry there and for a name that does not fit. */
 #include <dirent.h>

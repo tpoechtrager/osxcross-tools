@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* The 8-byte atomics of libgcc for armv6, which has no ldrexd and strexd.
    They are atomic only because the emulator cannot run guest threads in

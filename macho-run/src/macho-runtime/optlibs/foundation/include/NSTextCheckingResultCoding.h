@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Coding of the text checking results, in place of Darling's header of this name, which is under the GPL. Written
 // from what the callers need; the keys are our own, so archives of results are not those of macOS.
 #import <Foundation/NSCoder.h>

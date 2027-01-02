@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Entry point of the C library image that stands in for libSystem when the loader runs a dyld-linked
 // arm64 program. The loader binds the imports of the program to the symbols of this image and
 // starts here with x0 = the initial stack (argc, argv, envp, apple strings) and x1 = main of the

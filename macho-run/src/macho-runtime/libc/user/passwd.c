@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The user and group databases: /etc/passwd and /etc/group of the host, read again for every lookup. A name or id
    that is not there gives NULL with errno unchanged (0 from the _r calls), as on macOS 26; a buffer that is too small
    gives ERANGE. pw_class is empty, pw_change and pw_expire are 0. The shells of getusershell come from /etc/shells

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Functions that the Darling sources import and that neither the runtime nor the built sources have. Compiled
 // into CoreFoundation, as Objective-C.
 #include <Block_private.h>

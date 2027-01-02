@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Sourced by build.sh for arm64, arm64e, arm64_32 and x86_64 unless OBJC=0 or LIBCXX=0: build the Objective-C runtime
 # (objc-runtime.c, NSObject.m, os-objects.m) as /usr/lib/libobjc.A.dylib in place of the stand-in (usrlib/objc.c). It
 # needs libc++abi.dylib for exceptions. The file objc-runtime in the runtime directory tells selftest.sh that the

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Stand-in for the atomic.h of musl, which fma.c includes for a_clz_64. */
 #include <stdint.h>
 

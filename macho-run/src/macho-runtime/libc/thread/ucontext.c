@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* getcontext, setcontext, makecontext and swapcontext. The registers are kept in __mcontext_data of the
    ucontext_t, in the layout of ucontext.S (not in that of Darwin's mcontext). */
 #define _XOPEN_SOURCE 700

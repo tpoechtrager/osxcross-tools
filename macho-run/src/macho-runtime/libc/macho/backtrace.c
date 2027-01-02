@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* execinfo.h: backtrace, backtrace_symbols and backtrace_symbols_fd, as in libSystem of macOS 26. */
 #include <dlfcn.h>
 #include <mrun-ptrauth.h>

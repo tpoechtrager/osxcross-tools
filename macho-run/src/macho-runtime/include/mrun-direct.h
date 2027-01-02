@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The functions of the native helper that replace system calls of the runtime (mrun_direct, mrun-interface.h). The
    pointers are 0 where the helper has none: the caller makes the system call then. Startup sets them while there is one
    thread, so they need no synchronization. */

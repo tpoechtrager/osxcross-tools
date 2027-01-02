@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* macOS x86_64: the calls with the struct stat and struct statfs of 32-bit inode numbers, which the plain names
    (without $INODE64) have there. Programs built with _DARWIN_NO_64_BIT_INODE and AddressSanitizer call them. They
    convert the result of the calls with $INODE64. Built with -D_DARWIN_NO_64_BIT_INODE, so that the headers declare

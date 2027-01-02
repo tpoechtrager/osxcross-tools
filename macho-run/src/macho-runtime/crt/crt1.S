@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 @ Entry point of static programs. The loader builds the stack like the kernel:
 @ [sp] = argc, then argv, NULL, envp, NULL, apple strings.
 @ crt1-raw.o (-DRAW_EXIT) calls _exit instead of exit() after main.

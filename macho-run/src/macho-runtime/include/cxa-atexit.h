@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 #include <mrun-fork.h>
 #include <mrun-ptrauth.h>

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* strstr. The haystack is searched in spans, so that a match near the start of a long string costs no walk to its
    end. */
 #include "../libc-shared.h"

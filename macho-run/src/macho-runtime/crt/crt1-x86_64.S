@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Entry point of static x86_64 programs. The loader builds the stack like the kernel:
 // [rsp] = argc, then argv, NULL, envp, NULL, apple strings. rsp is 16 byte aligned.
 // crt1-raw.o (-DRAW_EXIT) calls _exit instead of exit() after main.

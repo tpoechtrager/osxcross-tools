@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The XSI signal functions of System V (sigset, sighold, sigrelse, sigignore, sigpause) and psignal. */
 #include <errno.h>
 #include <signal.h>

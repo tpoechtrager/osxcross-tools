@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Small libc for the armv7 test emulator. Own code, no external sources.
    Built with the headers of the iPhoneOS SDK, so that macros and inline
    functions of the SDK (ctype, FILE, jmp_buf) match what is defined here.

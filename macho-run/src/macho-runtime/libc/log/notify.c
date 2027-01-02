@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The notifications of <notify.h> within one process: notify_post reaches the registrations of this process only, and
    the state of a name lives as long as it has a registration. No name is posted by the system.
    A registration is checked with notify_check, or delivers by signal, by a write to a file descriptor, by a Mach message

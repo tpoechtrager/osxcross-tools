@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // System call stubs for i386. The arguments come on the stack (cdecl); a stub loads the first six into ecx,
 // edx, ebx, esi, edi and ebp, the number into eax, and `int $0x80` traps to the loader (the numbers are those
 // of macho-runtime/syscalls/sys.S). The result is in eax, the upper half of a 64-bit result (lseek,

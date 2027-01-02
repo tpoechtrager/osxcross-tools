@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Sourced by build.sh for the platforms that had it, unless LIBSTDCXX=0: build Apple's libstdc++ 4.2.1 as
 # /usr/lib/libstdc++.6.dylib. The source is libstdcxx-104.1, downloaded into TMPDIR. It takes exceptions and RTTI from
 # libc++abi. armv6 has no libc++abi: there they come from files of libstdcxx-39 (libstdcxx-39.sha256).

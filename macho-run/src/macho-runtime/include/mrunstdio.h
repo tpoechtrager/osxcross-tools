@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Internals of the stdio layer (libc/stdio/stdio.c, libc/stdio/stdio-extra.c). A FILE is the structure of the SDK, so that
    the inline getc and putc of <stdio.h> work on it. The part of a stream that the SDK's structure has no room
    for hangs off FILE._extra. */

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* libdispatch configuration for the C library of macho-run (see mrun-platform.h). */
 #define HAVE_DECL_CLOCK_MONOTONIC 1
 #define HAVE_DECL_CLOCK_UPTIME 0

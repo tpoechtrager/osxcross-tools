@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Terminals: a descriptor is a terminal when the loader says that the host descriptor is one
    (src/loader/syscalls/system/terminals.cpp). The attributes can be read and set; those of the terminal of
    the user are restored when the outermost macho-run ends (src/loader/support/terminal-settings.h). */

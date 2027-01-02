@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Process information of the host: sysctl KERN_PROC (ALL, PGRP, UID, RUID) and KERN_PROCARGS2 (sysctl.c calls
    mrun_proc_sysctl first), and, where the SDK has <libproc.h>, proc_pidinfo, proc_pidpath, proc_name and proc_listpids.
    The data comes from /proc of the host and from the loader (mrun-sysinfo.h). For the program itself the arguments and

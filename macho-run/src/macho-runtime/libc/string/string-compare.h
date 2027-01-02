@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The comparison of strcmp and strncmp: the difference of the first differing bytes, at most N of them. The vector code
    reads up to 31 bytes past a NUL or a difference, but no byte past N or the end of the page of one of the strings: the
    last block before such a limit ends at it and overlaps the block before. */

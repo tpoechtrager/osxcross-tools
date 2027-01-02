@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* File system calls that take a directory descriptor, descriptor control, locks, file system information and
    directory traversal. The loader receives fixed-width requests (FileOp operations 32 and up, files/file-at.cpp)
    and the structs of the SDK are filled here. read, write, close, unlink and lseek report the errno of the

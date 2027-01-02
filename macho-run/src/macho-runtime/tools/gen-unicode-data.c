@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Generates libc/locale/unicode-data.h: the character classes, the column widths and the case mapping of the
    UTF-8 locales of the C library, for the code points above 127.
    The source is the host's C library with the locale en_US.UTF-8. The checked-in file comes from glibc 2.44

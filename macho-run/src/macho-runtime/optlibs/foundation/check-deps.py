@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # check-deps.py <SDK> <dependency file>...: fails if a file that was compiled has a GPL notice (the LGPL is fine).
 # Excepted are the two files that Bison generated, whose notice lifts the GPL for its output, and the headers of the
 # SDK, which every program for macOS compiles against (Security has headers from NSS that name MPL, GPL and LGPL).

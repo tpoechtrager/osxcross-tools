@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* The images of the program, for _dyld_image_count and friends and for the unwinder. The loader writes
    one entry for each image (the program first, then its dylibs in load order, the C library image last)

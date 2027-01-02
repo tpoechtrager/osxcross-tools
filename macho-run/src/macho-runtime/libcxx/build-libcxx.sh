@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Sourced by build.sh unless LIBCXX=0, but not for armv6 (see libstdcxx/build-libstdcxx.sh): build libc++ and libc++abi
 # of llvm-project (see libcxx_version) against the C library of the emulator, as /usr/lib/libc++abi.dylib and
 # /usr/lib/libc++.1.dylib (which re-exports libc++abi, as on Apple platforms). It uses the variables and functions of

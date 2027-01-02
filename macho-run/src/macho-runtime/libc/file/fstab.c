@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The file systems: getmntinfo and getfsstat list the mounts of the host (/proc/self/mounts of a Linux host, else only
    /), each as statfs reports it, with the names and the type of the list. There is no /etc/fstab on macOS: the getfsent calls find nothing. */
 #include <errno.h>

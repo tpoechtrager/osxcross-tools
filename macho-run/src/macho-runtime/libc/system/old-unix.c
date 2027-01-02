@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* gethostid, getdomainname, adjtime, sbrk and brk, with the results that macOS 26 gives an unprivileged program. */
 #include <mrun-fork.h>
 #include <errno.h>

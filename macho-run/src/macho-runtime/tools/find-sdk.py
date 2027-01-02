@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 """Find the SDK for an architecture: find-sdk.py <sdk dir> <SDK name prefix> <arch>
 
 Prints the path and the version of the newest SDK in <sdk dir> whose name starts with the prefix

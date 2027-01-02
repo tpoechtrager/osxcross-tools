@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 // Selected LLVM Support services. Process calls live in process.c.
 #include <readpassphrase.h>

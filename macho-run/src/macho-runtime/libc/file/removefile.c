@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* removefile(3): recursive removal with confirm, error and status callbacks, on top of fts. The secure flags
    overwrite a regular file with one hard link before it is unlinked: random bytes (zeros for
    REMOVEFILE_SECURE_1_PASS_ZERO), in 1, 3, 7 or 35 passes. A host file system that writes elsewhere (copy on

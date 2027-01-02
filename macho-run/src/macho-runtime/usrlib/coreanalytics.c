@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // CoreAnalytics for the linker of Xcode, which reports how it was used. The events go nowhere here.
 #define EXPORT __attribute__((visibility("default")))
 

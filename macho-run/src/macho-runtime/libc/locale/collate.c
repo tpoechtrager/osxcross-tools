@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* strcoll, strxfrm and the wide versions for the locales that do not collate by value (wchar-string.c calls here
    through mrun_locale_ops). The order is that of macOS 26: the Unicode Collation Algorithm with the DUCET and the
    tailorings of CLDR, limited to the characters that macOS sorts in a locale (collation-data.h). The levels:

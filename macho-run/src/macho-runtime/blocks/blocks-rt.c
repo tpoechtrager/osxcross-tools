@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* A small blocks runtime for the emulator (malloc based).
    It follows Block_private.h of the blocks runtime: the flags, the layout of
    the descriptor and of the byref structure.  The C library of the emulator

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* filesec_t and the calls that take one: statx_np and its relatives, openx_np, mkdirx_np, mkfifox_np, chmodx_np.
    There are no ACLs on files (acl.c): a non-empty ACL fails with ENOTSUP before anything is changed.
    As on macOS 26 (tests/selftest/fs-filesec-print.c): without a FILESEC_MODE, files and directories are created

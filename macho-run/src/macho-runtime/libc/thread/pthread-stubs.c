@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Threads and the pthread functions of the C library.
 
    A guest thread is a green thread (the loader switches between them on one CPU, see src/loader/core/scheduler.h)

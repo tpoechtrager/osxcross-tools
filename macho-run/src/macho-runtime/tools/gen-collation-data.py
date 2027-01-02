@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 """Generates libc/locale/collation-data.h, the tables of libc/locale/collate.c.
 usage: gen-collation-data.py <allkeys.txt> <directory of CLDR's common/collation> > libc/locale/collation-data.h
 

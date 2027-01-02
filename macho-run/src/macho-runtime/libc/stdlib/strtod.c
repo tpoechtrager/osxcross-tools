@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* strtod, strtof and strtold with correct rounding: the decimal number is converted exactly with big integers and
    rounded once to the precision of the result (ties to even, with gradual underflow), as Darwin's libc and glibc do
    in the default rounding mode. Hexadecimal floating point, "inf", "infinity" and "nan" are accepted. The decimal

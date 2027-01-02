@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // System call stubs for x86_64. The number goes into eax, the arguments are in rdi, rsi, rdx, r10, r8, r9
 // (the fourth one moves from rcx to r10, as on Darwin), `syscall` traps to the loader (the numbers are those
 // of macho-runtime/syscalls/sys.S), the result is in rax. A negative result is an error, as for the other architectures: no carry flag.

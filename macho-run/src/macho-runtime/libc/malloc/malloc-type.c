@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The typed allocation calls of <malloc/_malloc_type.h> (malloc_type_*, which Clang emits with -ftyped-memory): the
    type identifier is ignored. */
 #include <malloc/malloc.h>

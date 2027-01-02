@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The string functions of <wchar.h> and the collation functions. wchar_t is int on Darwin. The C locale
    collates by byte value; the order of the other locales is in collate.c. */
 #include <stddef.h>

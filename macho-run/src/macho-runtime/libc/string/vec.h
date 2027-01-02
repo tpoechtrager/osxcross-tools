@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The vector types of the string and memory functions of this directory: SSE on x86, NEON on ARM. ARMv6 has neither,
    and the functions are plain C there. AVX2 is only used on x86_64, in functions of their own that run after
    mrun_has_avx2(). Unaligned accesses are fine on all targets with SIMD. */

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The comparison of memcmp and bcmp: the difference of the first differing bytes, as unsigned values. */
 #ifndef MRUN_STRING_COMPARE_H
 #define MRUN_STRING_COMPARE_H

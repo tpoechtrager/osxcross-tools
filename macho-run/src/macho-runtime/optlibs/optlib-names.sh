@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # The optional libraries (see build-optlibs.sh): the names of OPTLIBS in build order, and which of them a runtime
 # gets with CORE and OPTLIBS. Sourced by config.sh, build-all.sh and release.sh.
 OPT_ALL="iconv ncurses edit bz2 lzma expat ffi sqlite3 xml2 curl security foundation"

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // aligned_alloc for libc++abi.dylib. The SDKs of old deployment targets (iOS before 13, for one) do not export it, and
 // libc++abi needs it for aligned operator new. The symbol is private to the dylib (-fvisibility=hidden).
 #include <stdlib.h>

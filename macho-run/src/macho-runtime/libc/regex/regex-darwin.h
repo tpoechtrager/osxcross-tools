@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* What the musl files and darwin.c share. regex_t, regoff_t, the flags and the error numbers are those of the
    SDK's <regex.h>: regex_t.re_g points to the automaton. */
 #include <regex.h>

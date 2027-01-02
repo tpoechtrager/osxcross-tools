@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* POSIX asynchronous I/O (<aio.h>): aio_read, aio_write, aio_fsync, lio_listio and the calls that ask for their state,
    carried out by a few threads of the program with pread, pwrite and fsync. As on Darwin, only what has a position
    works: a pipe or a socket is refused. A refused request fails with EAGAIN. The writes and fsync of a descriptor keep the order of their

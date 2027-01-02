@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // /usr/lib/libresolv.9.dylib for the programs of macOS that link it: the resolver is not available, so
 // res_ninit fails. Clang and other tools of Xcode import some of these functions (for the
 // network access of their remote caches) and do not use the result for a normal compile. Go programs import them for

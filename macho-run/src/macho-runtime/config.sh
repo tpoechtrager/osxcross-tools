@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Sourced by build.sh and build-all.sh after env.sh: what decides which files a runtime gets, apart from the sources.
 # build.sh writes it to <runtime directory>.config when the runtime is complete; build-all.sh builds a runtime again
 # whose file is missing or differs.

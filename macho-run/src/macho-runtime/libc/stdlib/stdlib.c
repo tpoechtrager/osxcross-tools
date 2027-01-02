@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Integer arithmetic, conversion of strings to numbers and bsearch.
    tools/split-libc.py cuts one unit per global function out of this file. */
 #include "../libc-shared.h"

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Objective-C exceptions of the modern runtime: an @throw is a C++ exception of libc++abi whose type_info is a
 // struct objc_typeinfo (objc4's objc-exception.mm). Clang emits an OBJC_EHTYPE_$_<class> for each @catch class,
 // with the vtable objc_ehtype_vtable+2; libc++abi's personality calls its can_catch slot, which matches by class.

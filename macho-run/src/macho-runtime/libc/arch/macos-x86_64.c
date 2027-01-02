@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // macOS and Mac Catalyst x86_64: the headers of the SDK give these functions another name ($INODE64: the struct stat
 // and struct dirent with 64-bit inode numbers). stat, lstat, fstat and fstatat get it from the headers
 // (and statfs, fstatfs) where the C library defines them; these are the functions that it defines without the

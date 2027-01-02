@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* hcreate, hsearch and hdestroy of <search.h>: chains in a table whose size hcreate fixes, as on Darwin, where
    hdestroy also frees the keys. */
 #include <errno.h>

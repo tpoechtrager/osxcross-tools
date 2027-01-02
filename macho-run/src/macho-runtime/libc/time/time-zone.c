@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Time conversion with time zones: gmtime, localtime, mktime, timegm, asctime, ctime, tzset, tzname, gettimeofday.
    The zone comes from TZ (a POSIX string, ":Area/City", "Area/City" or a file path) or else from /etc/localtime, as
    on Darwin: TZif files (versions 1 to 4) of /usr/share/zoneinfo and the POSIX rule string of their footer for the

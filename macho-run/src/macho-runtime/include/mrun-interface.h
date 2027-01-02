@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The interface between the loader, the native helpers and the runtime: the messages on the socket of a helper,
  * the system calls of the runtime and the tables that the loader writes into it. Raise the number by hand with every
  * change after which an older part no longer works with a newer one. */

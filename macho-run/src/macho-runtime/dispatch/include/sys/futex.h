@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* futex() as libdispatch calls it on OpenBSD, on the wait and wake calls of the loader. */
 #ifndef MRUN_SYS_FUTEX_H
 #define MRUN_SYS_FUTEX_H

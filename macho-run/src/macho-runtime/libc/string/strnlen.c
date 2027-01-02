@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* strnlen. */
 #include "../libc-shared.h"
 #include "find.h"

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The <asl.h> calls within one process: messages, queries and clients in memory, and the files that a client writes
    to (ASL_OPT_STDERR, asl_add_log_file, asl_add_output_file). There is no log daemon and no message store: what goes
    to no file is dropped, and asl_search finds nothing. */

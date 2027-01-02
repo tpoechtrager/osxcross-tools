@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Questions about the peer of a socket and the session of a terminal. */
 #include <errno.h>
 #include <stdint.h>

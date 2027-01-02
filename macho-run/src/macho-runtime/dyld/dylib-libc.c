@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* What dylibs of GCC's runtime (libstdc++) import from libSystem and the C library of the emulator did not
    have. Small and honest: where the emulator cannot do a call, the function fails with ENOSYS. */
 #include <errno.h>

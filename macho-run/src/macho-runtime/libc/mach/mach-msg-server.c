@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* mach_msg_server and mach_msg_server_once: the loop of a MIG server around its demux function, which fills the
    reply. */
 #include <TargetConditionals.h>

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Security.framework as far as command-line programs need it to load and to go on without a keychain: certificates and
 // policies as objects that hold their data, the CA certificates of the host as the anchors of the system, and errors for
 // the rest. There is no keychain. The calls that evaluate a trust ask mrun_sec_verify (security-verify.h).

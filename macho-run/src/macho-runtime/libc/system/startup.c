@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Program start, errno, failed checks and the cache flushing calls.
    tools/split-libc.py cuts one unit per global function out of this file. */
 #include "../libc-shared.h"

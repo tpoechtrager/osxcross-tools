@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* os_log. On macOS the messages go to the unified system log, which a program does not see on its
    stdout or stderr (AddressSanitizer writes every line of a report to both stderr and the system log). Here they are
    dropped. os_log_type_enabled answers as macOS 26 does without a logging profile: debug messages are off. */

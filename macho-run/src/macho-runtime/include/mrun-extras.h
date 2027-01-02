@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The call mrun_extras(op, block) of the loader (src/loader/syscalls/extras.cpp): extended attributes and
    terminals of the host. BLOCK holds eight 64-bit words, the arguments widened (pointers too). The result is a value,
    or -errno of Darwin. */

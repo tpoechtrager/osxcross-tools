@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* C library functions that Xcode's clang and libc++ import beyond the ones the Clang built by us needs:
    standard I/O on files, time conversion, math, UUID and address text conversion, and stubs of
    services that the emulator does not have. They fail the way a system without the feature does. The errno

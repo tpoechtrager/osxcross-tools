@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Wide character strings that <wchar.h> and <inttypes.h> declare beyond wchar-string.c: comparison without case,
    the copies that return the end, and the intmax_t conversions. */
 #include <inttypes.h>

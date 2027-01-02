@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* Run the constructors of a static program, like dyld does for __mod_init_func. */
 #include <mrun-ptrauth.h>

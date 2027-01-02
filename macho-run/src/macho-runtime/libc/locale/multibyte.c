@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Conversion between multibyte characters and wchar_t. The C locale is Darwin's "NONE" encoding: every byte
    is a character of the value 0 to 255, and wcrtomb refuses everything above (single-byte code sets work the
    same way). A US-ASCII locale refuses the bytes above 127. A UTF-8 locale (locale.c) follows the rules of

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* quick_exit runs the functions of at_quick_exit only, the last one first, and does not write out the streams. */
 #include <mrun-fork.h>
 #include <stdlib.h>

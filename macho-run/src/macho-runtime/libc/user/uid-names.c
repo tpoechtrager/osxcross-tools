@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* user_from_uid and group_from_gid: the name of an id, or the id in decimal when it has none (null instead with
    nouser). A name stays valid: the answers are kept. */
 #include <mrun-fork.h>

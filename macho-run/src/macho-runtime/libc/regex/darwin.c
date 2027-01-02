@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The functions of Darwin's <regex.h> and <xlocale/_regex.h> on top of musl's TRE. */
 #include <stdio.h>
 #include <stdlib.h>

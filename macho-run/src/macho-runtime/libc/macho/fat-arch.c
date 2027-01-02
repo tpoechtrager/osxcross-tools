@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* NXFindBestFatArch of <mach-o/arch.h>: the slice of a universal file that runs best on a CPU type and subtype. The
    fat_arch structs are in the byte order of the host. NXFreeArchInfo frees nothing: the NXArchInfo of bsd-compat.c are
    static. NXCombineCpuSubtypes gives the subtype that code of both subtypes needs, or -1. */

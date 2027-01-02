@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The kqueue of libdispatch, in the process: the C library has no kevent system call. It knows the filters that
    libdispatch needs for its manager thread and for the simple sources: EVFILT_USER (the wake-up of the manager),
    EVFILT_TIMER (the timers of dispatch_after and of timer sources, with the clock flags of Darwin), EVFILT_READ

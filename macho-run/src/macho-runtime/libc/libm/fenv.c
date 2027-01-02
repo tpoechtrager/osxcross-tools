@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* <fenv.h>: the exception flags and the rounding mode, with the constants and the fenv_t of the Darwin SDK
    (they are the bits of the registers). Exceptions are never trapped. */
 #include <fenv.h>

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* ecvt, fcvt and gcvt, the digits of a double as <stdlib.h> returned them before printf could. They use printf,
    which rounds exactly. The results for zero, infinity, NaN, a digit count of zero and negative digit counts, and
    the formats of gcvt, are the ones macOS 26 gives. */

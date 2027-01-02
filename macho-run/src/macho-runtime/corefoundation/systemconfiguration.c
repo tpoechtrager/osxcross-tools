@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // The part of SystemConfiguration that programs use to read the proxy settings (Python's urllib, for example).
 // The emulator has none, so the dictionary is empty.
 #include <CoreFoundation/CoreFoundation.h>

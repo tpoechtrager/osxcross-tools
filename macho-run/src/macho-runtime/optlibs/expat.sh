@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Expat 2.11.0 as libexpat.1.
 opt_fetch expat-2.11.0.tar.xz 61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa \
   https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz

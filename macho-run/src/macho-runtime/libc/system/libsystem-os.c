@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* What Xcode's ld, libcodedirectory, libLTO and libswiftDemangle import from libSystem beyond what the C library of
    the emulator had: string and path functions, mkdtemp and mkpath_np, the page size variables, the os_unfair_lock
    family, the _simple_ string buffers of libsystem_platform (ld of the Command Line Tools), and stubs for logging,

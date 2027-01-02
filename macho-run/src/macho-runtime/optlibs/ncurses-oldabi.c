@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The plain names of the ncurses functions that take a cchar_t, for programs that do not use the $NCURSES60 names:
    their cchar_t may end before ext_color (SDKs up to macOS 14). A cchar_t that is read is copied without it, the
    color pair then comes from the attributes; a cchar_t that is written is written up to it. The functions named

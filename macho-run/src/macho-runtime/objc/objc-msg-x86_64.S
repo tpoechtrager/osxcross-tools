@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // objc_msgSend and its variants for x86_64. Each one saves the argument registers, asks _mrun_objc_lookup
 // (objc-runtime.c) for the method, restores the registers and jumps to it. _mrun_objc_lookup gets the address of
 // the saved receiver, which a forwarding target replaces.

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* memset_pattern4, 8 and 16 of Darwin: the pattern repeats from offset 0 of the destination, whatever its alignment,
    and the last repetition may be cut. The pattern is read before the first store. */
 #ifndef MRUN_STRING_PATTERN_H

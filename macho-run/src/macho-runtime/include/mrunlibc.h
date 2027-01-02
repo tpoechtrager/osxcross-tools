@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Included (-include) into every C file of the C library of the emulator. The functions go into a section of
    their own, which the loader never preempts a green thread in (src/loader/core/scheduler.h). With real
    threads (--native) that guarantee does not exist: the state of the library is protected by locks. */

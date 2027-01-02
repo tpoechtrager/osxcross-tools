@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* What libunwind and the personality routine need from the system, for one thread and one image. */
 #include <stddef.h>

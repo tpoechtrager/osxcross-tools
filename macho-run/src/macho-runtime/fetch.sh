@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Sourced by the scripts that download source archives into tmp/, and by recipes of src/loader/Makefile. Their shell
 # may not be bash, which leaves this file no way to find its own directory: they set FETCH_SH_DIR to it.
 [ -z "${BASH_SOURCE:-}" ] || FETCH_SH_DIR=$(dirname "$BASH_SOURCE")

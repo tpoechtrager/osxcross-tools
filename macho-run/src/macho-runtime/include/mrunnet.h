@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The network call of the loader (src/loader/syscalls/network/): mrun_net(op, block). BLOCK holds eight 64-bit words,
    the arguments of the function widened (pointers too). The result is a value, or -errno of Darwin. -MRUN_NET_RETRY
    is not an error: a handler with SA_RESTART interrupted the call, and it has to be repeated. */

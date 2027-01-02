@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* fparseln(3) of <util.h>, written from its manual page: a line of a configuration file, with comments removed,
    continued lines joined and, on request, escapes removed. */
 #include <stdio.h>

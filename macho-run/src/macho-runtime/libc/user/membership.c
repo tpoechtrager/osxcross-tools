@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* <membership.h> without a directory service. A user or group has the UUID that macOS gives one without a directory
    record (acl.c knows the same ones), names and group members come from the user database of the host, and there are no
    SIDs: the calls that need one return ENOENT. */

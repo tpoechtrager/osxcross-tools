@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The *_l variants of <xlocale.h> that take a locale: each one calls its function with LOC as the locale of the
    thread. As on Darwin, a null LOC is the C locale and LC_GLOBAL_LOCALE the global one. */
 #include <inttypes.h>

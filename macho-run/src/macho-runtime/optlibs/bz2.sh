@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # bzip2 1.0.8 (libbz2 only) as libbz2.1.0.
 opt_fetch bzip2-1.0.8.tar.gz ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269 \
   https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz

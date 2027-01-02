@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # liblzma of XZ Utils 5.8.5 as liblzma.5.
 opt_fetch xz-5.8.5.tar.xz 753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 \
   https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz \

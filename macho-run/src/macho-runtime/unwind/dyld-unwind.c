@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* What libSystem gives libunwind on Darwin: the unwind sections of the image that holds an
    address. A static program is one image (else the loader tells the images, dyld-images.c). The linker defines the section$start and

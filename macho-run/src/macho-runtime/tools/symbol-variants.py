@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 """Variant names of the i386 C library: symbol-variants.py <sdk> <arch> <nm output> <output .S>
 
 On i386 (and the other architectures without __DARWIN_ONLY_UNIX_CONFORMANCE) the SDK headers give many

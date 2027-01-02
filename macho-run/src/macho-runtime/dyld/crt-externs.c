@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* <crt_externs.h>: argc, argv and the program name of the process (_NSGetEnviron is in dylib-libc.c, and
    _NSGetMachExecuteHeader in dyld-images.c). __libc_init passes argc and argv. */
 extern const char* __progname;

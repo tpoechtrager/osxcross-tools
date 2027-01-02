@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The atomics of <libkern/OSAtomic.h> from before C11: OSAtomic*, OSMemoryBarrier, OSSpinLock and the atomic
    queues. The declarations are not taken from the SDK: its header defines some of the functions inline, and which
    ones depends on the SDK and the minimum version. selftest/libc-atomic-old.c checks them against it. On armv6 the

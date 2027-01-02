@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // The root class NSObject, Protocol and the classes of blocks, compiled for the runtime of objc-runtime.c, which
 // reads their metadata like that of any other image. Built without ARC. Foundation adds -description and the
 // other methods that need strings.

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* See include/mrun-direct.h. */
 #include <mrun-direct.h>
 #include <mrun-interface.h>

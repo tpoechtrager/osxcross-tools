@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* fnmatch with the flags of Darwin (FNM_NOESCAPE, FNM_PATHNAME, FNM_PERIOD, FNM_LEADING_DIR, FNM_CASEFOLD): the
    characters, classes and ranges are those of the locale. * backtracks to the last star only, as in FreeBSD's fnmatch. A
    pattern with a bracket that has no end, an unknown class or a \ as its last character returns 2, once a character is

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* __mmap and __munmap: the system call entries of libsystem_kernel, which AddressSanitizer calls to map its own
    memory without its interceptors of mmap and munmap. */
 #include <errno.h>

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* memmove and memcpy are jumps to mrun_memmove, each with a file of its own. A program may define either of them, also
    in terms of the other one: the one of libc.a never calls back into the program. */
 #ifndef MRUN_STRING_JUMP_H

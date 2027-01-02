@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // __tlv_bootstrap is the initial thunk of every thread-local descriptor {thunk, key, offset}. The loader
 // does not run dyld, so the thunk stays: it returns the address of the variable (mrun_tls_get in
 // tlv.c). Like tlv_get_addr it preserves every register except x0 (the compiler relies on that).

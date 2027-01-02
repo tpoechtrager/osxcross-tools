@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Name resolution and address text. getaddrinfo and getnameinfo run in the host (the loader, network/name-lookup.cpp)
    and return a flat list that this file turns into the structures of Darwin. */
 #include <errno.h>

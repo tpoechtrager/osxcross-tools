@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 // Process services supplied by the emulator. Pointers in this private ABI are
 // widened to 64 bits, even for the 32-bit guests.

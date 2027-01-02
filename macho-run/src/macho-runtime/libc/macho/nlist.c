@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* nlist: the values of symbols of a Mach-O file, in the structure of <nlist.h>. macOS on Intel only. */
 #include <fcntl.h>
 #include <libkern/OSByteOrder.h>

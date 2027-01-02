@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* arm64e, included first (-include): CoreFoundation signs the entries of its table of Objective-C classes when Foundation
    registers them. This build has no such classes, so the entries stay 0 without a signature. */
 #include <ptrauth.h>

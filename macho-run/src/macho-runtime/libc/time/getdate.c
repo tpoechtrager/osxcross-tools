@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* getdate with DATEMSK and getdate_err, compared with macOS 26. The first template of the DATEMSK file that
    strptime accepts wins; text after the match is ignored. Fields the input leaves out come from the current time
    and the result is moved to the next time that fits, as far as measured: a minute below the current one adds an

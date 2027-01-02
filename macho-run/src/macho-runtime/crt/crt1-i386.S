@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Entry point of static i386 programs. The loader builds the stack like the kernel:
 // [esp] = argc, then argv, NULL, envp, NULL, apple strings. The stack is 16 byte aligned at every call.
 // crt1-raw.o (-DRAW_EXIT) calls _exit instead of exit() after main.

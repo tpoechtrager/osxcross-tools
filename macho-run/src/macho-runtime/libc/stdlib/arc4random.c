@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* arc4random and arc4random_buf: a generator in the program, seeded with random numbers of the host, as a call of the
    loader for each number takes several microseconds.
 

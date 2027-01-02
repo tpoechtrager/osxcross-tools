@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // mrun_sec_verify with LibreSSL, for the policies of TLS servers and clients and the basic X.509 policy. LibreSSL
 // builds the path to an anchor and checks signatures, dates, name constraints and the certificates below the anchor.
 // The checks here add what it leaves out, mostly for the anchor, and the rules of macOS for servers that need no

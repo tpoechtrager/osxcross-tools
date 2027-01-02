@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The variables that the units of the C library share, in one unit (libc_data.o). */
 #include "libc-shared.h"
 

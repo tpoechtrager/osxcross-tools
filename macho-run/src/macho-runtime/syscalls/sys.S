@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 @ System call stubs. The loader implements the numbers of Darwin where they
 @ exist (exit 1, read 3, write 4, mmap 197), 0x1000 for abort and 0x1001 to 0x1003 for the
 @ vm functions of Mach (see macho-runtime/libc/mach/mach.c).

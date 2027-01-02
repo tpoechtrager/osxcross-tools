@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The printf engine of the C library: __mrun_vformat writes the formatted text in pieces through a callback, so that
    vfprintf, vsnprintf, vdprintf and the others share it (libc/stdio/printf.c). __mrun_vwformat is the same engine for a wide
    format and wide output (libc/stdio/stdio-wide.c): widths, precisions and %n count wide characters. Floating point values are

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Character classes and case mapping by locale: the functions behind the ctype and wctype inlines of the SDK,
    wcwidth and the wctype/wctrans names. The C locale has the ASCII table of _DefaultRuneLocale (ctype.c). A
    UTF-8 locale also knows the code points above 127, and treats the bytes 128 to 255 as the code points

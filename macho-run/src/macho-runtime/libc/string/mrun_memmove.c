@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The copy of memmove and memcpy. Up to 128 bytes, both ends of the source are in registers before the first store.
    Larger areas are copied in blocks in the direction that the overlap allows. */
 #include "../libc-shared.h"

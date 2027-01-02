@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Finding a character in a string: strchr, strrchr and strstr. Apart from the first block of find_char, all loads are
    aligned, so none leaves the page of a byte that is read, whatever it reads before the start or past the NUL. Long
    strings are tested four blocks at a time. */

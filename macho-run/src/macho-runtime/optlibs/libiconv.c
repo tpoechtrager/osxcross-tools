@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* libiconv.2.dylib: the iconv of the runtime's libc (libc/locale/iconv.c, included here) and the other functions that
    Apple's libiconv declares in iconv.h, localcharset.h and libcharset.h. */
 #include "iconv.c"

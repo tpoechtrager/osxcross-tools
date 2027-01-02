@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The clock service of Mach: host_get_clock_service and clock_get_time. The two clocks are ports of the task (so that
    mach_port_deallocate works), SYSTEM_CLOCK the time since the start of the host (without sleep) and CALENDAR_CLOCK
    the time of day. */

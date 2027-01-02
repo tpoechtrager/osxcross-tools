@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // The CA certificates of the host for the libcurl of OPTLIBS (curl.sh). CURL_CA_BUNDLE, SSL_CERT_FILE and
 // SSL_CERT_DIR, which the curl tool reads, come first. Without any of the files the first one is returned, so that
 // the handshake fails with a message that names it. Verification is never turned off.

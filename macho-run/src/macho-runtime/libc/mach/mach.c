@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 #include <mach/vm_types.h>
 #include <mrun-ptrauth.h>
 #include <stddef.h>

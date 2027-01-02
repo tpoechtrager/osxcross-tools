@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Parts of CoreFoundation that swift-corelibs-foundation does not have for Darwin, and the functions of libSystem that
 // CoreFoundation calls and the runtime lacks. Everything here is private to CoreFoundation.dylib (-fvisibility=hidden),
 // so the definitions take precedence over libSystem only inside CoreFoundation.

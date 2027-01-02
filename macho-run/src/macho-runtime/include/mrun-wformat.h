@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The printf and scanf engines (libc/stdio/vformat.c, libc/stdio/scanf.c) parse a wide format as a narrow copy with one byte for
    every wide character, so that both widths share the parser. Literal text and the characters of a %[ set are read
    from the wide format at the same position. */

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The wide character functions of stdio (<wchar.h>), on the streams of libc/stdio/stdio.c. A stream holds multibyte
    characters in the encoding of the locale: the thread's at the time of each call. The formatted functions use the
    engines of the narrow ones (libc/stdio/vformat.c, libc/stdio/scanf.c). */

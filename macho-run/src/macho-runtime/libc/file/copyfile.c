@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* copyfile(3): copyfile and fcopyfile for regular files, with COPYFILE_DATA, COPYFILE_STAT (mode, owner, times) and
    COPYFILE_XATTR, and the state of a copy. COPYFILE_ACL is accepted and does nothing. No host file system clones through
    this runtime: COPYFILE_CLONE copies, COPYFILE_CLONE_FORCE fails with ENOTSUP. Directories (COPYFILE_RECURSIVE) are not

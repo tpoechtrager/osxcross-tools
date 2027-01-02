@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The answer of the loader call mrun_sysinfo (src/loader/syscalls/system/system-info.cpp), shared by the loader
    and the C library. Every member has the same size and offset for all guest architectures. */
 #pragma once

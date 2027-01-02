@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # ncurses 6.5 with the ABI of the SDK (--with-abi-version=5, wide characters) as libncurses.5.4, libform.5.4,
 # libmenu.5.4 and libpanel.5.4. The SDKs from macOS 15 on declare a second set of names, $NCURSES60, for a cchar_t
 # with ext_color (ncurses-abi60.txt: the NCURSES_EXPORT_ABI60 declarations of curses.h of the macOS 27 SDK). Where

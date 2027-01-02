@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Standard I/O on streams (FILE), in the manner of the BSD stdio of Darwin: a buffer per stream, the byte
    counts _r and _w that the inline getc and putc of <stdio.h> use, and read, write, seek and close
    operations on a cookie. A stream locks itself (flockfile, recursive); fflush(NULL) and exit walk the list

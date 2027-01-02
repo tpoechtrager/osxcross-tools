@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Writes icu-stubs.c: a definition for each ICU function that CoreFoundation imports (names on stdin, one per line,
 # with or without the leading underscore). The prototypes come from the headers of swift-foundation-icu (argument 1:
 # its icuSources/include). Every stub fails: a UErrorCode* argument gets U_UNSUPPORTED_ERROR, and the result is 0.

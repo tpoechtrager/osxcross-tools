@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // The CoreFoundation functions that dsymutil imports to read the bundle identifier and version of the program
 // for the Info.plist of a .dSYM. A program has no bundle here: CFBundleCreate fails, which dsymutil handles by
 // writing no bundle values. The other functions exist for the import only (usrlib/foundation.c has the classes).

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* CommonCrypto digests, HMAC, PBKDF2 and random bytes (CommonDigest.h, CommonHMAC.h, CommonKeyDerivation.h,
    CommonRandom.h). The contexts have the layout of the SDK headers. The functions compute on their own data, so
    this file is not compiled with mrunlibc.h (the scheduler may preempt a thread in it). CCDigest and the ccdigest_*

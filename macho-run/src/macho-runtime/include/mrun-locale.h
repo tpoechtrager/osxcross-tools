@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The link between the locale-independent parts of the C library (ctype-locale.c, multibyte.c, wchar-string.c)
    and the locale state (locale.c). A program that never selects a locale does not link locale.c, and everything
    stays in the C locale. */

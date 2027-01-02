@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The rest of <mach-o/getsect.h>: getsectdatafromFramework and getsectbynamefromheaderwithswap(_64). */
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>

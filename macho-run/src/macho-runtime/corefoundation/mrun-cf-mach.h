@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Included before CFRunLoop.c (-include). The run loop of CoreFoundation on Darwin sleeps in mach_msg on a port set,
 // is woken by a message to a port, and gets its timers from mk_timer ports. libSystem of the runtime has all of that
 // (libc/mach/mach-ipc.c), and the port of the main dispatch queue. Only the functions for vouchers are here

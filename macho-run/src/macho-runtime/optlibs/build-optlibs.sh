@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Sourced by build.sh when the runtime gets optional libraries (OPT_LIST and OPT_MODE of optlib_selection): open
 # source libraries as /usr/lib dylibs of the runtime, Security with LibreSSL, and Foundation. Each library has a script
 # <name>.sh here, which runs in a subshell of its own; a library for which the SDK has no stub is skipped. With

@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* Marshal fixed-width arguments so each target uses its own C ABI. */
 #include <unistd.h>

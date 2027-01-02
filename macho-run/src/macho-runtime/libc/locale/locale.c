@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Locales: setlocale, the POSIX 2008 locale objects, localeconv, nl_langinfo and the Unicode data of the UTF-8
    locales. The names are those of /usr/share/locale of macOS ("en_US.UTF-8", "de_DE", "fr_FR.ISO8859-15",
    ...) and "C", "POSIX" and "C.UTF-8". A name is valid for a category if macOS has that category's file for

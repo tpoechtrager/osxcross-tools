@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Mach semaphores (semaphore_create and the rest of <mach/semaphore.h>). A semaphore is a counter, a generation
    number that semaphore_signal_all advances, and a futex word that every change moves, so that waiters of green and
    real threads sleep in mrun_fwait_sig. The port number is an index into a table whose entries are never freed: a

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The digests of corecrypto and CommonCrypto that Xcode's ld and libcodedirectory use for the hashes of a code
    signature: SHA-1 and SHA-256 through ccdigest_info, as the inline functions of corecrypto expect it (the context
    is the state, a 64 bit count of bits, one block of input and the number of bytes in it), and CCDigest. */

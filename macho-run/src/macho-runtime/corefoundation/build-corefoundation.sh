@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Sourced by build.sh unless COREFOUNDATION=0: build CoreFoundation.framework/Versions/A/CoreFoundation from the
 # CoreFoundation of swift-corelibs-foundation, in the layout of Darwin (no Swift, no Objective-C bridging): the
 # objects have the CFRuntimeBase of Darwin, so the constant strings that Clang emits (CFSTR) work.

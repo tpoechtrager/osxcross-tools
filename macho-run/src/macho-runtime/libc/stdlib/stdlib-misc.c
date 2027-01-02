@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* arc4random_uniform (div and its relatives are in stdlib.c). */
 #include <stddef.h>
 #include <stdint.h>

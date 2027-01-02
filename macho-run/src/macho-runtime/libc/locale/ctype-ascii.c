@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* digittoint, isascii and toascii as functions; <ctype.h> usually inlines them. */
 
 int digittoint(int c) {

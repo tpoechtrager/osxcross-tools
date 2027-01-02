@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Included before every file for arm64 by build.sh with a Clang before 23. The assembler leaves out the DWARF unwind
 // tables of a file unless compact unwind cannot describe one of its functions. This one has a frame without
 // a frame pointer record, so the file gets the tables of all its functions.

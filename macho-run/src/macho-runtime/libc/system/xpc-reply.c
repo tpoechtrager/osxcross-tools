@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The XPC calls that a program can wait for. There are no connections to services, so both answer as macOS 27.3 does
    for a service that does not exist: asynchronously, once. */
 #include <dispatch/dispatch.h>

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* System V semaphores, shared memory and message queues. The objects are those of the host; the loader
    (syscalls/ipc/system-v.cpp) translates, and the structures of Darwin are filled here. */
 #include <errno.h>

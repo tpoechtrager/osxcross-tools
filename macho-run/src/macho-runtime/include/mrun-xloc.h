@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The *_l variants call their function with the locale they are given as the locale of the thread. As on Darwin, a
    null locale is the C locale and LC_GLOBAL_LOCALE the global one. */
 extern void* uselocale(void*);

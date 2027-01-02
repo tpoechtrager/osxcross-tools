@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The less common parts of stdio on top of libc/stdio/stdio.c: lines, temporary files, pipes to a command, and
    streams on memory or on functions of the program. */
 #include <errno.h>

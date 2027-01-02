@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The functions of string.h and strings.h that the other files of string/ do not have. Return values are those of macOS 26. */
 #undef _FORTIFY_SOURCE
 #define _FORTIFY_SOURCE 0 /* the checked macros would rename stpcpy and stpncpy */

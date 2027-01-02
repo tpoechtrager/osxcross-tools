@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Included before every file of the Darling sources: what they take from private headers of Darling's SDK.
 #ifndef MRUN_PREFIX_H
 #define MRUN_PREFIX_H

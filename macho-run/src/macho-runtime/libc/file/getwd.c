@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* getwd(3): getcwd into a buffer of PATH_MAX bytes; a failure leaves its error text there. */
 #include <errno.h>
 #include <string.h>

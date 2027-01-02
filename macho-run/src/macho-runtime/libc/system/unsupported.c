@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // LLVM links driver, process and directory services even for -cc1. Report
 // unsupported operations to the guest.
 #include <errno.h>

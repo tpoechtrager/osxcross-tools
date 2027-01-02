@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // IOKit.framework for a computer whose registry has no entries: a search or a path finds nothing, as on macOS for one
 // that does not exist, and there are no power sources. The results are those of macOS 27.
 #include <CoreFoundation/CoreFoundation.h>

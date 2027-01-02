@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The libm functions of Darwin that musl does not have under these names: classification, the
    reentrant lgamma functions, sinpi and its relatives, sincos. */
 #include <float.h>

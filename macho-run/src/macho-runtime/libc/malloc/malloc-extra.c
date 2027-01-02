@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* reallocf of macOS. valloc and the malloc zone calls are in malloc-zone.c. */
 #include <stddef.h>
 

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The Mach calls that ask about the host, the task and a thread: host_info, host_statistics(64),
    host_processor_info, task_info and thread_info. The values come from mrun_sysinfo
    (src/loader/syscalls/system/system-info.cpp), see sysctl.c. The task is the loader process, which the guest

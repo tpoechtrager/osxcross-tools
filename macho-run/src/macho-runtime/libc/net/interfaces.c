@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The network interfaces of the host: getifaddrs, and the if_* functions from the same list. The loader gives the
    addresses in Darwin's layouts (src/loader/syscalls/network/interfaces.cpp). */
 #include <errno.h>

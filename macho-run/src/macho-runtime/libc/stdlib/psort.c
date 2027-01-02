@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* psort, psort_b and psort_r of <stdlib.h>. Darwin's sort in several threads; these call qsort in the calling
    thread, which the interface allows as well. */
 #include <stdlib.h>

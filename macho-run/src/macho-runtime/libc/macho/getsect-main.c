@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The <mach-o/getsect.h> functions that return pointers to the load commands: getsectbyname, getsectdata and
    getsegbyname for the main executable, getsectbynamefromheader(_64) for any header. As in cctools, the addresses in the
    commands are not slid (getsectiondata of dyld/mach-o-sections.c slides them). */

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* What the C library and libobjc.A.dylib tell each other. On Darwin libSystem is linked against libobjc; here a program
    without Objective-C runs without libobjc, so libobjc registers itself when it is loaded.
    The class structures of the objects that libSystem makes (dispatch queues, os_log handles, ...) are in the C

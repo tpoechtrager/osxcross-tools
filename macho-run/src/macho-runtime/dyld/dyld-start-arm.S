@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 @ Entry point of the C library image that stands in for libSystem when the loader runs a dyld-linked
 @ 32-bit ARM program. The loader binds the imports of the program to the symbols of this image and
 @ starts here with r0 = the initial stack (argc, argv, envp, apple strings) and r1 = main of the program

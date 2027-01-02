@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // The Objective-C runtime of the emulator (/usr/lib/libobjc.A.dylib): it reads the metadata that Clang emits for the
 // modern runtime of Apple (__objc_classlist, class_ro_t, method lists in the big and the relative format,
 // categories, protocols, selector references) from every image that dyld loads, and implements message dispatch,

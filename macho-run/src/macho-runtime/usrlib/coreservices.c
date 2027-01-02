@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // CoreServices.framework. Many programs name it in their link without using a symbol of it (curl for macOS). The rest is
 // what command-line programs import: no application can be opened, and an event stream cannot be created.
 #include <stddef.h>

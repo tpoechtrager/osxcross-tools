@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* Thread-local variables of arm64, x86_64 and 32-bit ARM programs: one thread, so one block for each image (the program, and
    the C library image when it has some). The loader writes the range of the descriptors

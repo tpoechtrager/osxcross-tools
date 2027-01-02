@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Finding a needle in a span of memory: memmem and strstr. */
 #ifndef MRUN_STRING_SEARCH_H
 #define MRUN_STRING_SEARCH_H

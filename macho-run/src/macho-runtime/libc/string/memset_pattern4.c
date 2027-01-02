@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* memset_pattern4. */
 #include "../libc-shared.h"
 #include "pattern.h"

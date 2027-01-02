@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* getiopolicy_np and setiopolicy_np: the policies are only kept, no I/O behaves differently. Which combinations
    exist, which may not be set (EPERM) and which values read back differently was measured on macOS 26. */
 #include <errno.h>

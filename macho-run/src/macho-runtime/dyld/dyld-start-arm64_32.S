@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Entry point of the C library image that stands in for libSystem when the loader runs a dyld-linked
 // arm64_32 program (see dyld-start-arm64.S). The stack has 4 byte words: argc, argv, NULL, envp, NULL,
 // apple strings. The loader starts here with x0 = the initial stack and x1 = main of the program.

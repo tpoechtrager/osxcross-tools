@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Copying a string up to its NUL: strcpy, stpcpy and strncpy. The vector code reads past the NUL, but not past its page:
    the blocks and groups of blocks are aligned, or checked against the page. It writes no byte behind the NUL or the
    limit: the last block ends there and overlaps the block before. */

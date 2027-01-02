@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* atexit and the ends of a program.
    tools/split-libc.py cuts one unit per global function out of this file. */
 #include "../libc-shared.h"

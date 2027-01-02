@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Entry point of static arm64_32 programs (AArch64 code, 32-bit pointers). The loader builds the
 // stack like the kernel: [sp] = argc, then argv, NULL, envp, NULL, apple strings, all 4 byte words.
 // sp is 16 byte aligned. crt1-raw.o (-DRAW_EXIT) calls _exit instead of exit() after main.

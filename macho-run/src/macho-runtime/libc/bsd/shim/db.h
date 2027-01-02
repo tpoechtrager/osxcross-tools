@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* getcap.c looks for <file>.db before it reads <file>. The runtime has no Berkeley DB: opening one fails, and only
    the text files are read. */
 #include <stddef.h>

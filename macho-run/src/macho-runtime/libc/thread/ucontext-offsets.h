@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The register area of ucontext.S inside ucontext_t, for ucontext.c and ucontext.S. CONTEXT_STACK_SLOT is the size
    of a stack argument of makecontext in ints. */
 #if defined(__x86_64__)

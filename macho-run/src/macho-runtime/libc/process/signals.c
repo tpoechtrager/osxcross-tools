@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Signals. The loader keeps the actions, masks, pending signals and the timer (src/loader/signals/signals.cpp)
    and delivers a signal through mrun_sigtramp (syscalls/sys*.S), which calls the handler and then sigreturn.
    The system calls return 0 or a result, or -errno. */

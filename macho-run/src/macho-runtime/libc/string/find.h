@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Finding a byte in memory: memchr, strnlen, and the searches of memmem and strstr. */
 #ifndef MRUN_STRING_FIND_H
 #define MRUN_STRING_FIND_H

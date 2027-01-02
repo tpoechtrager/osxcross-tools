@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* strchr. */
 #include "../libc-shared.h"
 #include "find-char.h"

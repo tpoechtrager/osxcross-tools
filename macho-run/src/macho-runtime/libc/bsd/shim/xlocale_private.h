@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* What strfmon.c takes from FreeBSD's locale internals. */
 #include <xlocale.h>
 

@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* What libsupc++ needs besides the C library: __cxa_atexit, posix_memalign and the rest of the
    pthread functions, for one thread. */

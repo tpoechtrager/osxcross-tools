@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* creat, renamex_np, renameatx_np and the clonefileat family. renameatx_np is done by the loader
    (src/loader/syscalls/files/rename.cpp). No host file system clones through this runtime: clonefileat and
    fclonefileat fail with ENOTSUP like clonefile (posix-misc.c), and the caller copies the data. */

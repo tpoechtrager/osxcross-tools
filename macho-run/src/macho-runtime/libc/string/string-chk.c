@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The checked variants that the SDK headers turn memcpy and friends into when optimizing. The object size is not
    checked. They are a unit of their own: the functions they call are interposable (dyld/interposable.c), and a call
    inside the unit of their definition would not reach a replacement. On macOS the checked variants of libsystem_c

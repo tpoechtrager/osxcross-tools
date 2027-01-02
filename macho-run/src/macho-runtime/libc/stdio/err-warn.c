@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* err(3) and warn(3): "program: message: error text" on standard error, or on the stream of err_set_file. err and
    its relatives call the function of err_set_exit, then exit. */
 #include <mrun-ptrauth.h>

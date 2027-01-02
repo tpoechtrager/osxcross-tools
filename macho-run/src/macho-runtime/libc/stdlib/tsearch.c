@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* tsearch, tfind, tdelete and twalk: an unbalanced binary search tree. A node starts with the pointer to its key,
    as the caller of tsearch expects; tdelete is Knuth's algorithm 6.2.2 D and returns the parent of the deleted
    node (the deleted root itself for the root, as the BSD libc of Darwin does). */

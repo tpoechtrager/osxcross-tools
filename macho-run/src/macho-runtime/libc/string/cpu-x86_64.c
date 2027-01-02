@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* mrun_avx2_state: 0 unknown, 1 baseline, 2 AVX2, 3 AVX2 and AVX-512F/BW/VL. Tests may force a lower level.
    Threads and signal handlers racing on first use all store the same value. */
 #include <cpuid.h>

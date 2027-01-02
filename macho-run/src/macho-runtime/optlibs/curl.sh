@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # libcurl 8.24.0 as libcurl.4 with TLS from LibreSSL, without the other optional libraries of curl but zlib. LibreSSL
 # (libressl.sh) is linked into libcurl and exports nothing, so it does not clash with an OpenSSL of the program.
 . "$OPTD/libressl.sh"

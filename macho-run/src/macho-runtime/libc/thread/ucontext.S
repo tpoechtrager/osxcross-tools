@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // The register half of ucontext.c. getcontext and swapcontext save the callee-saved registers, the stack pointer
 // and the return address of their caller, then continue in C. mrun_context_load restores them and returns 0 to that
 // caller, or starts mrun_context_start with the function and the arguments that makecontext has put there.

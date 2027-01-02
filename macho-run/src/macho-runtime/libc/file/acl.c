@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The ACL functions of sys/acl.h. ACLs exist in memory only: a file has none (acl_get_* fails with ENOENT, as for a
    file without an ACL on macOS), setting an empty ACL succeeds and a non-empty one fails with ENOTSUP.
    The external form is the kauth_filesec of sys/kauth.h, big-endian from acl_copy_ext and in the host's order from

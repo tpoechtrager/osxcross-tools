@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Sourced by curl.sh and security.sh: LibreSSL, which both link statically and do not export. It is built once per
 # runtime. Sets SSL_P, the directory with its usr/include and usr/lib/lib{crypto,ssl}.a.
 opt_fetch libressl-4.4.1.tar.gz 290cdf1b53c086255dc302f118b98602a444e9ae6d11e9bfdd8c9b1b60aa3a22 \

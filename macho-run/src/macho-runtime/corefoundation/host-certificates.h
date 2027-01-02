@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Where the CA certificates of the host are, for Security (host-certificates.c) and for the libcurl of OPTLIBS
 // (optlibs/curl-ca.c).
 #ifndef MACHO_RUN_HOST_CERTIFICATES_H

@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 // The loader supplies fixed-width values. Use the target headers for struct stat.
 #include <sys/stat.h>

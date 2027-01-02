@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* syslog(3). macOS sends the messages to the unified system log, which a program does not see; here they are
    dropped. With LOG_PERROR a copy goes to stderr in the form of macOS 26:
    "Dec 23 01:51:17  ident[pid] <Error>: message", later lines of a message indented with a tab. */

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // NSURLRequest, NSURLResponse and the synchronous loading of NSURLConnection, for http and https with the libcurl of the
 // runtime. Darling takes them from CFNetwork, which there is not. There is no loading with a delegate or a block, no
 // cache, no cookies and no authentication.

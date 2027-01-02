@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Stand-in for Apple's private header: the chain of SJLJ frames is one variable of each thread. */
 extern void** mrun_sjlj_slot(void);
 #define __PTK_LIBC_DYLD_Unwind_SjLj_Key 0

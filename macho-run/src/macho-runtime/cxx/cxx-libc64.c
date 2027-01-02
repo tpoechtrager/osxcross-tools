@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* The C library functions that the C++ libraries (libstdc++, libc++) of arm64 programs refer to and that
    no other file has. Files do not exist. */

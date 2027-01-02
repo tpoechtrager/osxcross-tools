@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* What libSystem gives libunwind on Darwin: the unwind sections of the image that holds an address.
    The loader writes them into mrun_images (dyld-images.c). */

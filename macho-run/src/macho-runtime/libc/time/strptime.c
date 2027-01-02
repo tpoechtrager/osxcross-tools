@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* strptime with the conversions of Darwin's strptime(3), which is the BSD function: the century of %C with %y, %j, %s,
    %z with four digits, and tm_wday and tm_yday computed when the date is complete. The names and formats are those of
    LC_TIME (libc/locale/locale.c), those of C without a locale. As on macOS, %p changes the hour that is there, so a later %I

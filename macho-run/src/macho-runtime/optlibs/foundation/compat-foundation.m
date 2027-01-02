@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // What Foundation's sources use from the files that are not built (see foundation.sh).
 // Without Foundation's headers, which declare these classes with other superclasses.
 #include <objc/NSObject.h>

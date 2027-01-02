@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # CoreFoundation.framework and Foundation.framework of Darling (https://github.com/darlinghq), for x86_64 and arm64
 # macOS. Both replace what build.sh built before: CoreFoundation the one of corefoundation/ (Darling's has the
 # Objective-C bridging and the core classes), Foundation the stand-in of usrlib/foundation.c. libobjc stays ours.

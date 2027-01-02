@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The length of a string without a bound: strlen, and the needle of strstr. */
 #ifndef MRUN_STRING_LENGTH_H
 #define MRUN_STRING_LENGTH_H

@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* The names that <dispatch/queue.h> gives these functions since the SDKs of 2023 (DISPATCH_ALIAS_V2). Declared here
    without the header, which would rename the calls too. */
 extern void dispatch_assert_queue(void* queue);

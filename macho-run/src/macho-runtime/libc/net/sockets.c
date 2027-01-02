@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Sockets and descriptor readiness. The descriptors are host descriptors; the loader converts the structures and
    constants (src/loader/syscalls/network/). A result of -errno becomes errno and -1. */
 #include <errno.h>

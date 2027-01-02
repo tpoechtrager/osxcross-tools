@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* sysctl, sysctlbyname, sysctlnametomib, uname and gethostname. The values come from the host through mrun_sysinfo
    (src/loader/syscalls/system/system-info.cpp) where the host has them, from the architecture and the SDK
    that the runtime was built for otherwise, and for x86_64 from the cpuid instruction. */

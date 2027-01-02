@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* dlopen, dlsym, dlclose, dlerror and dladdr. The loader finds, maps and binds the images (mrun_dyld,
    src/loader/syscalls/system/dyld.cpp); this side runs their initializers and terminators and the callbacks of
    _dyld_register_func_for_add_image and _remove_image. One recursive lock keeps other threads out of dlopen and

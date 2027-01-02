@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # SQLite 3.55.0 (the amalgamation) as libsqlite3, with the options that give the functions of the SDK's stub. The
 # locking styles of macOS (flock, AFP, proxy files) are off: they need functions that the runtime does not have.
 opt_fetch sqlite-autoconf-3550000.tar.gz 1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8 \

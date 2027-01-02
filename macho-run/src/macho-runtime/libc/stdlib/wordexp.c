@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* wordexp: the /bin/sh of the host expands the words (variables, ~, command substitution, field splitting, quotes),
    as Darwin's wordexp also runs /bin/sh. The checks before it follow POSIX and match macOS 26: an unquoted
    | & ; < > ( ) { } or newline gives WRDE_BADCHAR, a command substitution with WRDE_NOCMD gives WRDE_CMDSUB. A

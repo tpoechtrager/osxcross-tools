@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* vm_copy, vm_map, mach_vm_map, mach_vm_remap and mach_make_memory_entry. The emulator has one task and no memory
    objects: vm_map allocates anonymous memory only, and the memory entry calls fail with KERN_NOT_SUPPORTED (on macOS they
    succeed). Two addresses cannot share their pages: mach_vm_remap copies them, and fails with KERN_NOT_SUPPORTED where a

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 """Cut the files of libc with global functions into one source file per function.
 
 A program that defines its own strcpy must not get a second one from libc.a,

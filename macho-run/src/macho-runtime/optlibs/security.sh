@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Security again, with the evaluation of corefoundation/security-verify.c and the libcrypto of LibreSSL inside. It
 # exports the Sec and kSec symbols only and replaces the Security of build.sh when it is complete. The file
 # security-runtime in the runtime directory tells that it is this one. S and SEC_OBJS are those of build.sh.

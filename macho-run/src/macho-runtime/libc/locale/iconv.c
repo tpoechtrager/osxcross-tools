@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* iconv with the libiconv interface of Darwin (iconv_open, iconv, iconv_close, and the libiconv_* names of the
    GNU library that libstdc++ links): the Unicode forms, UTF-8-MAC, ASCII, the single byte code sets of ISO 8859, Windows,
    KOI8, DOS and MacRoman, the Japanese, Chinese and Korean code sets, ISO-2022-JP and -KR and UTF-7. The names

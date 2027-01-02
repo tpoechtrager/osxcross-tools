@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Mach IPC of one task: port names and rights (receive, send, send-once, dead names, port sets), mach_msg with
    simple and complex messages (port rights, out-of-line memory and port arrays), queue limits and timeouts, the
    notifications send-once, no-senders and dead-name, MIG reply ports and a bootstrap name service.

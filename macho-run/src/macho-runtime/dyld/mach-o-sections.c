@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* getsectiondata and getsegmentdata of <mach-o/getsect.h>: the address (slid as the image in memory) and size of
    a section or segment, found in the load commands of the mach header MH. The slide is the difference between
    MH and the vmaddr of __TEXT. */

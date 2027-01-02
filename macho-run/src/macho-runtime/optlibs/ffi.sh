@@ -1,3 +1,6 @@
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # libffi 3.8.3 as libffi.dylib. Closures on arm and arm64 use Darwin's trampoline tables: a page of code of the
 # library is mapped a second time with vm_remap.
 # With arm64e the closures of this version fail an authentication. A program for arm64e gets the arm64 library, and

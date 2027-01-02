@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 by Thomas Poechtrager
+# SPDX-License-Identifier: MIT
+
 # Build the runtime (build/macho-runtime/<variant>) of every architecture and platform whose SDK is in MACHO_RUN_SDK_DIR (default
 # sdks/). A runtime is built again when a file of src/macho-runtime/ or env.sh is newer than its libc.a, or when its
 # configuration (config.sh) is not that of its last complete build, or when a library that the last build left out can

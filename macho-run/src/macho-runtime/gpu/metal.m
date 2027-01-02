@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Metal.framework without a GPU. Every Apple silicon Mac has a GPU and programs do not check for nil, so there is a
 // default device that says it is none (metal-device.m), for both architectures. With MACHO_RUN_GPU=0 in the
 // environment of the program there is no device and the list of devices is empty, as Metal documents for a computer

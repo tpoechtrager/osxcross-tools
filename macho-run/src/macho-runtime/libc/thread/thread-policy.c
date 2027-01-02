@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* thread_policy_set and thread_policy_get. The policies are hints about scheduling, which the host does: they are
    kept per thread and read back as on macOS 26, and change nothing else. */
 #include <mrun-fork.h>

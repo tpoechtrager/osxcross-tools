@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Functions that interposing (__DATA,__interpose of a dylib) replaces also for the calls inside the C library.
    On Darwin they are in other dylibs than their callers in libsystem_c.dylib, which calls them through its binds:
    memory that strdup, getline or realpath allocate comes from the replacement, and the program can give it to the

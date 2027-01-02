@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // MetalPerformanceShadersGraph.framework for a computer without a GPU: the classes are there for programs that link
 // them; they have no methods of their own.
 #include <objc/NSObject.h>

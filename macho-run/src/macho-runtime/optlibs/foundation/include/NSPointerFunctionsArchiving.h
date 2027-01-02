@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // Archiving of pointer collections, in place of Darling's header of this name, which is under the GPL. Written from
 // the documented behavior: only collections of objects with strong or weak memory can be archived.
 #import <Foundation/NSCoder.h>

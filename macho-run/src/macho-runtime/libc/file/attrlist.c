@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* getattrlist, fgetattrlist, getattrlistat and getattrlistbulk for the attributes that stat, statfs and the directory
    hold; setattrlist for the times, the mode and the owner. The layout of the buffer is that of macOS 26 (packed to 4
    bytes, the length first, ATTR_CMN_RETURNED_ATTRS next, then the common, directory and file attributes in the order of

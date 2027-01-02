@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 /* Pointer authentication (arm64e). On the other architectures the macros change nothing. The keys and discriminators
    are those that Clang uses for Apple's ABI. */
 #ifndef MRUN_PTRAUTH_H

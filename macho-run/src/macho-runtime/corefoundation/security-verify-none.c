@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // mrun_sec_verify of a Security without LibreSSL (CORE=1, or the library security was left out): nothing is trusted.
 #include "security-verify.h"
 

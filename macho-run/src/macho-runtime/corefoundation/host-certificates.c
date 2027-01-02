@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
+
 // The CA certificates of the host from its PEM files. Only CERTIFICATE blocks count: a TRUSTED CERTIFICATE of OpenSSL
 // can restrict what a CA is trusted for, which would be lost here.
 #include "host-certificates.h"
