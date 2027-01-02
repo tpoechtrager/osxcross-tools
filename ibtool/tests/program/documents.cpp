@@ -320,6 +320,8 @@ const std::vector<TestDocument> TestDocuments = {
     {"ios/collection-numbers.storyboard", "ios/collection-numbers-storyboard",
      true, true},
     {"ios/constraint-owners.xib", "ios/constraint-owners-xib", false, true},
+    {"ios/subheadline-callers.xib", "ios/subheadline-callers-xib", false,
+     true},
     {"ios/moved-cell-constraints.xib", "ios/moved-cell-constraints-xib",
      false, true},
     {"ios/moved-cell-constraints.storyboard",
