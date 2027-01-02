@@ -119,7 +119,9 @@ std::vector<ReusableView> placePrototypes(const document::Node &table,
           reader.refuseElement("is not supported as a prototype view");
           continue;
         }
-        if (frame->height != std::floor(frame->height) ||
+        // A spacing wider than the room of the style and a narrow column leave
+        // less than nothing; Apple's ibtool then writes 0.
+        if (width < 0 || frame->height != std::floor(frame->height) ||
             width != std::floor(width))
           reader.refuseElement("with such a size is not supported");
         ReusableView prototype;

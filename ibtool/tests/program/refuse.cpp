@@ -422,6 +422,34 @@ TEST("tables that were not measured are refused") {
          "<tableColumnResizingMask key=\"resizingMask\" "
          "userResizable=\"YES\"/>"}},
        "Apple's ibtool would resize"},
+      // Without its frame, the content view leaves the fit unknown.
+      {"windows/tableexact.xib",
+       {{"<rect key=\"frame\" x=\"1\" y=\"24\" width=\"400\" height=\"177\"/>",
+         ""}},
+       "content view without a frame"},
+      // Columns that are just as wide as a content view which is narrower than
+      // the table of the document.
+      {"windows/tableexact.xib",
+       {{"x=\"1\" y=\"24\" width=\"400\"", "x=\"1\" y=\"24\" width=\"390\""},
+        {"width=\"197\" minWidth=\"10\"", "width=\"190\" minWidth=\"10\""}},
+       "Apple's ibtool would resize"},
+      // A column that reaches its smallest width before it is fitted again.
+      {"windows/tableexact.xib",
+       {{"x=\"1\" y=\"24\" width=\"400\"", "x=\"1\" y=\"24\" width=\"390\""},
+        {"x=\"0\" y=\"0\" width=\"400\"", "x=\"0\" y=\"0\" width=\"390\""},
+        {"tableStyle=\"plain\" columnResizing=\"NO\"",
+         "tableStyle=\"fullWidth\""},
+        {"width=\"197\" minWidth=\"0\"", "width=\"192\" minWidth=\"188\""},
+        {"width=\"197\" minWidth=\"10\"", "width=\"192\" minWidth=\"10\""},
+        {"userResizable=\"YES\"", "resizeWithTable=\"YES\""},
+        {"userResizable=\"YES\"", "resizeWithTable=\"YES\""}},
+       "Apple's ibtool would resize"},
+      // A spacing that leaves a prototype view less than no width.
+      {"windows/prototypecommon.xib",
+       {{"tableStyle=\"plain\"", "tableStyle=\"inset\""},
+        {"width=\"3\" height=\"2\"", "width=\"60\" height=\"2\""},
+        {"width=\"100\" minWidth=\"40\"", "width=\"10\" minWidth=\"0\""}},
+       "with such a size"},
       // Of the buttons, only check boxes were measured as cells of a column.
       {"windows/tablecheckboxes.xib",
        {{"type=\"check\"", "type=\"radio\""}},

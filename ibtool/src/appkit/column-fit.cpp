@@ -196,7 +196,7 @@ uint32_t readColumnFit(document::Reader &reader,
   // only columns that need less than both were measured.
   if (table.shown != table.before) {
     const double needed = sum() + room;
-    return !stretched && needed <= std::min(table.shown, table.before) &&
+    return !stretched && needed <= table.before && needed < table.shown &&
                    needed < table.width
                ? 1
                : refuse();
@@ -237,6 +237,9 @@ uint32_t readColumnFit(document::Reader &reader,
     return refuse();
   if (needed != table.before && needed < table.width)
     return 1;
+  // The columns are fitted a second time: none may be at a limit in between.
+  if (!isWithinLimits(columns))
+    return refuse();
   const double last = automatic && table.bordered ? StyleRoom : room;
   const double wider = table.width - last - sum();
   // For columns that stayed too wide, Apple's ibtool splits an uneven amount,
