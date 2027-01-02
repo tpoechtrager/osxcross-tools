@@ -114,3 +114,6 @@ cef75fbe3110ccc7a1fd0d94d16bec6a422e20a5
 
 # [ibtool] uikit: Move the safe area guide of a view to a file of its own
 751b93e77e5d01aee1f0e33bac5d92204704cba7
+
+# [ibtool] uikit: Move the lines of constraints into a file of their own
+87b1e3fa64cc66bdba19703f63484045aa2c1ece
