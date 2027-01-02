@@ -20,6 +20,7 @@
 
 #include "appkit/colors.h"
 #include "appkit/fonts.h"
+#include "shared/values.h"
 
 namespace appkit {
 
@@ -185,13 +186,6 @@ double widthBound(unsigned char c) {
   return em * 12;
 }
 
-// Seven bits of a number in each byte, the lowest first.
-void appendNumber(util::Bytes &bytes, size_t number) {
-  for (; number >= 0x80; number >>= 7)
-    bytes.push_back(static_cast<uint8_t>(number | 0x80));
-  bytes.push_back(static_cast<uint8_t>(number));
-}
-
 } // unnamed namespace
 
 StoredText fillTextStorage(document::Reader &textView,
@@ -252,8 +246,8 @@ StoredText fillTextStorage(document::Reader &textView,
       list->append(makeAttributes(style, builder));
     util::Bytes info;
     for (const Run &run : runs) {
-      appendNumber(info, run.length);
-      appendNumber(info, run.style);
+      shared::appendNumber(info, run.length);
+      shared::appendNumber(info, run.style);
     }
     storage.setObject("NSAttributes", list);
     storage.setObject("NSAttributeInfo", graph.data("NSMutableData", info));

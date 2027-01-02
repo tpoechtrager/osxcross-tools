@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "shared/values.h"
 #include "uikit/colors.h"
 #include "uikit/fonts.h"
 
@@ -242,13 +243,6 @@ size_t countUnits(const std::string &text) {
   return units;
 }
 
-// Seven bits of a number in each byte, the lowest first.
-void appendNumber(util::Bytes &bytes, size_t number) {
-  for (; number >= 0x80; number >>= 7)
-    bytes.push_back(static_cast<uint8_t>(number | 0x80));
-  bytes.push_back(static_cast<uint8_t>(number));
-}
-
 // The NSParagraphStyle of a button.
 resources::Object *makeButtonParagraph(const Paragraph &paragraph,
                                        nib::Builder &builder) {
@@ -417,8 +411,8 @@ bool makeText(document::Reader &reader, const char *key, bool label,
       list->append(style);
     util::Bytes info;
     for (const Run &run : runs) {
-      appendNumber(info, run.length);
-      appendNumber(info, run.style);
+      shared::appendNumber(info, run.length);
+      shared::appendNumber(info, run.style);
     }
     result.attributed->setObject("NSAttributes", list);
     result.attributed->setObject("NSAttributeInfo",

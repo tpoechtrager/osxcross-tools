@@ -37,4 +37,10 @@ uint32_t readAutoresizingBits(document::Reader &mask) {
   return bits;
 }
 
+void appendNumber(util::Bytes &bytes, size_t number) {
+  for (; number >= 0x80; number >>= 7)
+    bytes.push_back(static_cast<uint8_t>(number | 0x80));
+  bytes.push_back(static_cast<uint8_t>(number));
+}
+
 } // namespace shared

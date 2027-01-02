@@ -16,9 +16,11 @@
 
 // Values that the documents and archives of macOS and iOS write alike.
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
+#include "common/base/util/bytes.h"
 #include "document/reader.h"
 
 namespace shared {
@@ -29,6 +31,10 @@ std::string formatNumber(double value);
 // The flags of an <autoresizingMask> as the bits of NSvFlags and
 // UIViewAutoresizing, which are the same.
 uint32_t readAutoresizingBits(document::Reader &mask);
+
+// Adds a number as NSAttributeInfo has it: seven bits in each byte, the
+// lowest first.
+void appendNumber(util::Bytes &bytes, size_t number);
 
 } // namespace shared
 
