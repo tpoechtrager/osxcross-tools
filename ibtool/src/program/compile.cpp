@@ -329,8 +329,7 @@ void linkStoryboards(const Options &options, Messages &messages) {
     }
   }
 
-  if (!options.partialPlist.empty())
-    linked.files.push_back(makePartialPlist(options, std::string()));
+  // Linking writes no partial plist, and leaves what is at its path.
   for (const auto &folder : linked.folders)
     util::makeDirectories(util::getDirName(folder.path));
   for (const auto &file : linked.files)
@@ -351,7 +350,7 @@ void removeProducts(const Options &options) {
     paths.push_back(getAbsolute(options.compile));
   if (!getStoryboardPath(options).empty())
     paths.push_back(getStoryboardPath(options));
-  if (!options.partialPlist.empty())
+  if (!options.partialPlist.empty() && options.link.empty())
     paths.push_back(getAbsolute(options.partialPlist));
   for (const output::StringsFile &file : options.strings) {
     inputs.push_back(getAbsolute(file.path));

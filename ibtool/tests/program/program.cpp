@@ -260,13 +260,6 @@ TEST("a failed run keeps what it only read") {
   CHECK_EQ(runTool({"--link", app, dir + "/bad/notes.txt"}).status, 1);
   CHECK_EQ(read(app + "/notes.txt"), "keep");
 
-  const std::string info = read(in + "/Info.plist");
-  CHECK_EQ(runTool({"--link", app, "--output-partial-info-plist",
-                    in + "/Info.plist", in})
-               .status,
-           1);
-  CHECK_EQ(read(in + "/Info.plist"), info);
-
   REQUIRE(ut::writeFile(dir + "/de.strings", "x"));
   REQUIRE(ut::writeFile(dir + "/menu.xib", "not a document"));
   REQUIRE(ut::makeDirs(dir + "/out/Base.lproj"));
@@ -278,6 +271,36 @@ TEST("a failed run keeps what it only read") {
                   dir + "/menu.xib"});
   CHECK_EQ(runTool(options).status, 1);
   CHECK_EQ(read(dir + "/de.strings"), "x");
+}
+
+TEST("linking writes no partial Info.plist") {
+  const std::string dir = ut::tmpDir();
+  const std::string app = dir + "/app";
+  const std::string in = dir + "/Main.storyboardc";
+  REQUIRE(ut::writeFile(dir + "/Base.lproj/Main.storyboard",
+                        readData("menus/main.storyboard")));
+  std::vector<std::string> options = Target;
+  options.insert(options.end(), {"--compilation-directory", dir,
+                                 dir + "/Base.lproj/Main.storyboard"});
+  REQUIRE(runTool(options).status == 0);
+
+  REQUIRE(runTool({"--link", app, "--output-partial-info-plist",
+                   dir + "/partial.plist", in})
+              .status == 0);
+  CHECK(!ut::pathExists(dir + "/partial.plist"));
+
+  // Neither a run that works nor one that fails touches the path.
+  REQUIRE(ut::writeFile(dir + "/partial.plist", "keep"));
+  CHECK_EQ(runTool({"--link", app, "--output-partial-info-plist",
+                    dir + "/partial.plist", in})
+               .status,
+           0);
+  CHECK_EQ(read(dir + "/partial.plist"), "keep");
+  CHECK_EQ(runTool({"--link", app, "--output-partial-info-plist",
+                    dir + "/partial.plist", dir + "/none.storyboardc"})
+               .status,
+           1);
+  CHECK_EQ(read(dir + "/partial.plist"), "keep");
 }
 
 TEST("companion strings of a XIB go beside its folder") {
