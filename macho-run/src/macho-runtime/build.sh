@@ -254,6 +254,10 @@ done
 if [ "$MACHO_RUN_ARCH" = armv6 ]; then
   cc_obj "atomic8-armv6.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread/atomic8-armv6.c"
 else # the __atomic_* functions, one object each (libc/thread/atomic.c)
+  for op in locks load store exchange compare_exchange; do
+    cc_obj "atomic-$op.o" clang $CL -ffreestanding -fno-builtin -DOP_$op -DSIZE=0 \
+      -c "$B/src/macho-runtime/libc/thread/atomic.c"
+  done
   for op in load store exchange compare_exchange fetch_add fetch_sub fetch_and fetch_or fetch_xor; do
     for size in 1 2 4 8; do
       cc_obj "atomic-${op}_$size.o" clang $CL -ffreestanding -fno-builtin -DOP_$op -DSIZE=$size \

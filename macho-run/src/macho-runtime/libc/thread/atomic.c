@@ -1,14 +1,160 @@
-/* Copyright (C) 2027 Thomas Poechtrager. SPDX-License-Identifier: MIT */
+/* Copyright (C) 2027 by Thomas Poechtrager
+   SPDX-License-Identifier: MIT */
 
 /* The __atomic_* functions of Apple's libSystem, which compilers call for the atomics that they do not expand in place
    (https://gcc.gnu.org/wiki/Atomic/GCCMM/LIbrary). iOS 4.2 has none, so armv6 does not use this file.
 
    build.sh compiles it once for every function, with -DOP_<operation> and -DSIZE=<bytes>: a program that defines one of
-   them itself must not get a second one from libc.a. The functions with a size never take a lock: programs also expand
-   the atomics in place on the same variable, and use them in memory that processes share. So each must expand in place
-   here too, or it would call itself. Every memory order is done as sequentially consistent. */
+   them itself must not get a second one from libc.a. SIZE 0 are the functions for any size and their locks. Every
+   memory order is done as sequentially consistent.
+
+   The functions with a size never take a lock: programs also expand the atomics in place on the same variable, and use
+   them in memory that processes share. So each must expand in place here too, or it would call itself. The functions
+   for any size do the same for a variable that has such a size and is aligned to it, and take a lock for all others. */
+#include <mrun-fork.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#define ORDER __ATOMIC_SEQ_CST
+
+#if SIZE == 0
+
+/* A variable always has the same lock, whichever of the functions is called for it. */
+#define LOCKS 16
+extern volatile int mrun_atomic_locks[LOCKS];
+
+#if defined(OP_locks)
+volatile int mrun_atomic_locks[LOCKS];
+
+/* fork takes them like the other locks of the library (mrun-fork.h). */
+#define ENTRY(i) {&mrun_atomic_locks[i], MRUN_RANK_VALUE}
+#define ENTRIES(i) ENTRY(i), ENTRY(i + 1), ENTRY(i + 2), ENTRY(i + 3)
+__attribute__((used, section("__DATA,__mrun_forklock"))) static struct mrun_fork_lock fork_locks[LOCKS] = {
+    ENTRIES(0), ENTRIES(4), ENTRIES(8), ENTRIES(12)};
+#else
+static inline volatile int* lock_of(const volatile void* p) {
+  uintptr_t a = (uintptr_t)p;
+
+  return &mrun_atomic_locks[((a >> 4) ^ (a >> 12)) % LOCKS];
+}
+
+typedef uint64_t __attribute__((aligned(8))) aligned_uint64;
+
+/* Clang expands 16 byte atomics in place on the targets that have __int128 (x86_64, arm64, arm64_32). */
+#ifdef __SIZEOF_INT128__
+#define IN_PLACE_16(OPERATION) \
+  if (size == 16 && !((uintptr_t)p & 15)) \
+    OPERATION(unsigned __int128)
+#else
+#define IN_PLACE_16(OPERATION)
+#endif
+/* OPERATION returns from the function. */
+#define IN_PLACE(OPERATION)              \
+  if (size == 1)                         \
+    OPERATION(uint8_t)                   \
+  if (size == 2 && !((uintptr_t)p & 1))  \
+    OPERATION(uint16_t)                  \
+  if (size == 4 && !((uintptr_t)p & 3))  \
+    OPERATION(uint32_t)                  \
+  if (size == 8 && !((uintptr_t)p & 7))  \
+    OPERATION(aligned_uint64)            \
+  IN_PLACE_16(OPERATION)
+
+/* The other arguments are the caller's and need no alignment, so they are copied. */
+#if defined(OP_load)
+void atomic_load_any(size_t size, const volatile void* p, void* result, int order) __asm("___atomic_load");
+
+void atomic_load_any(size_t size, const volatile void* p, void* result, int order) {
+  (void)order;
+#define LOAD(type)                                           \
+  {                                                          \
+    type v = __atomic_load_n((const volatile type*)p, ORDER); \
+    __builtin_memcpy(result, &v, sizeof(v));                 \
+    return;                                                  \
+  }
+  IN_PLACE(LOAD)
+
+  volatile int* lock = lock_of(p);
+  mrun_lock(lock);
+  __builtin_memcpy(result, (const void*)p, size);
+  mrun_unlock(lock);
+}
+#elif defined(OP_store)
+void atomic_store_any(size_t size, volatile void* p, const void* desired, int order) __asm("___atomic_store");
+
+void atomic_store_any(size_t size, volatile void* p, const void* desired, int order) {
+  (void)order;
+#define STORE(type)                              \
+  {                                              \
+    type v;                                      \
+    __builtin_memcpy(&v, desired, sizeof(v));    \
+    __atomic_store_n((volatile type*)p, v, ORDER); \
+    return;                                      \
+  }
+  IN_PLACE(STORE)
+
+  volatile int* lock = lock_of(p);
+  mrun_lock(lock);
+  __builtin_memcpy((void*)p, desired, size);
+  mrun_unlock(lock);
+}
+#elif defined(OP_exchange)
+void atomic_exchange_any(size_t size, volatile void* p, const void* desired, void* result,
+                         int order) __asm("___atomic_exchange");
+
+void atomic_exchange_any(size_t size, volatile void* p, const void* desired, void* result, int order) {
+  (void)order;
+#define EXCHANGE(type)                                        \
+  {                                                           \
+    type v;                                                   \
+    __builtin_memcpy(&v, desired, sizeof(v));                 \
+    v = __atomic_exchange_n((volatile type*)p, v, ORDER);     \
+    __builtin_memcpy(result, &v, sizeof(v));                  \
+    return;                                                   \
+  }
+  IN_PLACE(EXCHANGE)
+
+  volatile int* lock = lock_of(p);
+  mrun_lock(lock);
+  __builtin_memcpy(result, (const void*)p, size);
+  __builtin_memcpy((void*)p, desired, size);
+  mrun_unlock(lock);
+}
+#elif defined(OP_compare_exchange)
+bool atomic_compare_exchange_any(size_t size, volatile void* p, void* expected, const void* desired, int success,
+                                 int failure) __asm("___atomic_compare_exchange");
+
+bool atomic_compare_exchange_any(size_t size, volatile void* p, void* expected, const void* desired, int success,
+                                 int failure) {
+  (void)success;
+  (void)failure;
+#define COMPARE_EXCHANGE(type)                                                                \
+  {                                                                                           \
+    type found, v;                                                                            \
+    __builtin_memcpy(&found, expected, sizeof(found));                                        \
+    __builtin_memcpy(&v, desired, sizeof(v));                                                 \
+    if (__atomic_compare_exchange_n((volatile type*)p, &found, v, false, ORDER, ORDER))       \
+      return true;                                                                            \
+    __builtin_memcpy(expected, &found, sizeof(found));                                        \
+    return false;                                                                             \
+  }
+  IN_PLACE(COMPARE_EXCHANGE)
+
+  volatile int* lock = lock_of(p);
+  mrun_lock(lock);
+  bool equal = !__builtin_memcmp((const void*)p, expected, size);
+  if (equal)
+    __builtin_memcpy((void*)p, desired, size);
+  else
+    __builtin_memcpy(expected, (const void*)p, size);
+  mrun_unlock(lock);
+  return equal;
+}
+#endif
+#endif
+
+#else /* the functions with a size */
 
 #if SIZE == 1
 typedef uint8_t value;
@@ -25,7 +171,6 @@ typedef value __attribute__((aligned(4 < SIZE ? 4 : SIZE))) expected_value;
 
 #define NAME_2(op, size) "___atomic_" #op "_" #size
 #define NAME(op, size) NAME_2(op, size)
-#define ORDER __ATOMIC_SEQ_CST
 
 #if defined(OP_load)
 value atomic_load_sized(const volatile value* p, int order) __asm(NAME(load, SIZE));
@@ -86,4 +231,5 @@ value atomic_fetch_sized(volatile value* p, value v, int order) {
   (void)order;
   return BUILTIN(p, v, ORDER);
 }
+#endif
 #endif

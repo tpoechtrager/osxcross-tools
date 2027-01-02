@@ -126,6 +126,7 @@ a function the runtime lacks does not start, and the message names the function.
 
 - `printf` ignores the `'` flag, which groups thousands.
 - The atomic queues of `<libkern/OSAtomic.h>` use a lock, so a signal handler must not call them.
+- A child of `fork` can use the `__atomic_*` functions even if another thread was in one of them. On macOS it can hang.
 - `getcontext` does not store the registers in Darwin's layout.
 - `strptime` with `%z` can give another time if `TZ` is not UTC.
 - Daylight saving time can differ before 1970 and in years far in the future.

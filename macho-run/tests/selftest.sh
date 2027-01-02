@@ -1588,6 +1588,20 @@ if [ -x "$OUT/atomic-library-dyn" ] || [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     if [ $rc != 0 ]; then echo "FAIL atomic-library-dyn: exit $rc: $(head -3 "$OUT/atomic-library-dyn.out" | tr '\n' ' ')$(tail -1 "$OUT/atomic-library-dyn.err")"; fail=$((fail+1)); fi
   fi
 fi
+# std::atomic of a large struct (LIBCXX=1). Clang refuses it for the iOS of armv7 and armv7s.
+case $MACHO_RUN_ARCH in armv7|armv7s) return;; esac
+[ -f "$RT/libc++.1.dylib" ] || return
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
+  "$CLANG_REF" --driver-mode=g++ -O1 -std=c++20 -fuse-ld="$LD" $MACHO_RUN_CXXFLAGS "$TS/atomic-library-cxx.cpp" \
+    -o "$OUT/atomic-library-cxx" > "$OUT/atomic-library-cxx.ld.log" 2>&1
+fi
+if [ -x "$OUT/atomic-library-cxx" ] || [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
+  n=$((n+1))
+  if [ ! -x "$OUT/atomic-library-cxx" ]; then echo "FAIL atomic-library-cxx: does not build"; fail=$((fail+1)); else
+    "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/atomic-library-cxx" > "$OUT/atomic-library-cxx.out" 2> "$OUT/atomic-library-cxx.err"; rc=$?
+    if [ $rc != 0 ]; then echo "FAIL atomic-library-cxx: exit $rc: $(cat "$OUT/atomic-library-cxx.out")$(tail -1 "$OUT/atomic-library-cxx.err")"; fail=$((fail+1)); fi
+  fi
+fi
 }
 cxx_threads_check() {
 # Threads with libc++ (LIBCXX=1): std::thread, mutex and condition variable, exceptions and statics in several threads.
