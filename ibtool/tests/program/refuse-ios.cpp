@@ -1453,6 +1453,22 @@ TEST("outlet collections whose numbers were not measured or change") {
         "</connections></tapGestureRecognizer>");
 }
 
+// The editor check of an old toolsVersion knows every name of a system color.
+TEST("a system color of an old storyboard is no color with components") {
+  const std::string document =
+      harness::readData("ios/old-system-color.storyboard");
+  for (const char *name : {"systemColor", "xcode11CocoaTouchSystemColor",
+                           "cocoaTouchSystemColor"}) {
+    ut::Context context(name);
+    const harness::Result result = harness::compile(
+        "x.storyboard",
+        harness::change(document, "xcode11CocoaTouchSystemColor=",
+                        std::string(name) + "="),
+        {"--target-device", "iphone", "--minimum-deployment-target", "17.0"});
+    CHECK_EQ(result.status, 0);
+  }
+}
+
 TEST("a safe area of a controller view without layout guides") {
   const harness::Result result = harness::compile(
       "x.storyboard",

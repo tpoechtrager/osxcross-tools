@@ -19,6 +19,7 @@
 #include <string>
 
 #include "document/reader.h"
+#include "uikit/colors.h"
 
 namespace uikit {
 
@@ -53,8 +54,7 @@ bool needsFrame(const document::Node &node) {
 // Whether a <color> of a storyboard is written otherwise if the editor is old:
 // every color with components or a name but those of sRGB and of the device.
 bool isOldColor(const document::Node &color) {
-  if (document::findValue(color, "systemColor") ||
-      document::findValue(color, "cocoaTouchSystemColor"))
+  if (isSystemColor(color))
     return false;
   const std::string *space = document::findValue(color, "colorSpace");
   const std::string *custom = document::findValue(color, "customColorSpace");

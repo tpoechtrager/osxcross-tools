@@ -320,13 +320,6 @@ void readSystemResource(const nib::Pass &pass, const std::string &name) {
 const char *const SystemColorAttributes[] = {
     "systemColor", "xcode11CocoaTouchSystemColor", "cocoaTouchSystemColor"};
 
-bool isSystemColor(const document::Reader &reader) {
-  for (const char *attribute : SystemColorAttributes)
-    if (reader.has(attribute))
-      return true;
-  return false;
-}
-
 // The values of a system color come from the table, not from the document.
 const SystemColor *readSystemColor(const nib::Pass &pass,
                                    document::Reader &reader,
@@ -431,7 +424,7 @@ bool readColor(const nib::Pass &pass, document::Reader &reader,
                Color::Kind &kind, std::string &name,
                const SystemColor *&system, Components &components) {
   kind = reader.has("name")        ? Color::NAMED
-         : isSystemColor(reader) ? Color::SYSTEM
+         : isSystemColor(reader.getNode()) ? Color::SYSTEM
                                  : Color::VALUES;
   name = reader.text("name", "");
   if (kind == Color::NAMED) {
@@ -459,6 +452,13 @@ resources::Object *makeOwnColor(const Components &color,
 }
 
 } // unnamed namespace
+
+bool isSystemColor(const document::Node &color) {
+  for (const char *attribute : SystemColorAttributes)
+    if (document::findValue(color, attribute))
+      return true;
+  return false;
+}
 
 resources::Object *makeOwnColor(double red, double green, double blue,
                                 double alpha, nib::Builder &builder) {

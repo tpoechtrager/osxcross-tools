@@ -38,6 +38,9 @@ enum class Background {
   TEXT_VIEW
 };
 
+// Whether a <color> names a system color, whose components do not count.
+bool isSystemColor(const document::Node &color);
+
 // The UIColor of a <color> element. A named color is taken from the resources
 // of the document.
 Color makeColor(const document::Node &color, nib::Builder &builder,
