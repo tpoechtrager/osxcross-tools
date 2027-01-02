@@ -13,6 +13,7 @@
 
 // XIBs of iOS whose output is not known, and what is known about their order.
 
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -1462,4 +1463,26 @@ TEST("constraints of another view that were not measured") {
   check("multiplier=\"4:3\" id=\"mv7-aa-001\"/>",
         "multiplier=\"4:3\" id=\"mv7-aa-001\"><variation "
         "key=\"heightClass=compact\" constant=\"1\"/></constraint>");
+  // Size classes and masks of one between siblings that a view above holds.
+  check("constant=\"10\" id=\"mv1-aa-001\"/>",
+        "constant=\"10\" id=\"mv1-aa-001\"><variation "
+        "key=\"heightClass=compact\" constant=\"1\"/></constraint>");
+  check("</view></objects>",
+        "<variation key=\"heightClass=compact\"><mask key=\"constraints\">"
+        "<exclude reference=\"mv1-aa-001\"/></mask></variation>"
+        "</view></objects>");
+}
+
+// Quadratic work took half a minute here.
+TEST("many constraints that a view below takes are handled in time") {
+  std::string constraints;
+  for (int i = 0; i < 60000; ++i)
+    constraints += makeConstraint(
+        "c" + std::to_string(i),
+        "placeholder=\"YES\" firstItem=\"v\" firstAttribute=\"width\" "
+        "secondItem=\"v\" secondAttribute=\"height\"");
+  const auto start = std::chrono::steady_clock::now();
+  CHECK_EQ(compileXib(makeTree(makeView("v", "0", "0"), constraints)).status,
+           0);
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(10));
 }

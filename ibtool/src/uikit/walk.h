@@ -18,6 +18,8 @@
 // reaches from the top-level ones.
 
 #include <map>
+#include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -67,6 +69,10 @@ struct Note : nib::Note {
   // of a constraint that it is one of these.
   std::vector<const document::Node *> movedHere;
   bool moved = false;
+  // Of the root of the document, once it was asked for: the ids that a mask
+  // of size classes includes or excludes.
+  bool hasMaskedIds = false;
+  std::set<std::string> maskedIds;
 };
 
 // The note of 'node', which is made on first use.

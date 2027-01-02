@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <string>
 
 #include "document/reader.h"
@@ -154,16 +155,31 @@ bool hasVariations(const document::Node &node) {
   return false;
 }
 
-// Whether a mask of 'node' or below includes or excludes 'id'.
-bool isMasked(const document::Node &node, const std::string &id) {
-  if (node.getName() == "include" || node.getName() == "exclude") {
-    const std::string *reference = document::findValue(node, "reference");
-    return reference && *reference == id;
-  }
+void collectMaskedIds(const document::Node &node,
+                      std::set<std::string> &ids) {
+  if (node.getName() == "include" || node.getName() == "exclude")
+    if (const std::string *reference = document::findValue(node, "reference"))
+      ids.insert(*reference);
   for (const document::Node *child : node.getChildren())
-    if (isMasked(*child, id))
-      return true;
-  return false;
+    collectMaskedIds(*child, ids);
+}
+
+const std::set<std::string> &getMaskedIds(nib::Builder &builder) {
+  const document::Node &root = builder.getPass().document.getRoot();
+  Note &note = getNote(root, builder);
+  if (!note.hasMaskedIds) {
+    collectMaskedIds(root, note.maskedIds);
+    note.hasMaskedIds = true;
+  }
+  return note.maskedIds;
+}
+
+// Whether size classes change the constraint or install one of the three.
+bool hasSizeClasses(const document::Node &node, const document::Node &first,
+                    const document::Node &second, nib::Builder &builder) {
+  const std::set<std::string> &masked = getMaskedIds(builder);
+  return hasVariations(node) || masked.count(node.getID()) ||
+         masked.count(first.getID()) || masked.count(second.getID());
 }
 
 // The element that a constraint of 'node' is about if its <constraints> are
@@ -171,7 +187,8 @@ bool isMasked(const document::Node &node, const std::string &id) {
 // which then gets the constraint. Siblings keep it where it is. Null if it
 // stays, or for a guide, size classes and what else was not measured.
 const document::Node *findNewHolder(const document::Node &node,
-                                    const document::Document &document) {
+                                    nib::Builder &builder) {
+  const document::Document &document = builder.getPass().document;
   const document::Node *list = node.getParent();
   if (!list || !list->getParent() || !document::findValue(node, "secondItem"))
     return nullptr;
@@ -187,9 +204,7 @@ const document::Node *findNewHolder(const document::Node &node,
   const document::Node *common = findCommonView(*first, *second);
   if (!common || common == &holder || (common != first && common != second) ||
       findCommonView(*common, holder) != &holder ||
-      hasVariations(node) ||
-      isMasked(holder, node.getID()) || isMasked(holder, first->getID()) ||
-      isMasked(holder, second->getID()))
+      hasSizeClasses(node, *first, *second, builder))
     return nullptr;
   return common;
 }
@@ -197,10 +212,11 @@ const document::Node *findNewHolder(const document::Node &node,
 // Whether 'holder' keeps a constraint between two views of which neither is
 // in the other one, although both are in a view below it.
 bool isHeldAbove(const Entry &entry, const document::Node &common,
-                 const document::Node &holder) {
+                 const document::Node &holder, nib::Builder &builder) {
   return entry.second && &common != entry.first && &common != entry.second &&
          !isGuide(*entry.first) && !isGuide(*entry.second) &&
-         findCommonView(common, holder) == &holder;
+         findCommonView(common, holder) == &holder &&
+         !hasSizeClasses(*entry.node, *entry.first, *entry.second, builder);
 }
 
 // False if the constraint is refused or left out.
@@ -251,7 +267,7 @@ bool readEntry(const document::Node &node, const document::Node &holder,
   const document::Node *common = findCommonView(
       *entry.first, entry.second ? *entry.second : *entry.first);
   if (common != &holder &&
-      !(common && isHeldAbove(entry, *common, holder))) {
+      !(common && isHeldAbove(entry, *common, holder, builder))) {
     reader.refuseElement("belongs to another view than the one of its items");
     return false;
   }
@@ -358,12 +374,11 @@ void findConstrained(const document::Node &node, nib::Builder &builder) {
       for (const document::Node *item : items)
         if (item)
           builder.setConstrained(*item);
-      if (const document::Node *holder = findNewHolder(node, document)) {
-        getNote(node, builder).moved = true;
-        std::vector<const document::Node *> &moved =
-            getNote(*holder, builder).movedHere;
-        if (std::find(moved.begin(), moved.end(), &node) == moved.end())
-          moved.push_back(&node);
+      const document::Node *holder = findNewHolder(node, builder);
+      Note &note = getNote(node, builder);
+      if (holder && !note.moved) {
+        note.moved = true;
+        getNote(*holder, builder).movedHere.push_back(&node);
       }
     }
   }
