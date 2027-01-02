@@ -28,6 +28,10 @@ struct StateImage {
   resources::Object *configuration;
 };
 
+// The UIImageSymbolConfiguration of a <preferredSymbolConfiguration>.
+resources::Object *makeImageConfiguration(const document::Node &node,
+                                          nib::Builder &builder);
+
 // The image of 'reader': the attribute "image", with catalog="system" for a
 // symbol, or <imageReference>; and its <preferredSymbolConfiguration>.
 StateImage makeStateImage(document::Reader &reader, nib::Builder &builder);

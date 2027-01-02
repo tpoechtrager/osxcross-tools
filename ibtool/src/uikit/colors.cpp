@@ -421,7 +421,69 @@ resources::Object *makeUIColor(const Components &color,
   return object;
 }
 
+// The components and the system color of a <color>; 'kind' says what it is.
+bool readColor(const nib::Pass &pass, document::Reader &reader,
+               Color::Kind &kind, std::string &name,
+               const SystemColor *&system, Components &components) {
+  kind = reader.has("name")        ? Color::NAMED
+         : isSystemColor(reader) ? Color::SYSTEM
+                                 : Color::VALUES;
+  name = reader.text("name", "");
+  if (kind == Color::NAMED) {
+    // Without colorMatched, Apple's ibtool converts the components.
+    if (name.empty() || !pass.head.colorMatched) {
+      reader.refuse("name");
+      return false;
+    }
+    return readNamedColor(pass, reader, name, components);
+  }
+  if (kind == Color::SYSTEM) {
+    system = readSystemColor(pass, reader, components);
+    return system != nullptr;
+  }
+  return readValues(reader, pass.head.colorMatched, !pass.head.storyboard,
+                    components);
+}
+
+// A UIColor that is not shared with others.
+resources::Object *makeOwnColor(const Components &color,
+                                nib::Builder &builder) {
+  resources::Object *object = builder.getGraph().make("UIColor", "UIColor");
+  setColor(*object, color);
+  return object;
+}
+
 } // unnamed namespace
+
+resources::Object *makeOwnColor(double red, double green, double blue,
+                                double alpha, nib::Builder &builder) {
+  Components color;
+  color.value[0] = red;
+  color.value[1] = green;
+  color.value[2] = blue;
+  color.alpha = alpha;
+  return makeOwnColor(color, builder);
+}
+
+resources::Object *copyColorValues(const document::Node &node,
+                                   nib::Builder &builder) {
+  const nib::Pass &pass = builder.getPass();
+  document::Reader reader(node, pass.problems);
+  Color::Kind kind = Color::VALUES;
+  std::string name;
+  const SystemColor *system = nullptr;
+  Components components;
+  if (!readColor(pass, reader, kind, name, system, components))
+    return nullptr;
+  // Not measured: the copy of a named color, and of a gray that has a name.
+  const double white = components.value[0];
+  if (kind == Color::NAMED ||
+      (components.gray && (white == 0 || white == 1))) {
+    reader.refuseElement("is not supported as the background of a button");
+    return nullptr;
+  }
+  return makeOwnColor(components, builder);
+}
 
 resources::Object *makeGrayColor(const std::string &name, double white,
                                  double alpha, nib::Builder &builder) {
@@ -430,6 +492,24 @@ resources::Object *makeGrayColor(const std::string &name, double white,
   gray.value[0] = white;
   gray.alpha = alpha;
   return makeUIColor(gray, name, "", builder);
+}
+
+resources::Object *copyTintValues(const document::Node &node, double alpha,
+                                  nib::Builder &builder) {
+  const nib::Pass &pass = builder.getPass();
+  document::Reader reader(node, pass.problems);
+  Color::Kind kind = Color::VALUES;
+  std::string name;
+  const SystemColor *system = nullptr;
+  Components components;
+  if (!readColor(pass, reader, kind, name, system, components))
+    return nullptr;
+  if (kind == Color::NAMED) {
+    reader.refuseElement("is not supported as the tint color of a button");
+    return nullptr;
+  }
+  components.alpha = alpha;
+  return makeOwnColor(components, builder);
 }
 
 bool isInheritedTint(const document::Node &color) {
@@ -460,29 +540,10 @@ Color makeColor(const document::Node &node, nib::Builder &builder,
   const nib::Pass &pass = builder.getPass();
   document::Reader reader(node, pass.problems);
   Color result;
-  result.kind = reader.has("name")   ? Color::NAMED
-                : isSystemColor(reader) ? Color::SYSTEM
-                                        : Color::VALUES;
-  const std::string name = reader.text("name", "");
-
-  Components components;
+  std::string name;
   const SystemColor *system = nullptr;
-  bool ok;
-  if (result.kind == Color::NAMED) {
-    // Without colorMatched, Apple's ibtool converts the components.
-    if (name.empty() || !pass.head.colorMatched) {
-      reader.refuse("name");
-      return result;
-    }
-    ok = readNamedColor(pass, reader, name, components);
-  } else if (result.kind == Color::SYSTEM) {
-    system = readSystemColor(pass, reader, components);
-    ok = system != nullptr;
-  } else {
-    ok = readValues(reader, pass.head.colorMatched, !pass.head.storyboard,
-                    components);
-  }
-  if (!ok)
+  Components components;
+  if (!readColor(pass, reader, result.kind, name, system, components))
     return result;
 
   const char *grayName = result.kind == Color::VALUES

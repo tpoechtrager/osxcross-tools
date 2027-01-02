@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "nib/localized-text.h"
+#include "uikit/button-configurations.h"
 #include "uikit/colors.h"
 #include "uikit/controls.h"
 #include "uikit/fonts.h"
@@ -146,16 +147,19 @@ void fillButton(document::Reader &reader, resources::Object &object,
     return;
 
   setFlags(reader, object);
+  const document::Node *configuration =
+      reader.child("buttonConfiguration", "configuration");
   // The title of a button with a configuration is in another place.
   if (reader.yes("hasAttributedTitle"))
     reader.refuse("hasAttributedTitle");
   const int64_t type = reader.choice("buttonType", Types, 0);
   if (type)
     object.setInteger("UIButtonType", type);
-  object.setObject(
-      "UIFont",
-      makeFont(reader, "fontDescription", getButtonFontSize(type != 0), builder)
-          .object);
+  // With a configuration there is no font and no state.
+  if (!configuration)
+    object.setObject("UIFont", makeFont(reader, "fontDescription",
+                                        getButtonFontSize(type != 0), builder)
+                                   .object);
   setAlignment(reader, object);
   setLineBreakMode(reader, object, /*usual=*/5); // middleTruncation
   if (const int64_t role = reader.choice("role", Roles, 0))
@@ -163,14 +167,18 @@ void fillButton(document::Reader &reader, resources::Object &object,
   if (const int64_t behavior =
           reader.choice("preferredBehavioralStyle", Behaviors, 0))
     object.setInteger("UIBehavioralStyle", behavior);
-  setStates(reader, object, builder);
+  if (!configuration)
+    setStates(reader, object, builder);
   setInsets(reader, "contentEdgeInsets", "UIContentEdgeInsets", object,
             builder);
   setInsets(reader, "titleEdgeInsets", "UITitleEdgeInsets", object, builder);
   setInsets(reader, "imageEdgeInsets", "UIImageEdgeInsets", object, builder);
   setShadowOffset(reader, object, "titleShadowOffset",
                   "UITitleShadowOffset", 0, builder);
-  object.setObject("UIButtonConfiguration", nullptr);
+  object.setObject("UIButtonConfiguration",
+                   configuration ? makeButtonConfiguration(
+                                       reader, *configuration, builder)
+                                 : nullptr);
   setOwnConstraints(node, object, builder);
 }
 

@@ -58,6 +58,21 @@ resources::Object *makeGrayColor(const std::string &name, double white,
 resources::Object *makeForegroundColor(const document::Node &node,
                                        nib::Builder &builder);
 
+// A UIColor of these sRGB values that is not shared with others and has no
+// name.
+resources::Object *makeOwnColor(double red, double green, double blue,
+                                double alpha, nib::Builder &builder);
+
+// The values of a <color> in such a UIColor. Null, with a problem, for a
+// named color and for a black, white or clear gray.
+resources::Object *copyColorValues(const document::Node &node,
+                                   nib::Builder &builder);
+
+// The values of a <color> with this alpha in place of its own, in such a
+// UIColor. Null, with a problem, for a named color.
+resources::Object *copyTintValues(const document::Node &node, double alpha,
+                                  nib::Builder &builder);
+
 // Whether a tintColor is the system color of that name. Apple's ibtool takes a
 // view with it for one without a tint color.
 bool isInheritedTint(const document::Node &color);

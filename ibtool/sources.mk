@@ -76,6 +76,7 @@ LIB_SRCS = \
   uikit/archives.cpp \
   uikit/bar-items.cpp \
   uikit/bars.cpp \
+  uikit/button-configurations.cpp \
   uikit/buttons.cpp \
   uikit/cell-archives.cpp \
   uikit/cells.cpp \

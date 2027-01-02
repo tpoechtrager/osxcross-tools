@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="24128" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="24063"/>
+    </dependencies>
+    <objects>
+        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner"/>
+        <placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+        <view contentMode="scaleToFill" id="roo-vi-001">
+            <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+            <subviews>
+                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" id="b01-bu-001"><rect key="frame" x="20" y="40" width="120" height="30"/><state key="normal" title="Button" image="pic"><color key="titleColor" red="1" green="0" blue="0" alpha="1" colorSpace="custom" customColorSpace="sRGB"/></state><state key="disabled" title="Off"/><buttonConfiguration key="configuration" style="plain" title="Title"></buttonConfiguration></button>
+                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" id="b02-bu-001"><rect key="frame" x="20" y="80" width="120" height="30"/><fontDescription key="fontDescription" type="system" pointSize="23"/><state key="normal" title="Button" backgroundImage="pic"/><buttonConfiguration key="configuration" style="filled"></buttonConfiguration></button>
+                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" id="b03-bu-001"><rect key="frame" x="20" y="120" width="120" height="30"/><state key="normal" title="Button"/><buttonConfiguration key="configuration" style="gray"></buttonConfiguration><color key="tintColor" systemColor="tintColor"/></button>
+                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" id="b04-bu-001"><rect key="frame" x="20" y="160" width="120" height="30"/><buttonConfiguration key="configuration" style="tinted" title=""></buttonConfiguration><color key="tintColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></button>
+            </subviews>
+        </view>
+    </objects>
+    <resources>
+        <image name="pic" width="12" height="13"/>
+    </resources>
+</document>

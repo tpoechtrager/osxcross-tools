@@ -122,6 +122,11 @@ bool readSymbolName(document::Reader &reader, const std::string &name,
 
 } // unnamed namespace
 
+resources::Object *makeImageConfiguration(const document::Node &node,
+                                          nib::Builder &builder) {
+  return readConfiguration(node, builder);
+}
+
 StateImage makeStateImage(document::Reader &reader, nib::Builder &builder) {
   document::Problems &problems = builder.getPass().problems;
   StateImage result = {nullptr, nullptr};

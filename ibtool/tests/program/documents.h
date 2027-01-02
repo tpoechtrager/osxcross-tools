@@ -27,4 +27,8 @@ struct TestDocument {
 
 extern const std::vector<TestDocument> TestDocuments;
 
+// A document of iOS with this is refused before iOS 15.0, and the tests take
+// it from there on.
+const char *const OnlyFromIos15 = "buttonConfiguration";
+
 #endif // OSXCROSS_IBTOOL_TESTS_PROGRAM_DOCUMENTS_H

@@ -14,7 +14,7 @@
 #ifndef OSXCROSS_IBTOOL_UIKIT_BUTTONS_H
 #define OSXCROSS_IBTOOL_UIKIT_BUTTONS_H
 
-// Buttons without a configuration.
+// Buttons.
 
 #include "nib/builder.h"
 

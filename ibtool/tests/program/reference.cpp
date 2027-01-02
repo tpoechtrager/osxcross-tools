@@ -111,5 +111,9 @@ TEST("a File's Owner of the class NSObject gives Apple's output") {
 
 TEST("the documents of tests/data give Apple's output") {
   for (const TestDocument &document : TestDocuments)
-    compare(document);
+    if (harness::readData(document.path).find(OnlyFromIos15) ==
+        std::string::npos)
+      compare(document);
+    else
+      compare(document, {"15.0", "17.0", "26.0"});
 }

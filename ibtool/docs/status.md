@@ -76,7 +76,8 @@ Supported:
 
 - **Views:** views, image views, stack views, scroll views, visual effect views, table and collection  
   views without cells
-- **Controls:** buttons, switches, sliders, progress views, activity indicators
+- **Controls:** buttons (with a configuration from iOS 15.0), switches, sliders, progress views,  
+  activity indicators
 - **Text:** labels, text fields, text views
 - **Cells:** table view cells, collection view cells, reusable views
 - **Connections:** outlets, outlet collections, actions, gesture recognizers
@@ -85,7 +86,6 @@ Supported:
 
 Not supported:
 
-- Buttons with a configuration
 - Attributed text
 - Most custom fonts
 - The image view that a table view cell brings along

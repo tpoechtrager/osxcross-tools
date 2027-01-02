@@ -528,8 +528,6 @@ TEST("what was not measured about buttons") {
   check("buttonType=\"close\"", "", "buttonType");
   check("hasAttributedTitle=\"YES\"", "", "hasAttributedTitle");
   check("role=\"destructive\"", "", "role");
-  check("", "<buttonConfiguration key=\"configuration\" style=\"plain\"/>",
-        "buttonConfiguration");
   check("", "<state key=\"normal\" backgroundImage=\"x\" catalog=\"system\"/>",
         "catalog");
   check("",

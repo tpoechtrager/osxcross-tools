@@ -115,6 +115,15 @@ void numberUUIDs(std::string &output) {
   }
 }
 
+// The deployment targets of this document.
+std::vector<target::Version> getDeployments(const xml::Element &root) {
+  std::string text;
+  write(root, text);
+  if (isIos(root) && text.find(OnlyFromIos15) != std::string::npos)
+    return {target::Version(15, 0), target::Version(17, 0)};
+  return getDeployments(isIos(root));
+}
+
 // The names and contents of the files that the document gives for one system,
 // "" if it is refused.
 std::string compile(const xml::Element &root, target::Version deployment) {
@@ -146,7 +155,7 @@ std::string compile(const xml::Element &root, target::Version deployment) {
 // compile() for each deployment target of the document's platform.
 std::vector<std::string> compileAll(const xml::Element &root) {
   std::vector<std::string> outputs;
-  for (const target::Version &deployment : getDeployments(isIos(root)))
+  for (const target::Version &deployment : getDeployments(root))
     outputs.push_back(compile(root, deployment));
   return outputs;
 }
