@@ -65,8 +65,21 @@ bool isOneDistance(Iterator begin, Iterator end) {
          });
 }
 
+// Whether lines along anchors that meet are among [begin, end) with and
+// without a constant. Both span their items, and Apple's ibtool orders such two
+// neither by the ids nor in another way that is known.
+bool hasMixedSpans(Iterator begin, Iterator end) {
+  bool with = false, without = false;
+  for (Iterator i = begin; i != end; ++i)
+    if (!i->line.anchored)
+      (i->constraint.constant != 0 ? with : without) = true;
+  return with && without;
+}
+
 // [begin, end) are measured and have nearly one length.
 bool isOneLengthKnown(Iterator begin, Iterator end) {
+  if (hasMixedSpans(begin, end))
+    return false;
   if (isAll(begin, end, isSameLine))
     return true;
   // How Apple rounds two lengths is not measured.

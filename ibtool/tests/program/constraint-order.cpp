@@ -275,6 +275,16 @@ TEST("views in line that were not measured have no order") {
   const size_t end = other.find("</customView>", at);
   other.replace(end, 13, "</view>");
   checkUnknown(other);
+  // Centers that meet, with a constant in only one of the two constraints.
+  std::string centers;
+  for (const char *attributes : {"id=\"c-1\"", "constant=\"1\" id=\"c-2\""})
+    centers += std::string("<constraint firstItem=\"v-1\" "
+                           "firstAttribute=\"centerX\" secondItem=\"v-2\" "
+                           "secondAttribute=\"centerX\" ") +
+               attributes + "/>";
+  checkUnknown(makeDocument(makeView("v-1", "10", "100", "20", "30") +
+                                makeView("v-2", "10.25", "200", "20", "30"),
+                            centers));
 }
 
 TEST("a symbolic constant that Apple's ibtool fails on is refused") {
