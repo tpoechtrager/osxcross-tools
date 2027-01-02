@@ -38,6 +38,7 @@ const document::Choice EventTypes[] = {
     {"touchDragOutside", 8},
     {"touchUpInside", 64},
     {"touchUpOutside", 128},
+    {"touchCancel", 256},
     {"valueChanged", 4096},
     {"primaryActionTriggered", 8192},
     {"editingDidBegin", 65536},

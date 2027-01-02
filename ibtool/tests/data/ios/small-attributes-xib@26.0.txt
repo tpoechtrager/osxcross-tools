@@ -1,0 +1,374 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 57
+  UINibConnectionsKey object 58
+  UINibVisibleWindowsKey object 61
+  UINibAccessibilityConfigurationsKey object 61
+  UINibTraitStorageListsKey object 61
+  UINibKeyValuePairsKey object 61
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00êx@\x00\x00\x00\x00\x00†ä@"
+  UICenter data "\x07\x00\x00\x00\x00\x00êh@\x00\x00\x00\x00\x00†z@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 38
+  UINibEncoderEmptyKey object 49
+8 UIButton
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00@P@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIAdjustsImageWhenHighlighted true
+  UIAdjustsImageWhenDisabled true
+  UIButtonType int8 7
+  UIButtonConfiguration nil
+9 UIButton
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00@Z@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UITintColor object 10
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIAdjustsImageWhenHighlighted true
+  UIAdjustsImageWhenDisabled true
+  UIButtonType int8 7
+  UIButtonConfiguration object 12
+10 UIColor NSColor
+  UISystemColorName object 11
+  UIColorComponentCount int8 4
+  UIRed float 0.23529411852359772
+  UIRed-Double double 0.23529411759999999
+  UIGreen float 0.23529411852359772
+  UIGreen-Double double 0.23529411759999999
+  UIBlue float 0.26274511218070984
+  UIBlue-Double double 0.26274509800000001
+  UIAlpha float 0.60000002384185791
+  UIAlpha-Double double 0.59999999999999998
+  NSRGB data "0.235 0.235 0.263 0.6"
+  NSColorSpace int8 2
+11 NSString
+  NS.bytes data "secondaryLabelColor"
+12 UIButtonConfiguration
+  UIButtonConfigurationButtonStyle int8 1
+  UIButtonConfigurationBackground object 13
+  UIButtonConfigurationCornerStyle int8 4
+  UIButtonConfigurationButtonSize int8 1
+  UIButtonConfigurationMacIdiomStyle int8 0
+  UIButtonConfigurationBaseBackgroundColor nil
+  UIButtonConfigurationBaseForegroundColor nil
+  UIButtonConfigurationImage nil
+  UIButtonConfigurationPreferredSymbolConfigurationForImage nil
+  UIButtonConfigurationSymbolContentTransition nil
+  UIButtonConfigurationShowsActivityIndicator false
+  UIButtonConfigurationTitle object 18
+  UIButtonConfigurationSubtitle object 20
+  UIButtonConfigurationImagePlacement int8 2
+  UIButtonConfigurationImagePadding float 0
+  UIButtonConfigurationTitlePadding float 1
+  UIButtonConfigurationTitleAlignment int8 0
+13 UIBackgroundConfiguration
+  customView nil
+  hasCustomized-customView false
+  cornerRadius double 14
+  hasCustomized-cornerRadius false
+  maskedCorners int8 15
+  hasCustomized-maskedCorners false
+  backgroundColor object 14
+  hasCustomized-backgroundColor false
+  backgroundColorTransformerIdentifier int8 0
+  hasCustomized-backgroundColorTransformerIdentifier false
+  visualEffect nil
+  hasCustomized-visualEffect false
+  visualEffectGroupName nil
+  hasCustomized-visualEffectGroupName false
+  visualEffectblurClippingMode int8 0
+  image nil
+  hasCustomized-image false
+  imageContentMode int8 0
+  hasCustomized-imageContentMode false
+  backgroundInsets object 15
+  hasCustomized-backgroundInsets false
+  edgesAddingLayoutMarginsToBackgroundInsets int8 0
+  hasCustomized-edgesAddingLayoutMarginsToBackgroundInsets false
+  strokeColor object 16
+  hasCustomized-strokeColor true
+  strokeColorTransformerIdentifier int8 0
+  hasCustomized-strokeColorTransformerIdentifier false
+  strokeWidth double 1
+  hasCustomized-strokeWidth true
+  strokeOutset double 0
+  hasCustomized-strokeOutset false
+  strokeLocation int8 0
+  defaultStyle int8 0
+  defaultStyle_v2 int8 0
+14 UIColor NSColor
+  UIColorComponentCount int8 4
+  UIRed float 0.23529411852359772
+  UIRed-Double double 0.23529411759999999
+  UIGreen float 0.23529411852359772
+  UIGreen-Double double 0.23529411759999999
+  UIBlue float 0.26274511218070984
+  UIBlue-Double double 0.26274509800000001
+  UIAlpha float 0.18000000715255737
+  UIAlpha-Double double 0.17999999999999999
+  NSRGB data "0.235 0.235 0.263 0.18"
+  NSColorSpace int8 2
+15 NSString
+  NS.bytes data "{0, 0, 0, 0}"
+16 UIColor NSColor
+  UISystemColorName object 17
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 0
+  NSWhite data "0 0"
+  NSColorSpace int8 4
+17 NSString
+  NS.bytes data "clearColor"
+18 NSAttributedString
+  NSString object 19
+19 NSString
+  NS.bytes data ""
+20 NSAttributedString
+  NSString object 19
+21 UIButton
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00 b@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewContentHuggingPriority object 22
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIShowsTouchWhenHighlighted true
+  UIAdjustsImageWhenHighlighted true
+  UIAdjustsImageWhenDisabled true
+  UIButtonType int8 3
+  UIButtonConfiguration nil
+22 NSString
+  NS.bytes data "{250, 250}"
+23 UIButton
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00 g@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIButtonStatefulContent object 24
+  UIAdjustsImageWhenHighlighted true
+  UIAdjustsImageWhenDisabled true
+  UIButtonType int8 1
+  UIFont object 30
+  UIButtonConfiguration nil
+24 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 25
+  UINibEncoderEmptyKey object 26
+25 NSNumber
+  NS.intval int8 0
+26 UIButtonContent
+  UITitle object 27
+27 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 28
+  NSDev object 29
+28 NSString
+  NS.bytes data "sml-bt-004.normalTitle"
+29 NSString
+  NS.bytes data "a"
+30 UIFont NSFont
+  UIFontName object 31
+  UIFontDescriptor object 32
+  UIFontPointSize double 15
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 31
+  NSSize double 15
+31 NSString
+  NS.bytes data ".SFUI-Regular"
+32 UIFontDescriptor
+  UIFontDescriptorAttributes object 33
+  UIFontDescriptorOptions int64 2147517444
+33 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 37
+34 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+35 NSString
+  NS.bytes data "CTFontRegularUsage"
+36 NSString
+  NS.bytes data "NSFontSizeAttribute"
+37 NSNumber
+  NS.dblval double 15
+38 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00 l@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 39
+  UIShowsExpansionTextWhenTruncated true
+  UIFont object 41
+  UITextColor object 45
+  UIHighlightedColor object 47
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+39 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 40
+  NSDev object 29
+40 NSString
+  NS.bytes data "sml-lb-005.text"
+41 UIFont NSFont
+  UIFontName object 31
+  UIFontDescriptor object 42
+  UIFontPointSize double 17
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 31
+  NSSize double 17
+42 UIFontDescriptor
+  UIFontDescriptorAttributes object 43
+  UIFontDescriptorOptions int64 2147517444
+43 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 34
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 44
+44 NSNumber
+  NS.dblval double 17
+45 UIColor NSColor
+  UISystemColorName object 46
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+46 NSString
+  NS.bytes data "labelColor"
+47 UIColor NSColor
+  UISystemColorName object 48
+  UIColorComponentCount int8 2
+  UIWhite float 0
+  UIAlpha float 1
+  NSWhite data "0"
+  NSColorSpace int8 4
+48 NSString
+  NS.bytes data "blackColor"
+49 UILabel
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Y@\x00\x00\x00\x00\x00\x00>@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00N@\x00\x00\x00\x00\x00êp@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIText object 50
+  UIFont object 52
+  UITextColor object 45
+  UIHighlightedColor object 47
+  UIShadowOffset data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ø"
+  UIBaselineAdjustment int8 1
+  UIAdjustsFontSizeToFit true
+  UITextAlignment int8 0
+  UIDisableUpdateTextColorOnTraitCollectionChange true
+50 NSLocalizableString
+  NS.bytes data "a"
+  NSKey object 51
+  NSDev object 29
+51 NSString
+  NS.bytes data "sml-lb-006.text"
+52 UIFont NSFont
+  UIFontName object 53
+  UIFontDescriptor object 54
+  UIFontPointSize double 17
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont false
+  NSName object 53
+  NSSize double 17
+53 NSString
+  NS.bytes data "Georgia"
+54 UIFontDescriptor
+  UIFontDescriptorAttributes object 55
+  UIFontDescriptorOptions int64 2147483648
+55 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 56
+  UINibEncoderEmptyKey object 53
+  UINibEncoderEmptyKey object 36
+  UINibEncoderEmptyKey object 44
+56 NSString
+  NS.bytes data "NSFontNameAttribute"
+57 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 9
+  UINibEncoderEmptyKey object 21
+  UINibEncoderEmptyKey object 23
+  UINibEncoderEmptyKey object 38
+  UINibEncoderEmptyKey object 49
+58 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 59
+59 UIRuntimeEventConnection
+  UILabel object 60
+  UISource object 23
+  UIDestination object 2
+  UIEventMask int16 256
+60 NSString
+  NS.bytes data "x:"
+61 NSArray
+  NSInlinedValue true

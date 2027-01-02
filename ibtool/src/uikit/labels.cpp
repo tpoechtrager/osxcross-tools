@@ -202,6 +202,8 @@ void fillLabel(document::Reader &reader, resources::Object &object,
   setMinimum(reader, object, shrinks, font.shrinkSize);
   if (reader.yes("adjustsFontForContentSizeCategory"))
     object.setBoolean("UIAdjustsFontForContentSizeCategory", true);
+  if (reader.flag("showsExpansionTextWhenTruncated", false))
+    object.setBoolean("UIShowsExpansionTextWhenTruncated", true);
   if (reader.yes("adjustsLetterSpacingToFitWidth"))
     object.setBoolean("UIAdjustsLetterSpacingToFit", true);
   if (reader.has("preferredMaxLayoutWidth")) {

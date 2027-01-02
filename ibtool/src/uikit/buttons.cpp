@@ -33,8 +33,13 @@ namespace {
 
 // Without the attribute, the type is the custom one, which is not written.
 // Apple's ibtool drops the titles and the font of the other system types.
-const document::Choice Types[] = {
-    {"roundedRect", 1}, {"system", 1}, {nullptr, 0}};
+const int64_t InfoLightType = 3, CloseType = 7;
+
+const document::Choice Types[] = {{"roundedRect", 1},
+                                  {"system", 1},
+                                  {"infoLight", InfoLightType},
+                                  {"close", CloseType},
+                                  {nullptr, 0}};
 
 const document::Choice Roles[] = {
     {"normal", 0}, {"primary", 1}, {"cancel", 2}, {nullptr, 0}};
@@ -168,8 +173,27 @@ void fillButton(document::Reader &reader, resources::Object &object,
   const int64_t type = reader.choice("buttonType", Types, 0);
   if (type)
     object.setInteger("UIButtonType", type);
+  // A close or info button has no title: Apple's ibtool writes no font for it
+  // without a configuration, and drops the titles of its states, which is not
+  // supported. An info button with a configuration was not measured.
+  const bool untitled = type == InfoLightType || type == CloseType;
+  if (untitled && !configuration) {
+    if (document::findChild(node, "state", "normal") ||
+        !document::findValue(node, "buttonType"))
+      reader.refuse("buttonType");
+    if (type == InfoLightType) {
+      for (const char *attribute :
+           {"horizontalHuggingPriority", "verticalHuggingPriority"})
+        if (reader.has(attribute))
+          reader.refuse(attribute);
+      object.setObject("UIViewContentHuggingPriority",
+                       builder.getGraph().text("NSString", "{250, 250}"));
+    }
+  }
+  if (type == InfoLightType && configuration)
+    reader.refuse("buttonType");
   // With a configuration there is no font and no state.
-  if (!configuration)
+  if (!configuration && !untitled)
     object.setObject("UIFont", makeFont(reader, "fontDescription",
                                         getButtonFontSize(type != 0), builder)
                                    .object);

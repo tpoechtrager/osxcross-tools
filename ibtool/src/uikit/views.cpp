@@ -253,6 +253,21 @@ void setColors(document::Reader &reader, resources::Object &view,
                "of a controller.");
 }
 
+// The guide lines of the editor, which change nothing.
+void readUserGuides(const document::Node &guides,
+                           nib::Builder &builder) {
+  document::Problems &problems = builder.getPass().problems;
+  document::Reader list(guides, problems);
+  const document::Choice edges[] = {
+      {"minX", 0}, {"maxX", 1}, {"minY", 2}, {"maxY", 3}, {nullptr, 0}};
+  for (const document::Node *line : guides.getChildren())
+    if (line->getName() == "userLayoutGuide") {
+      document::Reader guide(*line, problems);
+      guide.number("location", 0);
+      guide.choice("affinity", edges, 0);
+    }
+}
+
 } // unnamed namespace
 
 const document::Choice ContentModes[] = {
@@ -542,6 +557,9 @@ void fillView(document::Reader &reader, resources::Object &object,
     reader.refuseElement("without an autoresizing mask is not supported");
   if (!setViewValues(reader, object, builder, Usual()))
     return;
+
+  if (const document::Node *lines = reader.child("userGuides", ""))
+    readUserGuides(*lines, builder);
 
   const document::Node *guide = readSafeArea(reader, builder);
   if (controllerView && builder.getPass().head.safeAreas && !guide)

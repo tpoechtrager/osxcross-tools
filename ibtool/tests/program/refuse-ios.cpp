@@ -526,7 +526,11 @@ TEST("what was not measured about buttons") {
                  message);
   };
   check("buttonType=\"detailDisclosure\"", "", "buttonType");
-  check("buttonType=\"close\"", "", "buttonType");
+  check("buttonType=\"contactAdd\"", "", "buttonType");
+  check("buttonType=\"close\"", "<state key=\"normal\" title=\"A\"/>",
+        "buttonType");
+  check("buttonType=\"infoLight\" verticalHuggingPriority=\"251\"", "",
+        "verticalHuggingPriority");
   check("hasAttributedTitle=\"YES\"", "", "hasAttributedTitle");
   check("role=\"destructive\"", "", "role");
   check("", "<state key=\"normal\" backgroundImage=\"x\" catalog=\"system\"/>",

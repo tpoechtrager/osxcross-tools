@@ -688,6 +688,10 @@ const std::vector<Attribute> IosAttributes = {
     {"preferredSymbolConfiguration", "pointSize", "x", "9"},
     {"preferredSymbolConfiguration", "weight", "x", "thin"},
     {"imageReference", "variableValue", "x", "0.75"},
+    {"label", "showsExpansionTextWhenTruncated", "x", "NO"},
+    // The editor's own, which changes nothing.
+    {"userLayoutGuide", "location", "x", NoOther},
+    {"userLayoutGuide", "affinity", "x", NoOther},
     {"imageView", "adjustsImageSizeForAccessibilityContentSizeCategory", "x",
      "NO"},
     {"constraint", "identifier", nullptr, "Other"},
