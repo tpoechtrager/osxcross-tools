@@ -287,6 +287,31 @@ TEST("views in line that were not measured have no order") {
                             centers));
 }
 
+TEST("a symbolic constant at a guide is that of the view around it") {
+  const auto space = [](const std::string &first, const std::string &second,
+                        const std::string &item) {
+    const std::string views =
+        makeView("v-1", "20", "100", "80", "30") +
+        "<customView translatesAutoresizingMaskIntoConstraints=\"NO\" "
+        "id=\"v-2\"><rect key=\"frame\" x=\"200\" y=\"100\" "
+        "width=\"200\" height=\"100\"/><subviews>" +
+        makeView("v-3", "20", "10", "80", "30") + "</subviews></customView>";
+    return compile(harness::change(
+        makeDocument(views, "<constraint firstItem=\"g\" firstAttribute=\"" +
+                                first + "\" secondItem=\"" + item +
+                                "\" secondAttribute=\"" + second +
+                                "\" symbolic=\"YES\" id=\"c\"/>"),
+        "<constraints>",
+        "<viewLayoutGuide key=\"safeArea\" id=\"g\"/><constraints>"));
+  };
+  CHECK_EQ(space("leading", "leading", "v-1").status, 0);
+  for (const auto &result : {space("leading", "trailing", "v-1"),
+                             space("leading", "leading", "v-3")}) {
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "is not of a supported kind");
+  }
+}
+
 TEST("a symbolic constant that Apple's ibtool fails on is refused") {
   // Between views beside each other, only a space has a known constant.
   const harness::Result result = compile(

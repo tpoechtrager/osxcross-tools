@@ -195,15 +195,15 @@ bool readEntry(const document::Node &node, const document::Node &view,
     supported = false;
 
   if (entry.symbolic) { // Apple fails unless a space beside or aligned around.
-    const bool around = entry.first == &view || entry.second == &view;
+    const bool around = entry.first == &view || entry.second == &view ||
+                        entry.guides[0] || entry.guides[1];
     supported &= entry.second && constraint.multiplier == 1 &&
                  isEdgePair(attribute, other) &&
-                 (entry.guides[0] || entry.guides[1] ||
-                  (isSpace(attribute, other) != around &&
-                   (around ? path.size() == 1 : itemClass == SIBLING)));
+                 isSpace(attribute, other) != around &&
+                 (around ? path.size() == 1 && itemClass != DEEPER
+                         : itemClass == SIBLING);
   }
-  if (!isSize(attribute) && constraint.multiplier != 1)
-    supported = false;
+  supported &= isSize(attribute) || constraint.multiplier == 1;
   if (!supported) {
     reader.refuseElement("is not of a supported kind");
     return false;
