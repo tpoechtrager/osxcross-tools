@@ -194,9 +194,14 @@ bool readEntry(const document::Node &node, const document::Node &view,
       !builder.getPass().frames.find(*getViewAbove(*entry.group)))
     supported = false;
 
-  if (entry.symbolic)
-    supported = supported && entry.second && constraint.multiplier == 1 &&
-                isEdgePair(attribute, other);
+  if (entry.symbolic) { // Apple fails unless a space beside or aligned around.
+    const bool around = entry.first == &view || entry.second == &view;
+    supported &= entry.second && constraint.multiplier == 1 &&
+                 isEdgePair(attribute, other) &&
+                 (entry.guides[0] || entry.guides[1] ||
+                  (isSpace(attribute, other) != around &&
+                   (around ? path.size() == 1 : itemClass == SIBLING)));
+  }
   if (!isSize(attribute) && constraint.multiplier != 1)
     supported = false;
   if (!supported) {

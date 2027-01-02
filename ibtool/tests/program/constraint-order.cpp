@@ -180,8 +180,6 @@ TEST("views in line that differ in size or place have an order") {
 }
 
 TEST("views in line that were not measured have no order") {
-  checkUnknown(
-      makeLines({Common, Left, Right, "top", "symbolic=\"YES\""}));
   const std::string document = makeLines({Common, Left, Right, "width", ""});
   checkUnknown(putInto(document, "stackView", ""));
   // Another element than a custom view.
@@ -191,6 +189,14 @@ TEST("views in line that were not measured have no order") {
   const size_t end = other.find("</customView>", at);
   other.replace(end, 13, "</view>");
   checkUnknown(other);
+}
+
+TEST("a symbolic constant that Apple's ibtool fails on is refused") {
+  // Between views beside each other, only a space has a known constant.
+  const harness::Result result = compile(
+      makeLines({Common, Left, Right, "top", "symbolic=\"YES\""}));
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "is not of a supported kind");
 }
 
 TEST("views whose distances differ too little have no order in either way") {
