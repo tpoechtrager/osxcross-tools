@@ -105,7 +105,8 @@ const nib::Element Elements[] = {
     {"collectionViewLayout", "UICollectionViewLayout", makeViewObject,
      fillCustomLayout, 0, "collectionView/collectionViewLayout", nullptr},
     {"viewLayoutGuide", "UILayoutGuide", makeGuideObject, fillLayoutGuide, 0,
-     "view/safeArea collectionViewCell/safeArea "
+     "view/safeArea label/safeArea navigationBar/safeArea "
+     "collectionViewCell/safeArea "
      "collectionReusableView/safeArea tableView/safeArea "
      "collectionView/safeArea scrollView/contentLayoutGuide "
      "scrollView/frameLayoutGuide",

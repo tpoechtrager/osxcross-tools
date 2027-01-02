@@ -107,6 +107,11 @@ void addSafeArea(const document::Node *guide, resources::Object &view,
                  const Content &content, Additions &additions,
                  nib::Builder &builder);
 
+// addSafeArea() for a view other than a <view>.
+void addUnusedSafeArea(const document::Node &node, resources::Object &view,
+                       const Content &content, Additions &additions,
+                       nib::Builder &builder);
+
 // Puts 'content' into 'view', the object of 'node', and lists its objects.
 void setContent(const document::Node &node, resources::Object &view,
                 const Content &content, const Additions &additions,

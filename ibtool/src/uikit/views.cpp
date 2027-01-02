@@ -446,7 +446,9 @@ void setOwnConstraints(const document::Node &node, resources::Object &view,
                        nib::Builder &builder) {
   Content content;
   content.constraints = makeConstraints(node, builder, content.named);
-  setContent(node, view, content, Additions(), builder);
+  Additions additions;
+  addUnusedSafeArea(node, view, content, additions, builder);
+  setContent(node, view, content, additions, builder);
 }
 
 bool readInset(document::Reader &reader, const char *key,

@@ -178,6 +178,16 @@ void fillBar(document::Reader &reader, resources::Object &object,
   object.setInteger("UIBarTranslucence", translucent ? 1 : 2);
   if (reader.choice("barStyle", BarStyles, 0))
     object.setInteger("UIBarStyle", 1);
+  // The safe area of a navigation bar is listed like that of a label.
+  if (tabs)
+    return;
+  if (const document::Node *guide = document::findChild(
+          reader.getNode(), "viewLayoutGuide", "safeArea")) {
+    builder.compile(*guide);
+    if (reader.child("constraints", ""))
+      reader.refuseElement("with constraints is not supported");
+    setOwnConstraints(reader.getNode(), object, builder);
+  }
 }
 
 void fillToolbar(document::Reader &reader, resources::Object &object,

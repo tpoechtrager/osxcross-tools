@@ -55,4 +55,14 @@ void addSafeArea(const document::Node *guide, resources::Object &view,
   additions.guides.push_back(empty);
 }
 
+void addUnusedSafeArea(const document::Node &node, resources::Object &view,
+                       const Content &content, Additions &additions,
+                       nib::Builder &builder) {
+  if (!document::findChild(node, "viewLayoutGuide", "safeArea"))
+    return;
+  document::Reader reader(node, builder.getPass().problems);
+  const document::Node *guide = readSafeArea(reader, builder);
+  addSafeArea(guide, view, content, additions, builder);
+}
+
 } // namespace uikit
