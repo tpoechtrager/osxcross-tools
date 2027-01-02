@@ -102,6 +102,9 @@ IDENTIFIED = "NSReuseIdentifierKey:r NSDoNotTranslateAutoresizingMask:b"
 NAMED = IDENTIFIED + " NSViewConstraints:r NSHuggingPriority:r"
 
 MEASURED = {
+    # A symbol configuration with a scale and a point size.
+    ("uikit", "UIImageSymbolConfiguration"): "UISymbolScale:i UIPointSize:f "
+        "UISymbolWeight:i UITextStyle:r",
     # Fields in storyboards below macOS 15.0.
     ("appkit", "NSComboBox"): NAMED + " | "
         "NSTextFieldAlignmentRectInsetsVersion:i "

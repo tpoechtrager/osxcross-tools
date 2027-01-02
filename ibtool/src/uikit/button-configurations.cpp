@@ -272,7 +272,8 @@ resources::Object *makeButtonConfiguration(document::Reader &button,
   if (const document::Node *preferred =
           reader.child("preferredSymbolConfiguration", configurationKey)) {
     // Only a scale was measured.
-    if (!image || document::findValue(*preferred, "configurationType"))
+    if (!image || !document::findValue(*preferred, "scale") ||
+        document::findValue(*preferred, "configurationType"))
       reader.refuseElement("has a symbol configuration that is not supported");
     symbols = makeImageConfiguration(*preferred, builder);
   }

@@ -533,9 +533,9 @@ TEST("what was not measured about buttons") {
   check("", "<state key=\"normal\" backgroundImage=\"x\" catalog=\"system\"/>",
         "catalog");
   check("",
-        "<state key=\"normal\"><imageReference key=\"image\" image=\"x\"/>"
-        "</state>",
-        "imageReference");
+        "<state key=\"normal\"><imageReference key=\"image\" image=\"x\" "
+        "variableValue=\"1\"/></state>",
+        "variableValue");
   check("",
         "<state key=\"normal\"><preferredSymbolConfiguration "
         "key=\"preferredSymbolConfiguration\" scale=\"large\"/></state>",

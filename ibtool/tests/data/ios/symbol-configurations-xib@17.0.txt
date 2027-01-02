@@ -1,0 +1,458 @@
+== menu.nib
+trailer
+0 NSObject
+  UINibTopLevelObjectsKey object 1
+  UINibObjectsKey object 70
+  UINibConnectionsKey object 71
+  UINibVisibleWindowsKey object 71
+  UINibAccessibilityConfigurationsKey object 71
+  UINibTraitStorageListsKey object 71
+  UINibKeyValuePairsKey object 71
+  IBUINibLNEVersionKey int8 1
+1 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+2 UIProxyObject
+  UIProxiedObjectIdentifier object 3
+3 NSString
+  NS.bytes data "IBFilesOwner"
+4 UIProxyObject
+  UIProxiedObjectIdentifier object 5
+5 NSString
+  NS.bytes data "IBFirstResponder"
+6 UIView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00x@\x00\x00\x00\x00\x00 Š@"
+  UICenter data "\x07\x00\x00\x00\x00\x00h@\x00\x00\x00\x00\x00 z@"
+  UISubviews object 7
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+7 NSMutableArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 31
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 49
+  UINibEncoderEmptyKey object 55
+  UINibEncoderEmptyKey object 58
+  UINibEncoderEmptyKey object 68
+8 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00€Q@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+  UIPreferredSymbolConfiguration object 11
+9 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+10 NSString
+  NS.bytes data "shuffle"
+11 UIImageSymbolConfiguration
+  UIPointSize float 30
+12 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00\x00^@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+  UIPreferredSymbolConfiguration object 13
+13 UIImageSymbolConfiguration
+  UIPointSize float 22.5
+14 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00@e@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+  UIPreferredSymbolConfiguration object 15
+15 UIImageSymbolConfiguration
+  UISymbolScale int8 3
+  UIPointSize float 30
+  UISymbolWeight int8 6
+16 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00€k@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+  UIPreferredSymbolConfiguration object 17
+17 UIImageSymbolConfiguration
+  UISymbolScale int64 -1
+  UIPointSize float 30
+18 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00àp@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+  UIPreferredSymbolConfiguration object 19
+19 UIImageSymbolConfiguration
+  UISymbolWeight int8 1
+20 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00\x00t@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+  UIPreferredSymbolConfiguration object 21
+21 UIImageSymbolConfiguration
+  UIPointSize float 12
+  UISymbolWeight int8 9
+22 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00 w@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+  UIPreferredSymbolConfiguration object 23
+23 UIImageSymbolConfiguration
+  UIPointSize float 30
+24 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00@z@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+  UIPreferredSymbolConfiguration object 25
+25 UIImageSymbolConfiguration
+26 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00`}@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+27 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00>@\x00\x00\x00\x00\x00@€@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+  UIPreferredSymbolConfiguration object 28
+28 UIImageSymbolConfiguration
+  UISymbolWeight int8 4
+  UITextStyle object 29
+29 NSString
+  NS.bytes data "UICTFontTextStyleBody"
+30 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00T@\x00\x00\x00\x00\x00€Q@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 9
+31 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00T@\x00\x00\x00\x00\x00\x00^@"
+  UIDeepDrawRect true
+  UIUserInteractionDisabled true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIContentMode int8 1
+  UIClipsToBounds true
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 32
+  UIPreferredSymbolConfiguration object 34
+32 UIImageNibPlaceholder
+  UIImageWidth float 1
+  UIImageHeight float 1
+  UIResourceName object 33
+  UISystemSymbolResourceName nil
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+33 NSString
+  NS.bytes data "pic"
+34 UIImageSymbolConfiguration
+  UIPointSize float 17
+  UISymbolWeight int8 3
+35 UIButton
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00@`@\x00\x00\x00\x00\x00€Q@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIButtonStatefulContent object 36
+  UIAdjustsImageWhenHighlighted true
+  UIAdjustsImageWhenDisabled true
+  UIButtonType int8 1
+  UIFont object 41
+  UIButtonConfiguration nil
+36 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 38
+37 NSNumber
+  NS.intval int8 0
+38 UIButtonContent
+  UIImage object 32
+  UIImageSymbolConfiguration object 39
+39 UIImageSymbolConfiguration
+  UISymbolScale int64 -1
+  UISymbolWeight int8 4
+  UITextStyle object 40
+40 NSString
+  NS.bytes data "UICTFontTextStyleFootnote"
+41 UIFont NSFont
+  UIFontName object 42
+  UIFontDescriptor object 43
+  UIFontPointSize double 15
+  UIFontTextStyleForScaling nil
+  UIFontPointSizeForScaling double 0
+  UIFontMaximumPointSizeAfterScaling double 0
+  UIFontTraits int8 0
+  UISystemFont true
+  NSName object 42
+  NSSize double 15
+42 NSString
+  NS.bytes data ".SFUI-Regular"
+43 UIFontDescriptor
+  UIFontDescriptorAttributes object 44
+  UIFontDescriptorOptions int64 2147517444
+44 NSDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 45
+  UINibEncoderEmptyKey object 46
+  UINibEncoderEmptyKey object 47
+  UINibEncoderEmptyKey object 48
+45 NSString
+  NS.bytes data "NSCTFontUIUsageAttribute"
+46 NSString
+  NS.bytes data "CTFontRegularUsage"
+47 NSString
+  NS.bytes data "NSFontSizeAttribute"
+48 NSNumber
+  NS.dblval double 15
+49 UIButton
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00@`@\x00\x00\x00\x00\x00\x00^@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIButtonStatefulContent object 50
+  UIAdjustsImageWhenHighlighted true
+  UIAdjustsImageWhenDisabled true
+  UIButtonType int8 1
+  UIFont object 41
+  UIButtonConfiguration nil
+50 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 51
+  UINibEncoderEmptyKey object 53
+  UINibEncoderEmptyKey object 54
+51 UIButtonContent
+  UIImage object 9
+  UIImageSymbolConfiguration object 52
+52 UIImageSymbolConfiguration
+  UIPointSize float 22
+53 NSNumber
+  NS.intval int8 1
+54 UIButtonContent
+  UIImage object 9
+55 UIButton
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00@`@\x00\x00\x00\x00\x00@e@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIButtonStatefulContent object 56
+  UIAdjustsImageWhenHighlighted true
+  UIAdjustsImageWhenDisabled true
+  UIButtonType int8 1
+  UIFont object 41
+  UIButtonConfiguration nil
+56 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 57
+57 UIButtonContent
+  UIImage object 32
+58 UIButton
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00@`@\x00\x00\x00\x00\x00€k@"
+  UIDeepDrawRect true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIButtonStatefulContent object 59
+  UIAdjustsImageWhenHighlighted true
+  UIAdjustsImageWhenDisabled true
+  UIButtonType int8 1
+  UIFont object 41
+  UIButtonConfiguration nil
+59 NSMutableDictionary
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 37
+  UINibEncoderEmptyKey object 60
+  UINibEncoderEmptyKey object 53
+  UINibEncoderEmptyKey object 63
+  UINibEncoderEmptyKey object 65
+  UINibEncoderEmptyKey object 66
+60 UIButtonContent
+  UIImage object 61
+61 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UIImageVariableValue double 1
+  UISymbolImageConfiguration object 62
+  UIResourceCatalogName nil
+62 UIImageSymbolConfiguration
+  UISymbolScale int64 -1
+63 UIButtonContent
+  UIImage object 64
+64 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UIImageVariableValue double 0.5
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+65 NSNumber
+  NS.intval int8 4
+66 UIButtonContent
+  UIImage object 67
+67 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UIImageVariableValue double 0
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+68 UIImageView
+  UIBounds data "\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00D@\x00\x00\x00\x00\x00\x00D@"
+  UICenter data "\x07\x00\x00\x00\x00\x00\x00T@\x00\x00\x00\x00\x00€k@"
+  UIDeepDrawRect true
+  UIOpaque true
+  UIAutoresizeSubviews true
+  UIAutoresizingMask int8 36
+  UIViewSemanticContentAttribute int8 0
+  UIViewLargeContentStoredProperties nil
+  UIImage object 69
+69 UIImageNibPlaceholder
+  UIImageWidth float 0
+  UIImageHeight float 0
+  UIResourceName object 10
+  UISystemSymbolResourceName object 10
+  UIImageVariableValue double 0.25
+  UISymbolImageConfiguration nil
+  UIResourceCatalogName nil
+70 NSArray
+  NSInlinedValue true
+  UINibEncoderEmptyKey object 2
+  UINibEncoderEmptyKey object 4
+  UINibEncoderEmptyKey object 6
+  UINibEncoderEmptyKey object 8
+  UINibEncoderEmptyKey object 12
+  UINibEncoderEmptyKey object 14
+  UINibEncoderEmptyKey object 16
+  UINibEncoderEmptyKey object 18
+  UINibEncoderEmptyKey object 20
+  UINibEncoderEmptyKey object 22
+  UINibEncoderEmptyKey object 24
+  UINibEncoderEmptyKey object 26
+  UINibEncoderEmptyKey object 27
+  UINibEncoderEmptyKey object 30
+  UINibEncoderEmptyKey object 31
+  UINibEncoderEmptyKey object 35
+  UINibEncoderEmptyKey object 49
+  UINibEncoderEmptyKey object 55
+  UINibEncoderEmptyKey object 58
+  UINibEncoderEmptyKey object 68
+71 NSArray
+  NSInlinedValue true

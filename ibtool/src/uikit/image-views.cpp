@@ -57,10 +57,12 @@ void fillImageView(document::Reader &reader, resources::Object &object,
                    nib::Builder &builder) {
   const document::Node &node = reader.getNode();
   // A view that prefers a symbol configuration is not opaque for Apple's
-  // ibtool, whatever the document says.
+  // ibtool, whatever the document says. An empty element is none.
   Usual usual;
   for (const document::Node *child : node.getChildren())
-    if (child->getName() == "preferredSymbolConfiguration")
+    if (child->getName() == "preferredSymbolConfiguration" &&
+        (document::findValue(*child, "scale") ||
+         document::findValue(*child, "configurationType")))
       usual.opaque = false;
   if (!setViewValues(reader, object, builder, usual))
     return;

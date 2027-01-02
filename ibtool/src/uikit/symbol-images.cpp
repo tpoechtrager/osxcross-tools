@@ -13,6 +13,7 @@
 
 #include "uikit/symbol-images.h"
 
+#include <memory>
 #include <string>
 
 #include "document/resources.h"
@@ -29,56 +30,101 @@ const document::Choice Scales[] = {
 const document::Choice RenderingModes[] = {
     {"original", 1}, {"template", 2}, {nullptr, 0}};
 
-const document::Choice ConfigurationTypes[] = {{"font", 0}, {nullptr, 0}};
+enum ConfigurationType { FONT_TYPE, POINT_SIZE_TYPE };
+
+const document::Choice ConfigurationTypes[] = {
+    {"font", FONT_TYPE}, {"pointSize", POINT_SIZE_TYPE}, {nullptr, 0}};
+
+const document::Choice Weights[] = {
+    {"unspecified", 0}, {"ultraLight", 1}, {"thin", 2},  {"light", 3},
+    {"regular", 4},     {"medium", 5},     {"semibold", 6}, {"bold", 7},
+    {"heavy", 8},       {"black", 9},      {nullptr, 0}};
 
 resources::Object *makeConfiguration(nib::Builder &builder) {
   return builder.getGraph().make("UIImageSymbolConfiguration",
                                  "UIImageSymbolConfiguration");
 }
 
-// A <preferredSymbolConfiguration>, with a scale or for the font of a text
-// style.
-resources::Object *readConfiguration(const document::Node &node,
-                                     nib::Builder &builder) {
-  document::Problems &problems = builder.getPass().problems;
-  document::Reader reader(node, problems);
-  resources::Graph &graph = builder.getGraph();
-  resources::Object *configuration = makeConfiguration(builder);
-  const bool scaled = reader.has("scale");
-  if (scaled)
-    configuration->setInteger("UISymbolScale",
-                              reader.choice("scale", Scales, -1));
-  if (!reader.has("configurationType")) {
-    if (!scaled)
-      reader.refuseElement("without a scale is not supported");
-    return configuration;
+// The point size and the weight of a configuration of the type "pointSize".
+void readPointSize(document::Reader &reader, resources::Object &configuration) {
+  if (reader.has("pointSize")) {
+    // Apple's ibtool leaves a size of 0 out.
+    const double size = reader.number("pointSize", 0);
+    if (size > 0)
+      configuration.setNumber("UIPointSize", size);
+    else
+      reader.refuse("pointSize");
   }
-  reader.choice("configurationType", ConfigurationTypes, 0);
+  if (reader.has("weight"))
+    if (const int64_t weight = reader.choice("weight", Weights, 0))
+      configuration.setInteger("UISymbolWeight", weight);
+}
+
+// The weight and the text style of a configuration of the type "font".
+void readFont(document::Reader &reader, resources::Object &configuration,
+              nib::Builder &builder) {
   const document::Node *font =
       reader.child("fontDescription", "fontDescription");
   if (!font) {
     reader.refuseElement("without a font is not supported");
-    return configuration;
+    return;
   }
-  document::Reader description(*font, problems);
+  document::Reader description(*font, builder.getPass().problems);
   const std::string style = description.text("style", "");
   if (const TextStyle *entry = findTextStyle(style)) {
-    configuration->setInteger("UISymbolWeight", entry->symbolWeight);
-    configuration->setObject("UITextStyle", graph.text("NSString", style));
+    configuration.setInteger("UISymbolWeight", entry->symbolWeight);
+    configuration.setObject("UITextStyle",
+                            builder.getGraph().text("NSString", style));
   } else {
     description.refuse("style");
   }
+}
+
+// A <preferredSymbolConfiguration>: a scale, a point size and a weight, or the
+// font of a text style. Null for an empty element, for which Apple's ibtool
+// writes nothing.
+resources::Object *readConfiguration(const document::Node &node,
+                                     nib::Builder &builder) {
+  document::Reader reader(node, builder.getPass().problems);
+  const bool scaled = reader.has("scale");
+  const bool typed = reader.has("configurationType");
+  if (!scaled && !typed)
+    return nullptr;
+  resources::Object *configuration = makeConfiguration(builder);
+  if (scaled)
+    configuration->setInteger("UISymbolScale",
+                              reader.choice("scale", Scales, -1));
+  if (!typed)
+    return configuration;
+  if (reader.choice("configurationType", ConfigurationTypes, FONT_TYPE) ==
+      POINT_SIZE_TYPE)
+    readPointSize(reader, *configuration);
+  else
+    readFont(reader, *configuration, builder);
   return configuration;
+}
+
+// The "variableValue" of a symbol, null without one.
+std::unique_ptr<double> readVariableValue(document::Reader &reader) {
+  if (!reader.has("variableValue"))
+    return nullptr;
+  const double value = reader.number("variableValue", 0);
+  if (value < 0 || value > 1)
+    reader.refuse("variableValue");
+  return std::unique_ptr<double>(new double(value));
 }
 
 // The placeholder of a symbol. 'renderingMode' and 'scale', that of the
 // image's own configuration, are 0 without one. Equal images of a NIB are one
 // object with one configuration.
 resources::Object *makeSymbol(const std::string &name, int64_t renderingMode,
-                              int64_t scale, nib::Builder &builder) {
-  resources::Object *&image =
-      builder.getNamed("symbol " + std::to_string(renderingMode) + " " +
-                       std::to_string(scale) + " " + name);
+                              int64_t scale,
+                              const std::unique_ptr<double> &variableValue,
+                              nib::Builder &builder) {
+  resources::Object *&image = builder.getNamed(
+      "symbol " + std::to_string(renderingMode) + " " + std::to_string(scale) +
+      " " + (variableValue ? std::to_string(*variableValue) : "-") + " " +
+      name);
   if (image)
     return image;
   resources::Graph &graph = builder.getGraph();
@@ -93,6 +139,8 @@ resources::Object *makeSymbol(const std::string &name, int64_t renderingMode,
   resources::Object *text = graph.text("NSString", name);
   image->setObject("UIResourceName", text);
   image->setObject("UISystemSymbolResourceName", text);
+  if (variableValue)
+    image->setNumber("UIImageVariableValue", *variableValue);
   if (renderingMode)
     image->setInteger("UIRenderingMode", renderingMode);
   image->setObject("UISymbolImageConfiguration", configuration);
@@ -130,36 +178,37 @@ resources::Object *makeImageConfiguration(const document::Node &node,
 StateImage makeStateImage(document::Reader &reader, nib::Builder &builder) {
   document::Problems &problems = builder.getPass().problems;
   StateImage result = {nullptr, nullptr};
-  bool symbol = false;
 
   if (const document::Node *node = reader.child("imageReference", "image")) {
     document::Reader reference(*node, problems);
     const std::string name = reference.text("image", "");
     if (reader.has("image") || reader.has("catalog"))
       reference.refuseElement("beside an image attribute is not supported");
-    if (readSymbolName(reference, name, builder)) {
-      const int64_t mode =
-          reference.has("renderingMode")
-              ? reference.choice("renderingMode", RenderingModes, 1)
-              : 0;
-      const int64_t scale =
-          reference.has("symbolScale")
-              ? reference.choice("symbolScale", Scales, -1)
-              : 0;
-      result.image = makeSymbol(name, mode, scale, builder);
-      symbol = true;
-    }
+    const int64_t mode =
+        reference.has("renderingMode")
+            ? reference.choice("renderingMode", RenderingModes, 1)
+            : 0;
+    const int64_t scale = reference.has("symbolScale")
+                              ? reference.choice("symbolScale", Scales, -1)
+                              : 0;
+    // Apple's ibtool ignores both for an image without a catalog.
+    if (!reference.has("catalog"))
+      result.image = makeImage(reference, "image", builder);
+    else if (readSymbolName(reference, name, builder))
+      result.image = makeSymbol(name, mode, scale,
+                                readVariableValue(reference), builder);
   } else if (reader.has("image") && reader.has("catalog")) {
     const std::string name = reader.text("image", "");
-    if (readSymbolName(reader, name, builder)) {
-      result.image = makeSymbol(name, 0, 0, builder);
-      symbol = true;
-    }
+    if (readSymbolName(reader, name, builder))
+      result.image = makeSymbol(name, 0, 0, nullptr, builder);
   } else if (reader.has("image")) {
     result.image = makeImage(reader, "image", builder);
   }
 
-  if (symbol) {
+  // Symbol configurations exist since iOS 13; below 14.0 Apple's ibtool writes
+  // two NIBs for a symbol, and no other image was measured there.
+  if (result.image &&
+      builder.getPass().target.deployment >= target::Version(14, 0)) {
     const char *const name = "preferredSymbolConfiguration";
     if (const document::Node *node = reader.child(name, name))
       result.configuration = readConfiguration(*node, builder);

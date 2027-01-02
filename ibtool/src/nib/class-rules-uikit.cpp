@@ -232,7 +232,7 @@ const char *const UIKitClassRules[] = {
     "UIResourceName:r UISystemSymbolResourceName:r UIImageVariableValue:d "
     "UIRenderingMode:i UISymbolImageConfiguration:r UIResourceCatalogName:r "
     "UIClassName:r UIOriginalClassName:r",
-    "UIImageSymbolConfiguration\t-\t-\tUIPointSize:f UISymbolScale:i "
+    "UIImageSymbolConfiguration\t-\t-\tUISymbolScale:i UIPointSize:f "
     "UISymbolWeight:i UITextStyle:r UIClassName:r UIOriginalClassName:r",
     "UIImageView\t-\t-\tUIBounds:D UICenter:D UISubviews:r "
     "UIBackgroundColor:r UIDeepDrawRect:b UIOpaque:b UIHidden:b UITag:i "
